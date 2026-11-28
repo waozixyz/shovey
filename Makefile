@@ -561,8 +561,8 @@ island-collectible-book-test:
 	@if test -f src/island/keepsake_book.zi; then $(MAKE) island-collectible-book-test-private; else echo "Private Island source unavailable; book test skipped"; fi
 
 island-collectible-book-test-private:
-	$(call ziran_test,island_collectible_book_test,,--bind-host island_collectible_book_test)
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root tests --bind-host island_collectible_book_test --entry island_collectible_book_test:main -o build/tests/island_collectible_book_test.zx tests/island_collectible_book_test.zi
+	$(call ziran_test,island_collectible_book_test,,--module-path src/island --bind-host island_collectible_book_test)
+	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root src --module-path src/island --module-path tests --bind-host island_collectible_book_test --entry island_collectible_book_test:main -o build/tests/island_collectible_book_test.zx tests/island_collectible_book_test.zi
 	test "$$('$(TOOLCHAIN)/build/bin/ziran' run build/tests/island_collectible_book_test.zx | tail -n 1)" = 0
 
 .PHONY: island-gameplay-test

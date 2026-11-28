@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Move the title, game controls, results, Settings, guide, shop and Collectible Book to Kryon's typed TSX components.
+- Rebuild the private Island package with TSX map, help, Sticker Book, and editor controls.
 
 ## [0.6.178] - 2026-11-28
 
