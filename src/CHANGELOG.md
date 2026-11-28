@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Build on the shared Apps controller that accepts declared host interface floors.
 - Use the current typed Kryon surface and the matching Apps and Entity packages.
 
 - Require host interface 50 for portable packages built in Ziran program format 29.

@@ -14,7 +14,7 @@ ref = "258150772d7d55f07140e4d5676adeebbc258d8c"
 
 [dependencies.apps]
 git = "https://git.waozi.xyz/waozi/apps.git"
-ref = "4947b4f4071bc8b2ac5a31b3c744fbec8352977c"
+ref = "26f807b3405e981aa0cbdc654c55db6dfdf8b83d"
 
 [dependencies.mingcute]
 git = "https://github.com/kryonlabs/mingcute.git"
