@@ -8,7 +8,7 @@ cd "$root"
 python3 - <<'PYTEST'
 from pathlib import Path
 import re
-source = Path('src/shop_view.zi').read_text()
+source = '\n'.join(Path(path).read_text() for path in ('src/shop_view.zi', 'src/shop_ui.tsx'))
 keys = set(re.findall(r'shovey_shop_[a-z_]+', source))
 locales = list(Path('src/locales').glob('*.txt'))
 assert len(locales) == 12
@@ -31,8 +31,6 @@ fixture=${1:-}
 flags=--locked
 if [ -f ziran.local.toml ]; then flags=; fi
 toolchain=$(./scripts/ziran.sh pkg path ziran $flags)
-kryon=$(./scripts/ziran.sh pkg path kryon $flags)
-entity=$(./scripts/ziran.sh pkg path entity $flags)
 work="$root/build/tests/shop-view-test"
 git check-ignore -q "$work"
 mkdir -p "$work"
@@ -51,11 +49,8 @@ fi
 # It has no display, input, network or player process.
 if [ "$fixture" = --fixture ] || [ "$fixture" = --fixture-only ]; then
     native="$work/native"
-    "$toolchain/build/bin/ziran" build --target=c --no-main --root "$root" \
+    "$toolchain/build/bin/ziran" build --project $flags --target=c --no-main --root "$root/src" \
         --module-path "$root/tests" \
-        --module-path "$toolchain/std" --module-path "std=$toolchain/std" \
-        --module-path "entity=$entity/src" \
-        --module-path "kryon=$kryon/src/ui" --module-path "kryon=$kryon/src/backend" \
         --bind-host shop_view_test --define SHOVEY_SHOP_FIXTURE \
         --entry shop_view_test:Fixture -o "$native" "$root/tests/shop_view_test.zi"
     cat > "$native/main.c" <<'C'

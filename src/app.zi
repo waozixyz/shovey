@@ -2,6 +2,7 @@
 // src/player_windows.zi) draws this Frame. Shovey's collection comes from the
 // APK's assets or the files beside the program; saves and game resources live
 // in the app's private files folder.
+UiBox :: #import "kryon/tsx/box";
 #import "kryon/session"
 #import "kryon/geometry"
 #import "kryon/tree_input"
@@ -71,10 +72,10 @@ PlayerStart :: () -> bool {
 #program_export
 Frame :: (session: Session, viewport: Rectangle) -> s32 {
     #if #defined(ANDROID_BUILD) {
-        Backdrop.Draw(session, Backdrop.Props.{.key = cast(u64)49510,
-            .bounds = AndroidDevice.AndroidWindowBounds(), .fill = Color.{0, 0, 0, 255}})
-        Backdrop.Draw(session, Backdrop.Props.{.key = cast(u64)49511,
-            .bounds = viewport, .fill = ColorFromPacked(Theme.ShoveyPalette().background)})
+        UiBox.Box(.{.session = session, .props = Backdrop.Props.{.key = cast(u64)49510,
+            .bounds = AndroidDevice.AndroidWindowBounds(), .fill = Color.{0, 0, 0, 255}}})
+        UiBox.Box(.{.session = session, .props = Backdrop.Props.{.key = cast(u64)49511,
+            .bounds = viewport, .fill = ColorFromPacked(Theme.ShoveyPalette().background)}})
     }
     if player_state == 0 { player_state = ifx PlayerStart() then 1 else 2 }
     if player_state != 1 { return 1 }

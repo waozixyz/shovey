@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Move the title, game controls, results, Settings, guide, shop and Collectible Book to Kryon's typed TSX components.
+
 ## [0.6.178] - 2026-11-28
 
 - Show the current level on the play button, with the level selector to its left.

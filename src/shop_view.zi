@@ -1,3 +1,8 @@
+ShopUI :: #import "shop_ui";
+ViewScopes :: #import "view_scopes";
+UiBox :: #import "kryon/tsx/box";
+UiButton :: #import "kryon/tsx/button";
+UiText :: #import "kryon/tsx/text";
 #import, file "sprite_atlas.zi";
 // Shared shop composition for game pages and native/browser covers.
 #import "kryon/session"
@@ -152,8 +157,10 @@ Pump :: (now: float64, today: s64) {
 chest_now: float64;
 chest_today: s64 = -1;
 
+ChestReady :: (today: s64) -> bool { return today >= 0 && DailyChestReady(today) }
+
 ChestAction :: (session: Session, key: u64, bounds: Rectangle) -> bool {
-    ready := chest_today >= 0 && DailyChestReady(chest_today)
+    ready := ChestReady(chest_today)
     if ready { ShoveyRewardGlow(session, WidgetPartKey(key, 10), bounds, chest_now) }
     pressed := IconAction(session, key, bounds,
         ifx ready then "assets/shovey/shop/chest-open.png" else "assets/shovey/shop/chest-closed.png", "chest")
@@ -161,24 +168,24 @@ ChestAction :: (session: Session, key: u64, bounds: Rectangle) -> bool {
     return pressed
 }
 Label :: (session: Session, key: u64, bounds: Rectangle, text: string, size: s32 = 16, centre: bool = false) {
-    unused Text.Draw(session, Text.Props.{.key = key, .bounds = bounds, .text = text, .size = size,
+    unused UiText.Text(.{.session = session, .props = Text.Props.{.key = key, .bounds = bounds, .text = text, .size = size,
         .align = ifx centre then TextAlign.TextAlignCenter else TextAlign.TextAlignStart,
-        .vertical_align = TextAlign.TextAlignCenter, .wrap = Text.Wrap.TextWrapAuto})
+        .vertical_align = TextAlign.TextAlignCenter, .wrap = Text.Wrap.TextWrapAuto}})
 }
 Picture :: (session: Session, key: u64, bounds: Rectangle, path: string, alt: string) {
     unused ModernImage(session, Image.Props.{.key = key, .bounds = bounds, .asset_path = path,
         .fit = Image.ImageFit.ImageFitContain, .smooth = true, .alt_text = alt})
 }
 Action :: (session: Session, key: u64, bounds: Rectangle, label: string, disabled: bool = false, selected: bool = false) -> bool {
-    return Button.Draw(session, Button.Props.{.key = key, .id = cast(s32)key, .bounds = bounds, .label = Copy(label),
+    return UiButton.Button(.{.session = session, .props = Button.Props.{.key = key, .id = cast(s32)key, .bounds = bounds, .label = Copy(label),
         .disabled = disabled, .selected = selected, .fit_content = true,
         .tone = ifx selected then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
-        .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0
+        .emphasis = ButtonEmphasis.ButtonEmphasisSoft}})
 }
 IconAction :: (session: Session, key: u64, bounds: Rectangle, path: string, label: string) -> bool {
     Picture(session, key + 1, bounds, path, Copy(label))
-    return Button.Draw(session, Button.Props.{.key = key, .id = cast(s32)key, .bounds = bounds,
-        .label = Copy(label), .invisible = true}) != 0
+    return UiButton.Button(.{.session = session, .props = Button.Props.{.key = key, .id = cast(s32)key, .bounds = bounds,
+        .label = Copy(label), .invisible = true}})
 }
 #program_export
 TitleActions :: (session: Session, bounds: Rectangle) {
@@ -211,12 +218,14 @@ SkinName :: (id: s32) -> string {
     keys: [8]string = .["skin_default", "skin_ember", "skin_frost", "skin_berry", "skin_night", "skin_crystal", "skin_stone", "skin_gold"]
     return Copy(keys[id])
 }
-Card :: (session: Session, key: u64, bounds: Rectangle, selected: bool = false) {
-    palette := ShoveyPalette()
-    unused Box.Draw(session, Box.Props.{.key = key, .bounds = bounds, .radius = 16.0,
-        .fill = ColorFromPacked(palette.base),
-        .border = ColorFromPacked(ifx selected then palette.selected else palette.border)})
+PriceValue :: (coins: s32, dew: s64, digits: []u8) -> ShopUI.Price {
+    if coins > 0 { return ShopUI.Price.{.path = "assets/shovey/shop/coins.png", .label = Copy("coins"),
+        .amount = FormatInteger(cast(s64)coins, digits), .size = 16} }
+    if dew > 0 && DewFormat(dew, DewUnits, digits) { return ShopUI.Price.{.path = "assets/shovey/shop/dew.png",
+        .label = Copy("dew"), .amount = TextUntilNul(digits), .size = 16} }
+    return ShopUI.Price.{.path = "", .label = "", .amount = Copy("free"), .size = 15}
 }
+
 Confirmation :: (session: Session, bounds: Rectangle) {
     if confirm == 200 {
         Label(session, 61602, Rectangle.{bounds.x, bounds.y + 16.0, bounds.width, 100.0}, Localized("shovey_hint_pack"), 20, true)
@@ -248,21 +257,14 @@ Confirmation :: (session: Session, bounds: Rectangle) {
     if Action(session, 61611, Rectangle.{bounds.x, bounds.y + 256.0, bounds.width, 44.0}, "cancel") { confirm = 0; notice = "" }
 }
 Skins :: (session: Session, area: Rectangle, columns: s32) {
-    width := (area.width - cast(float32)(columns - 1) * 10.0) / cast(float32)columns
     for id: cast(s32)0..SHOP_SKIN_COUNT - 1 {
-        x := area.x + cast(float32)(id % columns) * (width + 10.0)
-        y := area.y + cast(float32)(id / columns) * 216.0
-        key := cast(u64)(62000 + id * 20)
         wearing := ShopSkin() == id
         owned := ShopAvailable(id)
-        Card(session, key, Rectangle.{x, y, width, 204.0}, wearing)
-        Picture(session, key + 1, Rectangle.{x + (width - 76.0) / 2.0, y + 8.0, 76.0, 76.0}, ShopSkinPath(id), SkinName(id))
-        Label(session, key + 2, Rectangle.{x + 4.0, y + 86.0, width - 8.0, 28.0}, SkinName(id), 17, true)
-        price := Rectangle.{x + 12.0, y + 120.0, width - 24.0, 28.0}
-        if owned { Label(session, key + 3, price, Copy(ifx id == 0 then "free" else "owned"), 14, true) }
-        else { Price(session, key + 3, price, ShopSkinCoins(id), ShopSkinDew(id)) }
-        if Action(session, key + 6, Rectangle.{x + 8.0, y + 156.0, width - 16.0, 40.0},
-            ifx wearing then "wearing" else ifx owned then "wear" else "buy", wearing, wearing) {
+        digits: [32]u8
+        price := ifx owned then ShopUI.Price.{.path = "", .label = "", .amount = Copy(ifx id == 0 then "free" else "owned"), .size = 14}
+            else PriceValue(ShopSkinCoins(id), ShopSkinDew(id), digits[:])
+        if ShopUI.SkinCard(session, area, columns, id, SkinName(id), ShopSkinPath(id), wearing, price,
+            Copy(ifx wearing then "wearing" else ifx owned then "wear" else "buy")) {
             notice = ""
             if owned { if !ShopSelect(id) { notice = "purchase_failed" } }
             else { confirm = id + 1; scroll = 0 }
@@ -271,33 +273,50 @@ Skins :: (session: Session, area: Rectangle, columns: s32) {
 }
 CoinPacks :: (session: Session, area: Rectangle) {
     for pack: cast(s32)1..3 {
-        key := cast(u64)(62400 + pack * 20)
-        y := area.y + cast(float32)(pack - 1) * 138.0
-        Card(session, key, Rectangle.{area.x, y, area.width, 126.0})
-        digits: [24]u8
-        Amount(session, key + 1, Rectangle.{area.x + 12.0, y + 10.0, area.width / 2.0 - 12.0, 32.0}, false,
-            FormatInteger(cast(s64)Products.ShoveyCoinPackCoins(pack), digits[:]))
-        Price(session, key + 3, Rectangle.{area.x + area.width / 2.0, y + 10.0, area.width / 2.0 - 12.0, 32.0}, 0, Products.ShoveyCoinPackPrice(pack))
-        if Action(session, key + 6, Rectangle.{area.x + 12.0, y + 66.0, area.width - 24.0, 44.0}, "buy") { confirm = pack + 100; scroll = 0; notice = "" }
+        coins_digits: [24]u8
+        price_digits: [32]u8
+        coins := PriceValue(Products.ShoveyCoinPackCoins(pack), 0, coins_digits[:])
+        price := PriceValue(0, Products.ShoveyCoinPackPrice(pack), price_digits[:])
+        if ShopUI.CoinPack(session, area, pack, coins, price, Copy("buy")) {
+            confirm = pack + 100; scroll = 0; notice = ""
+        }
     }
 }
 Chest :: (session: Session, area: Rectangle, today: s64, now: float64) {
     ready := DailyChestReady(today)
-    picture := Rectangle.{area.x + (area.width - 130.0) / 2.0, area.y, 130.0, 112.0}
-    if ready { ShoveyRewardGlow(session, 63010, picture, now) }
-    Picture(session, 63000, picture,
-        ifx ready then "assets/shovey/shop/chest-open.png" else "assets/shovey/shop/chest-closed.png", Copy("chest"))
-    if ready { ShoveyGoldSparkles(session,63040,picture,now) }
-    if ready {
-        digits: [24]u8
-        Amount(session, 63020, Rectangle.{area.x + (area.width - 88.0) / 2.0, area.y + 128.0, 88.0, 32.0}, false,
-            FormatInteger(cast(s64)DailyChestPlanCoins(DailyChestDay(today)), digits[:]))
-    }
-    if Action(session, 63002, Rectangle.{area.x, area.y + 180.0, area.width, 44.0}, ifx ready then "claim" else "chest_wait", !ready, ready) {
+    amount: ShopUI.Price
+    digits: [24]u8
+    if ready { amount = PriceValue(cast(s32)DailyChestPlanCoins(DailyChestDay(today)), 0, digits[:]) }
+    if ShopUI.DailyChest(session, area, ready, now, Copy("chest"), Copy(ifx ready then "claim" else "chest_wait"), amount) {
         if DailyChestClaim(today) { ShopSetEarnedCoins(DailyChestCoins()); notice = "claimed" }
         else { notice = "purchase_failed" }
     }
 }
+ShopContents :: (context: *ViewScopes.ShopContentsContext, panel: Scroll.ScrollResult) {
+    session := context.session
+    today := context.today
+    now := context.now
+    columns := context.columns
+    area := panel.content
+    if confirm != 0 { Confirmation(session, area) }
+    else if page == 2 { Chest(session, area, today, now) }
+    else if tab == 0 { Skins(session, area, columns) }
+    else if tab == 1 { CoinPacks(session, area) }
+    else if tab == 3 {
+        digits: [24]u8
+        Label(session, 62600, Rectangle.{area.x, area.y, area.width, 44.0}, Localized("shovey_hint_pack"), 20, true)
+        Label(session, 62601, Rectangle.{area.x, area.y + 50.0, area.width, 44.0}, FormatInteger(cast(s64)ShopHintBank(), digits[:]), 20, true)
+        Label(session, 62602, Rectangle.{area.x, area.y + 100.0, area.width, 80.0}, Localized("shovey_hint_loot"), 16, true)
+        Price(session, 62603, Rectangle.{area.x, area.y + 186.0, area.width, 30.0}, 30, 0)
+        if Action(session, 62610, Rectangle.{area.x, area.y + 230.0, area.width, 44.0}, "buy", ShopCoins() < 30) { confirm = 200 }
+    }
+    else {
+        if ShopUI.DewPane(session, area, Copy("dew"), TextUntilNul(dew_balance[:]), Copy("buy_dew")) {
+            unused AppService("entity.profile", "dew")
+        }
+    }
+}
+
 #program_export
 ShopFrame :: (session: Session, bounds: Rectangle, now: float64, today: s64) -> bool {
     if page == 0 { return false }
@@ -305,7 +324,7 @@ ShopFrame :: (session: Session, bounds: Rectangle, now: float64, today: s64) -> 
     unused WidgetPaletteUse(session, ShoveyPalette())
     defer { unused WidgetPaletteRestore(session) }
     palette := ShoveyPalette()
-    unused Box.Draw(session, Box.Props.{.key = cast(u64)61100, .bounds = bounds, .fill = ColorFromPacked(palette.background)})
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)61100, .bounds = bounds, .fill = ColorFromPacked(palette.background)}})
     digits: [24]u8
     if ShoveyHeaderBar(session, cast(u64)61190, bounds.x, bounds.y, bounds.width, SHOVEY_HEADER_HEIGHT,
         61101, Copy("back"), FormatInteger(cast(s64)ShopCoins(), digits[:]), Copy("coins"),
@@ -323,13 +342,9 @@ ShopFrame :: (session: Session, bounds: Rectangle, now: float64, today: s64) -> 
     x := bounds.x + (bounds.width - width) / 2.0
     top := bounds.y + 62.0
     if page == 1 {
-        tabs: [4]string = .["skins", "coins", "dew", "hints"]
-        for at: cast(s32)0..3 {
-            w := (width - 24.0) / 4.0
-            if Action(session, cast(u64)(61300 + at), Rectangle.{x + cast(float32)at * (w + 8.0), top, w, 40.0}, tabs[at], false, tab == at) {
-                tab = at; confirm = 0; scroll = 0; notice = ""
-            }
-        }
+        tabs: [4]string = .[Copy("skins"), Copy("coins"), Copy("dew"), Copy("hints")]
+        next := ShopUI.Tabs(session, Rectangle.{x, top, width, 40.0}, tabs[:], tab)
+        if next >= 0 { tab = next; confirm = 0; scroll = 0; notice = "" }
         top += 50.0
     }
     if notice != "" { Label(session, 61400, Rectangle.{x, top, width, 44.0}, Copy(notice), 14, true); top += 48.0 }
@@ -343,29 +358,9 @@ ShopFrame :: (session: Session, bounds: Rectangle, now: float64, today: s64) -> 
     else if tab == 2 { height = 270 }
     viewport_height := bounds.y + bounds.height - top - 8.0
     if viewport_height < 1.0 { return true }
-    panel := Scroll.Draw(session, Scroll.Props.{.key = cast(u64)61500, .bounds = Rectangle.{x, top, width, viewport_height},
-        .content_height = height, .scroll_offset = scroll})
-    scroll = panel.scroll_offset
-    if panel.opened {
-        area := panel.content
-        if confirm != 0 { Confirmation(session, area) }
-        else if page == 2 { Chest(session, area, today, now) }
-        else if tab == 0 { Skins(session, area, columns) }
-        else if tab == 1 { CoinPacks(session, area) }
-        else if tab == 3 {
-            digits: [24]u8
-            Label(session, 62600, Rectangle.{area.x, area.y, area.width, 44.0}, Localized("shovey_hint_pack"), 20, true)
-            Label(session, 62601, Rectangle.{area.x, area.y + 50.0, area.width, 44.0}, FormatInteger(cast(s64)ShopHintBank(), digits[:]), 20, true)
-            Label(session, 62602, Rectangle.{area.x, area.y + 100.0, area.width, 80.0}, Localized("shovey_hint_loot"), 16, true)
-            Price(session, 62603, Rectangle.{area.x, area.y + 186.0, area.width, 30.0}, 30, 0)
-            if Action(session, 62610, Rectangle.{area.x, area.y + 230.0, area.width, 44.0}, "buy", ShopCoins() < 30) { confirm = 200 }
-        }
-        else {
-            Picture(session, 62500, Rectangle.{area.x + (area.width - 108.0) / 2.0, area.y + 4.0, 108.0, 108.0}, "assets/shovey/shop/dew.png", Copy("dew"))
-            Label(session, 62501, Rectangle.{area.x, area.y + 118.0, area.width, 36.0}, TextUntilNul(dew_balance[:]), 24, true)
-            if Action(session, 62502, Rectangle.{area.x, area.y + 178.0, area.width, 44.0}, "buy_dew") { unused AppService("entity.profile", "dew") }
-        }
-        End(session)
-    }
+    view := ViewScopes.ShopContentsContext.{.session = session, .today = today, .now = now, .columns = columns}
+    ViewScopes.ShopContents(session, Scroll.Props.{.key = cast(u64)61500, .bounds = Rectangle.{x, top, width, viewport_height},
+        .content_height = height, .scroll_offset = scroll},
+        *scroll, *view, ShopContents)
     return true
 }

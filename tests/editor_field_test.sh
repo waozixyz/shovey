@@ -7,7 +7,7 @@ toolchain=${1:?usage: editor_field_test.sh TOOLCHAIN}
 cd "$root"
 work="$root/work/editor-field-test"
 mkdir -p "$work"
-set -- --project --root "$root/src" --module-path "$root/tests" \
+set -- --project --root "$root/src" --module-path "$root/tests" --module-path "$root/src/editor" \
  --bind-host editor_field_host
 native_test() {
     module=$1

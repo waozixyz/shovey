@@ -1,3 +1,5 @@
+CampaignUI :: #import "campaign_editor_ui";
+ViewScopes :: #import "view_scopes";
 // Classic's level editor for the machine that keeps the originals: all 175
 // places of the original game in order. A place
 // is a level in the game, or waits for a winnable layout and starts from the
@@ -17,6 +19,10 @@
 // N / P change place, U goes to the next waiting place, C checks now,
 // Ctrl+S saves, Tab plays. Play: arrows or WASD, Space throws, Z undoes,
 // R restarts, Tab goes back to editing.
+UiBox :: #import "kryon/tsx/box";
+UiButton :: #import "kryon/tsx/button";
+UiDropdown :: #import "kryon/tsx/dropdown";
+UiText :: #import "kryon/tsx/text";
 #import "std/c_string"
 #import "std/byte_text_linux"
 #import "std/file"
@@ -36,7 +42,7 @@ Image :: #import "kryon/image";
 Box :: #import "kryon/box";
 #import "kryon/tree"
 #import "kryon/test_driver"
-#import "kryon/tree_draw"
+#import "kryon/Frame"
 #import "kryon/tree_input"
 TileMap :: #import "kryon/tile_map";
 Scroll :: #import "kryon/scroll";
@@ -52,6 +58,7 @@ Dropdown :: #import "kryon/dropdown";
 #import, file "../../src/levels.zi";
 #import, file "../../src/reward_locations.zi";
 #import, file "../../src/world_map_view.zi";
+#import "world_map_model"
 
 sdl :: #system_library "SDL2";
 SetTitle :: (window: *void, title: *u8) #foreign sdl "SDL_SetWindowTitle";
@@ -993,8 +1000,8 @@ HighlightDifferences :: (grid: TileMap.TileMapResult, key: u64) {
         if !DifferenceAt(current, at) { continue }
         cell := TileMap.TileMapCell(grid, BoardDisplayIndex(at, boards_landscape))
         bounds := Rectangle.{cell.x + 1.0, cell.y + 1.0, cell.width - 2.0, cell.height - 2.0}
-        unused Box.Draw(session, Box.Props.{.key = key + cast(u64)at, .bounds = bounds,
-                .fill = Color.{238, 102, 158, 35}, .border = Color.{248, 118, 174, 255}})
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key + cast(u64)at, .bounds = bounds,
+                .fill = Color.{238, 102, 158, 35}, .border = Color.{248, 118, 174, 255}}})
     }
 }
 
@@ -2410,14 +2417,14 @@ StartWatch :: () {
 // ---------------------------------------------------------------- screen
 
 Caption :: (key: u64, bounds: Rectangle, text: string, font: s32 = 16) {
-    Text.Draw(session, Text.Props.{.key = key, .bounds = bounds, .text = text, .size = font,
+    UiText.Text(.{.session = session, .props = Text.Props.{.key = key, .bounds = bounds, .text = text, .size = font,
             .wrap = Text.Wrap.TextWrapAuto, .align = TextAlign.TextAlignStart,
-            .vertical_align = TextAlign.TextAlignCenter})
+            .vertical_align = TextAlign.TextAlignCenter}})
 }
 
 Control :: (id: s32, bounds: Rectangle, label: string, selected: bool = false, icon: string = "", picture: string = "") -> bool {
-    return Button.Draw(session, Button.Props.{.key = cast(u64)id, .id = id, .bounds = bounds, .label = label, .selected = selected, .icon_shape = icon, .image = Image.Props.{.asset_path = picture, .fit = Image.ImageFit.ImageFitContain}, .fit_content = true,
-            .tone = ifx selected then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}) != 0
+    return UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)id, .id = id, .bounds = bounds, .label = label, .selected = selected, .icon_shape = icon, .image = Image.Props.{.asset_path = picture, .fit = Image.ImageFit.ImageFitContain}, .fit_content = true,
+            .tone = ifx selected then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}})
 }
 
 Inside :: (bounds: Rectangle, x: float32, y: float32) -> bool {
@@ -2525,11 +2532,11 @@ SelectorScreen :: (area: Rectangle) {
         length: s32 = 0
         AppendPlace(cell_bytes[index * 16:index * 16 + 16], *length, place)
         border := ifx place == current then Color.{30, 30, 30, 255} else Color.{0, 0, 0, 40}
-        unused Box.Draw(session, Box.Props.{.key = cast(u64)(74000 + place), .bounds = bounds,
-                .fill = LevelCardColor(place), .border = border, .radius = 5.0})
-        if Button.Draw(session, Button.Props.{.key = cast(u64)(3000 + place), .id = 3000 + place, .bounds = bounds,
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)(74000 + place), .bounds = bounds,
+                .fill = LevelCardColor(place), .border = border, .radius = 5.0}})
+        if UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(3000 + place), .id = 3000 + place, .bounds = bounds,
                 .label = TextView(cell_bytes[index * 16:index * 16 + length]), .tone = ButtonTone.ButtonToneNeutral,
-                .emphasis = ButtonEmphasis.ButtonEmphasisGhost}) != 0 {
+                .emphasis = ButtonEmphasis.ButtonEmphasisGhost}}) {
             selector_pick = place
         }
     }
@@ -2654,6 +2661,36 @@ StatusText :: (show_solution: bool = true) -> string {
     return TextView(status_bytes[:length])
 }
 
+PaletteTiles :: (context: *ViewScopes.PaletteTilesContext, scrolled: Scroll.ScrollResult) {
+    area := context.area
+    tile_kinds := context.tile_kinds
+    tile_names := context.tile_names
+    eraser := context.eraser
+    count := context.count
+    row: s32 = 0
+    cell_width := (area.width - 16.0) / 3.0
+    for index: cast(s32)0..count - 1 {
+        kind := ifx palette_tab == 0 then tile_kinds[index] else palette_kinds[index]
+        if palette_tab == 1 && kind != 0 && (ShoveyTerrain(kind) || kind == 62) { continue }
+        name := ifx palette_tab == 0 then tile_names[index] else ifx kind == 0 then "Erase object" else ifx kind == 71 then "Crack" else palette_names[index]
+        brush := kind + (ifx palette_tab == 0 then 256 else ifx kind != 0 && ShoveyDecoration(kind) then 512 else 0)
+        if palette_tab == 0 && kind == 12 { row = ((row + 2) / 3) * 3 }
+        bounds := Rectangle.{scrolled.content.x + cast(float32)(row % 3) * cell_width,
+            scrolled.content.y + cast(float32)(row / 3) * 96.0, cell_width - 4.0, 92.0}
+        row += 1
+        if bounds.y + bounds.height < scrolled.viewport.y || bounds.y > scrolled.viewport.y + scrolled.viewport.height { continue }
+        sprite := ifx kind == 10 then SPRITE_PLAYER + BoardEngineDirection(1, boards_landscape) else PrivateSprite(kind)
+        picture := ifx kind == 0 && palette_tab != 0 then "" else OurTiles()[sprite]
+        if UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(70000 + index), .id = 70000 + index, .class_name = 9001,
+                .bounds = bounds, .label = name, .selected = selected == brush, .fit_content = true,
+                .icon_shape = ifx kind == 0 && palette_tab != 0 then eraser else "",
+                .image = Image.Props.{.asset_path = picture, .fit = Image.ImageFit.ImageFitContain},
+                .icon_placement = IconPlacement.IconPlacementAbove,
+                .tone = ifx selected == brush then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
+                .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { selected = brush }
+    }
+}
+
 Palette :: (area: Rectangle) {
     tabs: [2]string = .["Tiles", "Objects"]
     eraser := "S2rr:M5 19H19M7 15L15 7L19 11L13 17H9Z"
@@ -2673,33 +2710,10 @@ Palette :: (area: Rectangle) {
         if palette_tab == 0 && kind == 12 { visible_count = ((visible_count + 2) / 3) * 3 }
         visible_count += 1
     }
-    scrolled := Scroll.Draw(session, Scroll.Props.{.key = cast(u64)69500, .bounds = Rectangle.{area.x, area.y + 44.0, area.width, area.height - 44.0},
-            .content_height = ((visible_count + 2) / 3) * 96, .keep_scrollbar = true, .scroll_offset = palette_scroll[palette_tab]})
-    palette_scroll[palette_tab] = scrolled.scroll_offset
-    if !scrolled.opened { return }
-    row: s32 = 0
-    cell_width := (area.width - 16.0) / 3.0
-    for index: cast(s32)0..count - 1 {
-        kind := ifx palette_tab == 0 then tile_kinds[index] else palette_kinds[index]
-        if palette_tab == 1 && kind != 0 && (ShoveyTerrain(kind) || kind == 62) { continue }
-        name := ifx palette_tab == 0 then tile_names[index] else ifx kind == 0 then "Erase object" else ifx kind == 71 then "Crack" else palette_names[index]
-        brush := kind + (ifx palette_tab == 0 then 256 else ifx kind != 0 && ShoveyDecoration(kind) then 512 else 0)
-        if palette_tab == 0 && kind == 12 { row = ((row + 2) / 3) * 3 }
-        bounds := Rectangle.{scrolled.content.x + cast(float32)(row % 3) * cell_width,
-            scrolled.content.y + cast(float32)(row / 3) * 96.0, cell_width - 4.0, 92.0}
-        row += 1
-        if bounds.y + bounds.height < scrolled.viewport.y || bounds.y > scrolled.viewport.y + scrolled.viewport.height { continue }
-        sprite := ifx kind == 10 then SPRITE_PLAYER + BoardEngineDirection(1, boards_landscape) else PrivateSprite(kind)
-        picture := ifx kind == 0 && palette_tab != 0 then "" else OurTiles()[sprite]
-        if Button.Draw(session, Button.Props.{.key = cast(u64)(70000 + index), .id = 70000 + index, .class_name = 9001,
-                .bounds = bounds, .label = name, .selected = selected == brush, .fit_content = true,
-                .icon_shape = ifx kind == 0 && palette_tab != 0 then eraser else "",
-                .image = Image.Props.{.asset_path = picture, .fit = Image.ImageFit.ImageFitContain},
-                .icon_placement = IconPlacement.IconPlacementAbove,
-                .tone = ifx selected == brush then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
-                .emphasis = ButtonEmphasis.ButtonEmphasisFilled}) != 0 { selected = brush }
-    }
-    unused End(session)
+    view := ViewScopes.PaletteTilesContext.{.area = area, .tile_kinds = tile_kinds[:], .tile_names = tile_names[:], .eraser = eraser, .count = count}
+    ViewScopes.PaletteTiles(session, Scroll.Props.{.key = cast(u64)69500, .bounds = Rectangle.{area.x, area.y + 44.0, area.width, area.height - 44.0},
+        .content_height = ((visible_count + 2) / 3) * 96, .keep_scrollbar = true, .scroll_offset = palette_scroll[palette_tab]},
+        *palette_scroll[palette_tab], *view, PaletteTiles)
 }
 
 GLMMenu :: () {
@@ -2707,9 +2721,9 @@ GLMMenu :: () {
     options[0].label = "Modify"
     options[1].label = "Redesign"
     options[2].label = "Prettify"
-    choice := Dropdown.Draw(session, Dropdown.Props.{.key = 18, .id = 18,
+    choice := UiDropdown.Dropdown(.{.session = session, .props = Dropdown.Props.{.key = 18, .id = 18,
             .bounds = Rectangle.{180.0, 51.0, 122.0, 30.0}, .placeholder = "GLM", .selected_index = -1,
-            .disabled = playing || glm_busy || current == CHEST_PLACE}, options[:])
+            .disabled = playing || glm_busy || current == CHEST_PLACE}, .options = options[:]})
     glm_menu_open = choice.open
     if choice.changed { ModifyGLM(false, choice.selected_index) }
 }
@@ -2721,7 +2735,7 @@ Screen :: (viewport: Rectangle, key: s32, modifiers: s32) {
         selector_open = false
         selector_pick = 0
     }
-    unused Box.Draw(session, Box.Props.{.key = cast(u64)19990, .bounds = viewport, .fill = ColorFromPacked(cast(u32)SHOVEY_SLATE)})
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)19990, .bounds = viewport, .fill = ColorFromPacked(cast(u32)SHOVEY_SLATE)}})
     now := MonotonicMilliseconds()
     PollActions(now)
     FollowLevelFile(now)
@@ -2789,64 +2803,42 @@ Screen :: (viewport: Rectangle, key: s32, modifiers: s32) {
     } else {
         AppendText(title_bytes[:], *length, "Waiting: not in the game")
     }
-    // The title is the button for the full list of levels.
-    if Control(1, Rectangle.{8.0, 8.0, 334.0, 40.0}, TextView(title_bytes[:length])) { ToggleSelector() }
-    // The level list needs only its title, Update all and the status line;
-    // everything else acts on the open level.
+    if CampaignUI.LevelSelectorButton(session, TextView(title_bytes[:length])) { ToggleSelector() }
     if !selector_open {
-        // One row of controls: moving between places, play and check, then the
-        // fix queue and the board orientation.
-        bx: float32 = 350.0
-        if Control(2, Rectangle.{bx, 8.0, 88.0, 40.0}, "Previous") { Open(AdjacentPlace(current, -1)) }
-        bx += 96.0
-        if Control(3, Rectangle.{bx, 8.0, 64.0, 40.0}, "Next") { Open(AdjacentPlace(current, 1)) }
-        bx += 72.0
-        if Control(4, Rectangle.{bx, 8.0, 108.0, 40.0}, ifx playing then "Edit (Tab)" else "Play (Tab)") {
-            if playing { StopPlay() } else { StartPlay() }
-        }
-        bx += 116.0
-        if Control(5, Rectangle.{bx, 8.0, 104.0, 40.0}, "Check (C)") { StartCheck() }
-        bx += 112.0
-        if Control(6, Rectangle.{bx, 8.0, 112.0, 40.0}, "Watch route") { StartWatch() }
-        bx += 120.0
-        if Control(7, Rectangle.{bx, 8.0, 92.0, 40.0}, "Undo (Z)") { if playing { PlayUndo() } else { UndoEdit() } }
-        bx += 100.0
-        if Control(8, Rectangle.{bx, 8.0, 120.0, 40.0}, "Save (Ctrl+S)") { StartSave() }
-        bx += 128.0
-        if Control(13, Rectangle.{bx, 8.0, 136.0, 40.0}, "Next to fix (U)") { Open(NextWaiting()) }
-        bx += 144.0
-        if Control(14, Rectangle.{bx, 8.0, 168.0, 40.0}, ifx boards_landscape then "Rotate: portrait" else "Rotate: landscape") { RotateBoards() }
-        if Control(16, Rectangle.{8.0, 51.0, 80.0, 30.0}, "Redo (Y)") && !playing { RedoEdit() }
-        if Control(17, Rectangle.{94.0, 51.0, 80.0, 30.0}, "Reset") && !playing { ResetEdit() }
-        update := NeedsUpdate(current)
-        if Button.Draw(session, Button.Props.{.key = 19, .id = 19, .bounds = Rectangle.{308.0, 51.0, 100.0, 30.0},
-                .label = ifx update then "Update" else "Approve",
-                .selected = Approved(current), .disabled = ifx update then !UpdateAvailable() else !ApprovalAvailable()}) != 0 {
-            if update { UpdateEdit() } else { ApproveEdit() }
-        }
+        action := CampaignUI.EditingToolbar(session, playing, boards_landscape)
+        if action == 2 { Open(AdjacentPlace(current, -1)) }
+        else if action == 3 { Open(AdjacentPlace(current, 1)) }
+        else if action == 4 { if playing { StopPlay() } else { StartPlay() } }
+        else if action == 5 { StartCheck() }
+        else if action == 6 { StartWatch() }
+        else if action == 7 { if playing { PlayUndo() } else { UndoEdit() } }
+        else if action == 8 { StartSave() }
+        else if action == 13 { Open(NextWaiting()) }
+        else if action == 14 { RotateBoards() }
+
         differences: s32 = 0
         AppendText(diff_label[:], *differences, "Diff ")
         AppendNumber(diff_label[:], *differences, DifferenceCount(current))
-        if Button.Draw(session, Button.Props.{.key = 20, .id = 20, .bounds = Rectangle.{414.0, 51.0, 96.0, 30.0},
-                .label = TextView(diff_label[:differences]), .selected = diff_open,
-                .disabled = playing || !server_verified || !published_places[current - 1]}) != 0 { diff_open = !diff_open }
-        if NeedsRepair() && Button.Draw(session, Button.Props.{.key = 21, .id = 21, .bounds = Rectangle.{516.0, 51.0, 92.0, 30.0},
-                .label = ifx glm_busy && glm_repair then "Fixing…" else "Fix it",
-                .disabled = playing || glm_busy}) != 0 { ModifyGLM(true) }
+        update := NeedsUpdate(current)
+        review := CampaignUI.ReviewState.{.update = update, .approved = Approved(current),
+            .canPublish = ifx update then UpdateAvailable() else ApprovalAvailable(),
+            .diff = TextView(diff_label[:differences]), .diffOpen = diff_open,
+            .canDiff = !playing && server_verified && published_places[current - 1],
+            .needsRepair = NeedsRepair(), .repairing = glm_busy && glm_repair, .canRepair = !playing && !glm_busy}
+        action = CampaignUI.ReviewToolbar(session, review)
+        if action == 16 && !playing { RedoEdit() }
+        else if action == 17 && !playing { ResetEdit() }
+        else if action == 19 { if update { UpdateEdit() } else { ApproveEdit() } }
+        else if action == 20 { diff_open = !diff_open }
+        else if action == 21 { ModifyGLM(true) }
     }
-    if Button.Draw(session, Button.Props.{.key = 22, .id = 22,
-            .bounds = ifx selector_open then Rectangle.{350.0, 8.0, 120.0, 40.0} else Rectangle.{614.0, 51.0, 116.0, 30.0},
-            .label = "Update all",
-            .disabled = !server_configured || playing || glm_busy}) != 0 { UpdateAll() }
+    if CampaignUI.UpdateAllButton(session, selector_open, server_configured && !playing && !glm_busy) { UpdateAll() }
     if !selector_open {
-        if CancelAvailable() && Button.Draw(session, Button.Props.{.key = 25, .id = 25, .bounds = Rectangle.{742.0, 51.0, 136.0, 30.0},
-                .label = "Cancel approval"}) != 0 {
+        if CampaignUI.CancelApprovalButton(session, CancelAvailable()) {
             RunAction("cancel")
             ActionMessage("Approval cancelled")
         }
-        unused Box.Draw(session, Box.Props.{.key = 23, .bounds = Rectangle.{886.0, 51.0, 220.0, 30.0},
-                .fill = SolutionColor(), .radius = 4.0})
-        Caption(24, Rectangle.{894.0, 52.0, 204.0, 28.0}, SolutionText(), 14)
+        CampaignUI.Solution(session, SolutionColor(), SolutionText())
     }
     {
         status := StatusText(false)
@@ -2855,7 +2847,7 @@ Screen :: (viewport: Rectangle, key: s32, modifiers: s32) {
         if selector_open { status = TextView(publish_message[:publish_message_length]) }
         if glm_busy || action_message_length > 0 { status = TextView(action_message[:action_message_length]) }
         if level_update_pending { status = "New version ready · Edit to view" }
-        Caption(9, ifx selector_open then Rectangle.{482.0, 14.0, width - 494.0, 28.0} else Rectangle.{1118.0, 52.0, width - 1130.0, 28.0}, status, 14)
+        CampaignUI.Status(session, width, selector_open, status)
     }
 
     if selector_open {

@@ -1,3 +1,4 @@
+ViewScopes :: #import "view_scopes";
 Referral :: #import "entity/referral_native";
 Payment :: #import "entity/dew_play";
 ReferralLink :: #import "entity/referral_model";
@@ -126,16 +127,18 @@ EntityFrame :: (session: Session, viewport: Rectangle, key: s32, modifiers: s32)
     height := viewport.height - 32.0
     if width > 560.0 { width = 560.0 }
     if height > 720.0 { height = 720.0 }
-    modal := Modal.Draw(session, Modal.Props.{.key = cast(u64)49000, .id = 49000,
+    view := ViewScopes.EntityModalContext.{.session = session, .key = key, .modifiers = modifiers, .ok = true}
+    modal := ViewScopes.EntityModalContent(session, Modal.Props.{.key = cast(u64)49000, .id = 49000,
             .title = EntityTitle(entity_heading), .width = cast(s32)width, .height = cast(s32)height, .scale = 1.0,
-            .has_right_action = true, .right_label = EntityCopy("shovey_shop_back")})
+            .has_right_action = true, .right_label = EntityCopy("shovey_shop_back")}, *view, EntityModalContent)
+    if !modal.opened && (modal.dismissed || modal.right_clicked) { unused EntityBack() }
+    return view.ok
+}
+
+EntityModalContent :: (context: *ViewScopes.EntityModalContext, modal: Modal.ModalFrameResult) {
     if modal.dismissed || modal.right_clicked { unused EntityBack() }
-    if !modal.opened { return true }
-    input := TextFieldInputFor(key, modifiers, TypedTextTake(session, entity_typed[:]))
-    ok := EntityHostFrame(session, modal.layout.content, key, modifiers, input, false)
-    unused End(session)
-    if !ok { return false }
-    return true
+    input := TextFieldInputFor(context.key, context.modifiers, TypedTextTake(context.session, entity_typed[:]))
+    context.ok = EntityHostFrame(context.session, modal.layout.content, context.key, context.modifiers, input, false)
 }
 
 EntityPump :: () {

@@ -6,7 +6,7 @@ toolchain=${1:?usage: editor_sharing_test.sh TOOLCHAIN}
 cd "$root"
 work="$root/build/editor-sharing-test"
 mkdir -p "$work"
-"$toolchain/build/bin/ziran" bundle --project --root "$root/src" --module-path "$root/tests" \
+"$toolchain/build/bin/ziran" bundle --project --root "$root/src" --module-path "$root/tests" --module-path "$root/src/editor" \
  --bind editor_view:AppServiceHost=editor_sharing_behavior:FakeService \
  --bind editor_view:SaveAppRecordHost=editor_sharing_behavior:FakeSave \
  --bind editor_view:AppRecordHost=editor_sharing_behavior:FakeRecord \
@@ -19,7 +19,7 @@ result=$("$toolchain/build/bin/ziran" run "$work/sharing.zx")
 test "$result" = 42 || { echo "Editor sharing local test failed: $result" >&2; exit 1; }
 echo 'Editor sharing: real client lifecycle, owner cancellation, errors and accepted/rejected route proofs passed'
 
-"$toolchain/build/bin/ziran" build --project --target=c --no-main --root "$root/src" --module-path "$root/tests" \
+"$toolchain/build/bin/ziran" build --project --target=c --no-main --root "$root/src" --module-path "$root/tests" --module-path "$root/src/editor" \
  --bind editor_view:AppServiceHost=editor_sharing_behavior:FakeService \
  --bind editor_view:SaveAppRecordHost=editor_sharing_behavior:FakeSave \
  --bind editor_view:AppRecordHost=editor_sharing_behavior:FakeRecord \

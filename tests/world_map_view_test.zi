@@ -1,5 +1,6 @@
 #import "kryon/geometry"
 Map :: #import, file "../src/world_map_view.zi";
+Model :: #import "world_map_model";
 Layout :: #import, file "../src/world_map_layout.zi";
 Route :: #import, file "../src/world_map_progression.zi";
 
@@ -19,17 +20,17 @@ host_image_height :: (asset_path: string) -> s32 {
 #program_export
 main :: () -> s32 {
     {
-        drag := Map.WorldMapViewState.{.pointer_drag = true,.pointer_start = Vector2.{100.0,100.0},.pointer_last = Vector2.{100.0,100.0},.scroll_x = 300,.scroll_offset = 500,.last_click_place = 1}
+        drag := Model.WorldMapViewState.{.pointer_drag = true,.pointer_start = Vector2.{100.0,100.0},.pointer_last = Vector2.{100.0,100.0},.scroll_x = 300,.scroll_offset = 500,.last_click_place = 1}
         Map.WorldMapViewDrag(*drag, .{.x = 104.0,.y = 104.0,.down = true})
         if drag.pointer_moving || drag.scroll_x != 300 || drag.scroll_offset != 500 { return 81 }
         Map.WorldMapViewDrag(*drag, .{.x = 140.0,.y = 160.0,.released = true})
         if !drag.pointer_moving || drag.scroll_x != 260 || drag.scroll_offset != 440 || drag.last_click_place != 0 { return 82 }
-        cancelled := Map.WorldMapViewState.{.pointer_start = Vector2.{100.0,100.0},.pointer_last = Vector2.{100.0,100.0},.scroll_offset = 500}
+        cancelled := Model.WorldMapViewState.{.pointer_start = Vector2.{100.0,100.0},.pointer_last = Vector2.{100.0,100.0},.scroll_offset = 500}
         Map.WorldMapViewDrag(*cancelled, .{.x = 140.0,.y = 160.0,.released = true})
         if cancelled.pointer_moving || cancelled.scroll_offset != 500 { return 83 }
     }
     for orientation: cast(s32)0..1 {
-        props := Map.WorldMapViewProps.{.landscape = orientation == 1}
+        props := Model.WorldMapViewProps.{.landscape = orientation == 1}
         for size: cast(s32)0..2 {
             viewport := Rectangle.{0.0,0.0,320.0 + cast(float32)size * 320.0,600.0 + cast(float32)size * 120.0}
             width := Map.WorldMapViewFramingWidth(props,1,viewport)
@@ -46,8 +47,8 @@ main :: () -> s32 {
     {
         flags: [2]bool = .[true,false]
         shown: [2]bool = .[true,true]
-        props := Map.WorldMapViewProps.{.visible = shown[:],.available = flags[:],.now = 1.0}
-        state: Map.WorldMapViewState
+        props := Model.WorldMapViewProps.{.visible = shown[:],.available = flags[:],.now = 1.0}
+        state: Model.WorldMapViewState
         if Map.WorldMapViewClick(*state,props,1).activated != 0 || state.focused != 1 { return 53 }
         state.scroll_x = 120; state.scroll_offset = 340
         if state.reveal { return 77 }
@@ -65,7 +66,7 @@ main :: () -> s32 {
     {
         shown: [175]bool
         for i: cast(s32)0..174 { shown[i] = true }
-        props := Map.WorldMapViewProps.{.visible = shown[:]}
+        props := Model.WorldMapViewProps.{.visible = shown[:]}
         width: float32 = 390.0 * (320.0 / 1086.0) / Layout.WorldMapWorldZoom
         for place: cast(s32)1..175 {
             point := Map.WorldMapViewPositionFor(place,width,props)
@@ -76,7 +77,7 @@ main :: () -> s32 {
     {
         // Real screen scale: every pair of boards and secret rooms stays one
         // full 56px hit circle apart on portrait phones, tablets and desktops.
-        props := Map.WorldMapViewProps.{}
+        props := Model.WorldMapViewProps.{}
         widths: [8]float32 = .[320.0, 360.0, 375.0, 390.0, 412.0, 430.0, 600.0, 1080.0]
         for window: widths {
             width := Map.WorldMapViewFramingWidth(props,1,Rectangle.{0.0,0.0,window,844.0})
@@ -101,7 +102,7 @@ main :: () -> s32 {
     if Map.WorldMapViewHighlightRadius > 31.0 { return 72 }
     if Map.WorldMapViewTargetDiameter < 56.0 || Map.WorldMapViewCircleRadius < 24.0 { return 25 }
     for orientation: cast(s32)0..1 {
-        props := Map.WorldMapViewProps.{.landscape = orientation == 1}
+        props := Model.WorldMapViewProps.{.landscape = orientation == 1}
         for place: cast(s32)1..175 {
             a := Map.WorldMapViewPositionFor(place, 390.0, props)
             target := Map.WorldMapViewTargetBounds(a)
@@ -128,7 +129,7 @@ main :: () -> s32 {
     for orientation: cast(s32)0..1 {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true; available[place - 1] = true }
-        props := Map.WorldMapViewProps.{.visible = visible[:],.available = available[:],.landscape = orientation == 1}
+        props := Model.WorldMapViewProps.{.visible = visible[:],.available = available[:],.landscape = orientation == 1}
         viewport := ifx orientation == 0 then Rectangle.{0.0,0.0,390.0,844.0} else Rectangle.{0.0,0.0,960.0,600.0}
         for scenario: cast(s32)0..1 {
             focus: s32 = ifx scenario == 0 then 63 else 97
@@ -137,14 +138,14 @@ main :: () -> s32 {
                 edge := Route.WorldMapEdgeAt(index)
                 if edge.from_level == focus { edge_index = index + 1; break }
             }
-            settling := Map.WorldMapViewState.{.focused = focus,.wheel_edge = edge_index,
+            settling := Model.WorldMapViewState.{.focused = focus,.wheel_edge = edge_index,
                 .world_width = 300.0,.framing_place = 20,.viewport_width = viewport.width,.viewport_height = viewport.height}
             // The real production zoom-update path runs without keyboard,
             // wheel, drag or reveal. At the same road endpoint it must settle
             // to the same paired/usable-viewport framing as an explicit reveal.
             Map.WorldMapViewUpdateFraming(*settling,props,viewport)
             if settling.world_width == 300.0 || settling.focused != focus || settling.wheel_edge != edge_index { return 49 }
-            revealed := Map.WorldMapViewState.{.focused = focus}
+            revealed := Model.WorldMapViewState.{.focused = focus}
             Map.WorldMapViewReveal(*revealed,props,settling.world_width,viewport)
             if settling.scroll_x != revealed.scroll_x || settling.scroll_offset != revealed.scroll_offset { return 50 }
             point := Map.WorldMapViewPositionFor(focus,settling.world_width,props)
@@ -156,7 +157,7 @@ main :: () -> s32 {
         }
         // Garden fork 18 (arms 19-23 / 24-27, merge 28) and cave fork 63
         // (arms 64-70 / 71-72, merge 73), both through the right arm.
-        state := Map.WorldMapViewState.{.focused = 18}
+        state := Model.WorldMapViewState.{.focused = 18}
         state.wheel_branch[0] = 2
         state.wheel_branch[1] = 2
         distance: float32
@@ -179,7 +180,7 @@ main :: () -> s32 {
     }
     {
         ratings: [4]s32 = .[-1, 0, 2, 99]
-        props := Map.WorldMapViewProps.{.stars = ratings[:]}
+        props := Model.WorldMapViewProps.{.stars = ratings[:]}
         if Map.WorldMapViewStars(props,0) != 0 || Map.WorldMapViewStars(props,1) != 0 ||
         Map.WorldMapViewStars(props,3) != 2 || Map.WorldMapViewStars(props,4) != 3 || Map.WorldMapViewStars(props,5) != 0 { return 30 }
         buffer_a: [32]u8; buffer_b: [32]u8; buffer_c: [32]u8
@@ -195,7 +196,7 @@ main :: () -> s32 {
             visible: [1003]bool; available: [1003]bool
             for place: cast(s32)1..175 { visible[place - 1] = true }
             for place: cast(s32)1..frontier { available[place - 1] = true }
-            props := Map.WorldMapViewProps.{.visible = visible[:], .available = available[:], .landscape = size == 1}
+            props := Model.WorldMapViewProps.{.visible = visible[:], .available = available[:], .landscape = size == 1}
             expected := frontier + 3
             if expected > 175 { expected = 175 }
             if Map.WorldMapViewPublicLast(props) != expected { return 1 }
@@ -231,7 +232,7 @@ main :: () -> s32 {
                 point := Map.WorldMapViewPositionFor(place,width,props)
                 if point.x - 28.0 < extent.x || point.x + 28.0 > extent.x + extent.width || point.y - 64.0 < extent.y || point.y + 28.0 > extent.y + extent.height { print("extent failure place=% orientation=% point=%,% bounds=%,%,%,%\n",place,size,point.x,point.y,extent.x,extent.y,extent.width,extent.height); return 12 }
             }
-            state := Map.WorldMapViewState.{.focused = frontier}
+            state := Model.WorldMapViewState.{.focused = frontier}
             state.scroll_x = -999999; state.scroll_offset = 999999
             Map.WorldMapViewClampCamera(*state, extent, viewport, width, props)
             if state.focused != frontier || state.scroll_x < cast(s32)extent.x || state.scroll_offset > cast(s32)(extent.y + extent.height - Map.WorldMapViewCameraViewport(props,viewport).height) + 1 { return 13 }
@@ -245,7 +246,7 @@ main :: () -> s32 {
     {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true; available[place - 1] = true }
-        props := Map.WorldMapViewProps.{.visible = visible[:],.available = available[:],.landscape = true}
+        props := Model.WorldMapViewProps.{.visible = visible[:],.available = available[:],.landscape = true}
         viewport_widths: [2]float32 = .[640.0, 1280.0]
         for viewport_width: viewport_widths {
             viewport := Rectangle.{0.0,0.0,viewport_width,600.0}
@@ -253,7 +254,7 @@ main :: () -> s32 {
             extent := Map.WorldMapViewCameraBounds(props,width,viewport.height,viewport.width)
             first := Map.WorldMapViewPositionFor(1,width,props)
             last := Map.WorldMapViewPositionFor(175,width,props)
-            state := Map.WorldMapViewState.{.focused = 1}
+            state := Model.WorldMapViewState.{.focused = 1}
             state.scroll_x = -999999
             Map.WorldMapViewClampCamera(*state,extent,viewport,width,props)
             if first.x - cast(float32)state.scroll_x < viewport.width * 0.5 - 1.0 ||
@@ -265,7 +266,7 @@ main :: () -> s32 {
 
             // The last edge must keep moving on the first reverse notch,
             // including after the endpoint absorbed a large overscroll.
-            far := Map.WorldMapViewState.{.focused = 175}
+            far := Model.WorldMapViewState.{.focused = 175}
             Map.WorldMapViewReveal(*far,props,width,viewport)
             unused Map.WorldMapViewWheelMove(*far,props,width,last,100000.0)
             Map.WorldMapViewApplyPast(*far,extent,viewport,width,props)
@@ -274,7 +275,7 @@ main :: () -> s32 {
             framed := Map.WorldMapViewFramePoint(props,rail,width,viewport,175)
             if framed.x != rail.x || framed.y != rail.y || Map.WorldMapViewRouteDistance(rail,last) < 1.0 { return 90 }
             props.key_pressed = 269
-            state = Map.WorldMapViewState.{.focused = 1}
+            state = Model.WorldMapViewState.{.focused = 1}
             if Map.WorldMapViewKeyboard(*state,props,width,viewport.height).focused != 175 || !state.reveal { return 86 }
             Map.WorldMapViewReveal(*state,props,width,viewport)
             if state.focused != 175 || state.reveal { return 87 }
@@ -288,8 +289,8 @@ main :: () -> s32 {
     {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true; available[place - 1] = true }
-        props := Map.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
-        state := Map.WorldMapViewState.{.focused = 1}
+        props := Model.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
+        state := Model.WorldMapViewState.{.focused = 1}
         if Map.WorldMapViewSelect(*state,props,2).activated != 0 || state.focused != 2 { return 4 }
         props.key_pressed = 32
         if Map.WorldMapViewKeyboard(*state,props,390.0,844.0).activated != 2 { return 5 }
@@ -298,14 +299,14 @@ main :: () -> s32 {
             a := Map.WorldMapViewPositionFor(2,390.0,props)
             b := Map.WorldMapViewPositionFor(3,390.0,props)
             center := Vector2.{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5}
-            route_state := Map.WorldMapViewState.{.focused = 2}
+            route_state := Model.WorldMapViewState.{.focused = 2}
             moved := Map.WorldMapViewWheelMove(*route_state,props,390.0,center,20.0)
             back := Map.WorldMapViewWheelMove(*route_state,props,390.0,center,-20.0)
             if moved.x * moved.x + moved.y * moved.y < 100.0 || moved.x + back.x > 0.01 || moved.x + back.x < -0.01 ||
             moved.y + back.y > 0.01 || moved.y + back.y < -0.01 || route_state.focused != 2 { return 18 }
             // Perpendicular drag cannot leave the current rail. Along-road
             // drag advances it, and reversing retraces the same segment.
-            route_state = Map.WorldMapViewState.{.focused = 2, .wheel_edge = 2, .wheel_t = 0.5}
+            route_state = Model.WorldMapViewState.{.focused = 2, .wheel_edge = 2, .wheel_t = 0.5}
             tangent_a := Map.WorldMapViewRailSample(1, 0.495, 390.0, props.landscape)
             tangent_b := Map.WorldMapViewRailSample(1, 0.505, 390.0, props.landscape)
             dx := tangent_b.x - tangent_a.x; dy := tangent_b.y - tangent_a.y
@@ -328,7 +329,7 @@ main :: () -> s32 {
                 edge := Route.WorldMapEdgeAt(edge_index)
                 if edge.from_level == 17 && edge.to_level == 18 { incoming = edge_index + 1 }
             }
-            route_state = Map.WorldMapViewState.{.focused = 24, .wheel_edge = incoming, .wheel_t = 0.5}
+            route_state = Model.WorldMapViewState.{.focused = 24, .wheel_edge = incoming, .wheel_t = 0.5}
             // Cross the fork entry: the rest of the incoming rail and a short way along an arm.
             across := Map.WorldMapViewRailLength(incoming - 1,390.0,props.landscape) * 0.5 + 40.0
             moved = Map.WorldMapViewWheelMove(*route_state,props,390.0,center,across)
@@ -348,7 +349,7 @@ main :: () -> s32 {
                 viewport_for_fork := ifx orientation == 0 then Rectangle.{0.0,0.0,390.0,844.0} else Rectangle.{0.0,0.0,960.0,600.0}
                 framing_width := Map.WorldMapViewFramingWidth(props,fork.entry,viewport_for_fork)
                 if framing_width < 390.0 * Map.WorldMapViewNativeScale(props,viewport_for_fork) / Layout.WorldMapWorldZoom - 0.01 || framing_width >= 390.0 || Map.WorldMapViewFramingWidth(props,1,viewport_for_fork) != framing_width { return 39 }
-                framed := Map.WorldMapViewState.{.focused = fork.entry}
+                framed := Model.WorldMapViewState.{.focused = fork.entry}
                 Map.WorldMapViewReveal(*framed,props,framing_width,viewport_for_fork)
                 // The merged painting has wider forks. When a fork group
                 // exceeds the viewport, selecting either arm must reveal it.
@@ -366,7 +367,7 @@ main :: () -> s32 {
                 // forward notch entered an area with a different zoom cap.
                 for side: cast(s32)-1..1 {
                     if side == 0 { continue }
-                    moving := Map.WorldMapViewState.{.focused = fork.entry}
+                    moving := Model.WorldMapViewState.{.focused = fork.entry}
                     original := Map.WorldMapViewPositionFor(fork.entry,390.0,props)
                     unused Map.WorldMapViewWheelMove(*moving,props,framing_width,original,
                         Map.WorldMapViewWheelDistance(framing_width,1.0),side)
@@ -385,7 +386,7 @@ main :: () -> s32 {
                 for side: cast(s32)-1..1 {
                     if side == 0 { continue }
                     expected := ifx (side < 0) == (left_point.x <= right_point.x) then fork.left else fork.right
-                    cursor_state := Map.WorldMapViewState.{.focused = fork.entry}
+                    cursor_state := Model.WorldMapViewState.{.focused = fork.entry}
                     unused Map.WorldMapViewWheelMove(*cursor_state,props,390.0,center,10.0,side)
                     edge := Route.WorldMapEdgeAt(cursor_state.wheel_edge - 1)
                     if edge.from_level != fork.entry || edge.to_level != expected || cursor_state.focused != fork.entry { return 34 }
@@ -397,7 +398,7 @@ main :: () -> s32 {
                     if Route.WorldMapEdgeAt(cursor_state.wheel_edge - 1).to_level == expected { return 36 }
                     // Reverse from a merge remembers the arm just traversed,
                     // even when one event passes its complete chain of edges.
-                    cursor_state = Map.WorldMapViewState.{.focused = fork.entry}
+                    cursor_state = Model.WorldMapViewState.{.focused = fork.entry}
                     distance: float32 = 10.0
                     branch := Map.WorldMapViewBranch(fork,expected)
                     for edge_index: cast(s32)0..Route.WORLD_MAP_EDGE_COUNT - 1 {
@@ -425,7 +426,7 @@ main :: () -> s32 {
         }
     }
     for orientation: cast(s32)0..1 {
-        props := Map.WorldMapViewProps.{.landscape = orientation == 1}
+        props := Model.WorldMapViewProps.{.landscape = orientation == 1}
         viewport := ifx orientation == 0 then Rectangle.{0.0,0.0,390.0,844.0} else Rectangle.{0.0,0.0,960.0,600.0}
         // Roomy native roads use the measured scale while dense neighbors
         // retain a local safety cap. Full viewport painting remains covered.
@@ -454,8 +455,8 @@ main :: () -> s32 {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true }
         available[9] = true
-        props := Map.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
-        state := Map.WorldMapViewState.{.focused = 10}
+        props := Model.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
+        state := Model.WorldMapViewState.{.focused = 10}
         unused Map.WorldMapViewWheelMove(*state,props,390.0,Vector2.{},10000.0,1)
         edge := Route.WorldMapEdgeAt(state.wheel_edge - 1)
         // The whole map browses at any progress; unfound rooms stay hidden.
@@ -468,8 +469,8 @@ main :: () -> s32 {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true }
         available[0] = true
-        props := Map.WorldMapViewProps.{.visible = visible[:], .available = available[:], .key_pressed = 87}
-        state := Map.WorldMapViewState.{.focused = 1}
+        props := Model.WorldMapViewProps.{.visible = visible[:], .available = available[:], .key_pressed = 87}
+        state := Model.WorldMapViewState.{.focused = 1}
         if Map.WorldMapViewSelect(*state,props,2).activated != 0 || state.focused != 1 { return 8 }
         unused Map.WorldMapViewKeyboard(*state,props,390.0,844.0)
         if state.focused != 1 { return 9 }
@@ -480,7 +481,7 @@ main :: () -> s32 {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true }
         available[16] = true
-        props := Map.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
+        props := Model.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
         if !Map.WorldMapViewBrowsable(props,18) || !Map.WorldMapViewBrowsable(props,19) ||
         !Map.WorldMapViewBrowsable(props,20) || !Map.WorldMapViewBrowsable(props,21) { return 19 }
     }
@@ -488,7 +489,7 @@ main :: () -> s32 {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true }
         visible[1001] = true; available[0] = true; available[1001] = true
-        props := Map.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
+        props := Model.WorldMapViewProps.{.visible = visible[:], .available = available[:]}
         if Map.WorldMapViewPublicLast(props) != 4 || !Map.WorldMapViewBrowsable(props,1002) || !Map.WorldMapViewBrowsable(props,5) ||
         Map.WorldMapViewBrowsable(props,1001) || Map.WorldMapViewBrowsable(props,1003) { return 17 }
     }
@@ -498,8 +499,8 @@ main :: () -> s32 {
         visible: [1003]bool; available: [1003]bool
         for place: cast(s32)1..175 { visible[place - 1] = true }
         available[0] = true
-        props := Map.WorldMapViewProps.{.visible = visible[:], .available = available[:], .landscape = orientation == 1}
-        state := Map.WorldMapViewState.{.focused = 1}
+        props := Model.WorldMapViewProps.{.visible = visible[:], .available = available[:], .landscape = orientation == 1}
+        state := Model.WorldMapViewState.{.focused = 1}
         if Map.WorldMapViewWheelMove(*state,props,390.0,Vector2.{},-50.0).x != 0.0 || state.wheel_past != -50.0 { return 61 }
         unused Map.WorldMapViewWheelMove(*state,props,390.0,Vector2.{},-25.0)
         if state.wheel_past != -75.0 || state.focused != 1 { return 62 }
@@ -507,7 +508,7 @@ main :: () -> s32 {
         if state.wheel_past != -15.0 || back.x != 0.0 || back.y != 0.0 { return 63 }
         along := Map.WorldMapViewWheelMove(*state,props,390.0,Vector2.{},35.0)
         if state.wheel_past != 0.0 || along.x * along.x + along.y * along.y < 100.0 { return 64 }
-        far := Map.WorldMapViewState.{.focused = 175}
+        far := Model.WorldMapViewState.{.focused = 175}
         unused Map.WorldMapViewWheelMove(*far,props,390.0,Vector2.{},40.0)
         if far.wheel_past != 40.0 { return 65 }
         // The painting's edge absorbs the rest, so one reverse notch responds.
@@ -515,7 +516,7 @@ main :: () -> s32 {
         if !props.landscape { viewport = Rectangle.{0.0,0.0,390.0,844.0} }
         width := Map.WorldMapViewFramingWidth(props,1,viewport)
         extent := Map.WorldMapViewCameraBounds(props,width,viewport.height,viewport.width)
-        edge := Map.WorldMapViewState.{.focused = 1}
+        edge := Model.WorldMapViewState.{.focused = 1}
         Map.WorldMapViewReveal(*edge,props,width,viewport)
         unused Map.WorldMapViewWheelMove(*edge,props,width,Vector2.{},-100000.0)
         Map.WorldMapViewApplyPast(*edge,extent,viewport,width,props)
@@ -524,7 +525,7 @@ main :: () -> s32 {
         if !props.landscape && edge.scroll_offset != Map.WorldMapViewClampAxis(1000000,extent.y,extent.height,camera.height) { return 67 }
         if edge.wheel_past < -100000.0 + 1.0 { return 68 }
         // A drag first spends its slop past the end, then pans.
-        dragged := Map.WorldMapViewState.{.focused = 1}
+        dragged := Model.WorldMapViewState.{.focused = 1}
         unused Map.WorldMapViewRailDrag(*dragged,props,390.0,Vector2.{},Vector2.{})
         tangent_a := Map.WorldMapViewRailSample(dragged.wheel_edge - 1, dragged.wheel_t - 0.005, 390.0, props.landscape)
         tangent_b := Map.WorldMapViewRailSample(dragged.wheel_edge - 1, dragged.wheel_t + 0.005, 390.0, props.landscape)

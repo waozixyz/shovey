@@ -10,6 +10,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+LOCK = [] if (ROOT / 'ziran.local.toml').exists() else ['--locked']
 WORK = ROOT / 'work/public-editor-create-only'
 subprocess.run(['git', 'check-ignore', '-q', str(WORK)], cwd=ROOT, check=True)
 WORK.mkdir(parents=True, exist_ok=True)
@@ -19,11 +20,12 @@ os.environ['TMPDIR'] = str(WORK / 'tmp')
 os.environ['ZIRAN_NATIVE_DIR'] = str(WORK / 'native')
 
 def package(name):
-    return Path(subprocess.check_output([ROOT / 'scripts/ziran.sh', 'pkg', 'path', name], cwd=ROOT, text=True).strip())
+    return Path(subprocess.check_output([ROOT / 'scripts/ziran.sh', 'pkg', 'path', name, *LOCK], cwd=ROOT, text=True).strip())
 
 def build():
     toolchain = package('ziran')
-    modules = ['--module-path', str(WORK / 'generated')]
+    modules = ['--module-path', str(WORK / 'generated'), '--module-path', str(ROOT / 'src/editor'),
+               '--module-path', str(ROOT / 'tests')]
     sys.path.insert(0, str(ROOT / 'scripts'))
     spec = importlib.util.spec_from_file_location('bundler', ROOT / 'scripts/build-bundles.py')
     bundler = importlib.util.module_from_spec(spec)
@@ -49,7 +51,7 @@ def build():
         binds += ['--bind', f'editor_view:{name}=public_editor_ui_host:Fake{fake}']
     output = WORK / 'c'
     shutil.rmtree(output, ignore_errors=True)
-    subprocess.run([toolchain / 'build/bin/ziran', 'build', '--project', '--locked', '--define', 'KRYON_TEST_DRIVER', '--target=c', '--no-main', '--root', ROOT,
+    subprocess.run([toolchain / 'build/bin/ziran', 'build', '--project', *LOCK, '--define', 'KRYON_TEST_DRIVER', '--target=c', '--no-main', '--root', ROOT / 'src',
                     *modules, *binds, '--entry', 'public_editor_ui_host:RunPublicEditor',
                     '-o', output, ROOT / 'tests/public_editor_ui_host.zi'], cwd=ROOT, check=True)
     (output / 'main.c').write_text('#include \"public_editor_ui_host.h\"\nint main(void) { return RunPublicEditor(); }\n')

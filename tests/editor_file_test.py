@@ -36,14 +36,16 @@ assert sum(bool(x['in_game']) for x in boards) == 175
 # Compile a non-GUI harness against the actual generated editor code. It edits
 # one byte of the variant and invokes the same writer used by StartSave.
 c = work / 'parser_test.c'
-c.write_text('''#include "tools/editor/editor.h"\n#include <assert.h>\n#include <stdio.h>\n#include <stdlib.h>\n#undef main\nint main(int argc, char **argv) {\n FILE *f=fopen(argv[1],"rb"); assert(f); fseek(f,0,SEEK_END); long n=ftell(f); rewind(f); char *p=malloc(n); assert(fread(p,1,n,f)==n); fclose(f);\n assert(editor_ReadLevelFile((String){p,n}));\n String before=editor_LevelFileText(); assert(before.length==n && !memcmp(before.data,p,n));\n int idx=atoi(argv[3]); file_insert=atoi(argv[4]); file_dirty=idx;\n if(file_insert) { if(idx==file_count) memcpy(file_boards+idx*HEX,file_boards+(idx-1)*HEX,HEX); for(int i=file_count;i>idx;i--) { memcpy(file_boards+i*HEX,file_boards+(i-1)*HEX,HEX); file_route_start[i]=file_route_start[i-1]; file_route_length[i]=file_route_length[i-1]; } file_count++; }\n file_boards[idx*HEX] = file_boards[idx*HEX]=='0' ? '1' : '0';\n file_route_start[idx]=file_routes_used; file_route_length[idx]=1; file_routes[file_routes_used++]='2';\n String out=editor_LevelFileText(); f=fopen(argv[2],"wb"); assert(f); assert(fwrite(out.data,1,out.length,f)==out.length); fclose(f); free(p); return 0; }\n''')
+c.write_text('''#define main shovey_editor_main\n#include "editor.c"\n#undef main\n#include <assert.h>\n#include <stdio.h>\n#include <stdlib.h>\nint main(int argc, char **argv) {\n FILE *f=fopen(argv[1],"rb"); assert(f); fseek(f,0,SEEK_END); long n=ftell(f); rewind(f); char *p=malloc(n); assert(fread(p,1,n,f)==n); fclose(f);\n assert(editor_ReadLevelFile((String){p,n}));\n String before=editor_LevelFileText(); assert(before.length==n && !memcmp(before.data,p,n));\n int idx=atoi(argv[3]); file_insert=atoi(argv[4]); file_dirty=idx;\n if(file_insert) { if(idx==file_count) memcpy(file_boards+idx*HEX,file_boards+(idx-1)*HEX,HEX); for(int i=file_count;i>idx;i--) { memcpy(file_boards+i*HEX,file_boards+(i-1)*HEX,HEX); file_route_start[i]=file_route_start[i-1]; file_route_length[i]=file_route_length[i-1]; } file_count++; }\n file_boards[idx*HEX] = file_boards[idx*HEX]=='0' ? '1' : '0';\n file_route_start[idx]=file_routes_used; file_route_length[idx]=1; file_routes[file_routes_used++]='2';\n String out=editor_LevelFileText(); f=fopen(argv[2],"wb"); assert(f); assert(fwrite(out.data,1,out.length,f)==out.length); fclose(f); free(p); return 0; }\n''')
 # Local package overrides replace the lock, as in the Makefile and scripts/player.py.
 lock = [] if (root / 'ziran.local.toml').exists() else ['--locked']
-toolchain = Path(subprocess.check_output([str(root / 'scripts/ziran.sh'), 'pkg', 'path', 'ziran', *lock], cwd=root, text=True).strip())
+toolchain = Path(os.environ.get('ZIRAN_TOOLCHAIN') or subprocess.check_output(
+    [str(root / 'scripts/ziran.sh'), 'pkg', 'path', 'ziran', *lock], cwd=root, text=True).strip())
 generated = root / 'build/private-editor/c'
-cmd = [os.environ.get('CC','cc'), '-std=c11', '-O2', '-ffunction-sections', '-fdata-sections', '-Dmain=shovey_editor_main', '-include', 'string.h', '-I'+str(toolchain/'include'), '-I'+str(generated)]
+cmd = [os.environ.get('CC','cc'), '-std=c11', '-O2', '-ffunction-sections', '-fdata-sections', '-include', 'string.h', '-I'+str(toolchain/'include'), '-I'+str(generated)]
 for folder in sorted({p.parent for p in generated.rglob('*.h')}): cmd += ['-iquote',str(folder)]
-cmd += [str(p) for p in generated.rglob('*.c')] + [str(c),str(root/'build/ziran/libziran.a'),'-Wl,--gc-sections']
+editor_source, = generated.rglob('editor.c')
+cmd += [str(p) for p in generated.rglob('*.c') if p != editor_source] + [str(c),str(root/'build/ziran/libziran.a'),'-Wl,--gc-sections']
 cmd += shlex.split(subprocess.check_output(['pkg-config','--libs','sdl2','cairo','freetype2','fontconfig','pangocairo'],text=True)) + ['-lm','-lpthread','-o',str(work/'parser-test')]
 subprocess.run(cmd,cwd=root,check=True)
 output=work/'edited.json'

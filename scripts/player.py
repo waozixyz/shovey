@@ -341,7 +341,7 @@ def build_games(apps):
         (compiler_generated / 'translations.zi').write_text(code)
         bundle = games / (name + '.zx')
         source = ROOT / descriptor['source']
-        run([ziran(), 'bundle', '--project', *lock(), '--root', source.parent,
+        run([ziran(), 'bundle', '--project', *lock(), '--root', ROOT / 'src',
              '--module-path', compiler_generated, '--module-path', ROOT / 'src/editor', '--module-path', ROOT / 'src/solver',
              *(['--module-path', source.parent] if app.get('private') else []),
              *[flag for define in defines for flag in ('--define', define)],

@@ -1,5 +1,7 @@
 // Shovey's artwork shares one texture across portrait, landscape and skins.
 // Keep the public source PNG names for editing and offline previews.
+UiBox :: #import "kryon/tsx/box";
+UiImage :: #import "kryon/tsx/image";
 #import "kryon/session"
 #import "kryon/geometry"
 #import "kryon/tree"
@@ -52,7 +54,7 @@ ModernImage :: (session: Session, image: Image.Props) {
             slot = (slot + 1) % atlas_hash_capacity
         }
     }
-    Image.Draw(session, image)
+    UiImage.Image(.{.session = session, .props = image})
 }
 
 // Compose the existing TileMap layout using source rectangles in one atlas.
@@ -63,7 +65,7 @@ ModernTiles :: (session: Session, props: TileMap.Props, location := #caller_loca
     props.bounds = TreePlaceAhead(session, props.bounds)
     grid := TileMap.TileMapFit(props.bounds, props.columns, props.rows, props.pixel_snap)
     if grid.cell <= 0.0 { return grid }
-    if props.fill.a != 0 { unused Box.Draw(session, Box.Props.{.key = props.key, .bounds = grid.board, .fill = props.fill}) }
+    if props.fill.a != 0 { unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = props.key, .bounds = grid.board, .fill = props.fill}}) }
     cells := props.columns * props.rows
     for layer: cast(s32)0..props.layer_count - 1 {
         for at: cast(s32)0..cells - 1 {

@@ -121,7 +121,7 @@ def build(toolchain, kryon, apps, mingcute):
         source = ROOT / descriptor['source']
         subprocess.run([
             str(toolchain / 'build/bin/ziran'), 'bundle', '--project', *lock_flags,
-            '--root', str(source.parent),
+            '--root', str(ROOT / 'src'),
             '--module-path', str(compiler_generated),
             '--module-path', str(ROOT / 'src/editor'),
             '--module-path', str(ROOT / 'src/solver'),

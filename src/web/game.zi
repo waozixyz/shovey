@@ -1,11 +1,14 @@
 // A game, ready to play, on the shared standalone browser host. Like Arcade's
 // library, the page opens on one cover per app, and each cover opens its app.
+TitleUI :: #import "title_ui";
 #import "kryon/app_context"
 #import "kryon/app_protocol"
 #import "kryon/app_mini"
 using Canvas :: #import "kryon/Canvas";
 #import "kryon/geometry"
 Carousel :: #import "kryon/carousel";
+Wallet :: #import, file "../shop_state.zi";
+#import "number_text"
 
 Button :: #import "kryon/button";
 #import "kryon/control_props"
@@ -19,7 +22,7 @@ Book :: #import, file "../collectible_book.zi";
 
 web_covers: Carousel.CarouselState;
 // Classic and the editor, with the cover art apps.json declares for them.
-WebCovers :: () {
+WebCovers :: (today: s64) {
     page := ReadAppUiHost()
     width := cast(float32)page.width
     top := cast(float32)page.top
@@ -33,11 +36,16 @@ WebCovers :: () {
         .portrait = "assets/shovey/editor-portrait.png", .landscape = "assets/shovey/editor-landscape.png",
         .logo = "assets/covers/shovey-editor-logo.png", .action = AppLocaleHost("shovey_open")}
     ]
-    entered := Carousel.Draw(page.session, Carousel.Props.{.key = cast(u64)20210,
-            .logo_max_width = ifx width < 600.0 then width * 0.58 else 360.0, .logo_top = 120.0,
-            .bounds = Rectangle.{0.0, top, width, bottom - top}, .now = page.now, .key_pressed = AppKeyHost(),
-            .dark = true, .label = AppLocaleHost("shovey_title_art"), .previous_label = AppLocaleHost("shovey_page_previous"),
-            .next_label = AppLocaleHost("shovey_page_next")}, items[:], *web_covers)
+    labels := TitleUI.CoverLabels.{.shop = AppLocaleHost("shovey_shop_shop"), .chest = AppLocaleHost("shovey_shop_chest"),
+        .book = AppLocaleHost("shovey_book"), .coins = AppLocaleHost("shovey_shop_coins"), .dew = AppLocaleHost("shovey_shop_dew"),
+        .profile = AppLocaleHost("shovey_shop_profile"), .leaderboard = AppLocaleHost("shovey_shop_leaderboard")}
+    digits: [24]u8
+    profile := AppSupports("entity.profile")
+    input := TitleUI.WebCover(page.session, Rectangle.{0.0, top, width, bottom - top}, items[:], *web_covers,
+        page.now, AppKeyHost(), AppLocaleHost("shovey_page_previous"), AppLocaleHost("shovey_page_next"), labels,
+        ShopUI.ChestReady(today), FormatInteger(cast(s64)Wallet.ShopCoins(), digits[:]), ShopUI.DewText(),
+        profile, ShopUI.SignedIn(), ifx profile then ShopUI.SkinPath() else "")
+    entered := input.entered
     if entered == 0 || entered == 1 {
         web_covers_open = false
         web_editor_open = entered == 1
@@ -46,14 +54,11 @@ WebCovers :: () {
             selector_from_cover = true
         }
     }
-    ShopUI.CoverActions(page.session, Rectangle.{12.0, top + 12.0, width - 128.0, 104.0})
-    if Book.BookCoverAction(page.session, 20404, Rectangle.{64.0, top + 72.0, 44.0, 44.0}) { Book.BookOpen() }
-    if AppSupports("entity.profile") {
-        if ShopUI.IconAction(page.session, 20400, Rectangle.{width - 104.0, top + 12.0, 44.0, 44.0},
-            ShopUI.SkinPath(), "profile") { unused AppService("entity.profile", "open") }
-        if ShopUI.SignedIn() && ShopUI.IconAction(page.session, 20402, Rectangle.{width - 56.0, top + 12.0, 44.0, 44.0},
-            "assets/shovey/shop/trophy.png", "leaderboard") { unused AppService("entity.profile", "leaderboard") }
-    }
+    if input.controls.shop { ShopUI.Open(1) }
+    if input.controls.chest { ShopUI.Open(2) }
+    if input.controls.book { Book.BookOpen() }
+    if input.controls.profile { unused AppService("entity.profile", "open") }
+    if input.controls.leaderboard { unused AppService("entity.profile", "leaderboard") }
 }
 
 #program_export
@@ -81,7 +86,7 @@ Main :: () -> s64 {
             } else if ShopUI.IsOpen() {
                 unused ShoveyShopFrame(page.session, Rectangle.{0.0, cast(float32)page.top,
                     cast(float32)page.width, cast(float32)(page.height - page.top - page.bottom)}, page.now, today)
-            } else { WebCovers() }
+            } else { WebCovers(today) }
         }
         else if web_editor_open { EditorFrame("en") }
         else { ShoveyFrame() }

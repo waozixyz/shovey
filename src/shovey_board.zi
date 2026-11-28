@@ -1,3 +1,5 @@
+UiBox :: #import "kryon/tsx/box";
+UiSvgIcon :: #import "kryon/tsx/svg_icon";
 #import, file "sprite_atlas.zi";
 #import, file "sprite_atlas_data.zi";
 // Classic's board as a Kryon TileMap: floor under pieces, the ground, the
@@ -224,23 +226,23 @@ ChargeEffects :: (session: Session, key: u64, cell: Rectangle, progress: float32
     cy := cell.y + size * 0.5
     fade := 1.0 - progress
     glow := size * (1.2 + progress * 0.6)
-    unused Box.Draw(session, Box.Props.{.key = WidgetPartKey(key, 1),
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = WidgetPartKey(key, 1),
             .bounds = Rectangle.{cx - glow / 2.0, cy - glow / 2.0, glow, glow},
             .fill = Color.{255, 248, 180, cast(u8)(140.0 * fade * fade)},
-            .border = Color.{135, 235, 255, cast(u8)(230.0 * fade)}, .radius = glow / 2.0})
+            .border = Color.{135, 235, 255, cast(u8)(230.0 * fade)}, .radius = glow / 2.0}})
     for spark: cast(s32)0..5 {
         angle := cast(float64)spark * 1.047197551 + cast(float64)progress * 1.2
         reach := size * (0.4 + progress * 0.55)
         spark_size := size * (0.16 + fade * 0.3)
         sx := cx + cast(float32)Math.Cos(angle) * reach
         sy := cy + cast(float32)Math.Sin(angle) * reach
-        SvgIcon.Draw(session, SvgIcon.Props.{.bounds = Rectangle.{sx - spark_size / 2.0, sy - spark_size / 2.0, spark_size, spark_size},
-                .shape = SHOCK_SPARK, .color = Color.{185, 245, 255, cast(u8)(255.0 * fade)}})
+        UiSvgIcon.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{sx - spark_size / 2.0, sy - spark_size / 2.0, spark_size, spark_size},
+                .shape = SHOCK_SPARK, .color = Color.{185, 245, 255, cast(u8)(255.0 * fade)}}})
     }
     if progress < 0.4 {
         bolt_size := size * 0.7
-        SvgIcon.Draw(session, SvgIcon.Props.{.bounds = Rectangle.{cx - bolt_size / 2.0, cell.y - size * (0.35 + progress * 0.4), bolt_size, bolt_size},
-                .shape = SHOCK_BOLT, .color = Color.{255, 245, 145, cast(u8)(255.0 * (1.0 - progress / 0.4))}})
+        UiSvgIcon.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{cx - bolt_size / 2.0, cell.y - size * (0.35 + progress * 0.4), bolt_size, bolt_size},
+                .shape = SHOCK_BOLT, .color = Color.{255, 245, 145, cast(u8)(255.0 * (1.0 - progress / 0.4))}}})
     }
 }
 
@@ -269,11 +271,11 @@ ShockEffects :: (session: Session, key: u64, cell: Rectangle, progress: float32,
         // The bolt comes down from two cells above, as two stacked bolts.
         fade := 1.0 - progress / 0.18
         bolt := Color.{255, 240, 140, cast(u8)(255.0 * fade)}
-        SvgIcon.Draw(session, SvgIcon.Props.{.bounds = Rectangle.{cell.x, cell.y - size * 2.0, size, size}, .shape = SHOCK_BOLT, .color = bolt})
-        SvgIcon.Draw(session, SvgIcon.Props.{.bounds = Rectangle.{cell.x, cell.y - size, size, size}, .shape = SHOCK_BOLT, .color = bolt})
+        UiSvgIcon.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{cell.x, cell.y - size * 2.0, size, size}, .shape = SHOCK_BOLT, .color = bolt}})
+        UiSvgIcon.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{cell.x, cell.y - size, size, size}, .shape = SHOCK_BOLT, .color = bolt}})
         flash := size * 1.8
-        unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 700), .bounds = Rectangle.{cx - flash / 2.0, cy - flash / 2.0, flash, flash},
-                .fill = Color.{255, 250, 210, cast(u8)(200.0 * fade)}, .radius = flash / 2.0})
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 700), .bounds = Rectangle.{cx - flash / 2.0, cy - flash / 2.0, flash, flash},
+                .fill = Color.{255, 250, 210, cast(u8)(200.0 * fade)}, .radius = flash / 2.0}})
     }
     if progress < 0.7 {
         // Sparks jump around him, a new pattern every few frames.
@@ -284,13 +286,13 @@ ShockEffects :: (session: Session, key: u64, cell: Rectangle, progress: float32,
             sx := cx + cast(float32)Math.Cos(angle) * reach
             sy := cy + cast(float32)Math.Sin(angle) * reach
             spark_size := size * 0.42
-            SvgIcon.Draw(session, SvgIcon.Props.{.bounds = Rectangle.{sx - spark_size / 2.0, sy - spark_size / 2.0, spark_size, spark_size},
-                    .shape = SHOCK_SPARK, .color = Color.{255, 236, 120, 235}})
+            UiSvgIcon.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{sx - spark_size / 2.0, sy - spark_size / 2.0, spark_size, spark_size},
+                    .shape = SHOCK_SPARK, .color = Color.{255, 236, 120, 235}}})
         }
         glow := size * 1.15
         pulse := ifx cast(s64)(now * 16.0) % 2 == 0 then 110.0 else 50.0
-        unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 701), .bounds = Rectangle.{cx - glow / 2.0, cy - glow / 2.0, glow, glow},
-                .fill = Color.{255, 230, 120, cast(u8)pulse}, .radius = glow / 2.0})
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 701), .bounds = Rectangle.{cx - glow / 2.0, cy - glow / 2.0, glow, glow},
+                .fill = Color.{255, 230, 120, cast(u8)pulse}, .radius = glow / 2.0}})
     }
     if progress > 0.5 {
         // Three puffs of smoke rise and fade, over and over.
@@ -300,8 +302,8 @@ ShockEffects :: (session: Session, key: u64, cell: Rectangle, progress: float32,
             puff_size := size * (0.18 + 0.22 * phase)
             px := cx + size * (cast(float32)puff - 1.0) * 0.14 + size * 0.06 * cast(float32)Math.Sin(cast(float64)phase * 6.283)
             py := cell.y + size * 0.2 - size * 0.6 * phase
-            unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 702 + puff), .bounds = Rectangle.{px - puff_size / 2.0, py - puff_size / 2.0, puff_size, puff_size},
-                    .fill = Color.{90, 90, 96, cast(u8)(150.0 * (1.0 - phase))}, .radius = puff_size / 2.0})
+            unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 702 + puff), .bounds = Rectangle.{px - puff_size / 2.0, py - puff_size / 2.0, puff_size, puff_size},
+                    .fill = Color.{90, 90, 96, cast(u8)(150.0 * (1.0 - phase))}, .radius = puff_size / 2.0}})
         }
     }
 }
@@ -852,16 +854,16 @@ BoardGuides :: (session: Session, game: *ShoveyGame, grid: TileMap.TileMapResult
             cell := TileMap.TileMapCell(grid, BoardDisplayIndex(at, landscape))
             cx := cell.x + cell.width / 2.0; cy := cell.y + cell.height / 2.0
             light := cell.width * 1.5
-            unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 600), .bounds = Rectangle.{cx - light / 2.0, cy - light / 2.0, light, light},
-                    .fill = Color.{255, 214, 120, cast(u8)(rise * (40.0 + 30.0 * breath))}, .radius = light / 2.0})
+            unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 600), .bounds = Rectangle.{cx - light / 2.0, cy - light / 2.0, light, light},
+                    .fill = Color.{255, 214, 120, cast(u8)(rise * (40.0 + 30.0 * breath))}, .radius = light / 2.0}})
             for spark: cast(s32)0..2 {
                 phase := now * 0.7 + cast(float64)spark / 3.0
                 t := cast(float32)(phase - cast(float64)cast(s64)phase)
                 sx := cx + cast(float32)Math.Sin(cast(float64)t * 6.283 + cast(float64)spark * 2.1) * cell.width * 0.22
                 sy := cy + cell.height * 0.15 - t * cell.height * 0.85
                 size := cell.width * 0.1
-                unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 601 + spark), .bounds = Rectangle.{sx - size / 2.0, sy - size / 2.0, size, size},
-                        .fill = Color.{255, 244, 190, cast(u8)(rise * (1.0 - t) * 230.0)}, .radius = size / 2.0})
+                unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 601 + spark), .bounds = Rectangle.{sx - size / 2.0, sy - size / 2.0, size, size},
+                        .fill = Color.{255, 244, 190, cast(u8)(rise * (1.0 - t) * 230.0)}, .radius = size / 2.0}})
             }
             break
         }
@@ -881,9 +883,9 @@ BoardGuides :: (session: Session, game: *ShoveyGame, grid: TileMap.TileMapResult
         if shown >= 48 || !BoardPieceToMove(game, at, open_marks, open_goals) { continue }
         cell := TileMap.TileMapCell(grid, BoardDisplayIndex(at, landscape))
         halo := cell.width * 1.3
-        unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 500 + shown), .bounds = Rectangle.{cell.x + (cell.width - halo) / 2.0,
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 500 + shown), .bounds = Rectangle.{cell.x + (cell.width - halo) / 2.0,
                     cell.y + (cell.height - halo) / 2.0, halo, halo}, .fill = Color.{255, 240, 190, cast(u8)(fade * (10.0 + 16.0 * breath))},
-                .border = Color.{255, 240, 190, cast(u8)(fade * (24.0 + 36.0 * breath))}, .radius = halo / 2.0})
+                .border = Color.{255, 240, 190, cast(u8)(fade * (24.0 + 36.0 * breath))}, .radius = halo / 2.0}})
         shown += 1
     }
 }
@@ -964,19 +966,19 @@ BoardShotImpact :: (session: Session, key: u64, cell: Rectangle, progress: float
     cy := cell.y + cell.height * 0.5
     size := cell.width * (0.5 + 1.2 * progress)
     fade := 1.0 - progress
-    unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 4600),
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 4600),
             .bounds = Rectangle.{cx - size * 0.5, cy - size * 0.5, size, size},
             .fill = Color.{255, 118, 55, cast(u8)(165.0 * fade * fade)},
-            .border = Color.{255, 224, 145, cast(u8)(240.0 * fade)}, .radius = size * 0.5})
+            .border = Color.{255, 224, 145, cast(u8)(240.0 * fade)}, .radius = size * 0.5}})
     for spark: cast(s32)0..5 {
         angle := cast(float64)spark * 1.047197551
         reach := cell.width * (0.22 + 0.52 * progress)
         dot := cell.width * 0.16 * fade
         x := cx + cast(float32)Math.Cos(angle) * reach
         y := cy + cast(float32)Math.Sin(angle) * reach
-        unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 4601 + spark),
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 4601 + spark),
                 .bounds = Rectangle.{x - dot * 0.5, y - dot * 0.5, dot, dot},
-                .fill = Color.{255, 204, 108, cast(u8)(255.0 * fade)}, .radius = dot * 0.5})
+                .fill = Color.{255, 204, 108, cast(u8)(255.0 * fade)}, .radius = dot * 0.5}})
     }
 }
 
@@ -1117,10 +1119,10 @@ StarMergeEffects :: (session: Session, key: u64, grid: TileMap.TileMapResult, ef
     fade := 1.0 - progress
     glow := center.width * (0.7 + progress * 1.4)
     pulse := cast(float32)Math.Sin(cast(float64)progress * 3.141592653589793)
-    unused Box.Draw(session, Box.Props.{.key = WidgetPartKey(key, 1),
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = WidgetPartKey(key, 1),
             .bounds = Rectangle.{cx - glow * 0.5, cy - glow * 0.5, glow, glow},
             .fill = Color.{255, 229, 141, cast(u8)(105.0 * pulse * fade)},
-            .border = Color.{255, 245, 199, cast(u8)(190.0 * pulse * fade)}, .radius = glow * 0.5})
+            .border = Color.{255, 245, 199, cast(u8)(190.0 * pulse * fade)}, .radius = glow * 0.5}})
     if progress < 0.8 {
         size := center.width * (1.0 - 0.88 * eased)
         alpha := cast(u32)(255.0 * (1.0 - pull * pull))
@@ -1144,8 +1146,8 @@ StarMergeEffects :: (session: Session, key: u64, grid: TileMap.TileMapResult, ef
             size := center.width * (0.08 + (1.0 - release) * 0.12)
             x := cx + cast(float32)Math.Cos(angle) * reach
             y := cy + cast(float32)Math.Sin(angle) * reach
-            SvgIcon.Draw(session, SvgIcon.Props.{.bounds = Rectangle.{x - size * 0.5, y - size * 0.5, size, size},
-                    .shape = STAR_SPARK, .color = Color.{255, 238, 166, cast(u8)(230.0 * (1.0 - release) * (1.0 - release))}})
+            UiSvgIcon.SvgIcon(.{.session = session, .props = SvgIcon.Props.{.bounds = Rectangle.{x - size * 0.5, y - size * 0.5, size, size},
+                    .shape = STAR_SPARK, .color = Color.{255, 238, 166, cast(u8)(230.0 * (1.0 - release) * (1.0 - release))}}})
         }
     }
 }
@@ -1410,13 +1412,13 @@ BoardBeamSegment :: (session: Session, key: u64, part: s32, from: Rectangle, to:
     width := ifx ax < bx then bx - ax else ax - bx
     height := ifx ay < by then by - ay else ay - by
     halo := from.width * 0.16
-    unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 2000 + part * 2),
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 2000 + part * 2),
             .bounds = Rectangle.{left - halo * 0.5, top - halo * 0.5, width + halo, height + halo},
-            .fill = Color.{46, 197, 220, 100}, .radius = halo * 0.5})
+            .fill = Color.{46, 197, 220, 100}, .radius = halo * 0.5}})
     core := from.width * 0.045
-    unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 2001 + part * 2),
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 2001 + part * 2),
             .bounds = Rectangle.{left - core * 0.5, top - core * 0.5, width + core, height + core},
-            .fill = Color.{178, 252, 255, 255}, .radius = core * 0.5})
+            .fill = Color.{178, 252, 255, 255}, .radius = core * 0.5}})
 }
 
 // Each emitter's beam as the engine traces it: it turns at mirrors, lights
@@ -1471,22 +1473,22 @@ BoardShooters :: (session: Session, game: *ShoveyGame, grid: TileMap.TileMapResu
             lit := pip <= phase
             fill := ifx !lit then Color.{36, 28, 32, 175} else ifx armed then Color.{255, 110, 48, 245} else Color.{245, 184, 72, 225}
             px := base_x + cast(float32)pip * pip_gap - pip_size * 0.5
-            unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 4000 + shooter_count * 4 + pip),
-                    .bounds = Rectangle.{px, pip_y, pip_size, pip_size}, .fill = fill, .radius = pip_size * 0.5})
+            unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 4000 + shooter_count * 4 + pip),
+                    .bounds = Rectangle.{px, pip_y, pip_size, pip_size}, .fill = fill, .radius = pip_size * 0.5}})
         }
         if armed && !game.won && !game.lost {
             ring := cell.width * (0.96 + 0.08 * pulse)
-            unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 4000 + shooter_count * 4 + 3),
+            unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 4000 + shooter_count * 4 + 3),
                     .bounds = Rectangle.{cell.x + (cell.width - ring) * 0.5, cell.y + (cell.height - ring) * 0.5, ring, ring},
-                    .border = Color.{255, 92, 48, cast(u8)(150.0 + 95.0 * pulse)}, .radius = ring * 0.48})
+                    .border = Color.{255, 92, 48, cast(u8)(150.0 + 95.0 * pulse)}, .radius = ring * 0.48}})
             direction := kind - SHOVEY_SHOOTER_LEFT
             at := ShoveyNeighbor(source, direction)
             while at >= 0 && !ShoveyEnemyShotStops(game, at) && warning_dot < 160 {
                 spot := TileMap.TileMapCell(grid, BoardDisplayIndex(at, landscape))
                 dot_size := spot.width * (0.12 + 0.04 * pulse)
-                unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 4200 + warning_dot),
+                unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 4200 + warning_dot),
                         .bounds = Rectangle.{spot.x + (spot.width - dot_size) * 0.5, spot.y + (spot.height - dot_size) * 0.5, dot_size, dot_size},
-                        .fill = Color.{255, 170, 62, cast(u8)(110.0 + 75.0 * pulse)}, .radius = dot_size * 0.5})
+                        .fill = Color.{255, 170, 62, cast(u8)(110.0 + 75.0 * pulse)}, .radius = dot_size * 0.5}})
                 warning_dot += 1
                 at = ShoveyNeighbor(at, direction)
             }
@@ -1504,9 +1506,9 @@ BoardShooters :: (session: Session, game: *ShoveyGame, grid: TileMap.TileMapResu
         effect := 4500 + index * 4
         if progress < 0.42 {
             flash := from.width * 0.72
-            unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, effect),
+            unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, effect),
                     .bounds = Rectangle.{ax - flash * 0.5, ay - flash * 0.5, flash, flash},
-                    .fill = Color.{255, 192, 93, cast(u8)(235.0 * (1.0 - progress / 0.42))}, .radius = flash * 0.5})
+                    .fill = Color.{255, 192, 93, cast(u8)(235.0 * (1.0 - progress / 0.42))}, .radius = flash * 0.5}})
         }
         if shot.cells <= 0 { continue }
         to := BoardAlong(grid, shot.from, shot.direction, shot.cells, landscape)
@@ -1521,16 +1523,16 @@ BoardShooters :: (session: Session, game: *ShoveyGame, grid: TileMap.TileMapResu
         left := ifx tx < ox then tx else ox; top := ifx ty < oy then ty else oy
         width := ifx tx < ox then ox - tx else tx - ox; height := ifx ty < oy then oy - ty else ty - oy
         beam := from.width * 0.13
-        unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, effect + 1),
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, effect + 1),
                 .bounds = Rectangle.{left - beam * 0.5, top - beam * 0.5, width + beam, height + beam},
-                .fill = Color.{255, 92, 42, cast(u8)(170.0 * fade)}, .radius = beam * 0.5})
-        unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, effect + 2),
+                .fill = Color.{255, 92, 42, cast(u8)(170.0 * fade)}, .radius = beam * 0.5}})
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, effect + 2),
                 .bounds = Rectangle.{ox - orb * 0.5, oy - orb * 0.5, orb, orb},
-                .fill = Color.{255, 118, 42, cast(u8)(235.0 * fade)}, .radius = orb * 0.5})
+                .fill = Color.{255, 118, 42, cast(u8)(235.0 * fade)}, .radius = orb * 0.5}})
         core := orb * 0.5
-        unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, effect + 3),
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, effect + 3),
                 .bounds = Rectangle.{ox - core * 0.5, oy - core * 0.5, core, core},
-                .fill = Color.{255, 244, 176, cast(u8)(255.0 * fade)}, .radius = core * 0.5})
+                .fill = Color.{255, 244, 176, cast(u8)(255.0 * fade)}, .radius = core * 0.5}})
     }
 }
 
@@ -1606,11 +1608,11 @@ ShoveyBoardPieces :: (session: Session, game: *ShoveyGame, grid: TileMap.TileMap
         while at >= 0 && !ShoveyShotStops(game, at) && dot < 24 {
             spot := TileMap.TileMapCell(grid, BoardDisplayIndex(at, landscape))
             if game.objects[at] == 28 {
-                unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 300 + dot), .bounds = Rectangle.{spot.x + size * 0.04, spot.y + size * 0.04,
-                            size * 0.92, size * 0.92}, .border = Color.{236, 64, 48, 230}, .radius = size * 0.46})
+                unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 300 + dot), .bounds = Rectangle.{spot.x + size * 0.04, spot.y + size * 0.04,
+                            size * 0.92, size * 0.92}, .border = Color.{236, 64, 48, 230}, .radius = size * 0.46}})
             } else {
-                unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 300 + dot), .bounds = Rectangle.{spot.x + size * 0.43, spot.y + size * 0.43,
-                            size * 0.14, size * 0.14}, .fill = Color.{255, 226, 150, 190}, .radius = size * 0.07})
+                unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 300 + dot), .bounds = Rectangle.{spot.x + size * 0.43, spot.y + size * 0.43,
+                            size * 0.14, size * 0.14}, .fill = Color.{255, 226, 150, 190}, .radius = size * 0.07}})
             }
             dot += 1
             at = ShoveyNeighbor(at, game.direction)
@@ -1677,8 +1679,8 @@ ShoveyBoardPieces :: (session: Session, game: *ShoveyGame, grid: TileMap.TileMap
             Color.{64, 200, 214, 255}, Color.{168, 92, 214, 255}, Color.{240, 200, 50, 255}]
             tint := colours[ifx pit >= 0 && pit < 7 then pit else 0]
             tint.a = cast(u8)((1.0 - progress) * 210.0)
-            unused Box.Draw(session, Box.Props.{.key = BoardOverlayKey(key, 450 + index), .bounds = Rectangle.{cell.x + (cell.width - ripple) / 2.0,
-                        cell.y + (cell.height - ripple) / 2.0, ripple, ripple}, .border = tint, .radius = ripple / 2.0})
+            unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = BoardOverlayKey(key, 450 + index), .bounds = Rectangle.{cell.x + (cell.width - ripple) / 2.0,
+                        cell.y + (cell.height - ripple) / 2.0, ripple, ripple}, .border = tint, .radius = ripple / 2.0}})
             size := cell.width * 0.85 * (1.0 - progress)
             sprite := KindSprite(game, effect.piece, -1, now, landscape)
             if sprite >= 0 && size > 1.0 {

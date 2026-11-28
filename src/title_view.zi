@@ -1,17 +1,9 @@
 // The game's title, shared by the standalone player and every node host.
+TitleUI :: #import "title_ui";
 Carousel :: #import "kryon/carousel";
 Joystick :: #import "kryon/joystick";
 #import "kryon/session"
 #import "kryon/geometry"
-
-Image :: #import "kryon/image";
-
-Button :: #import "kryon/button";
-
-Text :: #import "kryon/text";
-Box :: #import "kryon/box";
-#import "kryon/text_align"
-#import "kryon/drawing_props"
 #import "kryon/app_context"
 #import "kryon/widget_palette"
 #import "kryon/control_props"
@@ -35,40 +27,6 @@ state: Carousel.CarouselState;
 prepared: bool;
 home_level: s32 = 1;
 
-// The title-bar picture is the player's equipped Shovey skin, so a wardrobe
-// choice shows at once and everywhere this title is drawn. Shovey publishes
-// the same skin to the account, where the shared picture record and the game
-// HUD read it.
-TitleProfilePicture :: (bounds: Rectangle) -> Image.Props {
-    skin := Shop.Skin()
-    image := Image.Props.{.bounds = bounds, .fit = Image.ImageFit.ImageFitContain,
-        .smooth = true, .radius = bounds.width * 0.5,
-        .alt_text = AppLocaleHost("shovey_shop_profile")}
-    image.asset_path = Shop.SkinPath()
-    image.key = cast(u64)(50204 + skin)
-    return image
-}
-
-Action :: (session: Session, key: u64, bounds: Rectangle, path: string, label: string,
-    image_key: u64 = 0) -> bool {
-    unused Image.Draw(session, Image.Props.{.key = ifx image_key != 0 then image_key else key + 1,
-        .bounds = bounds, .asset_path = path, .fit = Image.ImageFit.ImageFitContain,
-        .smooth = true, .alt_text = AppLocaleHost(label)})
-    return Button.Draw(session, Button.Props.{.key = key, .id = cast(s32)key,
-        .bounds = bounds, .label = AppLocaleHost(label), .invisible = true}) != 0
-}
-
-Amount :: (session: Session, key: u64, bounds: Rectangle, dew: bool, value: string) {
-    unused Image.Draw(session, Image.Props.{.key = key,
-        .bounds = Rectangle.{bounds.x, bounds.y + 2.0, 24.0, 24.0},
-        .asset_path = ifx dew then "assets/shovey/shop/dew.png" else "assets/shovey/shop/coins.png",
-        .fit = Image.ImageFit.ImageFitContain, .smooth = true,
-        .alt_text = AppLocaleHost(ifx dew then "shovey_shop_dew" else "shovey_shop_coins")})
-    Text.Draw(session, Text.Props.{.key = key + 1,
-        .bounds = Rectangle.{bounds.x + 28.0, bounds.y + 4.0, bounds.width - 28.0, 24.0},
-        .text = value, .size = 15})
-}
-
 Back :: () -> bool {
     if Book.BookBack() { return true }
     return Shop.Back()
@@ -85,51 +43,14 @@ TitleCarousel :: (session: Session, bounds: Rectangle, now: float64, key: s32, i
     wheel := Carousel.CarouselWheel(session,bounds)
     if wheel != 0.0 && now - state.wheel_time > 0.18 { delta = ifx wheel < 0.0 then 1 else -1; state.wheel_time = now }
     Carousel.CarouselSelect(*state,count,delta,now)
-    for index: cast(s32)0..count-1 {
-        offset := (cast(float32)index-state.position)*bounds.width
-        if offset < -bounds.width || offset > bounds.width { continue }
-        item := items[index]
-        art := ifx bounds.height > bounds.width || item.landscape == "" then item.portrait else item.landscape
-        unused Image.Draw(session,Image.Props.{.key=cast(u64)(50100+index),
-            .bounds=Rectangle.{bounds.x+offset,bounds.y,bounds.width,bounds.height},
-            .asset_path=art,.alt_text=item.label,.fit=Image.ImageFit.ImageFitCover,.smooth=true})
-    }
-    Carousel.CarouselTitle(session,Carousel.Props.{.key=50000,.bounds=bounds,
-        .logo_max_width=ifx bounds.width<600.0 then bounds.width*0.58 else 360.0,.logo_top=120.0},items,*state,1.0)
-    action_y := bounds.y+bounds.height-196.0
-    if action_y < bounds.y+bounds.height*0.5 { action_y=bounds.y+bounds.height*0.5 }
-    row_width := ifx bounds.width-48.0 < 348.0 then bounds.width-48.0 else 348.0
-    action_width := ifx state.selected == 0 then row_width-72.0 else ifx bounds.width-64.0 < 280.0 then bounds.width-64.0 else 280.0
-    item := items[state.selected]
-    activated: s32 = -1
-    action_x := bounds.x+(bounds.width-(ifx state.selected == 0 then row_width else action_width))/2.0
-    if state.selected == 0 { action_x += 72.0 }
-    action := Rectangle.{action_x,action_y,action_width,64.0}
-    if ShoveyAction(session,49222,action,item.action,true,item.disabled) { activated=state.selected }
-    if state.selected == 0 && Button.Draw(session, Button.Props.{.key = 49224,
-        .bounds = Rectangle.{action.x-72.0,action.y,64.0,64.0},
-        .label = AppLocaleHost("shovey_levels"), .icon_only = true,
-        .icon_shape = "S2rr:M3 3H9V9H3ZM15 3H21V9H15ZM3 15H9V21H3ZM15 15H21V21H15Z",
-        .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}) != 0 { map_requested = true }
-    Carousel.CarouselActionRibbon(session,50250,action,item.action_ribbon)
-    middle := bounds.y+bounds.height*0.5-24.0
-    if state.selected>0 && Button.Draw(session,Button.Props.{.key=50251,
-        .bounds=Rectangle.{bounds.x+12.0,middle,48.0,48.0},.label=AppLocaleHost("shovey_page_previous"),
-        .icon_shape=SHOVEY_BACK_ICON,.icon_only=true,.circle=true,.emphasis=ButtonEmphasis.ButtonEmphasisFilled}) != 0 { state.selected-=1 }
-    if state.selected<count-1 && Button.Draw(session,Button.Props.{.key=50252,
-        .bounds=Rectangle.{bounds.x+bounds.width-60.0,middle,48.0,48.0},.label=AppLocaleHost("shovey_page_next"),
-        .icon_shape="S2rr:M9 5L16 12L9 19",.icon_only=true,.circle=true,.emphasis=ButtonEmphasis.ButtonEmphasisFilled}) != 0 { state.selected+=1 }
-    dots_width := cast(float32)(count-1)*16.0+22.0
-    x := bounds.x+(bounds.width-dots_width)/2.0
-    unused Box.Draw(session,Box.Props.{.key=50253,.bounds=Rectangle.{x-10.0,action_y+78.0,dots_width+20.0,24.0},
-        .fill=Color.{24,49,28,180},.radius=12.0})
-    for page: cast(s32)0..count-1 {
-        w: float32 = ifx page==state.selected then 22.0 else 8.0
-        unused Box.Draw(session,Box.Props.{.key=cast(u64)(50260+page),.bounds=Rectangle.{x,action_y+86.0,w,8.0},
-            .fill=ifx page==state.selected then Color.{255,237,181,255} else Color.{255,255,255,135},.radius=4.0})
-        x += w+8.0
-    }
-    return activated
+    TitleUI.CarouselArtwork(session, bounds, items, count, state.position)
+    Carousel.CarouselTitle(session, Carousel.Props.{.key = 50000, .bounds = bounds,
+        .logo_max_width = ifx bounds.width < 600.0 then bounds.width * 0.58 else 360.0, .logo_top = 120.0}, items, *state, 1.0)
+    input := TitleUI.CarouselActions(session, bounds, items[state.selected], count, state.selected,
+        AppLocaleHost("shovey_levels"), AppLocaleHost("shovey_page_previous"), AppLocaleHost("shovey_page_next"))
+    state.selected = input.selected
+    if input.map { map_requested = true }
+    return input.activated
 }
 
 map_requested: bool;
@@ -189,39 +110,21 @@ Frame :: (today: s64) -> bool {
     if island_enabled && !owned && state.selected == 1 {
         notice_text: [192]u8
         if CopyCString(AppServiceHost("arcade.navigation", "island-notice"), notice_text[:]) && notice_text[0] != 0 {
-            width := ifx bounds.width - 48.0 < 420.0 then bounds.width - 48.0 else 420.0
-            action_y := bounds.y + bounds.height - 196.0
-            if action_y < bounds.y + bounds.height * 0.5 { action_y = bounds.y + bounds.height * 0.5 }
-            note := Rectangle.{bounds.x + (bounds.width - width) / 2.0, action_y - 86.0, width, 56.0}
-            palette := ShoveyPalette()
-            unused Box.Draw(frame.session, Box.Props.{.key = cast(u64)49220, .bounds = note,
-                .fill = ColorFromPacked(palette.base), .border = ColorFromPacked(palette.border), .radius = 14.0})
-            unused Text.Draw(frame.session, Text.Props.{.key = cast(u64)49221,
-                .bounds = Rectangle.{note.x + 12.0, note.y + 4.0, note.width - 24.0, note.height - 8.0},
-                .text = TextUntilNul(notice_text[:]), .size = 15, .wrap = Text.Wrap.TextWrapAuto,
-                .align = TextAlign.TextAlignCenter, .vertical_align = TextAlign.TextAlignCenter})
+            TitleUI.IslandNotice(frame.session, bounds, TextUntilNul(notice_text[:]))
         }
     }
-    y := bounds.y + 12.0
-    signed_in := Shop.SignedIn()
-    profile_x := bounds.x + bounds.width - (ifx signed_in then 104.0 else 56.0)
-    if Action(frame.session, 49200, Rectangle.{12.0, y, 44.0, 44.0}, "assets/shovey/shop/stall.png", "shovey_shop_shop") { Shop.Open(1) }
-    if Shop.ChestAction(frame.session, 49202, Rectangle.{12.0, y + 60.0, 44.0, 44.0}) { Shop.Open(2) }
-    if Action(frame.session, 49208, Rectangle.{profile_x - 48.0, y, 44.0, 44.0}, "assets/shovey/shop/book.png", "shovey_book") { Book.BookOpen() }
     digits: [24]u8
-    Amount(frame.session, 49210, Rectangle.{60.0, y, profile_x - bounds.x - 120.0, 28.0}, false, FormatInteger(cast(s64)Wallet.ShopCoins(), digits[:]))
-    Amount(frame.session, 49212, Rectangle.{60.0, y + 30.0, profile_x - bounds.x - 120.0, 28.0}, true, Shop.DewText())
-    profile_bounds := Rectangle.{profile_x, y, 44.0, 44.0}
-    if AppSupports("entity.profile.picture") {
-        Image.Draw(frame.session, TitleProfilePicture(profile_bounds))
-        if Button.Draw(frame.session, Button.Props.{.key = cast(u64)49204, .bounds = profile_bounds,
-            .label = AppLocaleHost("shovey_shop_profile"), .invisible = true}) != 0 { unused AppServiceHost("entity.profile", "open") }
-    } else if Button.Draw(frame.session, Button.Props.{.key = cast(u64)49204, .bounds = profile_bounds,
-        .label = AppLocaleHost("shovey_shop_profile"), .icon_only = true, .circle = true,
-        .icon_shape = "S2rr:M20 21V19C20 16.79 18.21 15 16 15H8C5.79 15 4 16.79 4 19V21M16 7A4 4 0 1 1 8 7A4 4 0 1 1 16 7"}) != 0 {
-        unused AppServiceHost("entity.profile", "open")
-    }
-    if signed_in && Action(frame.session, 49206, Rectangle.{bounds.x + bounds.width - 56.0, y, 44.0, 44.0}, "assets/shovey/shop/trophy.png", "shovey_shop_leaderboard") { unused AppServiceHost("entity.profile", "leaderboard") }
+    avatar := ifx AppSupports("entity.profile.picture") then Shop.SkinPath() else ""
+    labels := TitleUI.CoverLabels.{.shop = AppLocaleHost("shovey_shop_shop"), .chest = AppLocaleHost("shovey_shop_chest"),
+        .book = AppLocaleHost("shovey_book"), .coins = AppLocaleHost("shovey_shop_coins"), .dew = AppLocaleHost("shovey_shop_dew"),
+        .profile = AppLocaleHost("shovey_shop_profile"), .leaderboard = AppLocaleHost("shovey_shop_leaderboard")}
+    input := TitleUI.CoverControls(frame.session, bounds, labels, Shop.SignedIn(), Shop.ChestReady(today), frame.now,
+        FormatInteger(cast(s64)Wallet.ShopCoins(), digits[:]), Shop.DewText(), avatar, cast(u64)(50204 + Shop.Skin()))
+    if input.shop { Shop.Open(1) }
+    if input.chest { Shop.Open(2) }
+    if input.book { Book.BookOpen() }
+    if input.profile { unused AppServiceHost("entity.profile", "open") }
+    if input.leaderboard { unused AppServiceHost("entity.profile", "leaderboard") }
     if selected == 0 { prepared = false; map_requested = false; return true }
     if selected == count - 1 { unused OpenClassicEditor() }
     else if island_enabled && selected == 1 {

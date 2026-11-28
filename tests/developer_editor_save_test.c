@@ -1,10 +1,14 @@
 /* Exercise the developer editor's real save state without opening a display. */
-#include "tools/editor/editor.h"
+#define main shovey_editor_main
+#include "editor.c"
+#undef main
+#include "fixture_constants.h"
+
+int32_t fixture_player_sprite(ShoveyGame *game, bool landscape);
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
-#undef main
 
 static void load(void) {
     editor_LoadOriginals();
@@ -43,8 +47,8 @@ int main(int argc, char **argv) {
     assert(shovey_board_KindSprite(&facing, 64, -1, 2147483648.5, false) == SPRITE_WATER_FLOOR);
     facing.direction = 1;
     facing.light_from[13] = 4;
-    assert(shovey_board_PlayerSprite(&facing, false) == SPRITE_PLAYER + 1);
-    assert(shovey_board_PlayerSprite(&facing, true) == SPRITE_PLAYER + 2);
+    assert(fixture_player_sprite(&facing, false) == SPRITE_PLAYER + 1);
+    assert(fixture_player_sprite(&facing, true) == SPRITE_PLAYER + 2);
     int animals[] = {SHOVEY_CHICKEN, SHOVEY_TURTLE, SHOVEY_CRAB, SHOVEY_FISH};
     int sprites[] = {SPRITE_DOG, SPRITE_TURTLE, SPRITE_CRAB, SPRITE_FISH};
     for (int i = 0; i < 4; i++) {
@@ -55,7 +59,7 @@ int main(int argc, char **argv) {
     for (int direction = 0; direction < 4; direction++) {
         facing.direction = direction;
         facing.light_from[13] = direction;
-        assert(shovey_board_PlayerSprite(&facing, true) == SPRITE_PLAYER + direction);
+        assert(fixture_player_sprite(&facing, true) == SPRITE_PLAYER + direction);
         assert(shovey_board_KindSprite(&facing, SHOVEY_CHICKEN, 13, 0, true) == SPRITE_DOG + direction);
     }
     load();
@@ -415,7 +419,10 @@ int main(int argc, char **argv) {
         assert(shovey_board_KindSprite(&moss, wall, 26, 0, false) == floor_sprite);
         assert(shovey_board_KindSprite(&moss, wall, 26, 0, true) == floor_sprite);
         moss.objects[27] = 0;
-        assert(shovey_board_KindSprite(&moss, wall, 26, 0, false) == (color == 0 ? 14 : SPRITE_MOSS_WALL + color - 1));
+        int preview = color == 0 ? 14 : SPRITE_MOSS_WALL + color - 1;
+        int isolated_wall = SPRITE_WALL_JOINED + shovey_board_BoardWallMaterial(wall) * 47;
+        assert(shovey_board_KindSprite(&moss, wall, -1, 0, false) == preview);
+        assert(shovey_board_KindSprite(&moss, wall, 26, 0, false) == isolated_wall);
     }
     /* A changed board has an Update action even before its proof is ready.
        A saved, proven board updates without starting another solver run. */

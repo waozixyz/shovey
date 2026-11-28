@@ -64,7 +64,8 @@ IslandUnlock :: struct {
 }
 
 // The one exact confirmation waiting to go out.
-island_request: [64]u8;
+ISLAND_REQUEST_CAPACITY :: 64
+island_request: [ISLAND_REQUEST_CAPACITY]u8;
 
 // Asks the node again, so an unlock made on another device shows and the
 // price is the node's current one. A press already under way is left alone.

@@ -1,0 +1,53 @@
+#import "kryon/geometry"
+
+WorldMapViewState :: struct {
+    scroll_offset: s32
+    scroll_x: s32
+    focused: s32
+    last_click_place: s32
+    last_click_time: float64
+    reveal: bool
+    viewport_width: float32
+    viewport_height: float32
+    pointer_drag: bool
+    pointer_moving: bool
+    pointer_start: Vector2
+    pointer_last: Vector2
+    pointer_scroll_x: s32
+    pointer_scroll_offset: s32
+    wheel_edge: s32 // edge table index + 1, zero means no current route
+    wheel_t: float32
+    // Wheel or drag distance past either end of the road: negative before
+    // its start, positive beyond its far end. It pans the painting's long axis.
+    wheel_past: float32
+    // Road distance one drag has pushed past an end before panning begins.
+    drag_slop: float32
+    world_width: float32
+    zoomed_out: bool
+    framing_place: s32
+    wheel_branch: [4]s32
+}
+
+// Visibility is an explicit caller decision. Public callers supply actual
+// discovery records; the private editor supplies its authored places. Empty
+// visibility never means "show everything". Slices are indexed by place - 1.
+WorldMapViewProps :: struct {
+    visible: []bool
+    available: []bool
+    completed: []bool
+    replay: []bool
+    stars: []s32 // Earned ratings, indexed by place - 1; zero means unrecorded.
+    labels: []string
+    focus_only: bool
+    landscape: bool
+    now: float64
+    key_pressed: s32
+    available_label: string
+    completed_label: string
+    locked_label: string
+}
+
+WorldMapSelection :: struct {
+    focused: s32
+    activated: s32
+}

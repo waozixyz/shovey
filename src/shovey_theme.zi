@@ -1,3 +1,8 @@
+UiBox :: #import "kryon/tsx/box";
+UiButton :: #import "kryon/tsx/button";
+UiImage :: #import "kryon/tsx/image";
+UiSvgIcon :: #import "kryon/tsx/svg_icon";
+UiText :: #import "kryon/tsx/text";
 Math :: #import "std/math";
 #import "kryon/session"
 #import "kryon/geometry"
@@ -30,8 +35,8 @@ ShoveyPalette :: () -> WidgetPalette {
 // Lays the canvas inside the game's content, above the host's navigation.
 ShoveyDress :: (session: Session, width: float32, top: float32, bottom: float32) {
     unused WidgetPaletteUse(session, ShoveyPalette())
-    Box.Draw(session, Box.Props.{.key = cast(u64)19990, .bounds = Rectangle.{0.0, top, width, bottom - top},
-            .fill = ColorFromPacked(cast(u32)SHOVEY_SLATE)})
+    UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)19990, .bounds = Rectangle.{0.0, top, width, bottom - top},
+            .fill = ColorFromPacked(cast(u32)SHOVEY_SLATE)}})
 }
 
 SHOVEY_HEADER_HEIGHT :: 56.0;
@@ -40,12 +45,12 @@ SHOVEY_BALANCE_WIDTH :: 60.0;
 
 // One balance line: its picture and the amount, centred in the row.
 ShoveyHeaderBalance :: (session: Session, key: u64, bounds: Rectangle, path: string, label: string, value: string) {
-    unused Image.Draw(session, Image.Props.{.key = key,
+    unused UiImage.Image(.{.session = session, .props = Image.Props.{.key = key,
         .bounds = Rectangle.{bounds.x, bounds.y + 2.0, 18.0, 18.0},
-        .asset_path = path, .fit = Image.ImageFit.ImageFitContain, .smooth = true, .alt_text = label})
-    unused Text.Draw(session, Text.Props.{.key = key + 1,
+        .asset_path = path, .fit = Image.ImageFit.ImageFitContain, .smooth = true, .alt_text = label}})
+    unused UiText.Text(.{.session = session, .props = Text.Props.{.key = key + 1,
         .bounds = Rectangle.{bounds.x + 22.0, bounds.y, bounds.width - 22.0, bounds.height},
-        .text = value, .size = 14, .vertical_align = TextAlign.TextAlignCenter})
+        .text = value, .size = 14, .vertical_align = TextAlign.TextAlignCenter}})
 }
 
 // Shared top title bar: surface and divider, the player's balances when the
@@ -56,10 +61,10 @@ ShoveyHeaderBar :: (session: Session, key: u64, x: float32, y: float32, width: f
     coins: string = "", coins_label: string = "", dew: string = "", dew_label: string = "",
     balance_x: float32 = 56.0) -> bool {
     palette := ShoveyPalette()
-    unused Box.Draw(session, Box.Props.{.key = key, .bounds = Rectangle.{x, y, width, height},
-            .fill = ColorFromPacked(palette.base)})
-    unused Box.Draw(session, Box.Props.{.key = key + 1, .bounds = Rectangle.{x, y + height - 1.0, width, 1.0},
-            .fill = ColorFromPacked(palette.border)})
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = Rectangle.{x, y, width, height},
+            .fill = ColorFromPacked(palette.base)}})
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key + 1, .bounds = Rectangle.{x, y + height - 1.0, width, 1.0},
+            .fill = ColorFromPacked(palette.border)}})
     row: float32 = 22.0
     gap := (height - row * 2.0) / 3.0
     if gap < 2.0 { gap = 2.0 }
@@ -71,10 +76,10 @@ ShoveyHeaderBar :: (session: Session, key: u64, x: float32, y: float32, width: f
         ShoveyHeaderBalance(session, key + 4, Rectangle.{x + balance_x, y + gap * 2.0 + row, SHOVEY_BALANCE_WIDTH, row},
             "assets/shovey/shop/dew.png", dew_label, dew)
     }
-    if back_key != 0 && Button.Draw(session, Button.Props.{.key = cast(u64)back_key, .id = back_key,
+    if back_key != 0 && UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)back_key, .id = back_key,
             .bounds = Rectangle.{x + 8.0, y + (height - 44.0) * 0.5, 44.0, 44.0},
             .label = back_label, .icon_shape = SHOVEY_BACK_ICON, .icon_only = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
+            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) {
         return true
     }
     return false
@@ -86,9 +91,9 @@ ShoveyRewardGlow :: (session: Session, key: u64, bounds: Rectangle, now: float64
     size := ifx bounds.width < bounds.height then bounds.width else bounds.height
     for ring: cast(s32)0..3 {
         grow := size * (0.05 + cast(float32)(3 - ring) * 0.045) * (0.85 + 0.15 * pulse)
-        unused Box.Draw(session, Box.Props.{.key = key + cast(u64)ring,
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key + cast(u64)ring,
             .bounds = Rectangle.{bounds.x - grow, bounds.y - grow, bounds.width + grow * 2.0, bounds.height + grow * 2.0},
-            .fill = Color.{255, 218, 126, cast(u8)(13.0 + 12.0 * pulse)}, .radius = size * 0.3 + grow})
+            .fill = Color.{255, 218, 126, cast(u8)(13.0 + 12.0 * pulse)}, .radius = size * 0.3 + grow}})
     }
 }
 
@@ -105,10 +110,10 @@ ShoveyGoldSparkles :: (session: Session, key: u64, bounds: Rectangle, now: float
         if line < 1.0 { line = 1.0 }
         x := bounds.x+bounds.width*xs[point]; y := bounds.y+bounds.height*ys[point]
         color := Color.{255,247,185,cast(u8)(95.0+160.0*pulse)}
-        unused Box.Draw(session,Box.Props.{.key=key+cast(u64)(point*2),
-            .bounds=Rectangle.{x-arm,y-line*0.5,arm*2.0,line},.fill=color,.radius=line*0.5})
-        unused Box.Draw(session,Box.Props.{.key=key+cast(u64)(point*2+1),
-            .bounds=Rectangle.{x-line*0.5,y-arm,line,arm*2.0},.fill=color,.radius=line*0.5})
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key=key+cast(u64)(point*2),
+            .bounds=Rectangle.{x-arm,y-line*0.5,arm*2.0,line},.fill=color,.radius=line*0.5}})
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key=key+cast(u64)(point*2+1),
+            .bounds=Rectangle.{x-line*0.5,y-arm,line,arm*2.0},.fill=color,.radius=line*0.5}})
     }
 }
 
@@ -117,14 +122,14 @@ ShoveyGoldSparkles :: (session: Session, key: u64, bounds: Rectangle, now: float
 // key + 5.
 PipGlow :: (session: Session, key: u64, cell: Rectangle, now: float64) {
     pulse := cast(float32)(0.5 + 0.5 * Math.Sin(now * 4.0))
-    unused Box.Draw(session, Box.Props.{.key = key, .bounds = cell, .radius = 6.0,
-            .fill = Color.{207, 242, 139, cast(u8)(24.0 + 40.0 * pulse)}})
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = cell, .radius = 6.0,
+            .fill = Color.{207, 242, 139, cast(u8)(24.0 + 40.0 * pulse)}}})
     for ring: cast(s32)0..4 {
         grow := cast(float32)ring * (1.5 + 1.5 * pulse)
         alpha := (255.0 - cast(float32)ring * 50.0) * (0.55 + 0.45 * pulse)
-        unused Box.Draw(session, Box.Props.{.key = key + cast(u64)(ring + 1), .radius = 6.0 + grow,
+        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key + cast(u64)(ring + 1), .radius = 6.0 + grow,
                 .bounds = Rectangle.{cell.x - grow, cell.y - grow, cell.width + grow * 2.0, cell.height + grow * 2.0},
-                .border = Color.{207, 242, 139, cast(u8)alpha}})
+                .border = Color.{207, 242, 139, cast(u8)alpha}}})
     }
 }
 
@@ -133,50 +138,50 @@ PipGlow :: (session: Session, key: u64, cell: Rectangle, now: float64) {
 PipContinue :: (session: Session, key: s32, bounds: Rectangle, label: string, now: float64) -> bool {
     pulse := cast(float32)(0.5 + 0.5 * Math.Sin(now * 4.0))
     glow := 3.0 + 4.0 * pulse
-    unused Box.Draw(session, Box.Props.{.key = cast(u64)(key + 1), .radius = 12.0 + glow,
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)(key + 1), .radius = 12.0 + glow,
             .bounds = Rectangle.{bounds.x - glow, bounds.y - glow, bounds.width + glow * 2.0, bounds.height + glow * 2.0},
-            .fill = Color.{52, 185, 48, cast(u8)(50.0 + 70.0 * pulse)}})
-    return Button.Draw(session, Button.Props.{.key = cast(u64)key, .id = key, .bounds = bounds, .label = label,
+            .fill = Color.{52, 185, 48, cast(u8)(50.0 + 70.0 * pulse)}}})
+    return UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)key, .id = key, .bounds = bounds, .label = label,
             .fit_content = true, .tone = ButtonTone.ButtonToneAccent,
-            .emphasis = ButtonEmphasis.ButtonEmphasisFilled}) != 0
+            .emphasis = ButtonEmphasis.ButtonEmphasisFilled}})
 }
 
 // Raised game actions share native focus, pressed, disabled and accessibility behavior.
 ShoveyAction :: (session: Session, id: s32, bounds: Rectangle, label: string,
     primary: bool = true, disabled: bool = false, icon: string = "") -> bool {
     key := cast(u64)id * 65599 + 200
-    unused Box.Draw(session, Box.Props.{.key = key, .bounds = Rectangle.{bounds.x - 2.0, bounds.y + 2.0, bounds.width + 4.0, bounds.height + 4.0},
-        .fill = ifx primary then Color.{36, 73, 38, 255} else Color.{119, 102, 70, 255}, .radius = 17.0})
-    unused Box.Draw(session, Box.Props.{.key = key + 1, .bounds = Rectangle.{bounds.x - 2.0, bounds.y - 2.0, bounds.width + 4.0, bounds.height + 4.0},
-        .fill = Color.{255, 251, 230, 255}, .border = Color.{65, 94, 49, 255}, .radius = 17.0})
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key, .bounds = Rectangle.{bounds.x - 2.0, bounds.y + 2.0, bounds.width + 4.0, bounds.height + 4.0},
+        .fill = ifx primary then Color.{36, 73, 38, 255} else Color.{119, 102, 70, 255}, .radius = 17.0}})
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key + 1, .bounds = Rectangle.{bounds.x - 2.0, bounds.y - 2.0, bounds.width + 4.0, bounds.height + 4.0},
+        .fill = Color.{255, 251, 230, 255}, .border = Color.{65, 94, 49, 255}, .radius = 17.0}})
     palette := ShoveyPalette()
     palette.selected = cast(u32)0x589c3eff
     palette.selected_text = cast(u32)0xfffbefff
     palette.base = cast(u32)0xffedc5ff
     palette.text = ifx primary then cast(u32)0xfffbefff else ShoveyPalette().text
     unused WidgetPaletteUse(session, palette)
-    pressed := Button.Draw(session, Button.Props.{.key = cast(u64)id, .id = id,
+    pressed := UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)id, .id = id,
         .bounds = bounds,
         .label = label, .icon_only = true, .fit_content = true, .disabled = disabled,
         .size = ControlSize.ControlSizeLarge,
         .tone = ifx primary then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
-        .emphasis = ButtonEmphasis.ButtonEmphasisFilled}) != 0
+        .emphasis = ButtonEmphasis.ButtonEmphasisFilled}})
     text_area := Rectangle.{bounds.x + 16.0, bounds.y, bounds.width - 32.0, bounds.height}
     if icon != "" {
-        ActionIcon.Draw(session, ActionIcon.Props.{
+        UiSvgIcon.SvgIcon(.{.session = session, .props = ActionIcon.Props.{
             .bounds = Rectangle.{bounds.x + 18.0, bounds.y + (bounds.height - 24.0) / 2.0, 24.0, 24.0},
-            .shape = icon, .color = ColorFromPacked(palette.text)})
+            .shape = icon, .color = ColorFromPacked(palette.text)}})
         text_area.x += 24.0; text_area.width -= 24.0
     }
     font: s32 = ifx bounds.height >= 60.0 then 26 else 20
     bold: [1]Text.Range = .[Text.Range.{.start = 0, .end = cast(s32)label.count}]
     while font > 12 && cast(float32)ActionTextMeasure.TextWidth(session, Text.Props.{.text = label, .size = font, .strong = bold[:]}) > text_area.width { font -= 1 }
-    unused Text.Draw(session,Text.Props.{.key = key + 3, .bounds = text_area,
+    unused UiText.Text(.{.session = session, .props = Text.Props.{.key = key + 3, .bounds = text_area,
         .text = label, .size = font, .strong = bold[:], .disabled = disabled,
-        .align = TextAlign.TextAlignCenter, .vertical_align = TextAlign.TextAlignCenter})
+        .align = TextAlign.TextAlignCenter, .vertical_align = TextAlign.TextAlignCenter}})
     unused WidgetPaletteRestore(session)
-    unused Box.Draw(session, Box.Props.{.key = key + 2,
+    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = key + 2,
         .bounds = Rectangle.{bounds.x + 17.0, bounds.y + 6.0, bounds.width - 34.0, 2.0},
-        .fill = Color.{255, 255, 235, 100}, .radius = 1.0})
+        .fill = Color.{255, 255, 235, 100}, .radius = 1.0}})
     return pressed
 }

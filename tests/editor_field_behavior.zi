@@ -1,6 +1,6 @@
 // Exercise Shovey's actual field and collection page with the existing widget.
 #import "kryon/session"
-#import "kryon/tree_draw"
+#import "kryon/Frame"
 using FrameStatus;
 #import "kryon/geometry"
 #import "kryon/tree"

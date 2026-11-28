@@ -1,3 +1,12 @@
+CollectionUI :: #import "editor_collections_ui";
+EditUI :: #import "editor_controls_ui";
+LevelsUI :: #import "editor_levels_ui";
+ViewScopes :: #import "editor_scopes";
+UiBox :: #import "kryon/tsx/box";
+UiButton :: #import "kryon/tsx/button";
+UiTextField :: #import "kryon/tsx/text_field";
+UiPress :: #import "kryon/tsx/press";
+UiText :: #import "kryon/tsx/text";
 #import, file "../sprite_atlas.zi";
 // The Shovey Editor's screens: a blank board first, then load one of your
 // own levels, paint boards, play them with the real engines and
@@ -22,7 +31,6 @@ Button :: #import "kryon/button";
 Image :: #import "kryon/image";
 
 Box :: #import "kryon/box";
-Carousel :: #import "kryon/carousel";
 
 Press :: #import "kryon/press";
 
@@ -46,6 +54,7 @@ Client :: #import "entity/collection_client";
 #import "levels"
 #import, file "../controls.zi";
 #import, file "../shovey_theme.zi";
+HomeUI :: #import "editor_home_ui";
 #import, file "../solver/solver.zi";
 #import, file "edit.zi";
 #import, file "sharing.zi";
@@ -238,15 +247,15 @@ EditorKeep :: (slot: s32, text: string) -> string {
 EditorCatalog :: () -> *EditCatalog { return *editor_classic }
 
 EditorCaption :: (key: u64, bounds: Rectangle, text: string, font: s32 = 16, center: bool = false) {
-    Text.Draw(editor_frame.session, Text.Props.{.key = key, .bounds = bounds, .text = text, .size = font,
+    UiText.Text(.{.session = editor_frame.session, .props = Text.Props.{.key = key, .bounds = bounds, .text = text, .size = font,
             .wrap = Text.Wrap.TextWrapAuto, .align = ifx center then TextAlign.TextAlignCenter else TextAlign.TextAlignStart,
-            .vertical_align = TextAlign.TextAlignCenter})
+            .vertical_align = TextAlign.TextAlignCenter}})
 }
 
 EditorControl :: (id: s32, bounds: Rectangle, label: string, disabled: bool = false, selected: bool = false, detail: string = "") -> bool {
-    return Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)id, .id = id, .bounds = bounds,
+    return UiButton.Button(.{.session = editor_frame.session, .props = Button.Props.{.key = cast(u64)id, .id = id, .bounds = bounds,
             .label = label, .detail = detail, .disabled = disabled, .selected = selected, .fit_content = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0
+            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}})
 }
 
 EditorImage :: (key: u64, path: string, bounds: Rectangle, label: string) {
@@ -733,33 +742,23 @@ EditorFieldDraw :: (field: *EditorField, key: u64, bounds: Rectangle, label: str
         copied := Utf8.Copy(field.bytes[:field.state.length], state.bytes)
         state.length = cast(s32)copied.count
     }
-    accepted: bool
-    committed: bool
-    changed: bool
-    {
-        props := TextField.StateProps(state, TextField.Props.{.key = key, .bounds = bounds,
-                .label = label, .placeholder = placeholder, .focus_id = cast(s32)key,
-                .max_bytes = max_bytes, .max_codepoints = max_bytes,
-                .input = ifx field.state.focused then EditorFieldInput() else TextField.Input.{}})
-        edited := TextField.Draw(editor_frame.session, props)
-        accepted = TextField.StateApplyResult(*state, edited)
-        committed = edited.committed
-        changed = edited.edit.changed
+    edited := UiTextField.TextField(.{.session = editor_frame.session, .state = *state,
+        .props = TextField.Props.{.key = key, .bounds = bounds,
+            .label = label, .placeholder = placeholder, .focus_id = cast(s32)key,
+            .max_bytes = max_bytes, .max_codepoints = max_bytes,
+            .input = ifx field.state.focused then EditorFieldInput() else TextField.Input.{}}})
+    if edited.changed {
+        for at: cast(s32)0..state.length - 1 { field.bytes[at] = shown[at] }
+    } else {
+        // Navigation and Enter alone never normalize a persisted name.
+        state.length = field.state.length
     }
-    if accepted {
-        if changed {
-            for at: cast(s32)0..state.length - 1 { field.bytes[at] = shown[at] }
-        } else {
-            // Navigation and Enter alone never normalize a persisted name.
-            state.length = field.state.length
-        }
-        // The draw rebuilds this slice; never retain a view of local storage.
-        state.bytes = TextField.State.{}.bytes
-        field.state = state
-    }
+    // The draw rebuilds this slice; never retain a view of local storage.
+    state.bytes = TextField.State.{}.bytes
+    field.state = state
     // A key typed into the field does nothing else.
     if field.state.focused { editor_key = 0 }
-    return accepted && committed
+    return edited.committed
 }
 
 // ---------------------------------------------------------------------------
@@ -776,129 +775,97 @@ EditorIslandUnlock :: (output: []u8) -> string {
     return TextUntilNul(output)
 }
 
-// Why a press on a locked Island did not unlock it, for a few seconds over
-// the bottom of the page: the host's words, such as not enough Dew.
 EditorIslandNotice :: (bounds: Rectangle) {
     notice: [192]u8
     if !CopyCString(AppServiceHost("arcade.navigation", "island-notice"), notice[:]) || notice[0] == 0 { return }
     palette := ShoveyPalette()
-    Box.Draw(editor_frame.session, Box.Props.{.key = cast(u64)137, .bounds = bounds,
-            .fill = ColorFromPacked(palette.base), .border = ColorFromPacked(palette.border), .radius = 12.0})
+    UiBox.Box(.{.session = editor_frame.session, .props = Box.Props.{.key = cast(u64)137, .bounds = bounds,
+            .fill = ColorFromPacked(palette.base), .border = ColorFromPacked(palette.border), .radius = 12.0}})
     EditorCaption(138, bounds, TextUntilNul(notice[:]), 14, true)
 }
 
-// One edition's card, drawn as its title banner: the cover art with the
-// logo over it. The whole card is the button. A locked edition carries its
-// Unlock control with the price and any offer, and one press unlocks it.
-EditorStartCard :: (key: s32, bounds: Rectangle, name: string, wide: string, tall: string, logo: string,
-    locked: string, offer: string) -> bool {
-    session := editor_frame.session
-    pressed := Button.Draw(session, Button.Props.{.key = cast(u64)key, .id = key, .bounds = bounds,
-            .label = name, .detail = locked, .invisible = true}) != 0
-    ModernImage(session, Image.Props.{.key = cast(u64)(key + 1), .bounds = bounds,
-            .asset_path = ifx bounds.height > bounds.width then tall else wide, .alt_text = name,
-            .fit = Image.ImageFit.ImageFitCover, .radius = 18.0, .smooth = true})
-    Box.Draw(session, Box.Props.{.key = cast(u64)(key + 4), .bounds = bounds,
-            .fill = Color.{0, 0, 0, 0}, .border = ColorFromPacked(ShoveyPalette().border), .radius = 18.0})
-    // The logo sits in the sky of the cover, as on the title.
-    logo_width := bounds.width * 0.56
-    if logo_width > 320.0 { logo_width = 320.0 }
-    logo_height := bounds.height * 0.36
-    if logo_height > logo_width * 0.64 { logo_height = logo_width * 0.64 }
-    ModernImage(session, Image.Props.{.key = cast(u64)(key + 2), .asset_path = logo, .alt_text = name,
-            .bounds = Rectangle.{bounds.x + (bounds.width - logo_width) / 2.0, bounds.y + bounds.height * 0.06, logo_width, logo_height},
-            .fit = Image.ImageFit.ImageFitContain, .smooth = true})
-    if locked != "" {
-        pill := bounds.width - 48.0
-        if pill > 260.0 { pill = 260.0 }
-        tag := Rectangle.{bounds.x + (bounds.width - pill) / 2.0, bounds.y + bounds.height - 72.0, pill, 52.0}
-        // The same action as the title's cover; it and the card are one press.
-        if Button.Draw(session, Button.Props.{.key = cast(u64)(key + 3), .id = key + 3, .bounds = tag,
-                .label = locked, .pill = true, .size = ControlSize.ControlSizeLarge,
-                .tone = ButtonTone.ButtonToneSuccess, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}) != 0 {
-            pressed = true
-        }
-        Carousel.CarouselActionRibbon(session, cast(u64)(key + 7), tag, offer)
-    }
-    return pressed
-}
-
 EditorHome :: (width: float32, top: float32, bottom: float32) {
-    unused ShoveyHeaderBar(editor_frame.session, cast(u64)190, 0.0, top, width)
-    if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)100, .id = 100,
-            .bounds = Rectangle.{12.0, top + 6.0, 108.0, 44.0}, .label = EditorText("editor_back"),
-            .icon_shape = "S2rr:M15 5L8 12L15 19", .fit_content = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-        unused AppServiceHost("arcade.navigation", "back")
-        return
-    }
-    EditorCaption(101, Rectangle.{128.0, top + 6.0, width - 256.0, 44.0}, EditorText("editor_new_level"), 20, true)
     island := AppSupportsHost("shovey.island.enabled")
     owned := island && AppSupportsHost("shovey.island.owned")
-    gap: float32 = 16.0
-    foot := bottom - 60.0
-    area := Rectangle.{16.0, top + 64.0, width - 32.0, foot - top - 76.0}
-    // Side by side when the screen is wide, one above the other when tall;
-    // each card stays near the shape of its cover art.
-    wide := area.width >= area.height
-    count: s32 = ifx island then 2 else 1
-    card_width := ifx wide then (area.width - gap * cast(float32)(count - 1)) / cast(float32)count else area.width
-    card_height := ifx wide then area.height else (area.height - gap * cast(float32)(count - 1)) / cast(float32)count
-    if card_width > 640.0 { card_width = 640.0 }
-    if card_height > card_width * 1.5 { card_height = card_width * 1.5 }
-    if card_width > card_height * 1.6 { card_width = card_height * 1.6 }
-    used_width := ifx wide then card_width * cast(float32)count + gap * cast(float32)(count - 1) else card_width
-    used_height := ifx wide then card_height else card_height * cast(float32)count + gap * cast(float32)(count - 1)
-    x := area.x + (area.width - used_width) / 2.0
-    y := area.y + (area.height - used_height) / 2.0
-    classic := Rectangle.{x, y, card_width, card_height}
-    island_card := ifx wide then Rectangle.{x + card_width + gap, y, card_width, card_height} else Rectangle.{x, y + card_height + gap, card_width, card_height}
-    make := false
-    if EditorStartCard(110, classic, EditorText("editor_classic"), EDITOR_CLASSIC_WIDE, EDITOR_CLASSIC_TALL,
-        EDITOR_CLASSIC_LOGO, "", "") { make = true }
+    unlock: [128]u8
+    offer: [64]u8
+    notice: [192]u8
+    locked: string
     if island {
-        unlock: [128]u8
-        offer: [64]u8
-        // An unlock the host remembers shows as the player's own while the
-        // node checks it.
-        shown := owned || AppSupportsHost("shovey.island.shown")
-        locked := ifx shown then "" else EditorIslandUnlock(unlock[:])
-        if locked != "" { unused CopyCString(AppServiceHost("arcade.navigation", "island-offer"), offer[:]) }
-        // Owned, Island's editor opens on a new island; locked, this one
-        // press unlocks it at the shown price and goes on to that new island.
-        if EditorStartCard(130, island_card, EditorText("editor_island"), EDITOR_ISLAND_WIDE, EDITOR_ISLAND_TALL,
-            EDITOR_ISLAND_LOGO, locked, TextUntilNul(offer[:])) {
-            unused AppServiceHost("arcade.navigation", "island-editor")
+        // The host may remember an unlock while the node checks it.
+        if !owned && !AppSupportsHost("shovey.island.shown") {
+            locked = EditorIslandUnlock(unlock[:])
         }
-        if !owned { EditorIslandNotice(Rectangle.{16.0, foot - 60.0, width - 32.0, 52.0}) }
+        if locked != "" { unused CopyCString(AppServiceHost("arcade.navigation", "island-offer"), offer[:]) }
+        if !owned { unused CopyCString(AppServiceHost("arcade.navigation", "island-notice"), notice[:]) }
     }
-    if EditorControl(122, Rectangle.{16.0, foot, width - 32.0, 48.0}, EditorText("editor_levels")) {
+    classic := HomeUI.Edition.{.name = EditorText("editor_classic"), .wide = EDITOR_CLASSIC_WIDE,
+        .tall = EDITOR_CLASSIC_TALL, .logo = EDITOR_CLASSIC_LOGO, .locked = "", .offer = ""}
+    islands := HomeUI.Edition.{.name = EditorText("editor_island"), .wide = EDITOR_ISLAND_WIDE,
+        .tall = EDITOR_ISLAND_TALL, .logo = EDITOR_ISLAND_LOGO, .locked = locked, .offer = TextUntilNul(offer[:])}
+    action := HomeUI.EditorHomeLayout(editor_frame.session, width, top, bottom, EditorText("editor_back"),
+        EditorText("editor_new_level"), EditorText("editor_levels"), classic, islands, island, TextUntilNul(notice[:]))
+    if action == 100 { unused AppServiceHost("arcade.navigation", "back") }
+    if action == 110 { EditorNewLevel() }
+    if action == 130 { unused AppServiceHost("arcade.navigation", "island-editor") }
+    if action == 122 {
         editor_levels_scroll = 0
         editor_island_checked = -1000.0
         editor_page = EDITOR_LEVELS
-        return
     }
-    if make { EditorNewLevel() }
 }
 
 // ---------------------------------------------------------------------------
 // The creator's own saved levels
 
+EditorLevelRows :: (context: *ViewScopes.EditorLevelRowsContext, scroll: Scroll.ScrollResult) {
+    catalog := context.catalog
+    columns := context.columns
+    custom_rows := context.custom_rows
+    new_height := context.new_height
+    gap := context.gap
+    custom_height := context.custom_height
+    cell_width := context.cell_width
+    island := context.island
+    owned := context.owned
+    base := scroll.content
+    if LevelsUI.NewLevel(editor_frame.session, Rectangle.{base.x, base.y, base.width, new_height},
+        EditorText("editor_new_level")) { context.choose = true }
+    base.y += new_height + gap
+    LevelsUI.ClassicLevels(editor_frame.session, base, EditorText("editor_classic"))
+    for index: cast(s32)0..catalog.count - 1 {
+        cell := Rectangle.{base.x + cast(float32)(index % columns) * (cell_width + gap),
+            base.y + 36.0 + cast(float32)(index / columns) * (custom_height + gap), cell_width, custom_height}
+        if cell.y + cell.height < scroll.viewport.y || cell.y > scroll.viewport.y + scroll.viewport.height { continue }
+        summary := *catalog.levels[index]
+        status := EditorText(ifx summary.proof == EDIT_PROOF_NONE then "editor_not_proven" else ifx summary.completed then "editor_completed" else "editor_proven")
+        // A downloaded level names its author until you win it.
+        if summary.author_length > 0 && !summary.completed {
+            status = EditorSay(1, "editor_by_author", 0, EditField(summary.author[:], summary.author_length))
+        }
+        if LevelsUI.DraftLevel(editor_frame.session, cell, index, EditorLevelName(0, summary), status,
+            summary.proof != EDIT_PROOF_NONE, summary.completed) { context.open_custom = index }
+    }
+    base.y += 36.0 + cast(float32)custom_rows * (custom_height + gap)
+    if island {
+        // Island keeps its levels in its own editor, which this opens.
+        unlock: [128]u8
+        // An unlock the host remembers shows as the player's own while
+        // the node checks it; locked, this one press unlocks it.
+        shown := owned || AppSupportsHost("shovey.island.shown")
+        detail := ifx owned then EditorSay(2, "editor_custom_count", cast(s64)editor_island_levels) else ifx shown then "" else EditorIslandUnlock(unlock[:])
+        if LevelsUI.IslandLevels(editor_frame.session, base, custom_height, EditorText("editor_island"), detail, shown) {
+            unused AppServiceHost("arcade.navigation", "island-editor")
+        }
+    }
+}
+
 EditorLevels :: (width: float32, top: float32, bottom: float32) {
     catalog := EditorCatalog()
-    unused ShoveyHeaderBar(editor_frame.session, cast(u64)290, 0.0, top, width)
-    if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)200, .id = 200,
-            .bounds = Rectangle.{12.0, top + 6.0, 108.0, 44.0}, .label = EditorText("editor_back"),
-            .icon_shape = "S2rr:M15 5L8 12L15 19", .fit_content = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-        editor_page = EDITOR_HOME
-        return
-    }
-    EditorCaption(201, Rectangle.{128.0, top + 6.0, width - 256.0, 44.0}, EditorText("editor_your_levels"), 20, true)
-    if EditorControl(202, Rectangle.{width - 116.0, top + 6.0, 104.0, 44.0}, EditorText("editor_publish")) {
-        EditorPublishOpen()
-        return
-    }
+    navigation := LevelsUI.LevelNavigation(editor_frame.session, width, top, EditorText("editor_back"),
+        EditorText("editor_your_levels"), EditorText("editor_publish"))
+    if navigation == 200 { editor_page = EDITOR_HOME; return }
+    if navigation == 202 { EditorPublishOpen(); return }
     columns := cast(s32)((width - 32.0) / 160.0)
     if columns < 2 { columns = 2 }
     gap: float32 = 8.0
@@ -919,73 +886,20 @@ EditorLevels :: (width: float32, top: float32, bottom: float32) {
     content := new_height + gap + 36.0 + cast(float32)custom_rows * (custom_height + gap) + island_height
     // Sharing and the developer export sit under the list.
     foot := bottom - 60.0
-    foot_half := (width - 32.0 - gap) / 2.0
-    if EditorControl(120, Rectangle.{16.0, foot, foot_half, 48.0}, EditorText("editor_explore")) {
-        EditorExploreOpen()
-        return
-    }
-    if EditorControl(121, Rectangle.{16.0 + foot_half + gap, foot, foot_half, 48.0}, EditorText("editor_export")) {
-        EditorExportOpen()
-        return
-    }
-    scroll := Scroll.Draw(editor_frame.session, Scroll.Props.{.key = cast(u64)203,
-            .bounds = Rectangle.{16.0, top + 56.0, width - 32.0, foot - top - 64.0},
-            .content_height = cast(s32)content, .scroll_offset = editor_levels_scroll})
-    editor_levels_scroll = scroll.scroll_offset
-    open_custom: s32 = -1
-    choose := false
-    if scroll.opened {
-        base := scroll.content
-        if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)205, .id = 205,
-                .bounds = Rectangle.{base.x, base.y, base.width, new_height},
-                .label = EditorText("editor_new_level"), .icon_shape = "S2rr:M12 5V19M5 12H19", .fit_content = true,
-                .tone = ButtonTone.ButtonToneAccent, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 { choose = true }
-        base.y += new_height + gap
-        EditorCaption(204, Rectangle.{base.x, base.y, base.width, 32.0}, EditorText("editor_classic"), 18)
-        for index: cast(s32)0..catalog.count - 1 {
-            cell := Rectangle.{base.x + cast(float32)(index % columns) * (cell_width + gap),
-                base.y + 36.0 + cast(float32)(index / columns) * (custom_height + gap), cell_width, custom_height}
-            if cell.y + cell.height < scroll.viewport.y || cell.y > scroll.viewport.y + scroll.viewport.height { continue }
-            summary := *catalog.levels[index]
-            status := EditorText(ifx summary.proof == EDIT_PROOF_NONE then "editor_not_proven" else ifx summary.completed then "editor_completed" else "editor_proven")
-            // A downloaded level names its author until you win it.
-            if summary.author_length > 0 && !summary.completed {
-                status = EditorSay(1, "editor_by_author", 0, EditField(summary.author[:], summary.author_length))
-            }
-            // Keys keep the slot each level had after the old New level cell.
-            if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)(240000 + (index + 1) * 4), .id = 240000 + (index + 1) * 4,
-                    .bounds = cell, .label = EditorLevelName(0, summary), .detail = status, .fit_content = true,
-                    .selected = summary.completed,
-                    .tone = ifx summary.proof != EDIT_PROOF_NONE then ButtonTone.ButtonToneSuccess else ButtonTone.ButtonToneNeutral,
-                    .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 { open_custom = index }
-        }
-        base.y += 36.0 + cast(float32)custom_rows * (custom_height + gap)
-        if island {
-            EditorCaption(206, Rectangle.{base.x, base.y, base.width, 32.0}, EditorText("editor_island"), 18)
-            // Island keeps its levels in its own editor, which this opens.
-            unlock: [128]u8
-            // An unlock the host remembers shows as the player's own while
-            // the node checks it; locked, this one press unlocks it.
-            shown := owned || AppSupportsHost("shovey.island.shown")
-            detail := ifx owned then EditorSay(2, "editor_custom_count", cast(s64)editor_island_levels) else ifx shown then "" else EditorIslandUnlock(unlock[:])
-            if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)210, .id = 210,
-                    .bounds = Rectangle.{base.x, base.y + 36.0, base.width, custom_height}, .label = EditorText("editor_island"),
-                    .detail = detail, .fit_content = true,
-                    .icon_shape = ifx shown then "" else "S1.8rr:M6 10H18V21H6ZM8 10V7A4 4 0 0 1 16 7V10M12 14V17",
-                    .tone = ifx shown then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
-                    .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-                unused AppServiceHost("arcade.navigation", "island-editor")
-            }
-        }
-        unused End(editor_frame.session)
-    }
+    footer := LevelsUI.LevelFooter(editor_frame.session, width, foot, EditorText("editor_explore"), EditorText("editor_export"))
+    if footer == 120 { EditorExploreOpen(); return }
+    if footer == 121 { EditorExportOpen(); return }
+    view := ViewScopes.EditorLevelRowsContext.{.catalog = catalog, .columns = columns, .custom_rows = custom_rows, .new_height = new_height, .gap = gap, .custom_height = custom_height, .cell_width = cell_width, .island = island, .owned = owned, .choose = false, .open_custom = -1}
+    ViewScopes.EditorLevelRows(editor_frame.session, Scroll.Props.{.key = cast(u64)203,
+        .bounds = Rectangle.{16.0, top + 56.0, width - 32.0, foot - top - 64.0},
+        .content_height = cast(s32)content, .scroll_offset = editor_levels_scroll},
+        *editor_levels_scroll, *view, EditorLevelRows)
+    choose := view.choose
+    open_custom := view.open_custom
     // Why a level does not open, over the bottom of the list.
     if editor_notice_until > editor_frame.now {
         note := Rectangle.{16.0, foot - 44.0, width - 32.0, 36.0}
-        palette := ShoveyPalette()
-        Box.Draw(editor_frame.session, Box.Props.{.key = cast(u64)207, .bounds = note,
-                .fill = ColorFromPacked(palette.base), .border = ColorFromPacked(palette.border), .radius = 12.0})
-        EditorCaption(208, note, editor_notice, 14, true)
+        LevelsUI.LevelNotice(editor_frame.session, note, editor_notice)
     } else if island && !owned {
         EditorIslandNotice(Rectangle.{16.0, foot - 60.0, width - 32.0, 52.0})
     }
@@ -998,61 +912,30 @@ EditorLevels :: (width: float32, top: float32, bottom: float32) {
 
 EditorEdit :: (width: float32, top: float32, bottom: float32) {
     summary := EditorSummary()
-    if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)299, .id = 299,
-            .bounds = Rectangle.{8.0, top + 6.0, 44.0, 40.0}, .label = EditorText("editor_back"),
-            .icon_shape = "S2rr:M15 5L8 12L15 19", .icon_only = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
+    toolbar := EditUI.EditToolbar(editor_frame.session, width, top, EditUI.EditToolbarLabels.{
+        .back = EditorText("editor_back"), .levels = EditorText("editor_levels"),
+        .title = ifx summary != null then EditorLevelName(0, summary) else EditorText("editor_new_level"),
+        .undo = EditorText("editor_undo"), .play = EditorText("editor_play")}, editor_history.count > 0)
+    if toolbar.navigation == 299 {
         if !EditorBack() { unused AppServiceHost("arcade.navigation", "back") }
         return
     }
-    if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)300, .id = 300,
-            .bounds = Rectangle.{60.0, top + 6.0, 44.0, 40.0}, .label = EditorText("editor_levels"),
-            .icon_shape = "S2rr:M4 4H9V9H4ZM15 4H20V9H15ZM4 15H9V20H4ZM15 15H20V20H15Z", .icon_only = true,
-            .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-        editor_page = EDITOR_LEVELS
+    if toolbar.navigation == 300 { editor_page = EDITOR_LEVELS; return }
+    if toolbar.undo || (!editor_name.state.focused && (editor_key == 90 || editor_key == 259) && editor_history.count > 0) {
+        EditorUndo()
+    }
+    if toolbar.play && EditPlayStart(*editor_play, *editor_level.board) {
+        editor_play_tick = editor_frame.now
+        editor_page = EDITOR_PLAY
         return
     }
-    // Lines borrowed from the text slots end before anything else runs.
-    {
-        title := EditorText("editor_new_level")
-        if summary != null { title = EditorLevelName(0, summary) }
-        EditorCaption(301, Rectangle.{112.0, top + 6.0, width - 312.0, 40.0}, title, 17, true)
-    }
-    typing := editor_name.state.focused
-    if EditorControl(302, Rectangle.{width - 196.0, top + 6.0, 88.0, 40.0}, EditorText("editor_undo"), editor_history.count == 0) ||
-    (!typing && (editor_key == 90 || editor_key == 259) && editor_history.count > 0) { EditorUndo() }
-    if EditorControl(303, Rectangle.{width - 104.0, top + 6.0, 96.0, 40.0}, EditorText("editor_play")) {
-        if EditPlayStart(*editor_play, *editor_level.board) {
-            editor_play_tick = editor_frame.now
-            editor_page = EDITOR_PLAY
-            return
-        }
-    }
-    {
-        status := ifx editor_notice_until > editor_frame.now then editor_notice else EditorCheckText()
-        EditorCaption(304, Rectangle.{16.0, top + 50.0, width - 32.0, 24.0}, status, 14, true)
-    }
-    // The palette sits under the board, so the board itself keeps the
-    // screen's orientation instead of collapsing back into a narrow column.
-    area := Rectangle.{8.0, top + 78.0, width - 16.0, bottom - top - 86.0}
-    board_area: Rectangle
-    palette: Rectangle
     landscape := BoardLandscape(width, cast(float32)editor_frame.height)
-    if landscape {
-        board_height := area.width * 3.0 / 5.0
-        if board_height > area.height * 0.68 { board_height = area.height * 0.68 }
-        board_area = Rectangle.{area.x, area.y, area.width, board_height}
-        palette = Rectangle.{area.x, area.y + board_height + 8.0, area.width, area.height - board_height - 8.0}
-    } else {
-        board_height := area.width * 5.0 / 3.0
-        if board_height > area.height * 0.62 { board_height = area.height * 0.62 }
-        board_area = Rectangle.{area.x, area.y, area.width, board_height}
-        palette = Rectangle.{area.x, area.y + board_height + 8.0, area.width, area.height - board_height - 8.0}
-    }
-    grid := EditorBoard(*editor_level.board, board_area, cast(u64)200000, landscape)
+    layout := EditUI.EditLayout(editor_frame.session, width, top, bottom, landscape,
+        ifx editor_notice_until > editor_frame.now then editor_notice else EditorCheckText())
+    grid := EditorBoard(*editor_level.board, layout.board, cast(u64)200000, landscape)
     // Tap or drag to paint, one stroke while the press lasts.
-    press := Press.Draw(editor_frame.session, Press.Props.{.key = cast(u64)305, .id = 305, .bounds = grid.board,
-            .label = EditorText("editor_board"), .now = editor_frame.now, .capture = true, .hold_seconds = 3600.0})
+    press := UiPress.Press(.{.session = editor_frame.session, .props = Press.Props.{.key = cast(u64)305, .id = 305, .bounds = grid.board,
+            .label = EditorText("editor_board"), .now = editor_frame.now, .capture = true, .hold_seconds = 3600.0}})
     if press.down {
         cell := TileMap.TileMapCellAt(grid, press.x, press.y)
         cell = BoardLogicalIndex(cell, landscape)
@@ -1074,12 +957,35 @@ EditorEdit :: (width: float32, top: float32, bottom: float32) {
         if editor_stroke_changed { EditorBoardChanged() }
         editor_stroke_changed = false
     }
-    EditorPalette(palette, summary != null)
+    EditorPalette(layout.palette, summary != null)
 }
 
 // Whether a palette entry paints the floor layer: the floor and wall brushes.
 EditorPieceIsTile :: (kind: s32) -> bool {
     return kind >= EDIT_TILE_BRUSH && kind < EDIT_DECO_BRUSH
+}
+
+EditorPaletteRows :: (context: *ViewScopes.EditorPaletteRowsContext, scroll: Scroll.ScrollResult) {
+    columns := context.columns
+    count := context.count
+    chosen := context.chosen
+    size := context.size
+    gap := context.gap
+    shown := context.shown
+    for slot: cast(s32)0..count - 1 {
+        index := shown[slot]
+        cell := Rectangle.{scroll.content.x + cast(float32)(slot % columns) * (size + gap),
+            scroll.content.y + cast(float32)(slot / columns) * (size + gap), size, size}
+        if cell.y + cell.height < scroll.viewport.y || cell.y > scroll.viewport.y + scroll.viewport.height { continue }
+        kind := EditPieceKind(index)
+        name := editor_piece_names[index]
+        key := cast(u64)(230000 + index * 4)
+        if UiButton.Button(.{.session = editor_frame.session, .props = Button.Props.{.key = key, .id = 230000 + index * 4, .bounds = cell,
+                .label = name, .icon_only = true, .selected = kind == chosen && !editor_picking,
+                .icon_shape = ifx kind == 0 then EDITOR_ERASER else "",
+                .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) { context.choose = kind }
+        EditorPieceImage(key + 1, kind, Rectangle.{cell.x + 6.0, cell.y + 6.0, size - 12.0, size - 12.0}, name)
+    }
 }
 
 EditorPalette :: (bounds: Rectangle, custom: bool) {
@@ -1102,10 +1008,10 @@ EditorPalette :: (bounds: Rectangle, custom: bool) {
                 EditorSaveIndex()
             }
         }
-        if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)315, .id = 315,
+        if UiButton.Button(.{.session = editor_frame.session, .props = Button.Props.{.key = cast(u64)315, .id = 315,
                 .bounds = Rectangle.{bounds.x + bounds.width - 96.0, bounds.y + 48.0, 96.0, 40.0},
                 .label = EditorText(ifx editor_delete_armed then "editor_delete_confirm" else "editor_delete"), .fit_content = true,
-                .tone = ButtonTone.ButtonToneDanger, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 { EditorDelete() }
+                .tone = ButtonTone.ButtonToneDanger, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) { EditorDelete() }
     }
     // Tiles (floors and walls) and objects (pieces and decorations) each
     // have their own tab.
@@ -1113,11 +1019,11 @@ EditorPalette :: (bounds: Rectangle, custom: bool) {
     half := (bounds.width - 6.0) / 2.0
     tabs: [2]string = .["editor_tiles", "editor_objects"]
     for side: cast(s32)0..1 {
-        if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)(317 + side), .id = 317 + side,
+        if UiButton.Button(.{.session = editor_frame.session, .props = Button.Props.{.key = cast(u64)(317 + side), .id = 317 + side,
                 .bounds = Rectangle.{bounds.x + cast(float32)side * (half + 6.0), bounds.y + tools_height, half, 36.0},
                 .label = EditorText(tabs[side]), .selected = tab == side,
                 .tone = ifx tab == side then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
-                .emphasis = ifx tab == side then ButtonEmphasis.ButtonEmphasisFilled else ButtonEmphasis.ButtonEmphasisSoft}) != 0 && tab != side {
+                .emphasis = ifx tab == side then ButtonEmphasis.ButtonEmphasisFilled else ButtonEmphasis.ButtonEmphasisSoft}}) && tab != side {
             editor_palette_tab = side
             editor_palette_scroll = 0
         }
@@ -1134,28 +1040,12 @@ EditorPalette :: (bounds: Rectangle, custom: bool) {
         if EditorPieceIsTile(EditPieceKind(index)) == (tab == 0) && count < 128 { shown[count] = index; count += 1 }
     }
     rows := (count + columns - 1) / columns
-    scroll := Scroll.Draw(editor_frame.session, Scroll.Props.{.key = cast(u64)316,
-            .bounds = Rectangle.{bounds.x, bounds.y + tools_height, bounds.width, bounds.height - tools_height},
-            .content_height = cast(s32)(cast(float32)rows * (size + gap)), .scroll_offset = editor_palette_scroll})
-    editor_palette_scroll = scroll.scroll_offset
-    choose: s32 = -1
-    if scroll.opened {
-        for slot: cast(s32)0..count - 1 {
-            index := shown[slot]
-            cell := Rectangle.{scroll.content.x + cast(float32)(slot % columns) * (size + gap),
-                scroll.content.y + cast(float32)(slot / columns) * (size + gap), size, size}
-            if cell.y + cell.height < scroll.viewport.y || cell.y > scroll.viewport.y + scroll.viewport.height { continue }
-            kind := EditPieceKind(index)
-            name := editor_piece_names[index]
-            key := cast(u64)(230000 + index * 4)
-            if Button.Draw(editor_frame.session, Button.Props.{.key = key, .id = 230000 + index * 4, .bounds = cell,
-                    .label = name, .icon_only = true, .selected = kind == chosen && !editor_picking,
-                    .icon_shape = ifx kind == 0 then EDITOR_ERASER else "",
-                    .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 { choose = kind }
-            EditorPieceImage(key + 1, kind, Rectangle.{cell.x + 6.0, cell.y + 6.0, size - 12.0, size - 12.0}, name)
-        }
-        unused End(editor_frame.session)
-    }
+    view := ViewScopes.EditorPaletteRowsContext.{.columns = columns, .count = count, .chosen = chosen, .size = size, .gap = gap, .shown = shown[:], .choose = -1}
+    ViewScopes.EditorPaletteRows(editor_frame.session, Scroll.Props.{.key = cast(u64)316,
+        .bounds = Rectangle.{bounds.x, bounds.y + tools_height, bounds.width, bounds.height - tools_height},
+        .content_height = cast(s32)(cast(float32)rows * (size + gap)), .scroll_offset = editor_palette_scroll},
+        *editor_palette_scroll, *view, EditorPaletteRows)
+    choose := view.choose
     if choose >= 0 { editor_piece = choose; editor_picking = false }
 }
 
@@ -1193,37 +1083,26 @@ EditorPlayWon :: () {
 }
 
 EditorPlay :: (width: float32, top: float32, bottom: float32) {
-    if EditorControl(400, Rectangle.{8.0, top + 6.0, 96.0, 40.0}, EditorText("editor_edit")) { editor_page = EDITOR_EDIT; return }
-    EditorCaption(401, Rectangle.{112.0, top + 6.0, width - 312.0, 40.0}, EditorText("editor_testing"), 17, true)
-    if EditorControl(402, Rectangle.{width - 196.0, top + 6.0, 88.0, 40.0}, EditorText("editor_undo"), editor_play.undo_count == 0) ||
-    editor_key == 90 || editor_key == 259 { unused EditPlayUndo(*editor_play) }
-    if EditorControl(403, Rectangle.{width - 104.0, top + 6.0, 96.0, 40.0}, EditorText("editor_restart")) || editor_key == 82 {
+    toolbar := EditUI.PlayToolbar(editor_frame.session, width, top, EditUI.PlayToolbarLabels.{
+        .edit = EditorText("editor_edit"), .title = EditorText("editor_testing"),
+        .undo = EditorText("editor_undo"), .restart = EditorText("editor_restart")}, editor_play.undo_count > 0)
+    if toolbar.edit { editor_page = EDITOR_EDIT; return }
+    if toolbar.undo || editor_key == 90 || editor_key == 259 { unused EditPlayUndo(*editor_play) }
+    if toolbar.restart || editor_key == 82 {
         unused EditPlayRestart(*editor_play)
         editor_play_tick = editor_frame.now
     }
     won := EditPlayWon(*editor_play)
     lost := EditPlayLost(*editor_play)
     status := ""
-    status_icon := ""
     if won {
         status = EditorText(ifx editor_open_id > 0 then "editor_won_proof" else "editor_won")
-        status_icon = "S2rr:M5 12L10 17L19 7"
     } else if lost {
         status = EditorText("editor_lost")
-        status_icon = "S2rr:M6 6L18 18M18 6L6 18"
     } else if ShoveyRemaining(*editor_play.classic) == 0 {
         status = EditorText("editor_ready_classic")
-        status_icon = "S2rr:M6 10H18V21H6ZM8 10V6L10 4H14L16 6V10"
     }
-    status_y := top + 52.0
-    if status_icon != "" {
-        unused Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)420, .id = 420,
-                .bounds = Rectangle.{width / 2.0 - 20.0, status_y - 8.0, 40.0, 40.0},
-                .label = status, .icon_shape = status_icon, .icon_only = true,
-                .disabled = true, .fit_content = true, .emphasis = ButtonEmphasis.ButtonEmphasisGhost})
-    }
-    below: float32 = 28.0
-    area := Rectangle.{8.0, status_y + below, width - 16.0, bottom - status_y - below - 8.0}
+    area := EditUI.PlayLayout(editor_frame.session, width, top, bottom, status, won, lost)
     landscape := BoardLandscape(width, cast(float32)editor_frame.height)
     keyed: s32 = -1
     key := editor_key
@@ -1254,7 +1133,7 @@ EditorPlay :: (width: float32, top: float32, bottom: float32) {
         }
     }
     if !disabled && (editor_play.classic.powers & SHOVEY_AMMO) != 0 {
-        if EditorControl(407, Rectangle.{width - 124.0, bottom - 64.0, 110.0, 48.0}, EditorText("editor_throw")) { EditorAct(-1) }
+        if EditUI.PlayThrow(editor_frame.session, width, bottom, EditorText("editor_throw")) { EditorAct(-1) }
     }
     if step >= 0 { EditorAct(step) }
 }
@@ -1287,12 +1166,14 @@ EditorExportOpen :: () {
 }
 
 EditorExport :: (width: float32, top: float32, bottom: float32) {
-    if EditorControl(500, Rectangle.{8.0, top + 6.0, 96.0, 40.0}, EditorText("editor_back")) { editor_page = EDITOR_LEVELS; return }
-    EditorCaption(501, Rectangle.{112.0, top + 6.0, width - 232.0, 40.0}, EditorText("editor_export"), 20, true)
-    copy := EditorControl(502, Rectangle.{width - 112.0, top + 6.0, 104.0, 40.0}, EditorText("editor_copy"), editor_export_length == 0)
+    if CollectionUI.PageHeader(editor_frame.session, 500, width, top, EditorText("editor_back"), EditorText("editor_export")) {
+        editor_page = EDITOR_LEVELS
+        return
+    }
+    copy := CollectionUI.ExportCopy(editor_frame.session, width, top, EditorText("editor_copy"), editor_export_length != 0)
     note := EditorSay(0, ifx editor_export_count == 0 then "editor_export_none" else "editor_export_note", cast(s64)editor_export_count)
     if editor_notice_until > editor_frame.now { note = editor_notice }
-    EditorCaption(503, Rectangle.{16.0, top + 52.0, width - 32.0, 44.0}, note, 14)
+    CollectionUI.PageStatus(editor_frame.session, 503, width, top, note)
     // Copy selects everything and copies it through the text area, the way
     // its own Copy command does; the text can also be selected by hand.
     input: TextArea.Input
@@ -1304,11 +1185,10 @@ EditorExport :: (width: float32, top: float32, bottom: float32) {
         editor_export_copy = false
         EditorNotice("editor_copied_text")
     }
-    area := TextArea.Draw(editor_frame.session, TextArea.Props.{.key = cast(u64)504,
-            .bounds = Rectangle.{16.0, top + 100.0, width - 32.0, bottom - top - 108.0},
+    area := CollectionUI.ExportText(editor_frame.session, width, top, bottom, TextArea.Props.{
             .value = TextView(editor_export_bytes[0:editor_export_length]), .label = EditorText("editor_export"),
             .cursor = editor_export_cursor, .anchor = editor_export_anchor, .scroll_y = editor_export_scroll,
-            .focused = editor_export_focused || copy, .read_only = true, .wrap = true, .input = input})
+            .focused = editor_export_focused || copy, .input = input})
     editor_export_cursor = area.cursor
     editor_export_anchor = area.anchor
     editor_export_scroll = area.scroll_y
@@ -1733,95 +1613,68 @@ EditorCollectionCheck :: () {
     EditorShareStart(SHARE_CHECK, request)
 }
 
-EditorArrow :: (id: s32, bounds: Rectangle, shape: string, disabled: bool) -> bool {
-    return Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)id, .id = id, .bounds = bounds, .icon_shape = shape,
-            .disabled = disabled, .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0
+EditorShareRows :: (context: *ViewScopes.EditorShareRowsContext, scroll: Scroll.ScrollResult) {
+    catalog := context.catalog
+    busy := context.busy
+    row: s32 = 0
+    for at: cast(s32)0..catalog.count - 1 {
+        summary := *catalog.levels[at]
+        if summary.proof == EDIT_PROOF_NONE { continue }
+        bounds := Rectangle.{scroll.content.x, scroll.content.y + cast(float32)(row * 52), scroll.content.width, 46.0}
+        row += 1
+        if bounds.y + bounds.height < scroll.viewport.y || bounds.y > scroll.viewport.y + scroll.viewport.height { continue }
+        member := editor_share_member[at]
+        if CollectionUI.PublicationLevel(editor_frame.session, at, bounds, EditorLevelName(0, summary), member, busy) {
+            EditorCollectionToggle(at)
+        }
+    }
 }
 
 EditorPublishPage :: (width: float32, top: float32, bottom: float32) {
-    if EditorControl(600, Rectangle.{8.0, top + 6.0, 96.0, 40.0}, EditorText("editor_back")) {
+    if CollectionUI.PageHeader(editor_frame.session, 600, width, top, EditorText("editor_back"), EditorText("editor_publish")) {
         EditorCollectionKeep()
         editor_page = EDITOR_LEVELS
         return
     }
-    EditorCaption(601, Rectangle.{112.0, top + 6.0, width - 224.0, 40.0}, EditorText("editor_publish"), 20, true)
     EditorCollectionCheck()
     busy := editor_share != SHARE_IDLE
     status := EditorText("editor_publish_note")
     if !editor_sharing { status = EditorText("editor_share_unavailable") }
     else if editor_share_status != "" { status = EditorText(editor_share_status) }
-    EditorCaption(602, Rectangle.{16.0, top + 52.0, width - 32.0, 44.0}, status, 14)
+    CollectionUI.PageStatus(editor_frame.session, 602, width, top, status)
     y := top + 100.0
-    // Where the account's records are kept, the arrows go through the
-    // player's collections and the title renames the open one.
-    title_bounds := Rectangle.{16.0, y, width - 32.0, 40.0}
     if editor_entity {
-        title_bounds = Rectangle.{68.0, y, width - 136.0, 40.0}
         at := EditorCollectionAt()
         previous := ifx at < 0 then editor_collection_count - 1 else at - 1
         next := ifx at < 0 then -1 else at + 1
-        if EditorArrow(614, Rectangle.{16.0, y, 44.0, 40.0}, "S2rr:M15 5L8 12L15 19", busy || previous < 0) {
-            EditorCollectionGo(previous)
-            return
-        }
-        if EditorArrow(615, Rectangle.{width - 60.0, y, 44.0, 40.0}, "S2rr:M9 5L16 12L9 19",
-            busy || next < 0 || next >= editor_collection_count) {
-            EditorCollectionGo(next)
-            return
-        }
+        direction := CollectionUI.CollectionArrows(editor_frame.session, width, y,
+            !busy && previous >= 0, !busy && next >= 0 && next < editor_collection_count)
+        if direction != 0 { EditorCollectionGo(ifx direction < 0 then previous else next); return }
     }
+    title_bounds := CollectionUI.CollectionTitle(width, y, editor_entity)
     if EditorFieldDraw(*editor_share_title, cast(u64)603, title_bounds, EditorText("editor_collection_title"),
         EditorText("editor_collection_title"), SHARING_TITLE_MAX) { EditorCollectionKeep() }
-    y += 48.0
-    names: [3]string = .["editor_public", "editor_friends", "editor_private"]
-    third := (width - 32.0 - 16.0) / 3.0
-    for choice: cast(s32)0..2 {
-        if EditorControl(604 + choice, Rectangle.{16.0 + cast(float32)choice * (third + 8.0), y, third, 40.0},
-            EditorText(names[choice]), busy, editor_share_visibility == choice) { editor_share_visibility = choice }
-    }
-    y += 48.0
+    choices: [3]string = .[EditorText("editor_public"), EditorText("editor_friends"), EditorText("editor_private")]
+    editor_share_visibility = CollectionUI.Visibility(editor_frame.session, width, y + 48.0,
+        choices[:], editor_share_visibility, busy)
     published := editor_collection.publication_length > 0
-    half := ifx published then (width - 40.0) / 2.0 else width - 32.0
-    if EditorControl(610, Rectangle.{16.0, y, half, 44.0}, EditorText(ifx published then "editor_publish_again" else "editor_publish_now"),
-        !editor_sharing || busy) { EditorPublish() }
-    if published && EditorControl(611, Rectangle.{24.0 + half, y, half, 44.0}, EditorText("editor_unpublish"), !editor_sharing || busy) {
-        EditorUnpublish()
-    }
-    y += 52.0
-    if editor_entity {
-        pair := (width - 40.0) / 2.0
-        if EditorControl(616, Rectangle.{16.0, y, pair, 44.0}, EditorText("editor_new_collection"), busy) { EditorCollectionNew() }
-        if EditorControl(617, Rectangle.{24.0 + pair, y, pair, 44.0},
-            EditorText(ifx editor_collection_armed then "editor_delete_confirm" else "editor_delete"),
-            busy || EditorCollectionAt() < 0 || (published && !editor_sharing)) { EditorCollectionDelete() }
-        y += 52.0
-    }
-    EditorCaption(612, Rectangle.{16.0, y, width - 32.0, 28.0}, EditorText("editor_publish_levels"), 16)
-    y += 32.0
+    labels := CollectionUI.PublicationLabels.{.publish = EditorText(ifx published then "editor_publish_again" else "editor_publish_now"),
+        .unpublish = EditorText("editor_unpublish"), .newCollection = EditorText("editor_new_collection"),
+        .deleteCollection = EditorText(ifx editor_collection_armed then "editor_delete_confirm" else "editor_delete"),
+        .levels = EditorText("editor_publish_levels")}
+    input := CollectionUI.PublicationActions(editor_frame.session, width, y + 96.0, bottom, labels, published,
+        editor_sharing && !busy, editor_entity, busy, !busy && EditorCollectionAt() >= 0 && (!published || editor_sharing))
+    if input.publish { EditorPublish() }
+    if input.unpublish { EditorUnpublish() }
+    if input.create { EditorCollectionNew() }
+    if input.remove { EditorCollectionDelete() }
     catalog := EditorCatalog()
     rows: s32 = 0
     for at: cast(s32)0..catalog.count - 1 { if catalog.levels[at].proof != EDIT_PROOF_NONE { rows += 1 } }
-    scroll := Scroll.Draw(editor_frame.session, Scroll.Props.{.key = cast(u64)613, .bounds = Rectangle.{16.0, y, width - 32.0, bottom - y - 8.0},
-            .content_height = rows * 52, .scroll_offset = editor_list_scroll})
-    editor_list_scroll = scroll.scroll_offset
-    if scroll.opened {
-        row: s32 = 0
-        for at: cast(s32)0..catalog.count - 1 {
-            summary := *catalog.levels[at]
-            if summary.proof == EDIT_PROOF_NONE { continue }
-            bounds := Rectangle.{scroll.content.x, scroll.content.y + cast(float32)(row * 52), scroll.content.width, 46.0}
-            row += 1
-            if bounds.y + bounds.height < scroll.viewport.y || bounds.y > scroll.viewport.y + scroll.viewport.height { continue }
-            member := editor_share_member[at]
-            if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)(620000 + at * 2), .id = 620000 + at * 2, .bounds = bounds,
-                    .label = EditorLevelName(0, summary), .selected = member, .disabled = busy,
-                    .icon_shape = ifx member then "S2rr:M5 12L10 17L19 7" else "S2rr:M5 5H19V19H5Z",
-                    .fit_content = true, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 {
-                EditorCollectionToggle(at)
-            }
-        }
-        unused End(editor_frame.session)
-    }
+    view := ViewScopes.EditorShareRowsContext.{.catalog = catalog, .busy = busy}
+    ViewScopes.EditorShareRows(editor_frame.session, Scroll.Props.{.key = cast(u64)613, .bounds = input.list,
+        .content_height = rows * 52, .scroll_offset = editor_list_scroll},
+        *editor_list_scroll, *view, EditorShareRows)
 }
 
 // Adds a level to the open collection or takes it out, and keeps the change.
@@ -1852,9 +1705,24 @@ EditorFind :: () {
     EditorShareStart(SHARE_FIND, request)
 }
 
+EditorExploreRows :: (context: *ViewScopes.EditorExploreRowsContext, scroll: Scroll.ScrollResult) {
+    busy := context.busy
+    for index: cast(s32)0..editor_result_count - 1 {
+        meta := *editor_results[index]
+        bounds := Rectangle.{scroll.content.x, scroll.content.y + cast(float32)(index * 64), scroll.content.width, 58.0}
+        if bounds.y + bounds.height < scroll.viewport.y || bounds.y > scroll.viewport.y + scroll.viewport.height { continue }
+        detail := EditorSay(index % 2 + 2, "editor_result_detail", cast(s64)meta.levels, TextUntilNul(meta.alias[:]))
+        if CollectionUI.ExploreResult(editor_frame.session, index, bounds, TextUntilNul(meta.title[:]), detail, busy) {
+            context.fetch = index
+        }
+    }
+}
+
 EditorExplore :: (width: float32, top: float32, bottom: float32) {
-    if EditorControl(700, Rectangle.{8.0, top + 6.0, 96.0, 40.0}, EditorText("editor_back")) { editor_page = EDITOR_LEVELS; return }
-    EditorCaption(701, Rectangle.{112.0, top + 6.0, width - 224.0, 40.0}, EditorText("editor_explore"), 20, true)
+    if CollectionUI.PageHeader(editor_frame.session, 700, width, top, EditorText("editor_back"), EditorText("editor_explore")) {
+        editor_page = EDITOR_LEVELS
+        return
+    }
     busy := editor_share != SHARE_IDLE
     refused := ifx editor_verify_refused > 0 then EditorSay(1, "editor_refused", cast(s64)editor_verify_refused) else ""
     status := EditorText("editor_explore_note")
@@ -1864,30 +1732,20 @@ EditorExplore :: (width: float32, top: float32, bottom: float32) {
         status = EditorSay(0, editor_share_status, cast(s64)editor_verify_added, refused)
     }
     else if editor_share_status != "" { status = EditorText(editor_share_status) }
-    EditorCaption(702, Rectangle.{16.0, top + 52.0, width - 32.0, 44.0}, status, 14)
+    CollectionUI.PageStatus(editor_frame.session, 702, width, top, status)
     y := top + 100.0
-    search := EditorFieldDraw(*editor_share_query, cast(u64)703, Rectangle.{16.0, y, width - 136.0, 40.0},
+    search := EditorFieldDraw(*editor_share_query, cast(u64)703, CollectionUI.SearchField(width, y),
         EditorText("editor_search_label"), EditorText("editor_search_hint"), 80)
-    if EditorControl(704, Rectangle.{width - 112.0, y, 96.0, 40.0}, EditorText("editor_search"), !editor_sharing || busy) || (search && editor_sharing && !busy) {
+    if CollectionUI.Search(editor_frame.session, width, y, EditorText("editor_search"), editor_sharing && !busy) ||
+        (search && editor_sharing && !busy) {
         EditorFind()
     }
     y += 52.0
-    scroll := Scroll.Draw(editor_frame.session, Scroll.Props.{.key = cast(u64)705, .bounds = Rectangle.{16.0, y, width - 32.0, bottom - y - 8.0},
-            .content_height = editor_result_count * 64, .scroll_offset = editor_list_scroll})
-    editor_list_scroll = scroll.scroll_offset
-    fetch: s32 = -1
-    if scroll.opened {
-        for index: cast(s32)0..editor_result_count - 1 {
-            meta := *editor_results[index]
-            bounds := Rectangle.{scroll.content.x, scroll.content.y + cast(float32)(index * 64), scroll.content.width, 58.0}
-            if bounds.y + bounds.height < scroll.viewport.y || bounds.y > scroll.viewport.y + scroll.viewport.height { continue }
-            detail := EditorSay(index % 2 + 2, "editor_result_detail", cast(s64)meta.levels, TextUntilNul(meta.alias[:]))
-            if Button.Draw(editor_frame.session, Button.Props.{.key = cast(u64)(700000 + index * 2), .id = 700000 + index * 2, .bounds = bounds,
-                    .label = TextUntilNul(meta.title[:]), .detail = detail, .disabled = busy,
-                    .fit_content = true, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}) != 0 { fetch = index }
-        }
-        unused End(editor_frame.session)
-    }
+    view := ViewScopes.EditorExploreRowsContext.{.busy = busy, .fetch = -1}
+    ViewScopes.EditorExploreRows(editor_frame.session, Scroll.Props.{.key = cast(u64)705, .bounds = Rectangle.{16.0, y, width - 32.0, bottom - y - 8.0},
+        .content_height = editor_result_count * 64, .scroll_offset = editor_list_scroll},
+        *editor_list_scroll, *view, EditorExploreRows)
+    fetch := view.fetch
     if fetch >= 0 {
         meta := *editor_results[fetch]
         editor_verify_author_length = EditSetField(editor_verify_author[:], TextUntilNul(meta.alias[:]))

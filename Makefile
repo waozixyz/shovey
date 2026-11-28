@@ -76,7 +76,7 @@ editor-ui-test: public-editor-test star-merge-test editor-server-test editor-map
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/editor_memory_test.py --binary $(EDITOR_OUT)/shovey-level-editor
 
 editor: levels build/ziran/libziran.a
-	'$(TOOLCHAIN)/build/bin/ziran' build --project $(LOCK_FLAGS) --target=c --root . \
+	'$(TOOLCHAIN)/build/bin/ziran' build --project $(LOCK_FLAGS) --target=c --root src --module-path tools/editor \
 		$(EDITOR_DEFINES) --entry editor:main -o $(EDITOR_OUT)/c tools/editor/editor.zi
 	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
 		$$(find $(EDITOR_OUT)/c -type d -printf ' -iquote %p') $$(find $(EDITOR_OUT)/c -name '*.c') \
@@ -189,8 +189,9 @@ desktop: bundles
 	$(MAKE) -C '$(KRYON)' zx-player zx-window-host ZIRAN_DIR='$(TOOLCHAIN)'
 	rm -rf '$(DESKTOP_DIR)'
 	mkdir -p '$(DESKTOP_DIR)/bin' '$(DESKTOP_APP_DIR)'
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root . \
-		--module-path build/web-generated --define KRYON_HOSTED_UI --define SHOVEY_WEB --define SHOVEY_RELEASE $(DESKTOP_DEFINES) \
+	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root src \
+		--module-path build/web-generated --module-path src/web --module-path src/editor --module-path src/solver \
+		--define KRYON_HOSTED_UI --define SHOVEY_WEB --define SHOVEY_RELEASE $(DESKTOP_DEFINES) \
 		--bind editor_view:ReadAppUiHost=host:ReadAppUiHost --bind editor_view:AppLocaleHost=host:EditorLocaleHost \
 		--bind editor_view:AppRecordHost=host:EditorRecordHost --bind editor_view:SaveAppRecordHost=host:EditorSaveRecordHost \
 		--bind editor_view:AppKeyHost=host:GameKeyHost --bind editor_view:AppSoundHost=host:AppSoundHost \
@@ -207,8 +208,9 @@ web-zx: bundles
 	python3 scripts/prepare-web.py
 	rm -rf build/web
 	mkdir -p build/web
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root . \
-		--module-path build/web-generated --define KRYON_HOSTED_UI --define SHOVEY_WEB --define SHOVEY_RELEASE \
+	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root src \
+		--module-path build/web-generated --module-path src/web --module-path src/editor --module-path src/solver \
+		--define KRYON_HOSTED_UI --define SHOVEY_WEB --define SHOVEY_RELEASE \
 		--bind editor_view:ReadAppUiHost=host:ReadAppUiHost --bind editor_view:AppLocaleHost=host:EditorLocaleHost \
 		--bind editor_view:AppRecordHost=host:EditorRecordHost --bind editor_view:SaveAppRecordHost=host:EditorSaveRecordHost \
 		--bind editor_view:AppKeyHost=host:GameKeyHost --bind editor_view:AppSoundHost=host:AppSoundHost \
@@ -247,7 +249,7 @@ web: bundles
 	python3 scripts/prepare-web.py
 	rm -rf $(WEB_OUT) $(WEB_NATIVE_OUT)
 	mkdir -p $(WEB_OUT) $(WEB_NATIVE_OUT)/c
-	'$(ZIRAN)' build --project $(LOCK_FLAGS) --target=c --target-os web --target-cpu wasm32 --module-path build/web-generated \
+	'$(ZIRAN)' build --project $(LOCK_FLAGS) --target=c --target-os web --target-cpu wasm32 --root src --module-path build/web-generated \
 		--module-path src/web --module-path src/editor --module-path src/solver \
 		$(if $(KRYON_TEST_DRIVER),--define KRYON_TEST_DRIVER) \
 		--define PLATFORM_WEB --define BUNDLE_NATIVE_RENDERER --define SHOVEY_WEB --define SHOVEY_RELEASE \
@@ -560,7 +562,7 @@ island-collectible-book-test:
 
 island-collectible-book-test-private:
 	$(call ziran_test,island_collectible_book_test,,--bind-host island_collectible_book_test)
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --root tests $(ZIRAN_TEST_MODULES)  --bind-host island_collectible_book_test --entry island_collectible_book_test:main -o build/tests/island_collectible_book_test.zx tests/island_collectible_book_test.zi
+	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root tests --bind-host island_collectible_book_test --entry island_collectible_book_test:main -o build/tests/island_collectible_book_test.zx tests/island_collectible_book_test.zi
 	test "$$('$(TOOLCHAIN)/build/bin/ziran' run build/tests/island_collectible_book_test.zx | tail -n 1)" = 0
 
 .PHONY: island-gameplay-test

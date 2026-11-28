@@ -6,7 +6,7 @@ Wardrobe :: #import, file "../src/shop_state.zi";
 Daily :: #import, file "../src/daily_chest.zi";
 #import "kryon/session"
 #import "kryon/tree"
-#import "kryon/tree_draw"
+#import "kryon/Frame"
 #import "kryon/tree_input"
 #import "kryon/geometry"
 #import "kryon/drawing_props"
