@@ -251,7 +251,7 @@ def main():
         if args.map_resume_only:
             with application(profile, 'focused-play'):
                 answer_cover_question(driver)
-                driver.press(label='Play', role='button')
+                driver.press(key=49222, role='button')
                 wait_level_one(driver, classic_levels)
                 answer_level_updates(driver)
                 if driver.find(label='How do you want to move?', role='text'):
@@ -267,7 +267,7 @@ def main():
                 driver.wait(key=49224, role='button')
             with application(profile, 'focused-resume'):
                 answer_cover_question(driver)
-                driver.press(label='Continue', role='button')
+                driver.press(key=49222, role='button')
                 wait_level_one(driver, classic_levels)
                 after_board, after_player = board_and_player()
                 before = UiDriver.center(before_player)
@@ -293,7 +293,7 @@ def main():
             answer_cover_question(driver)
             updates = profile / 'games/arcade.shovey-player/records/level-updates'
             assert not updates.exists() or updates.read_text() == 'off'
-            driver.press(label='Play', role='button')
+            driver.press(key=49222, role='button')
             wait_level_one(driver, classic_levels)
             # Desktop play uses its default controls; a chooser may appear on touch hosts.
             answer_level_updates(driver)
@@ -306,12 +306,15 @@ def main():
             assert not driver.find(label='Continue', role='button'), 'Classic must open straight on a level'
             assert driver.find(label='Shovey', role='image', visible=True), 'Shovey must be drawn as a picture'
             assert driver.find(label='Back', role='button', visible=True), 'Classic lacks its return control'
+            driver.press(key=20907, role='button')
             driver.press(label='Mute', role='button')
             driver.wait(label='Unmute', role='button')
             assert (profile / 'games/arcade.shovey-player/records/sound').read_text() == 'muted'
             driver.press(label='Unmute', role='button')
             driver.wait(label='Mute', role='button')
             assert (profile / 'games/arcade.shovey-player/records/sound').read_text() == 'on'
+            driver.press(key=20704, role='button')
+            driver.wait_gone(key=20704, role='button')
             # Play opened the level directly, so Back returns to the title.
             driver.press(label='Back', role='button')
             driver.wait(key=49224, role='button')
@@ -341,7 +344,7 @@ def main():
                 print('Classic level selector local UI test passed: 390x844 and 960x600, locked cards, selection and Back')
                 return
             answer_cover_question(driver)
-            driver.press(label='Continue', role='button')
+            driver.press(key=49222, role='button')
             wait_level_one(driver, classic_levels)
             move_until_saved(classic)
             swipe_beside_board_until_saved(classic)
@@ -408,7 +411,7 @@ def main():
             # Continue started the level directly, so Back returns to the title.
             driver.press(label='Back', role='button')
             driver.wait(key=49224, role='button')
-            driver.wait(label='Continue', role='button')
+            driver.wait(key=49222, role='button')
             driver.wait_idle(frames=3)
             subprocess.run(['import', '-window', window, str(output / 'home-continue.png')], check=True)
             # Public releases hide Island, so Next moves straight from Classic to the Editor.
@@ -480,7 +483,7 @@ def main():
             driver.wait(label='Open', role='button')
             driver.press(label='Previous', role='button')
             answer_cover_question(driver)
-            driver.press(label='Continue', role='button')
+            driver.press(key=49222, role='button')
             wait_level_one(driver, classic_levels)
             resumed_board, resumed_player = board_and_player()
             before = UiDriver.center(resume_player)

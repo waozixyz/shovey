@@ -22,8 +22,8 @@ subprocess.run(['git', 'check-ignore', '-q', str(work)], cwd=root, check=True)
 work.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(args.driver_source.resolve() / 'tests'))
 from ui_driver import UiDriver
-for language, play, next_label, previous_label, unlock in [('en_US.UTF-8', 'Play', 'Next', 'Previous', 'Unlock'),
-        ('de_DE.UTF-8', 'Spielen', 'Weiter', 'Zurück', 'Freischalten')]:
+for language, next_label, previous_label, unlock in [('en_US.UTF-8', 'Next', 'Previous', 'Unlock'),
+        ('de_DE.UTF-8', 'Weiter', 'Zurück', 'Freischalten')]:
     # A guest has no quote yet, so the launch price is what both actions show.
     buy = unlock + ' · 51 Dew'
     with tempfile.TemporaryDirectory(dir=work, prefix='guest-') as directory:
@@ -39,14 +39,15 @@ for language, play, next_label, previous_label, unlock in [('en_US.UTF-8', 'Play
                 stdout=log, stderr=subprocess.STDOUT)
             driver.attach(child, log_path)
             try:
-                driver.wait(label=play, role='button', timeout=60)
+                # Classic's action names the current level in each locale.
+                driver.wait(key=49222, role='button', timeout=60)
                 driver.press(label=next_label, role='button')
                 if args.public:
                     driver.wait(label='Editor', role='image', visible=True)
                     assert not driver.find(contains='Dew', role='button', visible=True), \
                         'The public player offers the debug-only Island unlock'
                     driver.press(label=previous_label, role='button')
-                    driver.wait(label=play, role='button')
+                    driver.wait(key=49222, role='button')
                     assert not list(records.glob('island*'))
                     continue
                 driver.wait(label=buy, role='button')

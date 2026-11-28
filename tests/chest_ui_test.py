@@ -105,8 +105,15 @@ def check_chest_art(child, name, unclaimed):
         with Image.open(sprites / f'chest-{state}.png') as source:
             reference = source.convert('RGBA').resize(cell.size, Image.Resampling.BILINEAR)
         opaque = reference.getchannel('A').point(lambda alpha: 255 if alpha >= 250 else 0)
-        difference = ImageChops.difference(cell, reference.convert('RGB'))
-        errors[state] = sum(ImageStat.Stat(difference, opaque).mean) / 3
+        # Four translucent gold rings pulse over an unclaimed chest. Match
+        # that bounded tint as well as the sprite, so restart timing cannot
+        # change which artwork passes. Claimed chests have no glow.
+        colors = reference.convert('RGB')
+        tints = (0.19, 0.24, 0.29, 0.34) if unclaimed else (0.0,)
+        errors[state] = min(
+            sum(ImageStat.Stat(ImageChops.difference(
+                cell, Image.blend(colors, Image.new('RGB', cell.size, (255, 218, 126)), tint)),
+                opaque).mean) / 3 for tint in tints)
     expected = 'open' if unclaimed else 'empty'
     assert errors[expected] < 30 and all(errors[expected] + 5 < error
                                        for state, error in errors.items() if state != expected), (

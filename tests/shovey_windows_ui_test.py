@@ -74,8 +74,8 @@ def wait_level_one(driver, classic_levels):
             # Play was pressed; it takes all input, so answer and press again.
             driver.press(label='Not now', role='button')
             driver.wait_gone(label=LEVEL_UPDATES, role='text')
-            if not driver.find(key=20105, visible=True) and driver.find(label='Play', role='button', visible=True):
-                driver.press(label='Play', role='button')
+            if not driver.find(key=20105, visible=True) and driver.find(key=49222, role='button', visible=True):
+                driver.press(key=49222, role='button')
         elif driver.find(key=20105, visible=True):
             assert_fullscreen_map(driver)
             start_map_destination(driver, 1)
@@ -99,7 +99,8 @@ def main():
     sys.path.insert(0, str(args.inbe_source / 'tests'))
     from ui_driver import UiDriver
     driver = UiDriver(output / 'driver')
-    environment = {**os.environ, 'WINEDEBUG': '-all', 'LANG': 'en_US.UTF-8'}
+    environment = {**os.environ, 'WINEDEBUG': '-all', 'LANG': 'en_US.UTF-8',
+                   'SDL_AUDIODRIVER': 'dummy'}
     prefix = Path(environment.setdefault('WINEPREFIX', str(output / 'prefix')))
     subprocess.run(['wineboot', '--init'], env=environment, check=True)
     # Wine reports Unix mount points as reparse points, which private storage
@@ -148,7 +149,7 @@ def main():
     account_progress = profile / 'entity/records/local/game-progress/fd65a3d7ac3d5ceb2d4d96cc5224a740.json'
     with application('play'):
         answer_cover_question(driver, profile)
-        driver.press(label='Play', role='button')
+        driver.press(key=49222, role='button')
         wait_level_one(driver, classic_levels)
         # The first level asks how to move; until then it takes every key.
         answer_level_updates(driver)
@@ -163,18 +164,22 @@ def main():
         while not classic.exists() and time.monotonic() < deadline:
             time.sleep(.05)
         fresh = classic.read_bytes() if classic.exists() else b''
+        driver.press(key=20907, role='button')
         driver.press(label='Mute', role='button')
         driver.wait(label='Unmute', role='button')
         assert (profile / 'games/arcade.shovey-player/records/sound').read_text() == 'muted'
         driver.press(label='Unmute', role='button')
         driver.wait(label='Mute', role='button')
+        assert (profile / 'games/arcade.shovey-player/records/sound').read_text() == 'on'
+        driver.press(key=20704, role='button')
+        driver.wait_gone(key=20704, role='button')
         assert move_until_saved(classic) != fresh
         assert not account_progress.exists(), 'Movement wrote an account progress record'
         driver.key('escape')
-        driver.wait(label='Continue', role='button')
+        driver.wait(key=49222, role='button')
     with application('restart'):
         answer_cover_question(driver, profile)
-        driver.press(label='Continue', role='button')
+        driver.press(key=49222, role='button')
         wait_level_one(driver, classic_levels)
         assert classic.read_bytes() != fresh, 'The move was lost across a restart'
         assert not account_progress.exists(), 'Restart published an unfinished board'
