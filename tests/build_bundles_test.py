@@ -104,9 +104,9 @@ class BundleCatalogTest(unittest.TestCase):
         builder.build(*[self.root / name for name in ('toolchain', 'kryon', 'apps', 'mingcute')])
 
     def test_external_descriptor_is_not_read_or_embedded(self):
-        # Format 62 and the reminder capability must reject older hosts before entry.
+        # ZX29 packages must reject older executable-format hosts before entry.
         minimum_host = json.loads((ROOT / 'src/catalog.json').read_text())['host_api']
-        self.assertEqual(minimum_host, 43)
+        self.assertEqual(minimum_host, 50)
         # The standalone player must run the host the catalogs require, or it
         # refuses its own games as an unverifiable child.
         host = re.search(r'^PLAYER_HOST_API :: (\d+)$', (ROOT / 'src/player_host.zi').read_text(), re.M)

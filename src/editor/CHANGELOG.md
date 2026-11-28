@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Require host interface 50 for portable packages built in Ziran program format 29.
 - Move edition selection, the level browser, editing, test play and sharing controls to Kryon's typed TSX components.
 - Use the modern Classic tiles and characters in board previews and editing.
 

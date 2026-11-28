@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Require host interface 50 for portable packages built in Ziran program format 29.
 - Move the title, game controls, results, Settings, guide, shop and Collectible Book to Kryon's typed TSX components.
 - Rebuild the private Island package with TSX map, help, Sticker Book, and editor controls.
 

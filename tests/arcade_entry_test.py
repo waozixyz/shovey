@@ -22,7 +22,8 @@ def assert_real_title(driver):
     """The same node-owned title in standalone and Arcade, including its HUD."""
     driver.wait(key=49202, role='button', visible=True, timeout=90)
     driver.wait(key=49204, role='button', visible=True)
-    driver.wait(label='Play', role='button', visible=True)
+    driver.wait(key=49222, role='button', visible=True)
+    driver.wait(key=49224, role='button', label='Levels', visible=True)
     nodes = driver.tree()
     assert not driver.find(key=49206, visible=True), 'Guest leaderboard must be hidden'
     for key in (49200, 49202, 49204, 49208, 49210, 49212):
@@ -55,7 +56,7 @@ def exercise_title(driver, width, height):
     y = screen['height'] * .55
     driver.drag((screen['width'] * .8, y), (screen['width'] * .2, y))
     driver.wait_idle(frames=30)
-    assert not driver.find(label='Play', role='button', visible=True), 'Title swipe did not change covers'
+    assert not driver.find(key=49224, role='button', visible=True), 'Title swipe did not change covers'
     driver.press(label='Previous', role='button')
     driver.wait_idle(frames=30)
     assert_real_title(driver)
@@ -73,7 +74,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--binary', type=Path, default=ROOT / 'build/player/linux/shovey')
     parser.add_argument('--driver-source', type=Path,
-                        default=ROOT.parents[1] / 'apps/breeze')
+                        default=ROOT.parent / 'arcade')
     parser.add_argument('--capture-only', action='store_true', help='Capture an already built game without asserting new entry routing')
     parser.add_argument('--ui', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -93,9 +94,11 @@ def main():
     assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
     assert os.environ.get('YUE_DESKTOP_RECOVERY') == '0'
     from PIL import Image
-    from world_map_test_support import private_environment, digest
+    from world_map_test_support import (private_environment, digest, assert_fullscreen_map,
+                                        start_map_destination, wait_gameplay)
+    from shovey_standalone_ui_test import answer_cover_question
     driver_source = args.driver_source.resolve()
-    sys.path.insert(0, str(driver_source / 'tests' if (driver_source / 'tests/ui_driver.py').is_file() else driver_source))
+    sys.path.insert(0, str(driver_source / 'tests'))
     from ui_driver import UiDriver
     binary = args.binary.resolve()
     receipt = json.loads(binary.with_name('shovey.json').read_text())
@@ -115,12 +118,9 @@ def main():
     assert json.loads((ROOT / 'src/editor/catalog.json').read_text())['id'] == 'arcade.shovey-editor'
     captures = []
 
-    from world_map_test_support import assert_fullscreen_map, start_map_destination
-    from shovey_standalone_ui_test import answer_cover_question
-
     def classic_cover():
         for _ in range(4):
-            if driver.find(label='Play', role='button', visible=True):
+            if driver.find(key=49224, role='button', visible=True):
                 return
             driver.press(label='Previous', role='button')
             driver.wait_idle(frames=8)
@@ -146,9 +146,9 @@ def main():
                     assert driver.find(label='Shovey', role='image', visible=True), 'Direct entry proper title artwork missing'
                     assert not driver.find(key=20105, visible=True), 'Arcade direct game entry bypassed the proper title'
                     assert not driver.find(key=20510, visible=True), 'Removed Play/Editor title returned'
-                    driver.press(label='Play', role='button')
+                    driver.press(key=49224, role='button')
                     assert_fullscreen_map(driver)
-                    assert not driver.find(key=20510, visible=True), 'Second title after Play'
+                    assert not driver.find(key=20510, visible=True), 'Second title after Levels'
                 except AssertionError as error:
                     direct_error = str(error)
                     print('Direct game entry FAILED: ' + direct_error, flush=True)
@@ -227,16 +227,16 @@ def main():
                 try:
                     answer_cover_question(driver)
                     assert_real_title(driver)
-                    driver.wait(label='Play', role='button', timeout=90)
+                    driver.wait(key=49222, role='button', timeout=90)
                     assert driver.find(label='Shovey', role='image', visible=True), 'Proper title artwork missing'
                     assert not driver.find(key=20105, visible=True), 'Entry bypassed the proper title'
                     assert not driver.find(key=20510, visible=True), 'Removed Play/Editor title returned'
                     if turn == 0:
-                        driver.press(label='Play', role='button')
+                        driver.press(key=49224, role='button')
                         assert_fullscreen_map(driver)
-                        assert not driver.find(key=20510, visible=True), 'Second title after Play'
+                        assert not driver.find(key=20510, visible=True), 'Second title after Levels'
                         start_map_destination(driver, 1)
-                        driver.wait(contains='Level 1 / ', role='text')
+                        wait_gameplay(driver)
                         if driver.find(label='Got it', role='button'):
                             driver.press(label='Got it', role='button')
                         driver.wait(label='Restart', role='button')
@@ -292,8 +292,11 @@ def main():
                         driver.wait_idle(frames=8)
                         expected_position = position()
                         expected_game = saved_game()
+                        # A level opened from the map returns through that map.
                         driver.press(label='Back', role='button')
-                        driver.wait(label='Play', role='button')
+                        assert_fullscreen_map(driver)
+                        driver.press(key=20022, role='button')
+                        driver.wait(key=49222, role='button')
                     open_editor()
                     if turn:
                         assert 'Install' in consent_actions[consent_start:], 'Reinstall skipped normal named consent'
@@ -304,6 +307,8 @@ def main():
                     driver.press(label='Library continuity', role='button')
                     driver.wait(label='Levels', role='button')
                     driver.key('escape')
+                    driver.wait(key=110, role='button')
+                    driver.key('escape')
                     driver.wait(label='Open', role='button')
                     for name, text in originals.items():
                         assert (legacy / name).read_text() == text, 'Legacy draft changed: ' + name
@@ -311,9 +316,8 @@ def main():
                     # Editor Back resumes this game, and a process restart keeps
                     # both the moved campaign and the original editor draft.
                     classic_cover()
-                    driver.press(label='Play', role='button')
-                    # Play resumes the level still open in this process; after
-                    # a restart it opens the full-screen map first.
+                    driver.press(key=49222, role='button')
+                    # The current-level action resumes the saved attempt.
                     deadline = time.monotonic() + 30
                     while not driver.find(label='Restart', role='button', visible=True):
                         if driver.find(key=20105, visible=True):
@@ -326,6 +330,7 @@ def main():
                     assert saved_game() == expected_game, 'Editor navigation/restart changed the saved game'
                     if not turn:
                         assert all(abs(a - b) < .01 for a, b in zip(position(), expected_position)), 'Editor Back returned to a different board position'
+                    # The current-level action opens directly, so Back returns home.
                     driver.press(label='Back', role='button')
                     driver.wait(label='Next', role='button')
                 except Exception:
@@ -342,7 +347,7 @@ def main():
                     child.wait(timeout=10)
     proof = dict(binary=str(binary), binary_sha256=digest(binary), collection_sha256=receipt['sha256'],
                  verified='gameplay captures' if args.capture_only else
-                     'proper artwork title -> Play -> map -> gameplay; legacy editor draft and moved game preserved across restart and named reinstall',
+                     'proper artwork title -> Levels -> map -> gameplay; current-level resume, legacy editor draft and moved game preserved across restart and named reinstall',
                  editor_identity='arcade.shovey-editor', consent_actions=consent_actions, captures=captures,
                  routing_verified=False)
     (WORK / 'capture-context.json').write_text(json.dumps(proof, indent=2) + '\n')
@@ -351,7 +356,7 @@ def main():
     proof['routing_verified'] = not args.capture_only
     (WORK / 'capture-context.json').write_text(json.dumps(proof, indent=2) + '\n')
     if not args.capture_only:
-        print('Shovey standalone and direct game entry: proper title -> Play -> map; legacy drafts, reinstall and saved-game continuity passed.')
+        print('Shovey standalone and direct game entry: proper title -> Levels -> map; current-level resume, legacy drafts, reinstall and saved-game continuity passed.')
     print('Real gameplay captures ready: ' + ('packaging/library' if args.capture_only else str(WORK / 'captures')))
 
 

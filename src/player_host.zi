@@ -65,9 +65,9 @@ LoadingIndicator :: #import "kryon/loading_indicator";
 #import "island_package"
 #import "player_progress_storage"
 
-// The host interface this player runs: Inner Breeze host API 43, the one the
-// player, editor and Island catalogs declare (src/catalog.json host_api).
-PLAYER_HOST_API :: 43
+// The host interface includes the executable-format boundary of the current
+// compiler. Keep it aligned with the bundled games' catalog requirements.
+PLAYER_HOST_API :: 50
 
 #import "shovey_theme"
 ShopUI :: #import "shop_view";
