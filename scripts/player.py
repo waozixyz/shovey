@@ -11,6 +11,7 @@ landscape` first; `make player-*` does.
     python3 scripts/player.py covers      remake assets/player after art changes
     python3 scripts/player.py collection  build/player/shovey.zx, shovey.json, entity.zx
     python3 scripts/player.py linux       build/player/linux and its download
+    python3 scripts/player.py zx          build/player/zx/shovey-player.zx for ZX Runner
     python3 scripts/player.py windows     build/player/windows and its download (MinGW)
     python3 scripts/player.py android [--release | --gplay | --bundle]
     python3 scripts/player.py site --release DIR [--output DIR]
@@ -51,6 +52,7 @@ MAX_PAYLOAD_BYTES = 64 * 1024 * 1024
 LINUX_DATA = ['shovey.zx', 'shovey.json', 'entity.zx', 'startup/shovey/title-portrait.png',
               'startup/shovey/title-landscape.png', 'startup/shovey/logo.png']
 WINDOWS_DATA = ['shovey.zx', 'shovey.json', 'entity.zx', 'kryon-font.ttf']
+ZX_PLAYER = 'shovey-player.zx'
 
 
 def environment():
@@ -711,6 +713,23 @@ def linux():
     pack('linux', folder, receipt['version'])
 
 
+def zx():
+    receipt = checked_collection()
+    folder = OUT / 'zx'
+    if folder.exists():
+        shutil.rmtree(folder)
+    files = folder / 'files'
+    files.mkdir(parents=True)
+    stage_collection_data(files, receipt)
+    startup_art(files)
+    player = folder / ZX_PLAYER
+    run([ziran(), 'bundle', '--project', *lock(), '--root', 'src', '--entry', 'player_desktop:main',
+         '--define', 'PLATFORM_DESKTOP', *test_driver_defines(), *debug_defines(),
+         '--native-artifact', 'entity:native-crypto', '--native-platform', 'linux-x86_64-gnu',
+         '--asset-dir', f'ziran/files={files}', '-o', player, 'src/player_desktop.zi'], cwd=ROOT)
+    return player
+
+
 def windows_host(tools):
     """Cross-compile the public host with provider-owned foreign support."""
     folder = OUT / 'windows'
@@ -1002,6 +1021,7 @@ def main():
     island = commands.add_parser('island-package', help='build private compiled Island separately')
     island.add_argument('--record', action='store_true', help='record its reviewed digest/size in the public descriptor')
     commands.add_parser('linux')
+    commands.add_parser('zx')
     win = commands.add_parser('windows')
     win.add_argument('--tools', default='x86_64-w64-mingw32-', help='the MinGW tool prefix')
     droid = commands.add_parser('android')
@@ -1027,6 +1047,8 @@ def main():
         island_package(args.record)
     elif args.command == 'linux':
         linux()
+    elif args.command == 'zx':
+        zx()
     elif args.command == 'windows':
         windows(args.tools)
     elif args.command == 'android':
