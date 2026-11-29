@@ -126,6 +126,15 @@
       "url": "https://git.waozi.xyz/kryonlabs/kryon.git"
     },
     {
+      "commit": "fa5643f68f8453c5d3dc2f64a1cbd73711b2daa1",
+      "dependencies": {"audio": "waozi_xyz_ziranlang_audio_b5c6b56b7117", "avif": "waozi_xyz_ziranlang_avif_6ff696d436b6", "image_codec": "waozi_xyz_ziranlang_image_codec_3017f0d1cc56", "libaom": "src_aomedia_googlesource_com_aom_b141d9c45db2", "libavif": "src_github_com_AOMediaCodec_libavif_1aadfad932c9", "libwebp": "src_github_com_webmproject_libwebp_1844042d1ca7", "sdl3": "src_github_com_libsdl_org_SDL_829a65d769d9", "webp": "waozi_xyz_ziranlang_webp_4b9a61d32460"},
+      "dependency_refs": {"audio": "b5c6b56b71172c4361ae01e3afdd2118bdac0975", "avif": "6ff696d436b6b4f142eb1e3ecf210de7adfa048f", "image_codec": "3017f0d1cc56975aa29c600a1f55a62e1193cf7b", "libaom": "b141d9c45db236335351c8a4b2a14b3ade27c937", "libavif": "1aadfad932c98c069a1204261b1856f81f3bc199", "libwebp": "1844042d1ca751e62e61df7617dba19c98588339", "sdl3": "829a65d769d935c4852f8159e964312c0957260a", "webp": "4b9a61d32460d481624fe0f83996a7de50327dfe"},
+      "id": "waozi_xyz_kryonlabs_kryon_fa5643f68f84",
+      "name": "kryon",
+      "ref": "fa5643f68f8453c5d3dc2f64a1cbd73711b2daa1",
+      "url": "https://git.waozi.xyz/kryonlabs/kryon.git"
+    },
+    {
       "commit": "f19a673ed3650a816eb01b2c2f8383f9fbc6808d",
       "dependencies": {"crypto": "waozi_xyz_ziranlang_crypto_b650c1444b99", "kryon": "waozi_xyz_kryonlabs_kryon_ada040083dc8", "mesh_client": "waozi_xyz_ziranlang_mesh_client_90bc9108e4f7"},
       "dependency_refs": {"crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "kryon": "ada040083dc831261b7fccfffb7a4d9f974d9cb1", "mesh_client": "90bc9108e4f73d39c4af25f3e8ec681d06a56163"},
@@ -223,8 +232,8 @@
     }
   ],
   "root": {
-    "dependencies": {"apps": "waozi_xyz_waozi_apps_f19a673ed365", "crypto": "github_com_ziranlang_crypto_b650c1444b99", "entity": "waozi_xyz_waozi_entity_cde0ddd9fd0f", "kryon": "waozi_xyz_kryonlabs_kryon_ada040083dc8", "mingcute": "github_com_kryonlabs_mingcute_5ae3707cd284"},
-    "dependency_refs": {"apps": "f19a673ed3650a816eb01b2c2f8383f9fbc6808d", "crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "entity": "cde0ddd9fd0f110c7165ddd8caeee80242dc8c2e", "kryon": "ada040083dc831261b7fccfffb7a4d9f974d9cb1", "mingcute": "master"},
+    "dependencies": {"apps": "waozi_xyz_waozi_apps_f19a673ed365", "crypto": "github_com_ziranlang_crypto_b650c1444b99", "entity": "waozi_xyz_waozi_entity_cde0ddd9fd0f", "kryon": "waozi_xyz_kryonlabs_kryon_fa5643f68f84", "mingcute": "github_com_kryonlabs_mingcute_5ae3707cd284"},
+    "dependency_refs": {"apps": "f19a673ed3650a816eb01b2c2f8383f9fbc6808d", "crypto": "b650c1444b99a672d78b5c1a54f7026b345c1dfe", "entity": "cde0ddd9fd0f110c7165ddd8caeee80242dc8c2e", "kryon": "fa5643f68f8453c5d3dc2f64a1cbd73711b2daa1", "mingcute": "master"},
     "name": "Shovey"
   },
   "toolchain": {

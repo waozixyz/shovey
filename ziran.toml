@@ -10,7 +10,7 @@ ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "ada040083dc831261b7fccfffb7a4d9f974d9cb1"
+ref = "fa5643f68f8453c5d3dc2f64a1cbd73711b2daa1"
 
 [dependencies.apps]
 git = "https://git.waozi.xyz/waozi/apps.git"
