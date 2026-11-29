@@ -22,6 +22,7 @@ LevelHint :: struct {
     focus: s32
     focus_kind: s32
     advice_topic: s32
+    departed: bool // the board left the hinted snapshot; the focus glow stays off
     searching: bool
     searched: bool
     search_steps: s32

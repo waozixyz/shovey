@@ -11,7 +11,7 @@ import { Button } from "kryon/tsx/button";
 import { Carousel } from "kryon/tsx/carousel";
 import { Image } from "kryon/tsx/image";
 import { Text } from "kryon/tsx/text";
-import { SHOVEY_BACK_ICON, ShoveyAction, ShoveyGoldSparkles, ShoveyPalette, ShoveyRewardGlow } from "shovey_theme";
+import { SHOVEY_BACK_ICON, ShoveyAccentIcon, ShoveyAction, ShoveyGoldSparkles, ShoveyPalette, ShoveyRewardGlow } from "shovey_theme";
 
 export function CarouselArtwork(session: Session, area: Rectangle, items: NativeSlice<CarouselItem>,
     count: s32, position: float32): void {
@@ -48,10 +48,9 @@ export function CarouselActions(session: Session, area: Rectangle, item: Carouse
         area.x + (area.width - width) / 2.0;
     const action: Rectangle = {x: x, y: y, width: width, height: 64.0};
     const activated = ShoveyAction(session, s32(49222), action, item.action, true, item.disabled, "") ? selected : s32(-1);
-    const map = selected === s32(0) && Button({session: session, props: {key: u64(49224),
-        bounds: {x: x - 72.0, y: y, width: 64.0, height: 64.0}, label: levels, icon_only: true,
-        icon_shape: "S2rr:M3 3H9V9H3ZM15 3H21V9H15ZM3 15H9V21H3ZM15 15H21V21H15Z",
-        tone: ButtonTone.ButtonToneNeutral, emphasis: ButtonEmphasis.ButtonEmphasisFilled}});
+    const map = selected === s32(0) && ShoveyAccentIcon(session, s32(49224),
+        {x: x - 72.0, y: y, width: 64.0, height: 64.0}, levels,
+        "S2rr:M3 3H9V9H3ZM15 3H21V9H15ZM3 15H9V21H3ZM15 15H21V21H15Z");
     CarouselActionRibbon(session, u64(50250), action, item.action_ribbon, 1.0);
     const middle = area.y + area.height * 0.5 - 24.0;
     if (selected > s32(0) && Button({session: session, props: {key: u64(50251),

@@ -2051,7 +2051,10 @@ HintPanel :: (width: float32, top: float32, bottom: float32, key: s32) {
 }
 HintTargetOverlay :: (grid: TileMap.TileMapResult, landscape: bool) {
     if !hint_paid || level_hint.restart || level_hint.focus < 0 || level_hint.target.level != game.level { return }
-    if !HintSame(*level_hint.target, *game, true) { return }
+    // The glow points once: after the board leaves the hinted snapshot,
+    // returning to that cell must not light it up again.
+    if level_hint.departed { return }
+    if !HintSame(*level_hint.target, *game, true) { level_hint.departed = true; return }
     cell := TileMap.TileMapCell(grid, BoardDisplayIndex(level_hint.focus, landscape))
     PipGlow(frame.session, 20930, cell, frame.now)
 }

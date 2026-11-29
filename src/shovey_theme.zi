@@ -185,3 +185,19 @@ ShoveyAction :: (session: Session, id: s32, bounds: Rectangle, label: string,
         .fill = Color.{255, 255, 235, 100}, .radius = 1.0}})
     return pressed
 }
+
+// Small icon tile filled with the same green as ShoveyAction's primary
+// buttons, so the levels shortcut beside Play reads as the same action row.
+// True when pressed.
+ShoveyAccentIcon :: (session: Session, id: s32, bounds: Rectangle, label: string, shape: string) -> bool {
+    palette := ShoveyPalette()
+    palette.selected = cast(u32)0x589c3eff
+    palette.selected_text = cast(u32)0xfffbefff
+    palette.base = cast(u32)0xffedc5ff
+    unused WidgetPaletteUse(session, palette)
+    pressed := UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)id, .id = id,
+        .bounds = bounds, .label = label, .icon_only = true, .fit_content = true, .icon_shape = shape,
+        .tone = ButtonTone.ButtonToneAccent, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}})
+    unused WidgetPaletteRestore(session)
+    return pressed
+}
