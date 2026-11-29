@@ -4,8 +4,6 @@
 #import, file "../src/progress.zi";
 #import, file "../src/levels.zi";
 #import "std/vec"
-#import "std/text_buffer"
-#import "std/c_string"
 Fixture :: #import, file "completion_path_behavior.zi";
 
 Notice :: (level: s32, map: string, owner: string = "first") -> bool {
@@ -29,20 +27,21 @@ Win :: (level: s32, map: string, route: string, owner: string = "first") -> bool
 
 #program_export
 Check :: () -> s32 {
-    original := Fixture.Owned(Fixture.Map())
+    Fixture.ResetMap()
+    original := Fixture.SnapshotMap()
     if !Win(4, original, "22") || Notice(4, original) { return 1 }
     // Decorative edits and changes away from the route do not flag a win.
-    unused Fixture.Map()
+    Fixture.ResetMap()
     Fixture.Cell(2, 20, 135)
-    cosmetic := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    cosmetic := Fixture.SnapshotMap()
     if Notice(4, cosmetic) { return 2 }
     Fixture.Cell(1, 100, 12)
-    elsewhere := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    elsewhere := Fixture.SnapshotMap()
     if Notice(4, elsewhere) { return 3 }
     // Moving the destination makes the old winning route stop winning.
-    unused Fixture.Map()
+    Fixture.ResetMap()
     Fixture.Cell(0, 15, 0); Fixture.Cell(0, 26, 7)
-    edited := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    edited := Fixture.SnapshotMap()
     if !Notice(4, edited) || Fixture.calls != 0 { return 4 }
     // Continue on an old attempt cannot acknowledge a live replacement.
     if !LevelReplayOpened(4, original, "first", edited) ||
@@ -56,9 +55,9 @@ Check :: () -> s32 {
     if Fixture.writes != writes || checkpoint != ShoveySave(*game) { return 5 }
     // Opening, without playing or winning, dismisses only the opened revision.
     if !LevelReplayOpened(4, edited, "first", edited) || Notice(4, edited) { return 6 }
-    unused Fixture.Map()
+    Fixture.ResetMap()
     Fixture.Cell(0, 15, 0); Fixture.Cell(0, 38, 7)
-    newer := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    newer := Fixture.SnapshotMap()
     if !Notice(4, newer) { return 7 }
     // A second account's acknowledgement and route cannot dismiss this one.
     if !LevelReplayOpened(4, newer, "second", newer) || !Notice(4, newer, "first") || Notice(4, newer, "second") { return 8 }
@@ -69,23 +68,23 @@ Check :: () -> s32 {
     LevelReplayReset("first")
     if LevelReplayDot(8, edited, false, "first") || Notice(9, edited) { return 11 }
     // Sliders retain each intermediate cell in the saved route.
-    unused Fixture.Map()
+    Fixture.ResetMap()
     Fixture.Cell(1, 14, 70)
-    ice := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    ice := Fixture.SnapshotMap()
     if !Win(5, ice, "2") { return 12 }
     Fixture.Cell(2, 20, 135)
-    ice_cosmetic := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    ice_cosmetic := Fixture.SnapshotMap()
     if Notice(5, ice_cosmetic) { return 13 }
     // The same inputs can still win after a portal moves, but the player's
     // actual route changed, so the changed trace must still show a dot.
-    unused Fixture.Map()
+    Fixture.ResetMap()
     Fixture.Cell(0, 14, 73); Fixture.Cell(0, 50, 73)
     Fixture.Cell(0, 15, 0); Fixture.Cell(0, 51, 7)
-    portal := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    portal := Fixture.SnapshotMap()
     if !Win(6, portal, "22") { return 14 }
     Fixture.Cell(0, 50, 0); Fixture.Cell(0, 51, 0)
     Fixture.Cell(0, 62, 73); Fixture.Cell(0, 63, 7)
-    moved_portal := Fixture.Owned(TextUntilNul(Fixture.map_bytes[:]))
+    moved_portal := Fixture.SnapshotMap()
     if !Notice(6, moved_portal) { return 15 }
     // Bounded replay: a single frame cannot consume the whole old solution.
     if !Win(7, original, "313131313122") { return 16 }
@@ -107,7 +106,8 @@ Check :: () -> s32 {
 // private UI test. The game's current level 1 has a different solution.
 #program_export
 UiFixture :: () -> string {
-    if !Win(1, Fixture.Owned(Fixture.Map()), "22", "") { return "" }
+    Fixture.ResetMap()
+    if !Win(1, Fixture.SnapshotMap(), "22", "") { return "" }
     progress := ShoveyProgress.{.unlocked = 3}
     progress.completed[0] = true
     progress.completed[1] = true

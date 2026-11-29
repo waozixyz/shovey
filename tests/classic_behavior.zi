@@ -1,6 +1,8 @@
 #import, file "../src/engine.zi";
 #import, file "../src/orientation.zi";
 #import, file "../src/progress.zi";
+#import "std/c_string"
+#import "std/text_buffer"
 
 // Opening the game lands on the newest unlocked puzzle; an unfinished
 // position there is kept, and a replay of an older puzzle is left behind.
@@ -57,7 +59,9 @@ BoardChecks :: () -> s32 {
     game: ShoveyGame
     for level: cast(s32)1..ShoveyLevelCount() {
         if !ShoveyLoad(*game, level) || game.player < 0 { return 30 }
-        saved := ShoveySave(*game)
+        bytes: [2433]u8
+        unused CopyCString(ShoveySave(*game), bytes[:])
+        saved := TextUntilNul(bytes[:])
         copy: ShoveyGame
         if !ShoveyRestore(*copy, saved) || ShoveySave(*copy) != saved { return 31 }
     }

@@ -10,7 +10,8 @@ import { Box } from "kryon/tsx/box";
 import { Button } from "kryon/tsx/button";
 import { Image } from "kryon/tsx/image";
 import { Text } from "kryon/tsx/text";
-import { SHOVEY_BACK_ICON, ShoveyHeaderBar, ShoveyPalette } from "shovey_theme";
+import { SHOVEY_BACK_ICON, ShoveyPalette } from "shovey_theme";
+import { ShoveyHeaderBar } from "shovey_theme_ui";
 
 export interface Edition {
     name: string;

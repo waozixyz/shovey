@@ -7,7 +7,8 @@ if [ ! -f ziran.local.toml ]; then set -- --locked; fi
 toolchain=${SHARED_PROGRESS_TEST_TOOLCHAIN:-$(./scripts/ziran.sh pkg path ziran "$@")}
 work="$root/build/shared-progress-test"
 mkdir -p "$work"
-env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root" \
+env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root/src" \
+    --module-path "$root/tests" \
     --bind controls:AppServiceHost=shared_progress_behavior:FakeService \
     --bind controls:AppRecordHost=shared_progress_behavior:FakeRecord \
     --bind controls:SaveAppRecordHost=shared_progress_behavior:FakeSave \
@@ -17,7 +18,8 @@ test "$result" = 42 || { echo "Shared progress portable local test failed: $resu
 echo 'Shared game progress: completion-only account writes, zero account calls during moves and active play, active boards preserved, account changes and offline fallback'
 # Exercise the same state machine through generated native C without rebuilding
 # a compiler or the player's runtime archive.
-env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" build --project "$@" --target=c --no-main --root "$root" \
+env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" build --project "$@" --target=c --no-main --root "$root/src" \
+    --module-path "$root/tests" \
     --bind controls:AppServiceHost=shared_progress_behavior:FakeService \
     --bind controls:AppRecordHost=shared_progress_behavior:FakeRecord \
     --bind controls:SaveAppRecordHost=shared_progress_behavior:FakeSave \

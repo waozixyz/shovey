@@ -64,9 +64,11 @@ LoadSaveAndView :: () {
         unused Check(layers[SHOVEY_CELLS * 2 + from] == -1 && layers[SHOVEY_CELLS * 3 + from] == -1, "no ghost barrel in either orientation")
         unused Check(layers[SHOVEY_CELLS * 3 + to] == KindSprite(*game, SHOVEY_BARREL, 15, 10.0, orientation == 1), "moving barrel retains barrel sprite")
     }
-    saved := ShoveySave(*game)
     restored: ShoveyGame
-    unused Check(ShoveyRestore(*restored, saved) && restored.objects[15] == SHOVEY_BARREL && restored.objects[14] == 0, "pushed barrel position restores")
+    {
+        saved := ShoveySave(*game)
+        unused Check(ShoveyRestore(*restored, saved) && restored.objects[15] == SHOVEY_BARREL && restored.objects[14] == 0, "pushed barrel position restores")
+    }
     // Reproduce the old P3 serialization: scenery and ground, no object.
     game.objects[15] = 0
     game.player = 13

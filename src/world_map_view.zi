@@ -1,26 +1,13 @@
-ViewScopes :: #import "view_scopes";
 WorldMapUI :: #import "world_map_ui";
-#import, file "sprite_atlas.zi";
 #import "kryon/session"
-#import "kryon/pointer_input"
 #import "kryon/input_protocol"
 #import "kryon/geometry"
-#import "kryon/drawing_props"
-Image :: #import "kryon/image";
 
-Shape :: #import "kryon/shape";
-UiShape :: #import "kryon/tsx/shape";
 
-Scroll :: #import "kryon/scroll";
 
-#import "kryon/tree"
-#import "kryon/widget_palette"
-Text :: #import "kryon/text";
-#import "kryon/text_align"
 
 #import "std/number_text"
 Math :: #import "std/math";
-Carousel :: #import "kryon/carousel";
 Layout :: #import, file "world_map_layout.zi";
 Route :: #import, file "world_map_progression.zi";
 Art :: #import, file "world_map_art.zi";
@@ -77,20 +64,6 @@ WorldMapViewAvatarBounds :: (center: Vector2) -> Rectangle {
 }
 // The current circle's gold ring and glow stop here, clear of neighbours.
 WorldMapViewHighlightRadius :: 31.0;
-WorldMapViewCurrentHighlight :: (session: Session, center: Vector2) {
-    unused WorldMapUI.HighlightRing(session, cast(u64)66001, center, 28.5, WorldMapViewHighlightRadius,
-        0.0, 360.0, Color.{255, 222, 110, 72})
-    unused WorldMapUI.HighlightRing(session, cast(u64)66002, center, 25.5, 28.5,
-        0.0, 360.0, Color.{244, 196, 58, 255})
-}
-WorldMapViewAvatar :: (session: Session, center: Vector2) {
-    unused UiShape.Circle(.{.session = session, .props = Shape.CircleProps.{.key = cast(u64)66003, .center = Vector2.{center.x, center.y + 4.5},
-        .radius = 19.5, .fill = Color.{40, 60, 30, 60}}})
-    unused UiShape.Circle(.{.session = session, .props = Shape.CircleProps.{.key = cast(u64)66004, .center = Vector2.{center.x, center.y + 4.5},
-        .radius = 17.0, .fill = Color.{40, 60, 30, 84}}})
-    unused ModernImage(session, Image.Props.{.key = cast(u64)64999, .bounds = WorldMapViewAvatarBounds(center),
-        .asset_path = "assets/shovey/world-map/shovey-avatar.png", .alt_text = "Shovey", .fit = Image.ImageFit.ImageFitContain, .smooth = true})
-}
 WorldMapViewStars :: (props: WorldMapViewProps, place: s32) -> s32 {
     if place < 1 || place > props.stars.count { return 0 }
     count := props.stars[place - 1]
@@ -726,8 +699,16 @@ WorldMapViewRailDrag :: (state: *WorldMapViewState, props: WorldMapViewProps, wi
     return moved
 }
 WorldMapViewDragSlop :: 24.0;
+WorldMapSection :: struct {
+    bounds: Rectangle
+    path: string
+}
+WorldMapLabel :: struct { bytes: [32]u8 }
+WorldMapLabels :: struct { places: [1003]WorldMapLabel }
+WorldMapVisibility :: struct { places: [1003]bool }
+
 // Each native tile includes the identical final overlap of its neighbor.
-WorldMapViewSection :: (session: Session, viewport: Rectangle, origin: Vector2, width: float32, landscape: bool, section: s32) {
+WorldMapViewSection :: (origin: Vector2, width: float32, landscape: bool, section: s32) -> WorldMapSection {
     path: string
     if landscape {
         if section == 0 { path = "assets/shovey/world-map/continuous-00-landscape.webp" }
@@ -807,11 +788,7 @@ WorldMapViewSection :: (session: Session, viewport: Rectangle, origin: Vector2, 
         if section == 36 { path = "assets/shovey/world-map/continuous-36-portrait.webp" }
     }
     scene := Layout.WorldMapSceneBounds(section,width,landscape)
-    bounds := Rectangle.{origin.x+scene.x,origin.y+scene.y,scene.width,scene.height}
-    if WorldMapViewIntersects(bounds,viewport,0.0) {
-        unused ModernImage(session,Image.Props.{.key=cast(u64)(60001+section),.bounds=bounds,
-            .asset_path=path,.fit=Image.ImageFit.ImageFitStretch,.smooth=true})
-    }
+    return WorldMapSection.{Rectangle.{origin.x+scene.x,origin.y+scene.y,scene.width,scene.height}, path}
 }
 // Kept independent of rendering so fast releases and cancellation are tested.
 WorldMapViewDrag :: (state: *WorldMapViewState, pointer: PointerFrame) {
@@ -832,20 +809,21 @@ WorldMapViewDrag :: (state: *WorldMapViewState, pointer: PointerFrame) {
 }
 
 WorldMapView :: (session: Session, bounds: Rectangle, state: *WorldMapViewState, props: WorldMapViewProps) -> WorldMapSelection {
-    shown: [1003]bool
-    for place: cast(s32)1..cast(s32)props.visible.count {
-        if place > 1003 { break }
-        shown[place - 1] = WorldMapViewBrowsable(props, place)
-    }
-    props.visible = shown[:]
-    WorldMapViewUpdateFraming(state,props,bounds)
-    width := state.world_width
-    camera := WorldMapViewCameraViewport(props,bounds)
-    pointer := SamplePointer()
-    if pointer.pressed && pointer.x >= bounds.x && pointer.y >= bounds.y && pointer.x < bounds.x + bounds.width && pointer.y < bounds.y + camera.height {
-        state.pointer_drag = true; state.pointer_moving = false; state.drag_slop = 0.0
-        state.pointer_start = Vector2.{pointer.x, pointer.y}; state.pointer_last = state.pointer_start
-    }
+    return WorldMapUI.Frame(session, bounds, state, props)
+}
+
+WorldMapViewPress :: (state: *WorldMapViewState, point: Vector2) {
+    state.pointer_drag = true; state.pointer_moving = false; state.drag_slop = 0.0
+    state.pointer_start = point; state.pointer_last = point
+}
+
+WorldMapCameraFrame :: struct {
+    result: WorldMapSelection
+    extent: Rectangle
+    center: Vector2
+}
+WorldMapViewPrepareCamera :: (state: *WorldMapViewState, props: WorldMapViewProps, bounds: Rectangle,
+    camera: Rectangle, width: float32, pointer: PointerFrame) -> WorldMapCameraFrame {
     result := WorldMapViewKeyboard(state, props, width, bounds.height)
     if state.viewport_width > 0.0 && (state.viewport_width != bounds.width || state.viewport_height != bounds.height) { state.reveal = true }
     state.viewport_width = bounds.width; state.viewport_height = bounds.height
@@ -853,86 +831,23 @@ WorldMapView :: (session: Session, bounds: Rectangle, state: *WorldMapViewState,
     if state.reveal { WorldMapViewReveal(state, props, width, bounds) }
     WorldMapViewClampCamera(state, extent, bounds, width, props)
     center := Vector2.{cast(float32)state.scroll_x + camera.width * 0.5, cast(float32)state.scroll_offset + camera.height * 0.5}
-    rail_moved := false
     WorldMapViewDrag(state, pointer)
     WorldMapViewClampCamera(state, extent, bounds, width, props)
-    // The shared portable wheel helper consumes pointer input without exposing
-    // a free-moving scrollbar. Scroll itself supplies clipping only.
-    wheel := Carousel.CarouselWheel(session, bounds)
-    scroll_props: Scroll.Props
-    scroll_props.key = cast(u64)20105
-    scroll_props.bounds = bounds
-    scroll_props.manual_scroll = true
-    scroll_props.content_width = cast(s32)bounds.width
-    scroll_props.content_height = cast(s32)bounds.height
-    scroll_props.input.enabled = true
-    scroll_props.input.disabled = true
-    if !pointer.down && wheel != 0.0 {
-        unused WorldMapViewWheelMove(state, props, width, center, WorldMapViewWheelDistance(width,wheel), WorldMapViewPointerSide(bounds, pointer.x))
-        rail_moved = true
-    }
-    if rail_moved && state.wheel_edge != 0 {
-        point := WorldMapViewFramePoint(props,WorldMapViewRailPoint(state, props, width),width,camera,Route.WorldMapEdgeAt(state.wheel_edge - 1).to_level)
-        state.scroll_x = cast(s32)(point.x - bounds.width * 0.5)
-        state.scroll_offset = cast(s32)(point.y - camera.height * 0.5)
-        WorldMapViewClampCamera(state, extent, bounds, width, props)
-        WorldMapViewApplyPast(state, extent, bounds, width, props)
-    }
-    view := ViewScopes.WorldMapContentContext.{.session = session, .bounds = bounds, .state = state,
-        .props = props, .width = width, .camera = camera, .pointer = pointer, .result = result, .opened = false}
-    clip_offset: s32
-    ViewScopes.WorldMapContent(session, scroll_props, *clip_offset, *view, WorldMapContent)
-    if !view.opened { return view.result }
-    if pointer.released || !pointer.down { state.pointer_drag = false; state.pointer_moving = false }
-    return view.result
+    return WorldMapCameraFrame.{result, extent, center}
 }
 
-WorldMapContent :: (context: *ViewScopes.WorldMapContentContext, scroll: Scroll.ScrollResult) {
-    context.opened = true
-    session := context.session
-    bounds := context.bounds
-    state := context.state
-    props := context.props
-    width := context.width
-    camera := context.camera
-    pointer := context.pointer
-    origin := Vector2.{bounds.x - cast(float32)state.scroll_x, bounds.y - cast(float32)state.scroll_offset}
-    route_click := pointer.released && state.pointer_drag && !state.pointer_moving && pointer.x >= bounds.x && pointer.x < bounds.x + bounds.width && pointer.y >= bounds.y && pointer.y < bounds.y + camera.height
-    if route_click {
-        place := WorldMapViewPointerPlace(props,width,origin,Vector2.{pointer.x,pointer.y})
-        if place > 0 { context.result = WorldMapViewClick(state,props,place) }
-    }
-    WorldMapUI.Backdrop(session, scroll.viewport)
-    for section: cast(s32)0..Layout.WorldMapSceneCount - 1 { WorldMapViewSection(session, scroll.viewport, origin, width, props.landscape, section) }
-    // Drawn first so neighbouring circles always paint over its glow.
-    focused_center: Vector2
-    focused_shown := false
-    if WorldMapViewBrowsable(props, state.focused) {
-        point := WorldMapViewPositionFor(state.focused, width, props)
-        if point.x >= 0.0 {
-            focused_center = Vector2.{origin.x + point.x, origin.y + point.y}
-            focused_shown = true
-            WorldMapViewCurrentHighlight(session, focused_center)
-        }
-    }
-    label_storage: [1003][32]u8
-    for place: cast(s32)1..cast(s32)props.visible.count {
-        if !WorldMapViewFlag(props.visible, place) { continue }
-        point := WorldMapViewPositionFor(place, width, props)
-        if point.x < 0.0 { continue }
-        center := Vector2.{origin.x + point.x, origin.y + point.y}
-        node := WorldMapViewTargetBounds(center)
-        if !WorldMapViewIntersects(node, scroll.viewport, 64.0) { continue }
-        available := WorldMapViewFlag(props.available, place)
-        completed := WorldMapViewFlag(props.completed, place)
-        label := WorldMapViewDisplayName(place, props, label_storage[place - 1][:])
-        status := ifx !available then props.locked_label else ifx completed then props.completed_label else props.available_label
-        if WorldMapUI.NodeButton(session, place, node, label, ifx props.focus_only then "" else status,
-            available, place == state.focused) {
-            if !state.pointer_moving && !route_click { context.result = WorldMapViewClick(state, props, place) }
-        }
-        WorldMapUI.NodeMarker(session, place, center, WorldMapViewCircleRadius, available, completed,
-            WorldMapViewStars(props, place), WorldMapViewFlag(props.replay, place), place == state.focused)
-    }
-    if focused_shown { WorldMapViewAvatar(session, focused_center) }
+WorldMapViewScrollCamera :: (state: *WorldMapViewState, props: WorldMapViewProps, bounds: Rectangle,
+    camera: Rectangle, width: float32, view: WorldMapCameraFrame, wheel: float32, pointer_x: float32) {
+    unused WorldMapViewWheelMove(state, props, width, view.center, WorldMapViewWheelDistance(width,wheel), WorldMapViewPointerSide(bounds, pointer_x))
+    if state.wheel_edge == 0 { return }
+    point := WorldMapViewFramePoint(props,WorldMapViewRailPoint(state, props, width),width,camera,Route.WorldMapEdgeAt(state.wheel_edge - 1).to_level)
+    state.scroll_x = cast(s32)(point.x - bounds.width * 0.5)
+    state.scroll_offset = cast(s32)(point.y - camera.height * 0.5)
+    WorldMapViewClampCamera(state, view.extent, bounds, width, props)
+    WorldMapViewApplyPast(state, view.extent, bounds, width, props)
+}
+
+WorldMapViewEndDrag :: (state: *WorldMapViewState) {
+    state.pointer_drag = false
+    state.pointer_moving = false
 }

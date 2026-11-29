@@ -10,7 +10,51 @@ import { Image } from "kryon/tsx/image";
 import { Press } from "kryon/tsx/press";
 import { SvgIcon } from "kryon/tsx/svg_icon";
 import { Text } from "kryon/tsx/text";
-import { ShoveyAction, ShoveyHeaderBar, ShoveyPalette } from "shovey_theme";
+import { ShoveyPalette } from "shovey_theme";
+import { ShoveyAction, ShoveyHeaderBar } from "shovey_theme_ui";
+import { Vec } from "std/vec";
+import { ICON_CLOSE, ICON_GAMES, ICON_HELP, ICON_LEVELS, ICON_PREVIOUS, ICON_RESTART, ICON_SOUND_OFF, ICON_SOUND_ON, SoundMuted } from "controls";
+
+const SettingsIcon: string = "S1.7rr:M19.97 11.30L21.99 12.52L21.46 15.26L19.13 15.63L18.13 17.14L18.69 19.43L16.38 20.99L14.47 19.61L12.70 19.97L11.48 21.99L8.74 21.46L8.37 19.13L6.86 18.13L4.57 18.69L3.01 16.38L4.39 14.47L4.03 12.70L2.01 11.48L2.54 8.74L4.87 8.37L5.87 6.86L5.31 4.57L7.62 3.01L9.53 4.39L11.30 4.03L12.52 2.01L15.26 2.54L15.63 4.87L17.14 5.87L19.43 5.31L20.99 7.62L19.61 9.53ZM16 12C16 17.33 8 17.33 8 12C8 6.67 16 6.67 16 12Z";
+
+export function GameControlArt(icon: string, island: boolean): string {
+    if (icon === ICON_RESTART) { return island ? "assets/shovey-island/controls/restart.png" : "assets/shovey/controls/restart.png"; }
+    if (icon === ICON_HELP) { return island ? "assets/shovey-island/controls/hint.png" : "assets/shovey/controls/hint.png"; }
+    if (icon === ICON_LEVELS) { return island ? "assets/shovey-island/controls/levels.png" : "assets/shovey/controls/levels.png"; }
+    if (icon === ICON_PREVIOUS || icon === ICON_GAMES || icon === ICON_CLOSE) {
+        return island ? "assets/shovey-island/controls/back.png" : "assets/shovey/controls/back.png";
+    }
+    if (icon === ICON_SOUND_ON) { return island ? "assets/shovey-island/controls/sound-on.png" : "assets/shovey/controls/sound-on.png"; }
+    if (icon === ICON_SOUND_OFF) { return island ? "assets/shovey-island/controls/sound-off.png" : "assets/shovey/controls/sound-off.png"; }
+    return island ? "assets/shovey-island/shop/book.png" : "assets/shovey/shop/book.png";
+}
+
+export function CampaignHeaderControl(session: Session, id: s32, bounds: Rectangle, label: string,
+    icon: string, island: boolean): boolean {
+    return HeaderControl(session, id, bounds, label, GameControlArt(icon, island), icon === SettingsIcon ? icon : "");
+}
+
+export function CampaignToolbar(session: Session, width: float32, top: float32, ids: NativeSlice<s32>,
+    labels: NativeSlice<string>, mini: boolean, island: boolean, hintCount: string, settings: boolean): s32 {
+    const art: [string, string, string, string, string, string] = ["", "", GameControlArt("", island),
+        GameControlArt(ICON_RESTART, island), GameControlArt(ICON_HELP, island),
+        GameControlArt(SoundMuted() ? ICON_SOUND_OFF : ICON_SOUND_ON, island)];
+    return Toolbar(session, width, top, ids, labels, nativeSlice(art), mini, hintCount, settings ? SettingsIcon : "");
+}
+
+export function CampaignResult(session: Session, width: float32, top: float32, bottom: float32, title: string,
+    starsCount: s32, scoreValue: s32, movesCount: s32, levelsLabel: string, scoreLabel: string, movesLabel: string,
+    continueLabel: string, saveLabel: string, savingFailed: boolean, continueDisabled: boolean, island: boolean,
+    tapHint: string, now: float64, key: s32, rewardText: string, rewardArt: string): s32 {
+    const stars = starsCount === s32(3) ? "★ ★ ★" : starsCount === s32(2) ? "★ ★ ☆" : starsCount === s32(1) ? "★ ☆ ☆" : "☆ ☆ ☆";
+    let score = nativeInit<Vec<u8>>({});
+    BuilderPrint(nativeRef(score), "%: % / 1000", scoreLabel, scoreValue);
+    let moves = nativeInit<Vec<u8>>({});
+    BuilderPrint(nativeRef(moves), "%: %", movesLabel, movesCount);
+    return Result(session, width, top, bottom, title, stars, BuilderFinish(score), BuilderFinish(moves),
+        levelsLabel, GameControlArt(ICON_LEVELS, island), continueLabel, saveLabel, savingFailed,
+        continueDisabled, tapHint !== "", now, key, rewardText, rewardArt);
+}
 
 export function HeaderControl(session: Session, id: s32, bounds: Rectangle, label: string,
     art: string, settingsIcon: string): boolean {

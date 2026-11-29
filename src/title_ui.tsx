@@ -1,5 +1,5 @@
 import { Session, WidgetPartKey } from "kryon/session";
-import { CarouselActionRibbon, CarouselItem, CarouselState } from "kryon/carousel";
+import { CarouselActionRibbon, CarouselItem, CarouselState, CarouselSelect, CarouselTitle, CarouselWheel } from "kryon/carousel";
 import { ButtonEmphasis, ButtonTone } from "kryon/control_props";
 import { ColorFromPacked } from "kryon/drawing_props";
 import { Rectangle } from "kryon/geometry";
@@ -10,8 +10,10 @@ import { Box } from "kryon/tsx/box";
 import { Button } from "kryon/tsx/button";
 import { Carousel } from "kryon/tsx/carousel";
 import { Image } from "kryon/tsx/image";
+import { SwipeArea } from "kryon/tsx/joystick";
 import { Text } from "kryon/tsx/text";
-import { SHOVEY_BACK_ICON, ShoveyAccentIcon, ShoveyAction, ShoveyGoldSparkles, ShoveyPalette, ShoveyRewardGlow } from "shovey_theme";
+import { SHOVEY_BACK_ICON, ShoveyPalette } from "shovey_theme";
+import { ShoveyAccentIcon, ShoveyAction, ShoveyGoldSparkles, ShoveyRewardGlow } from "shovey_theme_ui";
 
 export function CarouselArtwork(session: Session, area: Rectangle, items: NativeSlice<CarouselItem>,
     count: s32, position: float32): void {
@@ -30,6 +32,28 @@ export interface CarouselInput {
     activated: s32;
     selected: s32;
     map: boolean;
+}
+
+export function TitleCarousel(session: Session, bounds: Rectangle, now: float64, key: s32,
+    items: NativeSlice<CarouselItem>, state: NativeRef<CarouselState>, levels: string, previous: string, next: string): CarouselInput {
+    const count = s32(items.count);
+    const gesture = SwipeArea({session: session, props: {key: u64(50000), bounds: bounds,
+        label: "Shovey", now: now, min_distance: 48.0}});
+    let delta = s32(0);
+    if (gesture.swiped === s32(0) || key === s32(262)) { delta = s32(1); }
+    if (gesture.swiped === s32(2) || key === s32(263)) { delta = s32(-1); }
+    const wheel = CarouselWheel(session, bounds);
+    if (wheel !== 0.0 && now - state.wheel_time > 0.18) {
+        delta = wheel < 0.0 ? s32(1) : s32(-1);
+        state.wheel_time = now;
+    }
+    CarouselSelect(state, count, delta, now);
+    CarouselArtwork(session, bounds, items, count, state.position);
+    CarouselTitle(session, {key: u64(50000), bounds: bounds,
+        logo_max_width: bounds.width < 600.0 ? bounds.width * 0.58 : 360.0, logo_top: 120.0}, items, state, 1.0);
+    const input = CarouselActions(session, bounds, nativeAt(items, state.selected), count, state.selected, levels, previous, next);
+    state.selected = input.selected;
+    return input;
 }
 
 function ActionTop(area: Rectangle): float32 {

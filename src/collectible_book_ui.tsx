@@ -1,5 +1,10 @@
+import * as Book from "./collectible_book.zi";
+import * as Collectibles from "collectibles";
 import { Session } from "kryon/session";
 import { Rectangle } from "kryon/geometry";
+import { ScrollResult } from "kryon/scroll";
+import { WidgetPaletteUse, WidgetPaletteRestore } from "kryon/widget_palette";
+import { ScrollViewport } from "view_scopes";
 import { ColorFromPacked } from "kryon/drawing_props";
 import { ImageFit } from "kryon/image";
 import { Wrap } from "kryon/text";
@@ -8,7 +13,8 @@ import { Box } from "kryon/tsx/box";
 import { Button } from "kryon/tsx/button";
 import { Image } from "kryon/tsx/image";
 import { Text } from "kryon/tsx/text";
-import { SHOVEY_HEADER_HEIGHT, ShoveyHeaderBar, ShoveyPalette } from "shovey_theme";
+import { SHOVEY_HEADER_HEIGHT, ShoveyPalette } from "shovey_theme";
+import { ShoveyHeaderBar } from "shovey_theme_ui";
 
 const BOOK: string = "assets/shovey/shop/book.png";
 
@@ -90,4 +96,40 @@ export function Toast(session: Session, area: Rectangle, age: float64, name: str
     <Image session={session} props={{key: u64(64401), bounds: {x: x + 8.0, y: y + 6.0, width: 48.0, height: 48.0},
         asset_path: art, alt_text: name, fit: ImageFit.ImageFitContain, smooth: true}}/>;
     Caption(session, u64(64402), {x: x + 64.0, y: y, width: width - 72.0, height: 60.0}, line, s32(15), false);
+}
+
+export function Frame(session: Session, bounds: Rectangle, fallbackOwner: string): boolean {
+    if (!Book.BookIsOpen()) { return false; }
+    const owner = Book.BookOwner(fallbackOwner);
+    WidgetPaletteUse(session, ShoveyPalette());
+    const title = Book.BookText("shovey_book");
+    if (Header(session, bounds, Book.BookText("shovey_shop_back"), title)) {
+        Book.BookBack();
+        WidgetPaletteRestore(session);
+        return true;
+    }
+    const width = bounds.width - 24.0 < 900.0 ? bounds.width - 24.0 : 900.0;
+    const x = bounds.x + (bounds.width - width) / 2.0;
+    const found = Collectibles.CollectibleFoundCount(owner);
+    const total = Collectibles.COLLECTIBLE_COUNT;
+    Summary(session, {x: x, y: bounds.y + 62.0, width: width, height: 64.0}, title, Book.BookCountText(found),
+        Book.BookText(found === total ? "shovey_book_complete" : "shovey_book_hint"));
+    const top = bounds.y + 138.0;
+    const grid = GridLayout(width);
+    const rows = (total + grid.columns - s32(1)) / grid.columns;
+    const height = bounds.y + bounds.height - top - 8.0;
+    if (height >= 1.0) {
+        ScrollViewport(session, {key: u64(64006), bounds: {x: x, y: top, width: width, height: height},
+            content_height: s32(float32(rows) * (grid.height + grid.gap)), scroll_offset: Book.book_scroll},
+            nativeRef(Book.book_scroll), (panel: ScrollResult): void => {
+                for (let index = s32(0); index < total; index += s32(1)) {
+                    const earned = Collectibles.CollectibleFound(owner, index);
+                    const name = earned ? Book.BookText(Collectibles.CollectibleNameKey(index)) : "";
+                    const line = earned ? Book.BookText(Collectibles.CollectibleLineKey(index)) : "";
+                    Card(session, panel.content, grid, index, earned, Collectibles.CollectibleIcon(index), name, line);
+                }
+            });
+    }
+    WidgetPaletteRestore(session);
+    return true;
 }

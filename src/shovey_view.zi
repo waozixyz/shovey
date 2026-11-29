@@ -1,33 +1,12 @@
-ViewScopes :: #import "view_scopes";
-SettingsUI :: #import "settings_ui";
-CampaignUI :: #import "campaign_ui";
-UiBox :: #import "kryon/tsx/box";
-UiButton :: #import "kryon/tsx/button";
-UiDirectionPad :: #import "kryon/tsx/direction_pad";
-UiPress :: #import "kryon/tsx/press";
-UiSvgIcon :: #import "kryon/tsx/svg_icon";
-UiText :: #import "kryon/tsx/text";
-UiJoystick :: #import "kryon/tsx/joystick";
+GamePages :: #import "game_pages_ui";
+PlayUI :: #import "play_ui";
 #import, file "sprite_atlas.zi";
 #import, file "game_ui.zi";
 #import "session"
-FingerSwipe :: #import "mingcute/mingcute_filled_finger_swipe";
 Math :: #import "std/math";
-#import "joystick"
-DirectionPad :: #import "kryon/direction_pad";
 #import "geometry"
 #import "drawing_props"
-Text :: #import "kryon/text";
-#import "text_align"
-#import "kryon/text_measure"
-Button :: #import "kryon/button";
 Image :: #import "kryon/image";
-#import "control_props"
-Box :: #import "kryon/box";
-Modal :: #import "kryon/modal";
-SvgIcon :: #import "kryon/svg_icon";
-Press :: #import "kryon/press";
-Scroll :: #import "kryon/scroll";
 #import "kryon/tree"
 #import "number_text"
 #import "text_buffer"
@@ -52,8 +31,8 @@ HintWallet :: #import, file "shop_state.zi";
 #import, file "shared_campaign.zi";
 #import, file "controls.zi";
 #import, file "pieces.zi";
-#import, file "level_select_focus.zi";
 #import, file "shovey_theme.zi";
+#import "shovey_theme_ui"
 CompletionCoins :: #import, file "completion_coins.zi";
 ShopUI :: #import, file "shop_view.zi";
 Collectibles :: #import, file "collectibles.zi";
@@ -144,7 +123,13 @@ live_checking: bool;
 live_mark: [24]u8;
 // New levels from the node: -1 unread, 0 off, 1 on, 2 not asked yet.
 level_updates: s32 = -1;
-SHOVEY_ASKS_UPDATES :: !#defined(SHOVEY_WEB)
+ShoveyAsksUpdates :: () -> bool {
+    #if #defined(SHOVEY_WEB) {
+        return false
+    } else {
+        return true
+    }
+}
 SHOVEY_ALWAYS_UPDATES :: #defined(SHOVEY_WEB)
 SHOVEY_READS_NODE :: #defined(PLATFORM_WEB)
 SHOVEY_ASKS_HOST :: !#defined(PLATFORM_WEB)
@@ -160,16 +145,6 @@ AppendText :: (bytes: []u8, length: *s32, text: string) {
 }
 
 
-Fill :: (key: u64, bounds: Rectangle, color: Color, radius: float32 = 0.0) {
-    UiBox.Box(.{.session = frame.session, .props = Box.Props.{.key = key, .bounds = bounds, .fill = color, .radius = radius}})
-}
-
-Caption :: (key: u64, bounds: Rectangle, text: string, font: s32 = 16, center: bool = false) {
-    UiText.Text(.{.session = frame.session, .props = Text.Props.{.key = key, .bounds = bounds, .text = text, .size = font,
-            .wrap = Text.Wrap.TextWrapAuto,
-            .align = ifx center then TextAlign.TextAlignCenter else TextAlign.TextAlignStart,
-            .vertical_align = TextAlign.TextAlignCenter}})
-}
 
 FriendSave :: () {
     bytes: [18]u8
@@ -195,130 +170,8 @@ FriendPrepare :: () {
     GuideOffer(*friend_guide, *game)
 }
 
-// Whether Pip's card at y, with Pip leaning out of its left side and
-// bobbing just below it, would hide a cell.
-FriendCovers :: (x: float32, y: float32, card_width: float32, height: float32, cell: Rectangle) -> bool {
-    covered := RectangleIntersection(Rectangle.{x - 8.0, y - 4.0, card_width + 12.0, height + 14.0}, cell)
-    return covered.width > 0.0 && covered.height > 0.0
-}
-
-// Pip's card: the tip, a glow on the cell it is about and Continue, which
-// Enter and Escape also press.
-FriendCard :: (width: float32, clear: float32, bottom: float32, key: s32, grid: TileMap.TileMapResult, landscape: bool) {
-    topic := GuideNext(*friend_guide)
-    if topic < 0 { return }
-    text := AppLocaleHost(GuideTextKey(topic))
-    card_width: float32 = ifx width > 504.0 then 480.0 else width - 24.0
-    text_width: float32 = card_width - 122.0
-    text_height := cast(float32)TextHeight(frame.session, Text.Props.{.text = text,
-            .bounds = Rectangle.{0.0, 0.0, text_width, 0.0}, .size = 15, .wrap = Text.Wrap.TextWrapAuto})
-    height: float32 = text_height + 78.0
-    if height < 124.0 { height = 124.0 }
-    x: float32 = width - card_width - 12.0
-    // Point out the new mechanic without revealing a route through the puzzle.
-    focus_cell: Rectangle
-    focus := GuideFocus(*game, topic)
-    focused := focus >= 0
-    if focused { focus_cell = TileMap.TileMapCell(grid, BoardDisplayIndex(focus, landscape)) }
-    // Pip waits at the bottom, or under the bar when he would hide the cell
-    // he points at. The highlight goes under him, never over his card.
-    y: float32 = bottom - height - 12.0
-    if y < clear { y = clear }
-    hides := focused && FriendCovers(x, y, card_width, height, focus_cell)
-    if hides && !FriendCovers(x, clear, card_width, height, focus_cell) { y = clear }
-    if focused { PipGlow(frame.session, cast(u64)20610, focus_cell, frame.now) }
-    bob := cast(float32)Math.Sin(frame.now * 2.0) * 2.5
-    if CampaignUI.TutorialCard(frame.session, Rectangle.{x, y, card_width, height}, text_height, text,
-        AppLocaleHost("shovey_friend_name"), AppLocaleHost("shovey_friend_continue"), bob, frame.now, key) {
-        if GuideAcknowledge(*friend_guide) { FriendSave() }
-    }
-}
-
-// A button; with an icon it shows only the icon and keeps label for
-// screen readers and tooltips.
-Control :: (id: s32, bounds: Rectangle, label: string, disabled: bool = false, detail: string = "",
-    icon: string = "") -> bool {
-    return UiButton.Button(.{.session = frame.session, .props = Button.Props.{.key = cast(u64)id, .id = id,
-            .bounds = bounds, .label = label, .detail = detail, .disabled = disabled,
-            .icon_shape = icon, .icon_only = icon != "",
-            .fit_content = true, .tone = ButtonTone.ButtonToneNeutral,
-            .emphasis = ButtonEmphasis.ButtonEmphasisSoft}})
-}
-
-// Keep native button semantics, hover and keyboard focus on the compact bar.
-HeaderControl :: (id: s32, bounds: Rectangle, label: string, icon: string) -> bool {
-    return GameHeaderControl(frame.session, id, bounds, label, icon)
-}
-
-// One of a set of choices; the chosen one stands out and reads as selected.
-Choice :: (id: s32, bounds: Rectangle, label: string, chosen: bool) -> bool {
-    return UiButton.Button(.{.session = frame.session, .props = Button.Props.{.key = cast(u64)id, .id = id, .bounds = bounds, .label = label,
-            .selected = chosen, .tone = ifx chosen then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
-            .emphasis = ifx chosen then ButtonEmphasis.ButtonEmphasisFilled else ButtonEmphasis.ButtonEmphasisSoft}})
-}
-
-// The first time a level opens, Shovey asks how to move: swipe and tap on
-// the left, the movement pad on the right, each shown as it plays. Help
-// changes it later. Nothing behind the question takes input meanwhile.
-ControlsChoice :: (width: float32, top: float32, bottom: float32) {
-    full := Rectangle.{0.0, top, width, bottom - top}
-    UiBox.Box(.{.session = frame.session, .props = Box.Props.{.key = cast(u64)20050, .bounds = full, .fill = Color.{0, 0, 0, 160}}})
-    unused UiPress.Press(.{.session = frame.session, .props = Press.Props.{.key = cast(u64)20051, .id = 20051, .bounds = full,
-            .label = AppLocaleHost("shovey_controls_choose"), .now = frame.now, .capture = true}})
-    card_width := ifx width - 24.0 < 640.0 then width - 24.0 else 640.0
-    tile_width := (card_width - 48.0 - 14.0) / 2.0
-    tile_height := tile_width * 1.25 + 70.0
-    if tile_height > bottom - top - 150.0 { tile_height = bottom - top - 150.0 }
-    card_height := tile_height + 104.0
-    x := (width - card_width) / 2.0
-    y := top + (bottom - top - card_height) / 2.0
-    if y < top + 8.0 { y = top + 8.0 }
-    palette := ShoveyPalette()
-    UiBox.Box(.{.session = frame.session, .props = Box.Props.{.key = cast(u64)20052, .bounds = Rectangle.{x, y, card_width, card_height},
-            .fill = ColorFromPacked(palette.background), .border = ColorFromPacked(palette.border), .radius = 18.0}})
-    Caption(20053, Rectangle.{x + 16.0, y + 16.0, card_width - 32.0, 34.0}, AppLocaleHost("shovey_controls_choose"), 22, true)
-    tiles_y := y + 64.0
-    if ChoiceTile(20055, Rectangle.{x + 24.0, tiles_y, tile_width, tile_height}, false) { ControlsSetPad(false) }
-    // Each tile uses its id to id + 13, so the two stay apart.
-    if ChoiceTile(20080, Rectangle.{x + 24.0 + tile_width + 14.0, tiles_y, tile_width, tile_height}, true) { ControlsSetPad(true) }
-}
-
-// One way to move, shown as it plays: Shovey on the grass with a swipe, or
-// the movement pad itself, which can be tried right here.
-ChoiceTile :: (id: s32, bounds: Rectangle, pad: bool) -> bool {
-    press := UiPress.Press(.{.session = frame.session, .props = Press.Props.{.key = cast(u64)id, .id = id, .bounds = bounds,
-            .label = AppLocaleHost(ifx pad then "shovey_controls_pad" else "shovey_controls_swipe"), .now = frame.now}})
-    palette := ShoveyPalette()
-    UiBox.Box(.{.session = frame.session, .props = Box.Props.{.key = cast(u64)(id + 1), .bounds = bounds, .fill = ColorFromPacked(palette.base),
-            .border = ColorFromPacked(ifx press.down then palette.selected else palette.border), .radius = 14.0}})
-    art := Rectangle.{bounds.x + 12.0, bounds.y + 12.0, bounds.width - 24.0, bounds.height - 86.0}
-    side := ifx art.width < art.height then art.width else art.height
-    square := Rectangle.{art.x + (art.width - side) / 2.0, art.y + (art.height - side) / 2.0, side, side}
-    chosen := press.clicked
-    if !pad {
-        // A patch of grass, Shovey in its middle, and a finger swiping right.
-        cell := side / 3.0
-        for row: cast(s32)0..2 {
-            for column: cast(s32)0..2 {
-                Sprite(cast(u64)(id + 2 + row * 3 + column), BoardFloorSprite(77, row * SHOVEY_WIDTH + column), Rectangle.{square.x + cast(float32)column * cell,
-                        square.y + cast(float32)row * cell, cell, cell}, "")
-            }
-        }
-        Sprite(cast(u64)(id + 2 + 9), SPRITE_PLAYER + 2, Rectangle.{square.x + cell, square.y + cell, cell, cell}, "Shovey")
-        UiSvgIcon.SvgIcon(.{.session = frame.session, .props = SvgIcon.Props.{.bounds = Rectangle.{square.x + side * 0.56, square.y + side * 0.46, side * 0.44, side * 0.44},
-                .shape = FingerSwipe.Shape, .color = Color.{255, 255, 255, 240}}})
-        UiSvgIcon.SvgIcon(.{.session = frame.session, .props = SvgIcon.Props.{.bounds = Rectangle.{square.x + side * 0.08, square.y + side * 0.02, side * 0.6, side * 0.3},
-                .shape = "S2.5rr:M3 12H19M14 7L19 12L14 17", .color = Color.{255, 236, 170, 235}}})
-    } else {
-        tried := UiDirectionPad.DirectionPad(.{.session = frame.session, .props = DirectionPad.Props.{.key = cast(u64)(id + 2), .id = id + 2, .bounds = square,
-                .label = AppLocaleHost("shovey_controls_pad"), .now = frame.now, .repeat_seconds = 0.16}})
-        chosen = chosen || tried.step
-    }
-    Caption(cast(u64)(id + 3 + 9), Rectangle.{bounds.x + 8.0, bounds.y + bounds.height - 72.0, bounds.width - 16.0, 26.0},
-        AppLocaleHost(ifx pad then "shovey_controls_pad" else "shovey_controls_swipe"), 17, true)
-    Caption(cast(u64)(id + 4 + 9), Rectangle.{bounds.x + 8.0, bounds.y + bounds.height - 44.0, bounds.width - 16.0, 38.0},
-        AppLocaleHost(ifx pad then "shovey_controls_pad_hint" else "shovey_controls_swipe_hint"), 12, true)
-    return chosen
+FriendAcknowledge :: () {
+    if GuideAcknowledge(*friend_guide) { FriendSave() }
 }
 
 TileName :: (kind: s32) -> string {
@@ -442,14 +295,7 @@ LevelResultScreen :: (width: float32, top: float32, bottom: float32, key: s32) -
         if template[at] == #char "%" { BuilderPrint(*title, "%", label) }
         else { BuilderPrint(*title, "%", template[at:at + 1]) }
     }
-    action := GameResult(frame.session,width,top,bottom,BuilderFinish(title),result.stars,result.score,game.moves,
-        AppLocaleHost("shovey_levels"),AppLocaleHost("shovey_result_score"),AppLocaleHost("shovey_result_moves"),
-        AppLocaleHost("shovey_next"),AppLocaleHost("shovey_save_failed"),save_failed,coin_pending.active,
-        false,AppLocaleHost("shovey_result_tap"),frame.now,key,
-        ifx coin_reward_level == game.level then AppLocaleHost("shovey_completion_coins") else "",
-        "assets/shovey/shop/coins.png")
-    if action == 1 { OpenLevels() }
-    if action == 2 { result_dismissed = game.level; if game.level < ShoveyLevelCount() { ContinueGame() } }
+    GamePages.ClassicLevelResult(width, top, bottom, key, BuilderFinish(title), result.stars, result.score)
     return true
 }
 
@@ -570,33 +416,6 @@ AnimalsWander :: () -> bool {
     return changed
 }
 
-// The throw control: a round glass button with the shot on it, floating over
-// the board's bottom right corner, opposite where the pad rests, glowing and
-// pulsing while it is there.
-ThrowButton :: (width: float32, top: float32, bottom: float32) -> bool {
-    short := ifx width < bottom - top then width else bottom - top
-    size := short * 0.17
-    if size < 64.0 { size = 64.0 }
-    if size > 104.0 { size = 104.0 }
-    bounds := Rectangle.{width - size - 16.0, bottom - size - 16.0, size, size}
-    pulse := cast(float32)(0.5 + 0.5 * Math.Sin(frame.now * 4.0))
-    glow := size * (0.08 + 0.06 * pulse)
-    unused UiBox.Box(.{.session = frame.session, .props = Box.Props.{.key = cast(u64)20060, .radius = (size + glow * 2.0) / 2.0,
-            .bounds = Rectangle.{bounds.x - glow, bounds.y - glow, size + glow * 2.0, size + glow * 2.0},
-            .fill = Color.{255, 226, 150, cast(u8)(40.0 + 50.0 * pulse)}}})
-    unused UiBox.Box(.{.session = frame.session, .props = Box.Props.{.key = cast(u64)20061, .bounds = bounds, .radius = size / 2.0,
-            .fill = Color.{40, 46, 45, 200}, .border = Color.{255, 226, 150, 255}}})
-    // The drawn shot sits right of and below its frame's centre.
-    shot := size * 1.25
-    ModernImage(frame.session, Image.Props.{.key = cast(u64)20062, .asset_path = sprite_files[SPRITE_SHOT],
-            .alt_text = AppLocaleHost("shovey_ammo"), .fit = Image.ImageFit.ImageFitContain, .smooth = true,
-            .bounds = Rectangle.{bounds.x + (size - shot) / 2.0 - shot * 0.047, bounds.y + (size - shot) / 2.0 - shot * 0.078, shot, shot}})
-    press := UiPress.Press(.{.session = frame.session, .props = Press.Props.{.key = cast(u64)20063, .id = 20063, .bounds = bounds,
-            .label = AppLocaleHost("shovey_fire"), .now = frame.now}})
-    return press.clicked
-}
-
-// Moves (or throws, for direction -1) and plays what the move did.
 ShoveyAct :: (direction: s32) -> bool {
     before := game
     changed := false
@@ -1115,72 +934,15 @@ EndingShade :: () -> float32 {
     return ifx shade < 0.0 then 0.0 else ifx shade > 1.0 then 1.0 else shade
 }
 
-// THE END over the campaign's boards, which roll slowly upwards in a loop,
-// on the whole screen with no bar: a click, a touch or Enter goes back to
-// the title, and the game opens on the level list from then on.
-EndingBoards :: (context: *ViewScopes.EndingBoardsContext, clip: Scroll.ScrollResult) {
-    first := context.first
-    shown := context.shown
-    columns := context.columns
-    rows := context.rows
-    count := context.count
-    gap := context.gap
-    row_height := context.row_height
-    rolled := context.rolled
-    card_width := context.card_width
-    card_height := context.card_height
-    landscape := context.landscape
-    for slot: cast(s32)0..shown - 1 {
-        row := first + slot
-        y := clip.content.y + gap + cast(float32)row * row_height - rolled
-        for column: cast(s32)0..columns - 1 {
-            number := (row % rows) * columns + column + 1
-            if number > count { continue }
-            part := slot * columns + column
-            LevelPicture(number, Rectangle.{clip.content.x + gap + cast(float32)column * (card_width + gap), y, card_width, card_height},
-                cast(u64)(60000 + part), cast(u64)(61000 + part * 8), landscape)
-        }
-    }
-}
-
-EndingScreen :: (width: float32, top: float32, bottom: float32, key: s32) {
-    area := Rectangle.{0.0, top, width, bottom - top}
+PrepareEndingBoards :: (landscape: bool) {
     board_pixel_snap = true
-    landscape := BoardLandscape(width, bottom - top)
     ResetLevelPreviews(landscape)
     SpriteNames()
-    columns: s32 = ifx landscape then 4 else 3
-    gap: float32 = 12.0
-    card_width := (width - gap * cast(float32)(columns + 1)) / cast(float32)columns
-    card_height := card_width * ifx landscape then 3.0 / 5.0 else 5.0 / 3.0
-    row_height := card_height + gap
-    count := ShoveyLevelCount()
-    rows := (count + columns - 1) / columns
-    rolled := cast(float32)((frame.now - ending_at) / ENDING_ROW_SECONDS) * row_height
-    first := cast(s32)(rolled / row_height)
-    shown := cast(s32)(area.height / row_height) + 2
-    // The boards roll inside a still scroll area, which keeps them on the
-    // screen.
-    view := ViewScopes.EndingBoardsContext.{.first = first, .shown = shown, .columns = columns, .rows = rows, .count = count, .gap = gap, .row_height = row_height, .rolled = rolled, .card_width = card_width, .card_height = card_height, .landscape = landscape}
-    clip_offset: s32
-    ViewScopes.EndingBoards(frame.session, Scroll.Props.{.key = cast(u64)20110, .bounds = area, .content_height = cast(s32)area.height},
-        *clip_offset, *view, EndingBoards)
-    // A veil over the boards keeps the words clear; the first moments rise
-    // out of the slate the board faded into.
-    veil := ColorFromPacked(cast(u32)SHOVEY_SLATE)
-    rise := cast(float32)((frame.now - ending_at) / ENDING_FADE_SECONDS)
-    veil.a = cast(u8)(ifx rise >= 1.0 then 170.0 else 255.0 - 85.0 * rise)
-    if CampaignUI.EndingOverlay(frame.session, area, veil, AppLocaleHost("shovey_the_end"),
-        AppLocaleHost("shovey_finale"), AppLocaleHost("shovey_back"), frame.now, key) {
-        OpenLevels()
-        LeaveForGameSelection()
-    }
-    RewardCard(width, bottom)
 }
 
 // A chest stays available until the node confirms its reward. Closing its
 // dialog never marks that reward as claimed.
-RewardCard :: (width: float32, bottom: float32) {
+RewardCard :: () {
     if reward_card < 0 { return }
     campaign := reward_card == REWARD_CAMPAIGN
     // Claimed on another device before the player asked here: nothing to say.
@@ -1205,28 +967,12 @@ RewardCard :: (width: float32, bottom: float32) {
         BuilderPrint(*detail, "%", AppLocaleHost(ifx reward_claiming == reward_card then
             "shovey_reward_pending" else "shovey_reward_unclaimed"))
     }
-    actions: [2]Modal.ActionModalAction
-    count: s64 = 0
     can_retry := !reward_card_empty && reward_card_amount[0] == 0 && reward_claiming != reward_card
-    if can_retry {
-        actions[0] = Modal.ActionModalAction.{.label = AppLocaleHost(ifx reward_card_signin then
-                "shovey_reward_connect" else "shovey_reward_claim"),
-            .tone = ButtonTone.ButtonToneAccent, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}
-        count += 1
-    }
-    actions[count] = Modal.ActionModalAction.{.label = AppLocaleHost("shovey_close"),
-        .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}
-    count += 1
-    result := Modal.ActionModal(frame.session, Modal.ActionModalProps.{.key = cast(u64)20120, .id = 20120,
-            .title = title, .message = TextView(VecSlice(detail, 0, detail.count)), .max_width = 440,
-            .show_close = true, .close_label = AppLocaleHost("shovey_close")}, actions[:count])
-    if can_retry && result.action == 1 {
-        if reward_card_signin { unused AppService("entity.profile", "open") }
-        else { RewardRetry(reward_card, frame.now) }
-    } else if result.action != 0 {
-        reward_card = -1
-    }
+    claim := ifx can_retry then AppLocaleHost(ifx reward_card_signin then "shovey_reward_connect" else "shovey_reward_claim") else ""
+    GamePages.RewardDialog(frame.session, title, TextView(VecSlice(detail, 0, detail.count)), claim, can_retry, reward_card_signin)
 }
+
+RetryCurrentReward :: () { RewardRetry(reward_card, frame.now) }
 
 // Every level completed: the game then opens on the level list.
 ShoveyAllDone :: () -> bool {
@@ -1329,41 +1075,9 @@ ShoveyEnter :: (map: bool) {
     shovey_entry = ifx map then 2 else 1
 }
 
-LevelSelectCards :: (context: *ViewScopes.LevelSelectCardsContext, scroll: Scroll.ScrollResult) {
-    listed := context.listed
-    columns := context.columns
-    row_height := context.row_height
-    cell := context.cell
-    preview_height := context.preview_height
-    landscape := context.landscape
-    SpriteNames()
-    for slot: cast(s32)1..listed {
-        number := slot
-        at := slot - 1
-        bounds := Rectangle.{scroll.content.x + cast(float32)(at % columns) * (cell + 8.0),
-            scroll.content.y + cast(float32)(at / columns) * cast(float32)row_height, cell, preview_height + 52.0}
-        // Only the cards in view are built; slow phones paid for all of them every frame.
-        if bounds.y + bounds.height < scroll.viewport.y || bounds.y > scroll.viewport.y + scroll.viewport.height { continue }
-        unlocked := ShoveyLevelUnlocked(*progress, number)
-        completed := progress.completed[number - 1]
-        digits: [24]u8
-        label := FormatInteger(cast(s64)number, digits[:])
-        // Status stays accessible in the semantic label, while the
-        // visual card uses a lock/check icon and an unlocked board.
-        status := AppLocaleHost(ifx !unlocked then "shovey_locked" else ifx completed then "shovey_completed" else "shovey_available")
-        if CampaignUI.LevelCard(frame.session, bounds, number, label, unlocked, completed) {
-            ChangeLevel(number, true)
-        }
-        if unlocked {
-            // Cover the centered visual label only inside the picture
-            // area, then repeat the number in the card's footer.
-            picture := Rectangle.{bounds.x + 6.0, bounds.y + 6.0, bounds.width - 12.0, preview_height}
-            LevelPicture(number, picture, cast(u64)(35000 + number), cast(u64)(52000 + number), landscape)
-        }
-        replay := unlocked && LevelReplayDot(number, ShoveyLevelBoard(number), completed, TextUntilNul(shared_progress.owner[:]))
-        CampaignUI.LevelFooter(frame.session, bounds, preview_height, number, label, status, unlocked, completed, replay)
-    }
-}
+ViewDigits :: struct { bytes: [24]u8 }
+GuideHeights :: struct { rows: [GUIDE_TOPICS]float32 }
+GameText :: (key: string) -> string { return AppLocaleHost(key) }
 
 ShoveyFrame :: () {
     frame = ReadAppUiHost()
@@ -1462,105 +1176,22 @@ ShoveyFrame :: () {
             if friend_guide.seen != before { FriendSave() }
         }
     }
-    width := cast(float32)frame.width
-    top := cast(float32)frame.top
-    bottom := cast(float32)(frame.height - frame.bottom)
-    ShoveyDress(frame.session, width, top, bottom)
-    key := AppKeyHost()
-    if !mini {
-        ShopUI.Request()
-        ShopUI.Pump(frame.now, ShoveyShopToday)
-        BoardSetSkin(ShopUI.Skin())
-        Book.BookRequest()
-        if Book.BookIsOpen() {
-            if key == 256 || key == 4 { unused Book.BookBack() }
-            if Book.BookFrame(frame.session, Rectangle.{0.0, top, width, bottom - top}, TextUntilNul(shared_progress.owner[:])) { return }
-        }
-        if ShopUI.IsOpen() {
-            if key == 256 || key == 4 { unused ShopUI.Back() }
-            if ShopUI.IsOpen() { unused ShopUI.ShopFrame(frame.session, Rectangle.{0.0, top, width, bottom - top}, frame.now, ShoveyShopToday) }
-            return
-        }
-    }
-    if reward_card >= 0 {
-        if key == 256 || key == 4 { reward_card = -1 }
-        key = 0
-    }
-    if selector_open && (key == 256 || key == 4) {
-        if !ShoveyBack() { LeaveForGameSelection(); return }
-        key = 0
-    }
-    if selector_open {
-        landscape := BoardLandscape(width, bottom - top)
-        ResetLevelPreviews(landscape)
-        digits: [24]u8
-        action := CampaignUI.SelectorHeader(frame.session, width, top, AppLocaleHost("shovey_back"),
-            AppLocaleHost("shovey_levels"), AppLocaleHost("shovey_continue"), FormatInteger(cast(s64)HintWallet.ShopCoins(), digits[:]),
-            AppLocaleHost("shovey_shop_coins"), ShopUI.DewText(), AppLocaleHost("shovey_shop_dew"))
-        if action == 1 {
-            if !ShoveyBack() { LeaveForGameSelection() }
-            return
-        }
-        if action == 2 { ContinueGame() }
-        list_top := top + 64.0
-        listed := ShoveyLevelCount()
-        columns := cast(s32)((width - 24.0) / 112.0)
-        if columns < 2 { columns = 2 }
-        rows := (listed + columns - 1) / columns
-        cell := (width - 32.0 - cast(float32)(columns - 1) * 8.0) / cast(float32)columns
-        preview_height := (cell - 12.0) * ifx landscape then 3.0 / 5.0 else 5.0 / 3.0
-        row_height := cast(s32)(preview_height + 52.0 + 8.0)
-        if levels_focus_pending {
-            latest := LevelSelectFocus(levels_played_level, ShoveyHighestUnlocked(*progress), listed)
-            levels_scroll = (latest - 1) / columns * row_height
-            levels_focus_pending = false
-        }
-        view := ViewScopes.LevelSelectCardsContext.{.listed = listed, .columns = columns, .row_height = row_height, .cell = cell, .preview_height = preview_height, .landscape = landscape}
-        ViewScopes.LevelSelectCards(frame.session, Scroll.Props.{.key = cast(u64)20105,
-            .bounds = Rectangle.{16.0, list_top, width - 32.0, bottom - list_top - 16.0},
-            .content_height = rows * row_height, .scroll_offset = levels_scroll},
-            *levels_scroll, *view, LevelSelectCards)
-        LevelReplayPump(24)
-        RewardCard(width, bottom)
-        return
-    }
-    if LevelResultScreen(width, top, bottom, key) { return }
-    EndingPump()
-    if key == 72 && !mini && !help_open && ControlsChosen() { HintOpen() }
-    hint_key := key
-    if hint_open || help_open { key = 0 }
-    if ending_at > 0.0 {
-        EndingScreen(width, top, bottom, key)
-        return
-    }
-    // On the bridge Shovey walks the rest of the way by himself; from then
-    // on the ending plays on the whole screen, without the bar or the status.
+    GamePages.Frame()
+}
+
+ShoveyOwner :: () -> string { return TextUntilNul(shared_progress.owner[:]) }
+ShoveyFrameKey :: () -> s32 { return AppKeyHost() }
+PlayHasAmmo :: () -> bool { return (game.powers & SHOVEY_AMMO) != 0 }
+PlayFire :: () -> bool { return ShoveyAct(-1) }
+
+ShoveyWalkActive :: () -> bool {
     walking := walk_count > 0 && walk_level == game.level && !game.won && !game.lost
     if !walking { walk_count = 0 }
-    cinematic := walking || board_sail >= 0.0
-    // A single 52px row; the board and tutorial keep their existing origin.
-    if !cinematic {
-        ids: [6]s32 = .[20022,20005,20820,20016,20017,20907]
-        labels: [6]string = .[AppLocaleHost("shovey_back"),AppLocaleHost("shovey_levels"),AppLocaleHost("shovey_book"),AppLocaleHost("shovey_restart"),AppLocaleHost("shovey_hint"),AppLocaleHost("shovey_settings")]
-        unused HintWallet.ShopOwner()
-        available := HintWallet.ShopHintFree(game.level) + HintWallet.ShopHintBank()
-        digits: [24]u8
-        count := ifx available > 99 then "99+" else FormatInteger(cast(s64)available, digits[:])
-        text: Vec(u8)
-        BuilderPrint(*text, "% · %", AppLocaleHost("shovey_hint"), available)
-        unused CopyCString(TextView(VecSlice(text, 0, text.count)), hint_count[:]); VecFree(text)
-        labels[4] = TextUntilNul(hint_count[:])
-        action := GameToolbar(frame.session,width,top,ids[:],labels[:],mini,false,count,true)
-        if action==1 { unused ShoveyBackFromPlay(); return }
-        if action==3 { Book.BookOpen() }
-        if action==4 { ChangeLevel(game.level) }
-        if action==5 && ControlsChosen() { HintOpen() }
-        if action==6 && !hint_open { help_open = true; settings_guide = false; guide_all = false; help_scroll = 0 }
+    return walking
+}
 
-    }
-    // The board fills the space under the bar, in portrait or landscape.
-    status_y := top + 52.0
-    area := Rectangle.{8.0, status_y, width - 16.0, bottom - status_y - 8.0}
+ShoveyPlay :: (width: float32, top: float32, bottom: float32, status_y: float32, area: Rectangle,
+        screen: Rectangle, walking: bool, cinematic: bool, key: s32, hint_key: s32) {
     FriendPrepare()
     pad_mode := ControlsPad() && !mini
     landscape := BoardLandscape(area.width, area.height)
@@ -1599,7 +1230,6 @@ ShoveyFrame :: () {
     // The scene is drawn as the board lay at rest, seen through a camera
     // that eases from the middle of the screen onto the boat and zooms out
     // gently, so more of the island shows as they sail.
-    screen := Rectangle.{0.0, top, width, bottom - top}
     centre := Vector2.{screen.x + screen.width / 2.0, screen.y + screen.height / 2.0}
     focus := centre
     zoom: float32 = 1.0
@@ -1657,108 +1287,31 @@ ShoveyFrame :: () {
         // rises from it, never through black.
         backdrop := ColorFromPacked(cast(u32)SHOVEY_SLATE)
         backdrop.a = cast(u8)(shade * 255.0)
-        Fill(cast(u64)20097, ifx cinematic then screen else area, backdrop)
+        PlayUI.BoardFade(frame.session, ifx cinematic then screen else area, backdrop)
     }
     if game.lost {
         if changed || before_direction != game.direction { Remember() }
-        if !BoardLossAnimating(frame.now) {
-            card_width := ifx area.width < 332.0 then area.width - 24.0 else 308.0
-            card := Rectangle.{area.x + (area.width - card_width) * 0.5, area.y + (area.height - 120.0) * 0.5, card_width, 120.0}
-            palette := ShoveyPalette()
-            Fill(20091, area, Color.{12, 24, 25, 132})
-            unused UiBox.Box(.{.session = frame.session, .props = Box.Props.{.key = 20092, .bounds = card, .radius = 15.0,
-                    .fill = ColorFromPacked(palette.background), .border = ColorFromPacked(palette.border)}})
-            Caption(20093, Rectangle.{card.x + 12.0, card.y + 9.0, card.width - 24.0, 49.0}, AppLocaleHost("shovey_lost"), 20, true)
-            if Control(20094, Rectangle.{card.x + 16.0, card.y + 62.0, card.width - 32.0, 43.0}, AppLocaleHost("shovey_restart")) {
-                ChangeLevel(game.level)
-            }
-        }
+        if !BoardLossAnimating(frame.now) && PlayUI.LossCard(frame.session, area,
+            AppLocaleHost("shovey_lost"), AppLocaleHost("shovey_restart")) { ChangeLevel(game.level) }
         return
     }
-    // No move or piece counters: the line speaks only when there is news.
-    status := ""
-    status_icon := ""
-    if BoardRemaining() == 0 {
-        status = AppLocaleHost("shovey_ready")
-        status_icon = "S2rr:M6 10H18V21H6ZM8 10V6L10 4H14L16 6V10"
-    }
-    if game.won {
-        status = AppLocaleHost("shovey_won")
-        status_icon = "S2rr:M5 12L10 17L19 7"
-    }
-    if game.level == ShoveyFinaleLevel() {
-        status = AppLocaleHost("shovey_finale")
-        status_icon = "S2rr:M12 4L14 10H20L15 14L17 20L12 16L7 20L9 14L4 10H10Z"
-    }
-    if status_icon != "" && !cinematic {
-        unused UiButton.Button(.{.session = frame.session, .props = Button.Props.{.key = cast(u64)20021, .id = 20021,
-                .bounds = Rectangle.{width / 2.0 - 20.0, status_y - 8.0, 40.0, 40.0},
-                .label = status, .icon_shape = status_icon, .icon_only = true,
-                .disabled = true, .fit_content = true, .emphasis = ButtonEmphasis.ButtonEmphasisGhost}})
-    }
-    if save_failed { Caption(20019, Rectangle.{16.0, bottom - 28.0, width - 32.0, 24.0}, AppLocaleHost("shovey_save_failed"), 14, true) }
+    has_status := PlayUI.Hud(frame.session, width, status_y, bottom, BoardRemaining() == 0,
+        game.won, game.level == ShoveyFinaleLevel(), cinematic, save_failed, GameText)
     if choosing {
-        ControlsChoice(width, top, bottom)
+        PlayUI.ControlsChoice(frame.session, width, top, bottom, frame.now, GameText)
         return
     }
     disabled := game.won || game.lost || walking || edge_at > 0.0 || game.level == ShoveyFinaleLevel() || reward_card >= 0 || hint_open || help_open
-    // Touch: swipe anywhere under the bar to step, or tap a cell or the space
-    // beside the board to step towards it; hold either to keep walking. With
-    // the movement pad chosen, only the pad steps. The pad and Fire come
-    // after, so they stay on top.
-    step: s32 = -1
-    if !pad_mode {
-        play := Rectangle.{0.0, top + 52.0, width, bottom - top - 52.0}
-        gesture := UiJoystick.SwipeArea(.{.session = frame.session, .props = SwipeAreaProps.{.key = cast(u64)31000, .id = 31000, .bounds = play,
-                .label = AppLocaleHost("shovey_controls"), .now = frame.now, .min_distance = grid.cell * 0.6, .repeat_seconds = 0.16, .secondary_tap = true, .disabled = disabled}})
-        step = BoardEngineDirection(gesture.swiped, landscape)
-        if gesture.down && !disabled {
-            feedback_size := grid.cell * 1.1
-            if feedback_size < 44.0 { feedback_size = 44.0 }
-            if feedback_size > 72.0 { feedback_size = 72.0 }
-            UiJoystick.SwipeFeedback(.{.session = frame.session, .props = SwipeFeedbackProps.{.key = cast(u64)20070,
-                    .gesture = gesture, .size = feedback_size}})
-        }
-        if gesture.tapped || gesture.held {
-            cell := TileMap.TileMapCellAt(grid, gesture.x, gesture.y)
-            cell = BoardLogicalIndex(cell, landscape)
-            // Tapping Shovey himself throws the shot he holds.
-            if gesture.tapped && cell >= 0 && cell == game.player && (game.powers & SHOVEY_AMMO) != 0 && !guiding {
-                changed = ShoveyAct(-1) || changed
-            } else if cell >= 0 {
-                step = TouchDirection(cast(float32)(cell % SHOVEY_WIDTH - game.player % SHOVEY_WIDTH),
-                    cast(float32)(cell / SHOVEY_WIDTH - game.player / SHOVEY_WIDTH), 1.0)
-            } else {
-                at := TileMap.TileMapCell(grid, BoardDisplayIndex(game.player, landscape))
-                step = BoardEngineDirection(TouchDirection(gesture.x - at.x - at.width / 2.0,
-                    gesture.y - at.y - at.height / 2.0, grid.cell / 2.0), landscape)
-            }
-        }
-    } else {
-        // Kryon keeps the floating pad thumb-sized and inset in both orientations.
-        pad := UiDirectionPad.DirectionPad(.{.session = frame.session, .props = DirectionPad.Props.{.key = cast(u64)20040, .id = 20040,
-                .bounds = DirectionPad.DirectionPadBounds(Rectangle.{0.0, top + 52.0, width, bottom - top - 52.0}),
-                .label = AppLocaleHost("shovey_controls_pad"), .now = frame.now, .repeat_seconds = 0.16, .disabled = disabled,
-                .floating = true}})
-        if pad.step { step = BoardEngineDirection(pad.direction, landscape) }
-    }
-    // The throw button shows only while Shovey holds a shot.
-    if (game.powers & SHOVEY_AMMO) != 0 && !disabled {
-        if ThrowButton(width, top, bottom) && !guiding { changed = ShoveyAct(-1) || changed }
-    }
+    input := PlayUI.PlayControls(frame.session, width, top, bottom, frame.now, grid, game.player,
+        pad_mode, landscape, disabled, guiding, PlayHasAmmo, GameText, PlayFire)
+    step := input.step
+    changed = input.changed || changed
     if guiding {
-        // Any press under the bar is for Pip and continues his guide; keys
-        // still move Shovey under the card.
-        tap := UiPress.Press(.{.session = frame.session, .props = Press.Props.{.key = cast(u64)20617, .id = 20617,
-                .bounds = Rectangle.{0.0, top + 52.0, width, bottom - top - 52.0},
-                .label = AppLocaleHost("shovey_friend_tap"), .now = frame.now, .capture = true}})
         tip_seen := false
-        step = GuideTouch(*friend_guide, true, tap.released, step, *tip_seen)
+        step = GuideTouch(*friend_guide, true, input.guideRelease, step, *tip_seen)
         if tip_seen { FriendSave() }
-        // Pip keeps clear of the bar and of the status shown under it.
-        clear := ifx status_icon != "" then status_y + 40.0 else top + 56.0
         friend_card_visible = true
-        FriendCard(width, clear, bottom, friend_key, grid, landscape)
+        GamePages.FriendCard(width, top, bottom, friend_key, grid, landscape, has_status)
     }
     if step >= 0 { changed = ShoveyStepOrCross(step, landscape) || changed }
     if walking && slide_next >= slide_count && frame.now - walk_at >= WALK_SECONDS {
@@ -1792,9 +1345,7 @@ ShoveyFrame :: () {
     // Stepping onto the secret chest opens it.
     if ChestHere() && game.player == CHEST_CELL {
         chest := TileMap.TileMapCell(grid, BoardDisplayIndex(CHEST_CELL, landscape))
-        tapped := UiPress.Press(.{.session = frame.session, .props = Press.Props.{.key = cast(u64)20126, .id = 20126,
-                .bounds = chest, .label = AppLocaleHost("shovey_chest_found"),
-                .now = frame.now, .disabled = reward_card >= 0}}).clicked
+        tapped := PlayUI.ChestPressed(frame.session, chest, frame.now, AppLocaleHost("shovey_chest_found"), reward_card >= 0)
         if changed || tapped {
             first_open := !RewardEarned(REWARD_CHEST)
             RewardOpen(REWARD_CHEST, frame.now)
@@ -1805,16 +1356,14 @@ ShoveyFrame :: () {
     CollectiblePickup()
     floor_hint := HintFloorCell(game.level)
     if floor_hint >= 0 && game.player == floor_hint && HintWallet.ShopHintReward(game.level) { hint_toast_at = frame.now }
-    if frame.now - hint_toast_at >= 0.0 && frame.now - hint_toast_at < 2.6 {
-        text: Vec(u8)
-        BuilderPrint(*text, "+1 %", AppLocaleHost("shovey_hint"))
-        unused CopyCString(TextView(VecSlice(text, 0, text.count)), hint_copy[:]); VecFree(text)
-        Caption(20822, Rectangle.{16.0, top + 104.0, width - 32.0, 40.0}, TextUntilNul(hint_copy[:]), 20, true)
-    }
-    Book.BookToast(frame.session, Rectangle.{0.0, top + 52.0, width, bottom - top - 52.0}, collectible_toast, frame.now - collectible_toast_at)
-    if !cinematic { RewardCard(width, bottom) }
-    if hint_open { HintPanel(width, top, bottom, hint_key) }
-    if help_open { SettingsPanel(width, top, bottom, hint_key) }
+    GamePages.PlayOverlays(width, top, bottom, status_y, cinematic, hint_key)
+}
+
+HintToastText :: () -> string {
+    text: Vec(u8)
+    BuilderPrint(*text, "+1 %", AppLocaleHost("shovey_hint"))
+    unused CopyCString(TextView(VecSlice(text, 0, text.count)), hint_copy[:]); VecFree(text)
+    return TextUntilNul(hint_copy[:])
 }
 
 // A special item waits on its cell until this owner has found it. It is
@@ -1877,91 +1426,6 @@ GuidePictureKind :: (topic: s32, second: bool) -> s32 {
     other: [GUIDE_TOPICS]s32 = .[7,4,18,7,19,SHOVEY_GATE,SHOVEY_MOSS_WALL,1,8,10,10,28,10,32,34,10,39,10,10,64,10,10,SHOVEY_CRACKED_WALL,10,10,22,4,7,SHOVEY_DOOR_OPEN,10,SHOVEY_LASER_RECEIVER,SHOVEY_BEES,9]
     return ifx second then other[topic] else first[topic]
 }
-GuideScrollCards :: (context: *ViewScopes.GuideScrollCardsContext, scroll: Scroll.ScrollResult) {
-    topics := context.topics
-    heights := context.heights
-    w := context.w
-    x := scroll.content.x; y := scroll.content.y
-    tab := SettingsUI.GuideTabs(frame.session, scroll.content, w, AppLocaleHost("shovey_guide_level"),
-        AppLocaleHost("shovey_guide_all"), guide_all)
-    if tab >= 0 { guide_all = tab == 1; help_scroll = 0 }
-    y += 60.0
-    for topic: cast(s32)0..GUIDE_TOPICS - 1 {
-        if (topics & GuideBit(topic)) == 0 { continue }
-        key := cast(u64)(46000+topic*64)
-        SettingsUI.GuideCard(frame.session, key, Rectangle.{x,y,w,heights[topic]},
-            GuidePictureKind(topic,false), GuidePictureKind(topic,true), AppLocaleHost(GuideTextKey(topic)), Tile)
-        y += heights[topic]+10.0
-    }
-}
-
-GuideCards :: (area: Rectangle) {
-    topics := ifx guide_all then cast(u64)8589934591 else GuideBoardTopics(*game)
-    w := area.width - 16.0
-    heights: [GUIDE_TOPICS]float32
-    total: float32 = 60.0
-    for topic: cast(s32)0..GUIDE_TOPICS - 1 {
-        if (topics & GuideBit(topic)) == 0 { continue }
-        heights[topic] = cast(float32)TextHeight(frame.session, Text.Props.{.text=AppLocaleHost(GuideTextKey(topic)),
-            .bounds=Rectangle.{0.0,0.0,w-24.0,0.0},.size=14,.wrap=Text.Wrap.TextWrapAuto}) + 70.0
-        total += heights[topic] + 10.0
-    }
-    view := ViewScopes.GuideScrollCardsContext.{.topics = topics, .heights = heights[:], .w = w}
-    ViewScopes.GuideScrollCards(frame.session, Scroll.Props.{.key=20005,.bounds=Rectangle.{area.x,area.y,area.width,area.height-66.0},
-        .content_height=cast(s32)total,.scroll_offset=help_scroll},
-        *help_scroll, *view, GuideScrollCards)
-}
-SettingsScroll :: (context: *ViewScopes.SettingsScrollContext, scroll: Scroll.ScrollResult) {
-    muted := SoundMuted()
-    labels := SettingsUI.SettingsLabels.{.sound = AppLocaleHost("shovey_sound"),
-        .soundAction = AppLocaleHost(ifx muted then "shovey_unmute" else "shovey_mute"),
-        .controls = AppLocaleHost("shovey_controls_setting"), .swipe = AppLocaleHost("shovey_controls_swipe"),
-        .pad = AppLocaleHost("shovey_controls_pad"), .updates = AppLocaleHost("shovey_updates_setting"),
-        .updatesNo = AppLocaleHost("shovey_updates_no"), .updatesYes = AppLocaleHost("shovey_updates_yes"),
-        .replay = AppLocaleHost("shovey_friend_replay"), .guide = AppLocaleHost("shovey_guide")}
-    action := SettingsUI.SettingsOptions(frame.session, scroll.content, labels,
-        GameControlArt(ifx muted then ICON_SOUND_OFF else ICON_SOUND_ON, false), ControlsPad(),
-        context.updates_setting, context.updates_setting && LevelUpdates() == 1, context.friend_setting)
-    if action == 20702 { SoundSetMuted(!muted) }
-    if action == 20031 || action == 20032 { ControlsSetPad(action == 20032) }
-    if action == 20034 || action == 20035 { LevelUpdatesSet(action == 20035) }
-    if action == 20606 { GuideReplay(*friend_guide,*game); help_open = false }
-    if action == 20703 { settings_guide = true; guide_all = false; help_scroll = 0 }
-}
-
-SettingsPanel :: (width: float32, top: float32, bottom: float32, key: s32) {
-    if key == 256 || key == 4 { help_open = false; return }
-    panel_width := ifx width - 24.0 < 440.0 then width - 24.0 else 440.0
-    panel_height := ifx bottom - top - 24.0 < 490.0 then bottom - top - 24.0 else 490.0
-    modal := ViewScopes.SettingsContent(frame.session, Modal.Props.{.key = 20700, .id = 20700,
-        .title = AppLocaleHost(ifx settings_guide then "shovey_guide" else "shovey_settings"), .strong_title = true,
-        .bounds = Rectangle.{(width - panel_width) / 2.0, top + (bottom - top - panel_height) / 2.0, panel_width, panel_height},
-        .has_right_action = true, .right_label = AppLocaleHost("shovey_close")}, SettingsContent)
-    if !modal.opened && (modal.dismissed || modal.right_clicked) { help_open = false }
-}
-
-SettingsContent :: (modal: Modal.ModalFrameResult) {
-    if modal.dismissed || modal.right_clicked { help_open = false }
-    area := modal.layout.content
-    if settings_guide {
-        GuideCards(area)
-        if SettingsUI.SettingsFooter(frame.session, area, AppLocaleHost("shovey_settings"), false) { settings_guide=false; help_scroll=0 }
-        return
-    }
-    updates_setting := false
-    #if SHOVEY_ASKS_UPDATES {
-        updates_setting = AppSupports("arcade.updates")
-    }
-    friend_setting := !ShoveySecret(game.level) && game.level < ShoveyFinaleLevel()
-    content_height: s32 = 220 + (ifx updates_setting then 90 else 0) + (ifx friend_setting then 52 else 0)
-    view := ViewScopes.SettingsScrollContext.{.updates_setting = updates_setting, .friend_setting = friend_setting}
-    ViewScopes.SettingsScroll(frame.session, Scroll.Props.{.key = 20005,
-        .bounds = Rectangle.{area.x, area.y, area.width, area.height - 66.0},
-        .content_height = content_height, .scroll_offset = help_scroll},
-        *help_scroll, *view, SettingsScroll)
-    if SettingsUI.SettingsFooter(frame.session, area, AppLocaleHost("shovey_continue"), true) { help_open = false }
-}
-
 hint_toast_at: float64 = -10.0;
 hint_open: bool;
 hint_paid: bool;
@@ -1971,6 +1435,13 @@ level_hint: LevelHint;
 hint_owner: [65]u8;
 hint_copy: [4096]u8;
 hint_count: [256]u8;
+HintToolbarLabel :: (available: s32) -> string {
+    text: Vec(u8)
+    BuilderPrint(*text, "% · %", AppLocaleHost("shovey_hint"), available)
+    unused CopyCString(TextView(VecSlice(text, 0, text.count)), hint_count[:])
+    VecFree(text)
+    return TextUntilNul(hint_count[:])
+}
 HintOpen :: () {
     available := HintWallet.ShopHintFree(game.level) + HintWallet.ShopHintBank()
     unused HintWallet.ShopOwner()
@@ -2030,21 +1501,7 @@ HintPanel :: (width: float32, top: float32, bottom: float32, key: s32) {
         unused CopyCString(TextView(VecSlice(line, 0, line.count)), hint_copy[:]); VecFree(line)
         message = TextUntilNul(hint_copy[:])
     } else if level_hint.status == 0 && level_hint.saved[0] != 0 && !hint_requested { message = AppLocaleHost("shovey_hint_unavailable") }
-    actions: [2]Modal.ActionModalAction
-    count: s64 = 0
-    if empty {
-        actions[count] = Modal.ActionModalAction.{.key = 20904, .label = AppLocaleHost("shovey_shop_shop"),
-            .tone = ButtonTone.ButtonToneAccent, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}
-        count += 1
-    }
-    actions[count] = Modal.ActionModalAction.{.key = 20905, .label = AppLocaleHost("shovey_close"),
-        .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}
-    count += 1
-    result := Modal.ActionModal(frame.session, Modal.ActionModalProps.{.key = 20900, .id = 20900,
-        .title = AppLocaleHost("shovey_hint"), .message = message, .max_width = 360,
-        .show_close = true, .close_label = AppLocaleHost("shovey_close")}, actions[:count])
-    if empty && result.action == 1 { hint_open = false; ShopUI.OpenHints() }
-    else if result.action != 0 { hint_open = false }
+    GamePages.HintDialog(frame.session, message, empty)
 }
 HintTargetOverlay :: (grid: TileMap.TileMapResult, landscape: bool) {
     if !hint_paid || level_hint.restart || level_hint.focus < 0 || level_hint.target.level != game.level { return }
@@ -2061,5 +1518,5 @@ HintFloorOverlay :: (grid: TileMap.TileMapResult, landscape: bool) {
     cell := HintFloorCell(game.level)
     if cell < 0 || HintWallet.ShopHintFound(game.level) || game.objects[cell] != 0 { return }
     at := TileMap.TileMapCell(grid, BoardDisplayIndex(cell, landscape))
-    UiSvgIcon.SvgIcon(.{.session = frame.session, .props = SvgIcon.Props.{.bounds = at, .shape = ICON_HINT, .color = Color.{255, 202, 12, 255}}})
+    PlayUI.FloorHint(frame.session, at, ICON_HINT)
 }

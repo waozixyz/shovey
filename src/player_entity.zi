@@ -1,4 +1,4 @@
-ViewScopes :: #import "view_scopes";
+PlayerChrome :: #import "player_chrome_ui";
 Referral :: #import "entity/referral_native";
 Payment :: #import "entity/dew_play";
 ReferralLink :: #import "entity/referral_model";
@@ -15,20 +15,11 @@ ReferralAndroid :: #import "entity/referral_android";
 #import "std/text_buffer"
 #import "kryon/session"
 #import "kryon/geometry"
+#import "kryon/drawing_props"
 #import "kryon/key_input"
-Button :: #import "kryon/button";
 
 #import "player_platform"
 #import "shovey_theme"
-#import "kryon/widget_palette"
-#import "kryon/drawing_props"
-
-Box :: #import "kryon/box";
-
-Text :: #import "kryon/text";
-Modal :: #import "kryon/modal";
-
-#import "kryon/tree"
 
 entity_bundle: string;
 entity_ready: bool;
@@ -121,24 +112,13 @@ EntityFrame :: (session: Session, viewport: Rectangle, key: s32, modifiers: s32)
     sections: s32 = PROFILE_DEW | PROFILE_FRIENDS | PROFILE_ACHIEVEMENTS | PROFILE_APPEARANCE
     if identity.owner[0] != 0 { sections |= PROFILE_LEADERBOARD }
     EntityHostProfileSections(sections)
-    unused WidgetPaletteUse(session, ShoveyPalette())
-    defer { unused WidgetPaletteRestore(session) }
-    width := viewport.width - 32.0
-    height := viewport.height - 32.0
-    if width > 560.0 { width = 560.0 }
-    if height > 720.0 { height = 720.0 }
-    view := ViewScopes.EntityModalContext.{.session = session, .key = key, .modifiers = modifiers, .ok = true}
-    modal := ViewScopes.EntityModalContent(session, Modal.Props.{.key = cast(u64)49000, .id = 49000,
-            .title = EntityTitle(entity_heading), .width = cast(s32)width, .height = cast(s32)height, .scale = 1.0,
-            .has_right_action = true, .right_label = EntityCopy("shovey_shop_back")}, *view, EntityModalContent)
-    if !modal.opened && (modal.dismissed || modal.right_clicked) { unused EntityBack() }
-    return view.ok
+    return PlayerChrome.ProfileModal(session, viewport, EntityTitle(entity_heading), EntityCopy("shovey_shop_back"),
+        key, modifiers, EntityBack, EntityContentFrame)
 }
 
-EntityModalContent :: (context: *ViewScopes.EntityModalContext, modal: Modal.ModalFrameResult) {
-    if modal.dismissed || modal.right_clicked { unused EntityBack() }
-    input := TextFieldInputFor(context.key, context.modifiers, TypedTextTake(context.session, entity_typed[:]))
-    context.ok = EntityHostFrame(context.session, modal.layout.content, context.key, context.modifiers, input, false)
+EntityContentFrame :: (session: Session, content: Rectangle, key: s32, modifiers: s32) -> bool {
+    input := TextFieldInputFor(key, modifiers, TypedTextTake(session, entity_typed[:]))
+    return EntityHostFrame(session, content, key, modifiers, input, false)
 }
 
 EntityPump :: () {

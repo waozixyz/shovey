@@ -5,9 +5,9 @@ cmake_minimum_required(VERSION 3.22)
 project(Shovey C)
 
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
-if(NOT DEFINED KRYON_DIR OR NOT DEFINED ZIRAN_DIR OR NOT DEFINED ZIRAN_PACKAGE_ID)
+if(NOT DEFINED KRYON_DIR OR NOT DEFINED ZIRAN_DIR)
     message(FATAL_ERROR
-        "kryon build --profile android passes the locked package paths and identity; a manual gradle run passes them as -P properties")
+        "scripts/player.py android passes the locked Kryon and Ziran paths as Gradle properties")
 endif()
 get_filename_component(KRYON_DIR "${KRYON_DIR}" ABSOLUTE BASE_DIR "${REPO_ROOT}")
 get_filename_component(ZIRAN_DIR "${ZIRAN_DIR}" ABSOLUTE BASE_DIR "${REPO_ROOT}")
@@ -58,22 +58,25 @@ list(APPEND APP_ZIRAN_DEFINES --define ${APP_ZIRAN_ARCH})
 set(APP_ZIRAN_IR_DIR "${CMAKE_BINARY_DIR}/ziran/ir")
 set(APP_ZIRAN_GEN_DIR "${CMAKE_BINARY_DIR}/ziran/generated")
 set(APP_ZIRAN_MANIFEST "${CMAKE_BINARY_DIR}/ziran/generated-sources.cmake")
-file(GLOB_RECURSE APP_ZIRAN_SOURCES CONFIGURE_DEPENDS "${REPO_ROOT}/src/*.zi")
+file(GLOB_RECURSE APP_ZIRAN_SOURCES CONFIGURE_DEPENDS
+    "${REPO_ROOT}/src/*.zi" "${REPO_ROOT}/src/*.ts" "${REPO_ROOT}/src/*.tsx")
 file(GLOB_RECURSE APP_LIBRARY_ZIRAN_SOURCES CONFIGURE_DEPENDS
     "${KRYON_DIR}/src/ui/*.zi" "${KRYON_DIR}/src/backend/*.zi"
+    "${KRYON_DIR}/src/ui/*.ts" "${KRYON_DIR}/src/ui/*.tsx"
     "${ZIRAN_DIR}/std/*.zi")
 execute_process(COMMAND "${HOST_PYTHON}"
     "${KRYON_DIR}/scripts/generate_android_sources.py"
     --ziran "${ZIRAN_BIN}" --zi2c "${ZI2C_BIN}"
     --root "${REPO_ROOT}" --kryon "${KRYON_DIR}"
     --ir "${APP_ZIRAN_IR_DIR}" --output "${APP_ZIRAN_GEN_DIR}"
-    --manifest "${APP_ZIRAN_MANIFEST}" --package-id "${ZIRAN_PACKAGE_ID}"
+    --manifest "${APP_ZIRAN_MANIFEST}" --entry "${REPO_ROOT}/src/app.zi"
     ${APP_ZIRAN_DEFINES}
     --codegen "${APP_CODEGEN}"
     WORKING_DIRECTORY "${REPO_ROOT}" COMMAND_ERROR_IS_FATAL ANY)
 include("${APP_ZIRAN_MANIFEST}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    ${APP_ZIRAN_SOURCES} ${APP_LIBRARY_ZIRAN_SOURCES}
+    ${APP_ZIRAN_SOURCES} ${APP_LIBRARY_ZIRAN_SOURCES} ${APP_ZIRAN_CONFIGURE_INPUTS}
+    "${KRYON_DIR}/scripts/generate_android_sources.py" "${ZIRAN_BIN}" "${ZI2C_BIN}"
     "${REPO_ROOT}/ziran.toml" "${REPO_ROOT}/ziran.lock"
     "${REPO_ROOT}/scripts/build_artifacts.py")
 

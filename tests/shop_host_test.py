@@ -110,8 +110,9 @@ ShoveyShopSetToday :: (today: s64) { today_seen = today }
 ReadAppUiHost :: () -> UiFrame { return UiFrame.{.width = 320, .height = 640, .now = 17.0} }
 AppKeyHost :: () -> s32 { return key }
 ShoveyShopBack :: () -> bool { ShopUI.open = false; return true }
-ShoveyShopFrame :: (session: s32, area: Rectangle, now: float64, today: s64) -> bool { shop_frames += 1; return true }
-WebCovers :: () { covers += 1 }
+WebCovers :: (today: s64) { unused today; covers += 1 }
+WebBookOverlay :: (page: UiFrame) { unused page }
+WebShopOverlay :: (page: UiFrame, today: s64) { unused page; unused today; shop_frames += 1 }
 EditorFrame :: (locale: string) { editor_frames += 1 }
 ShoveyFrame :: () { game_frames += 1 }
 '''
@@ -352,26 +353,28 @@ assert 'return CollectionShopAnswer(request[5:])' in host
 assert 'AppHostText(ifx EntityShowPage(request) then "queued" else "unavailable")' in host
 # The same node-owned title reads the game's existing state in every host;
 # the game's confirmation UI still owns every purchase.
-title = (ROOT / 'src/title_view.zi').read_text()
+title = (ROOT / 'src/title_frame_ui.tsx').read_text()
 assert 'Shop.Pump(' in title and 'Wallet.ShopCoins()' in title
-toolbar = function(ROOT / 'src/title_view.zi', 'Frame')
+toolbar = title
 assert 'ShopBuy(' not in toolbar and 'ShopBuyCoins(' not in toolbar
 web = (ROOT / 'src/web/game.zi').read_text()
 assert web.index('ShoveyShopSetToday(today)') < web.index('if !AppMini() && web_covers_open')
 assert 'today := cast(s64)AppNow() / 86400' in web
-assert 'ShopUI.IsOpen()' in web and 'else { WebCovers() }' in web
+assert 'ShopUI.IsOpen()' in web and 'else { WebCovers(today) }' in web
+title_ui = (ROOT / 'src/title_ui.tsx').read_text()
 for name in ('stall', 'trophy', 'coins', 'dew'):
-    assert f'assets/shovey/shop/{name}.png' in title
-# The title chest renders through the shared Shop component: closed until the
-# daily chest is ready, then open and glowing.
-assert 'Shop.ChestAction(' in title
-shop_view = (ROOT / 'src/shop_view.zi').read_text()
+    assert f'assets/shovey/shop/{name}.png' in title_ui
+# The cover chest shows its closed art until the daily chest is ready,
+# then shows the open art with its reward glow.
+assert 'if (chestReady) { ShoveyRewardGlow(' in title_ui
+shop_view = (ROOT / 'src/shop_ui.tsx').read_text()
 for name in ('chest-closed', 'chest-open'):
+    assert f'assets/shovey/shop/{name}.png' in title_ui
     assert f'assets/shovey/shop/{name}.png' in shop_view
 profile_paths = function(ROOT / 'src/shop_state.zi', 'ShopProfilePath')
 assert 'assets/shovey/shop/profile-96.png' in profile_paths
 assert 'assets/shovey/sprites/player-down.png' not in toolbar
-assert 'ShopUI.SkinPath()' in web
+assert 'Shop.SkinPath()' in (ROOT / 'src/web/cover_ui.tsx').read_text()
 # The collection builder embeds the exact binary files that the toolbar reads.
 sys.path.insert(0, str(ROOT / 'scripts'))
 spec = importlib.util.spec_from_file_location('shop_player_builder', ROOT / 'scripts/player.py')

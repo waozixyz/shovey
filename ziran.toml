@@ -6,15 +6,15 @@ bridge_modules = ["app"]
 
 [toolchain]
 git = "https://git.waozi.xyz/ziranlang/ziran.git"
-ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
+ref = "f065682d0dd8def8cb411d1362694d7378f7c172"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "dc5c98840db3def15826013f4cf8ac030c2a556e"
+ref = "55a24a22b03aec8afd4ab6d47d4114e2bc7b8a57"
 
 [dependencies.apps]
 git = "https://git.waozi.xyz/waozi/apps.git"
-ref = "9907ed0e0020b22cb4de8e7e4fd7b90abe49600f"
+ref = "3a269ec2fd7a697c0159d9c248497e8ad6445f7a"
 
 [dependencies.mingcute]
 git = "https://github.com/kryonlabs/mingcute.git"
@@ -22,11 +22,12 @@ ref = "master"
 
 [exports]
 shovey_theme = "src/shovey_theme.zi"
+shovey_theme_ui = "src/shovey_theme_ui.tsx"
 rules = "src/rules.zi"
 
 [dependencies.entity]
 git = "https://git.waozi.xyz/waozi/entity.git"
-ref = "c7ee6cdf820cdf0ce11c5cd5f347ef79aaf2d9c6"
+ref = "eb894624041893eb1f02fa8bdfe039ab46905a02"
 
 [dependencies.crypto]
 git = "https://github.com/ziranlang/crypto.git"

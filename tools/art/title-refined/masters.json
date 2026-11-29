@@ -1,5 +1,5 @@
 {
-  "method": "Original ImageGen PNG masters preserved byte-for-byte. Runtime PNGs enhanced to 3072px long edge by installed Real-ESRGAN x4plus with scale 2. Runtime JPEG covers retain full resolution, quality 94, no chroma subsampling.",
+  "method": "Original ImageGen PNG masters preserved byte-for-byte. Runtime PNGs were enhanced by Real-ESRGAN x4plus at scale 2, then resized to a 1600px long edge. The player cover generator uses JPEG quality 94 with no chroma subsampling.",
   "original_art_revision": "a76ec3f9328d70a3b1f79a555a87fb3e8efcfb82",
   "files": [
     {
@@ -15,10 +15,10 @@
       "reference": "tools/art/title-refined/classic-landscape-reference.png",
       "reference_sha256": "40c01eb8300e4c5db52b2d75373e17cdaf7f68140c33c0a225613fc174660747",
       "runtime": "assets/shovey/title-landscape.png",
-      "runtime_sha256": "4cf897ba7cc21aa012f0c43fef1b497606c82549af2bdf4d4b44357c6578da86",
+      "runtime_sha256": "70248dce3d3ee4d3f0a09afd39bafd47531697b358f1c9a07fda47b5908daf52",
       "runtime_size": [
-        3072,
-        2048
+        1600,
+        1067
       ],
       "previous_runtime_sha256": "40c01eb8300e4c5db52b2d75373e17cdaf7f68140c33c0a225613fc174660747",
       "enhancement": {
@@ -52,10 +52,10 @@
       "reference": "tools/art/title-refined/classic-portrait-reference.png",
       "reference_sha256": "ddcbf989eab5971157d8cdc73494ed03660bb4c7a7679543248f45be260777e3",
       "runtime": "assets/shovey/title-portrait.png",
-      "runtime_sha256": "177708ab90a776dc1a7b239a9610adcbebd4f97fb7f2b123b6fa3f353af80c82",
+      "runtime_sha256": "7f8cf47c034f9ac3be85b695879cc2f7cb2deb0189eaaab8677da213e6dd01cc",
       "runtime_size": [
-        2048,
-        3072
+        1067,
+        1600
       ],
       "previous_runtime_sha256": "ddcbf989eab5971157d8cdc73494ed03660bb4c7a7679543248f45be260777e3",
       "enhancement": {
@@ -89,10 +89,10 @@
       "reference": "tools/art/title-refined/editor-landscape-reference.png",
       "reference_sha256": "7b1eae4209ede14807806a4cbce1e2bf7a14d342e75c89042958a524cf60d67e",
       "runtime": "assets/shovey/editor-landscape.png",
-      "runtime_sha256": "c888111943c622ba5615ea94d1dbb5b8af658af9ad80473d7eb4d441ca933df3",
+      "runtime_sha256": "0b73967525a11264df3391d5a5e47231b61bf4c5a60c07f623018b450c73147c",
       "runtime_size": [
-        3072,
-        2048
+        1600,
+        1067
       ],
       "previous_runtime_sha256": "7b1eae4209ede14807806a4cbce1e2bf7a14d342e75c89042958a524cf60d67e",
       "enhancement": {
@@ -126,10 +126,10 @@
       "reference": "tools/art/title-refined/editor-portrait-reference.png",
       "reference_sha256": "bf0bbeb15249f3d73c1b410e9737f7fd207310dcb5f28b7c3ce45401b77c8f9e",
       "runtime": "assets/shovey/editor-portrait.png",
-      "runtime_sha256": "31bfa6d9f24b38dc18c257854cca54108bb12782698525d0a00da09474458761",
+      "runtime_sha256": "851bebdf58394ddf4cb52f70c45eb915f2d737396a932495afeb0d01517ddbb0",
       "runtime_size": [
-        2048,
-        3072
+        1067,
+        1600
       ],
       "previous_runtime_sha256": "bf0bbeb15249f3d73c1b410e9737f7fd207310dcb5f28b7c3ce45401b77c8f9e",
       "enhancement": {
@@ -163,10 +163,10 @@
       "reference": "tools/art/title-refined/island-landscape-reference.png",
       "reference_sha256": "96c8b9b47d11a8ad8928fc5aa4c4ffe96fcffcdf99714b7977c9e6a480aeaf6a",
       "runtime": "assets/island-marketing/landscape.png",
-      "runtime_sha256": "0fdf298c82a4aedb74554697bd7080591496f9939a7462c1bdf99013bfae7d74",
+      "runtime_sha256": "f5ed0391991a6b3e9e6c5a166eba82a0583f7af46453eb3e54eb7323e48b7672",
       "runtime_size": [
-        3072,
-        2048
+        1600,
+        1067
       ],
       "previous_runtime_sha256": "96c8b9b47d11a8ad8928fc5aa4c4ffe96fcffcdf99714b7977c9e6a480aeaf6a",
       "enhancement": {
@@ -200,10 +200,10 @@
       "reference": "tools/art/title-refined/island-portrait-reference.png",
       "reference_sha256": "c019dcbb7265bdc207afd8ab968a487fbb0558fc1df489e4f6fa33cdf5ced86a",
       "runtime": "assets/island-marketing/portrait.png",
-      "runtime_sha256": "79f5ed3b1dc16d92a8f2a40bc74b7a78546e27100bf75c917726d2571d955de3",
+      "runtime_sha256": "c5f82c8d132919a2158d6391ad1fe8ae6c2092f105bc417cea1218f85dab276f",
       "runtime_size": [
-        2048,
-        3072
+        1067,
+        1600
       ],
       "previous_runtime_sha256": "c019dcbb7265bdc207afd8ab968a487fbb0558fc1df489e4f6fa33cdf5ced86a",
       "enhancement": {

@@ -1,7 +1,4 @@
-UiBox :: #import "kryon/tsx/box";
-UiButton :: #import "kryon/tsx/button";
-UiLoadingIndicator :: #import "kryon/tsx/loading_indicator";
-UiText :: #import "kryon/tsx/text";
+ChromeUI :: #import "player_chrome_ui";
 EntityReferralHost :: #import "entity/native_host";
 ReferralLocale :: #import "entity/referral_locales";
 // Shovey's player: the native provider for the shared Apps runtime that
@@ -23,13 +20,6 @@ ReferralLocale :: #import "entity/referral_locales";
 #import "kryon/geometry"
 #import "kryon/drawing_props"
 #import "kryon/control_props"
-
-Box :: #import "kryon/box";
-
-Text :: #import "kryon/text";
-#import "kryon/text_align"
-
-Button :: #import "kryon/button";
 #import "kryon/hosted_values"
 #import "kryon/hosted_app"
 #import "kryon/widget_host"
@@ -58,7 +48,6 @@ Image :: #import "kryon/image";
 #import "entity/leaderboard_native"
 #import "kryon/widget_palette"
 #import "kryon/image_raster"
-LoadingIndicator :: #import "kryon/loading_indicator";
 #import "kryon/http_transfer"
 #import "player_loading"
 #import "island_unlock"
@@ -70,6 +59,7 @@ LoadingIndicator :: #import "kryon/loading_indicator";
 PLAYER_HOST_API :: 50
 
 #import "shovey_theme"
+#import "shovey_theme_ui"
 ShopUI :: #import "shop_view";
 #import, file "chest_reminder_host_policy.zi";
 #if !#defined(PLATFORM_WEB) {
@@ -891,8 +881,7 @@ CollectionGameFrame :: (session: Session, viewport: Rectangle, key: s32, modifie
     CollectionIslandEditorStep()
     // A refused save cannot resume another account's already loaded package.
     if collection_island_blocked {
-        UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)49400, .bounds = viewport,
-            .fill = ColorFromPacked(ShoveyPalette().background)}})
+        ChromeUI.CollectionBlank(session, viewport)
         return true
     }
     if collection_island_opening {
@@ -971,16 +960,7 @@ CollectionGameFrame :: (session: Session, viewport: Rectangle, key: s32, modifie
         }
         if CollectionNeedsCover(*collection_loading, collection_host.tree.active.slot,
             collection_host.tree.active.generation, pictures_ready, MonotonicMilliseconds()) {
-            UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)49400, .bounds = viewport,
-                    .fill = ColorFromPacked(ShoveyPalette().background)}})
-            unused UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)49401, .id = 49401,
-                    .bounds = viewport, .invisible = true}})
-            loading: LoadingIndicator.Props
-            loading.key = cast(u64)49402
-            loading.bounds = viewport
-            loading.now = now
-            loading.scale = 1.5
-            UiLoadingIndicator.LoadingIndicator(.{.session = session, .props = loading})
+            ChromeUI.CollectionLoading(session, viewport, now)
             return true
         }
     } else if runtime.node.collection {
@@ -991,22 +971,12 @@ CollectionGameFrame :: (session: Session, viewport: Rectangle, key: s32, modifie
         BuilderPrint(*title_bytes, "%", TextUntilNul(runtime.node.entry.title[:]))
         title := BuilderFinish(title_bytes)
         if !VecPush(collection_frame_paths, title) { AppFileFree(title); return false }
-        unused WidgetPaletteUse(session, ShoveyPalette())
-        defer { unused WidgetPaletteRestore(session) }
-        unused ShoveyHeaderBar(session, cast(u64)6, viewport.x, viewport.y, viewport.width)
-        if UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)7, .id = 7, .label = "Back",
-                .bounds = Rectangle.{viewport.x + 12.0, viewport.y + 6.0, 108.0, 44.0},
-                .icon_shape = "S2rr:M15 5L8 12L15 19", .fit_content = true,
-                .tone = ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisSoft}}) {
-            unused AppHostBack(*collection_host)
-        }
-        UiText.Text(.{.session = session, .props = Text.Props.{.key = cast(u64)8,
-                .text = title, .size = 20, .align = TextAlign.TextAlignCenter,
-                .vertical_align = TextAlign.TextAlignCenter,
-                .bounds = Rectangle.{viewport.x + 128.0, viewport.y + 6.0, viewport.width - 256.0, 44.0}}})
+        ChromeUI.CollectionNavigation(session, viewport, title, CollectionChromeBack)
     }
     return true
 }
+
+CollectionChromeBack :: () { unused AppHostBack(*collection_host) }
 
 // Download grants belong to the outer player, never a hosted game's service.
 CollectionShopAnswer :: (request: string) -> string {

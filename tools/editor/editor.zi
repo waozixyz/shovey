@@ -1,5 +1,4 @@
-CampaignUI :: #import "campaign_editor_ui";
-ViewScopes :: #import "view_scopes";
+EditorUI :: #import, file "editor_ui.tsx";
 // Classic's level editor for the machine that keeps the originals: all 175
 // places of the original game in order. A place
 // is a level in the game, or waits for a winnable layout and starts from the
@@ -20,9 +19,6 @@ ViewScopes :: #import "view_scopes";
 // Ctrl+S saves, Tab plays. Play: arrows or WASD, Space throws, Z undoes,
 // R restarts, Tab goes back to editing.
 UiBox :: #import "kryon/tsx/box";
-UiButton :: #import "kryon/tsx/button";
-UiDropdown :: #import "kryon/tsx/dropdown";
-UiText :: #import "kryon/tsx/text";
 #import "std/c_string"
 #import "std/byte_text_linux"
 #import "std/file"
@@ -34,23 +30,14 @@ UiText :: #import "kryon/tsx/text";
 #import "kryon/session"
 #import "kryon/geometry"
 #import "kryon/drawing_props"
-#import "kryon/text_align"
-Text :: #import "kryon/text";
-Button :: #import "kryon/button";
 #import "kryon/control_props"
-Image :: #import "kryon/image";
 Box :: #import "kryon/box";
 #import "kryon/tree"
 #import "kryon/test_driver"
 #import "kryon/Frame"
 #import "kryon/tree_input"
 TileMap :: #import "kryon/tile_map";
-Scroll :: #import "kryon/scroll";
 #import "kryon/scroll_device"
-Dropdown :: #import "kryon/dropdown";
-#import "kryon/style_sheet"
-#import "kryon/widget_palette"
-#import, file "../../src/shovey_theme.zi";
 #import, file "../../src/engine.zi";
 #import, file "../../src/shovey_board.zi";
 #import, file "../../src/sprite_atlas.zi";
@@ -2416,21 +2403,6 @@ StartWatch :: () {
 
 // ---------------------------------------------------------------- screen
 
-Caption :: (key: u64, bounds: Rectangle, text: string, font: s32 = 16) {
-    UiText.Text(.{.session = session, .props = Text.Props.{.key = key, .bounds = bounds, .text = text, .size = font,
-            .wrap = Text.Wrap.TextWrapAuto, .align = TextAlign.TextAlignStart,
-            .vertical_align = TextAlign.TextAlignCenter}})
-}
-
-Control :: (id: s32, bounds: Rectangle, label: string, selected: bool = false, icon: string = "", picture: string = "") -> bool {
-    return UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)id, .id = id, .bounds = bounds, .label = label, .selected = selected, .icon_shape = icon, .image = Image.Props.{.asset_path = picture, .fit = Image.ImageFit.ImageFitContain}, .fit_content = true,
-            .tone = ifx selected then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral, .emphasis = ButtonEmphasis.ButtonEmphasisFilled}})
-}
-
-Inside :: (bounds: Rectangle, x: float32, y: float32) -> bool {
-    return x >= bounds.x && y >= bounds.y && x < bounds.x + bounds.width && y < bounds.y + bounds.height
-}
-
 LevelCardColor :: (place: s32) -> Color {
     if Approved(place) || published_places[place - 1] {
         if !server_configured { return Color.{159, 111, 209, 255} }
@@ -2481,65 +2453,18 @@ selector_pick: s32;
 // explicit board opening accessible without reserving a preview pane.
 SELECTOR_COLUMNS :: 15
 ISLAND_EDITOR_SCRIPT :: "tools/editor/private-island/open-island-editor.sh"
-SelectorScreen :: (area: Rectangle) {
-    rows := (ALL_PLACES + SELECTOR_COLUMNS - 1) / SELECTOR_COLUMNS
-    legend_height: float32 = 28.0
-    // The Island editor is private: its button shows only where its script is.
-    if PathExists(ISLAND_EDITOR_SCRIPT) &&
-    Control(62, Rectangle.{area.x + area.width - 300.0, area.y, 96.0, legend_height - 4.0}, "Island", false) {
-        Shell("mkdir -p levels/island-drafts && setsid sh tools/editor/private-island/open-island-editor.sh > levels/island-drafts/editor.log 2>&1 < /dev/null &")
-        ActionMessage("Opening the Island editor")
-    }
-    if Control(60, Rectangle.{area.x + area.width - 200.0, area.y, 96.0, legend_height - 4.0}, "Map", selector_map) { selector_map = true }
-    if Control(61, Rectangle.{area.x + area.width - 100.0, area.y, 96.0, legend_height - 4.0}, "Levels", !selector_map) { selector_map = false }
-    if selector_map {
-        map_area := Rectangle.{area.x, area.y + legend_height, area.width, area.height - legend_height}
-        // Authoring access belongs only to this private caller. The public
-        // player supplies discovery/progression visibility to the same widget.
-        for index: cast(s32)0..ALL_PLACES - 1 { selector_authored[index] = true }
-        if selector_focus_pending {
-            selector_view.focused = selector_focus
-            selector_view.reveal = true
-            selector_focus_pending = false
-        }
-        selection := WorldMapView(session, map_area, *selector_view, WorldMapViewProps.{
-            .visible = selector_authored[:], .available = selector_authored[:], .focus_only = true,
-            .landscape = map_area.width >= map_area.height,
-            .key_pressed = selector_navigation_key,
-            .now = cast(float64)MonotonicMilliseconds() / 1000.0,
-            .available_label = "Edit", .completed_label = "Edit", .locked_label = ""})
-        if selection.focused > 0 && selection.focused <= ALL_PLACES && selection.focused != selector_focus {
-            SelectorFocus(selection.focused)
-        }
-        if Control(63, Rectangle.{map_area.x + 12.0, map_area.y + map_area.height - 56.0,
-                96.0, 40.0}, "Edit") {
-            SelectorEdit()
-        }
-        return
-    }
-    gap: float32 = 4.0
-    cell_width := (area.width - gap * cast(float32)(SELECTOR_COLUMNS - 1)) / cast(float32)SELECTOR_COLUMNS
-    cell_height := (area.height - legend_height - gap * cast(float32)(rows - 1)) / cast(float32)rows
-    Caption(15, Rectangle.{area.x, area.y, area.width - 310.0, legend_height},
-        ifx server_configured && !server_verified then "Server unverified." else "Purple: synced. Pink: changed.", 14)
-    for slot: cast(s32)1..ALL_PLACES {
-        place := SelectorPlace(slot)
-        index := slot - 1
-        column := index % SELECTOR_COLUMNS
-        row := index / SELECTOR_COLUMNS
-        bounds := Rectangle.{area.x + cast(float32)column * (cell_width + gap),
-            area.y + legend_height + cast(float32)row * (cell_height + gap), cell_width, cell_height}
-        length: s32 = 0
-        AppendPlace(cell_bytes[index * 16:index * 16 + 16], *length, place)
-        border := ifx place == current then Color.{30, 30, 30, 255} else Color.{0, 0, 0, 40}
-        unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)(74000 + place), .bounds = bounds,
-                .fill = LevelCardColor(place), .border = border, .radius = 5.0}})
-        if UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(3000 + place), .id = 3000 + place, .bounds = bounds,
-                .label = TextView(cell_bytes[index * 16:index * 16 + length]), .tone = ButtonTone.ButtonToneNeutral,
-                .emphasis = ButtonEmphasis.ButtonEmphasisGhost}}) {
-            selector_pick = place
-        }
-    }
+IslandEditorAvailable :: () -> bool { return PathExists(ISLAND_EDITOR_SCRIPT) }
+
+OpenIslandEditor :: () {
+    Shell("mkdir -p levels/island-drafts && setsid sh tools/editor/private-island/open-island-editor.sh > levels/island-drafts/editor.log 2>&1 < /dev/null &")
+    ActionMessage("Opening the Island editor")
+}
+
+SelectorLabel :: (slot: s32, place: s32) -> string {
+    start := (slot - 1) * 16
+    length: s32 = 0
+    AppendPlace(cell_bytes[start:start + 16], *length, place)
+    return TextView(cell_bytes[start:start + length])
 }
 
 // What the solver says about the board on screen, while you play too.
@@ -2661,73 +2586,6 @@ StatusText :: (show_solution: bool = true) -> string {
     return TextView(status_bytes[:length])
 }
 
-PaletteTiles :: (context: *ViewScopes.PaletteTilesContext, scrolled: Scroll.ScrollResult) {
-    area := context.area
-    tile_kinds := context.tile_kinds
-    tile_names := context.tile_names
-    eraser := context.eraser
-    count := context.count
-    row: s32 = 0
-    cell_width := (area.width - 16.0) / 3.0
-    for index: cast(s32)0..count - 1 {
-        kind := ifx palette_tab == 0 then tile_kinds[index] else palette_kinds[index]
-        if palette_tab == 1 && kind != 0 && (ShoveyTerrain(kind) || kind == 62) { continue }
-        name := ifx palette_tab == 0 then tile_names[index] else ifx kind == 0 then "Erase object" else ifx kind == 71 then "Crack" else palette_names[index]
-        brush := kind + (ifx palette_tab == 0 then 256 else ifx kind != 0 && ShoveyDecoration(kind) then 512 else 0)
-        if palette_tab == 0 && kind == 12 { row = ((row + 2) / 3) * 3 }
-        bounds := Rectangle.{scrolled.content.x + cast(float32)(row % 3) * cell_width,
-            scrolled.content.y + cast(float32)(row / 3) * 96.0, cell_width - 4.0, 92.0}
-        row += 1
-        if bounds.y + bounds.height < scrolled.viewport.y || bounds.y > scrolled.viewport.y + scrolled.viewport.height { continue }
-        sprite := ifx kind == 10 then SPRITE_PLAYER + BoardEngineDirection(1, boards_landscape) else PrivateSprite(kind)
-        picture := ifx kind == 0 && palette_tab != 0 then "" else OurTiles()[sprite]
-        if UiButton.Button(.{.session = session, .props = Button.Props.{.key = cast(u64)(70000 + index), .id = 70000 + index, .class_name = 9001,
-                .bounds = bounds, .label = name, .selected = selected == brush, .fit_content = true,
-                .icon_shape = ifx kind == 0 && palette_tab != 0 then eraser else "",
-                .image = Image.Props.{.asset_path = picture, .fit = Image.ImageFit.ImageFitContain},
-                .icon_placement = IconPlacement.IconPlacementAbove,
-                .tone = ifx selected == brush then ButtonTone.ButtonToneAccent else ButtonTone.ButtonToneNeutral,
-                .emphasis = ButtonEmphasis.ButtonEmphasisFilled}}) { selected = brush }
-    }
-}
-
-Palette :: (area: Rectangle) {
-    tabs: [2]string = .["Tiles", "Objects"]
-    eraser := "S2rr:M5 19H19M7 15L15 7L19 11L13 17H9Z"
-    for tab: cast(s32)0..1 {
-        if Control(69000 + tab, Rectangle.{area.x + cast(float32)tab * 120.0, area.y, 116.0, 36.0}, tabs[tab], palette_tab == tab) {
-            palette_tab = tab
-            selected = ifx tab == 0 then 256 else 0
-        }
-    }
-    tile_kinds: [33]s32 = .[0,103,99,100,101,102,77,162,163,78,60,61,70,64,65,166,4,5,6,47,48,49,12,14,95,127,96,128,97,129,98,130,164]
-    tile_names: [33]string = .["Stone floor","Mossy floor","Slate floor","Brick floor","Sandstone floor","Timber floor","Grass","Forest floor","Cave floor","Sand","Checker","Stripes","Ice","Water","Abyss","Lava","Red pit","Blue pit","Green pit","Cyan pit","Purple pit","Yellow pit","Stone wall","Mossy stone","Slate wall","Mossy slate","Brick wall","Mossy brick","Sandstone wall","Mossy sand","Timber wall","Mossy timber","Cave wall"]
-    count: s32 = ifx palette_tab == 0 then 33 else PALETTE
-    visible_count: s32 = 0
-    for index: cast(s32)0..count - 1 {
-        kind := ifx palette_tab == 0 then tile_kinds[index] else palette_kinds[index]
-        if palette_tab == 1 && kind != 0 && (ShoveyTerrain(kind) || kind == 62) { continue }
-        if palette_tab == 0 && kind == 12 { visible_count = ((visible_count + 2) / 3) * 3 }
-        visible_count += 1
-    }
-    view := ViewScopes.PaletteTilesContext.{.area = area, .tile_kinds = tile_kinds[:], .tile_names = tile_names[:], .eraser = eraser, .count = count}
-    ViewScopes.PaletteTiles(session, Scroll.Props.{.key = cast(u64)69500, .bounds = Rectangle.{area.x, area.y + 44.0, area.width, area.height - 44.0},
-        .content_height = ((visible_count + 2) / 3) * 96, .keep_scrollbar = true, .scroll_offset = palette_scroll[palette_tab]},
-        *palette_scroll[palette_tab], *view, PaletteTiles)
-}
-
-GLMMenu :: () {
-    options: [3]Dropdown.Option
-    options[0].label = "Modify"
-    options[1].label = "Redesign"
-    options[2].label = "Prettify"
-    choice := UiDropdown.Dropdown(.{.session = session, .props = Dropdown.Props.{.key = 18, .id = 18,
-            .bounds = Rectangle.{180.0, 51.0, 122.0, 30.0}, .placeholder = "GLM", .selected_index = -1,
-            .disabled = playing || glm_busy || current == CHEST_PLACE}, .options = options[:]})
-    glm_menu_open = choice.open
-    if choice.changed { ModifyGLM(false, choice.selected_index) }
-}
-
 Screen :: (viewport: Rectangle, key: s32, modifiers: s32) {
     if selector_pick > 0 {
         picked := selector_pick
@@ -2735,7 +2593,7 @@ Screen :: (viewport: Rectangle, key: s32, modifiers: s32) {
         selector_open = false
         selector_pick = 0
     }
-    unused UiBox.Box(.{.session = session, .props = Box.Props.{.key = cast(u64)19990, .bounds = viewport, .fill = ColorFromPacked(cast(u32)SHOVEY_SLATE)}})
+    EditorUI.Backdrop(session, viewport)
     now := MonotonicMilliseconds()
     PollActions(now)
     FollowLevelFile(now)
@@ -2787,8 +2645,10 @@ Screen :: (viewport: Rectangle, key: s32, modifiers: s32) {
     if check_wanted && (!playing || (!watching && !play.won)) && !pointer.down && !secondary.down && now - edited_at >= delay { StartCheck() }
     AutoSave()
 
-    width := viewport.width
-    height := viewport.height
+    EditorUI.Screen(session, viewport, now, modifiers)
+}
+
+ScreenTitle :: () -> string {
     length: s32 = 0
     if current == CHEST_PLACE {
         AppendText(title_bytes[:], *length, "Secret chest 29a")
@@ -2803,125 +2663,69 @@ Screen :: (viewport: Rectangle, key: s32, modifiers: s32) {
     } else {
         AppendText(title_bytes[:], *length, "Waiting: not in the game")
     }
-    if CampaignUI.LevelSelectorButton(session, TextView(title_bytes[:length])) { ToggleSelector() }
-    if !selector_open {
-        action := CampaignUI.EditingToolbar(session, playing, boards_landscape)
-        if action == 2 { Open(AdjacentPlace(current, -1)) }
-        else if action == 3 { Open(AdjacentPlace(current, 1)) }
-        else if action == 4 { if playing { StopPlay() } else { StartPlay() } }
-        else if action == 5 { StartCheck() }
-        else if action == 6 { StartWatch() }
-        else if action == 7 { if playing { PlayUndo() } else { UndoEdit() } }
-        else if action == 8 { StartSave() }
-        else if action == 13 { Open(NextWaiting()) }
-        else if action == 14 { RotateBoards() }
+    return TextView(title_bytes[:length])
+}
 
-        differences: s32 = 0
-        AppendText(diff_label[:], *differences, "Diff ")
-        AppendNumber(diff_label[:], *differences, DifferenceCount(current))
-        update := NeedsUpdate(current)
-        review := CampaignUI.ReviewState.{.update = update, .approved = Approved(current),
-            .canPublish = ifx update then UpdateAvailable() else ApprovalAvailable(),
-            .diff = TextView(diff_label[:differences]), .diffOpen = diff_open,
-            .canDiff = !playing && server_verified && published_places[current - 1],
-            .needsRepair = NeedsRepair(), .repairing = glm_busy && glm_repair, .canRepair = !playing && !glm_busy}
-        action = CampaignUI.ReviewToolbar(session, review)
-        if action == 16 && !playing { RedoEdit() }
-        else if action == 17 && !playing { ResetEdit() }
-        else if action == 19 { if update { UpdateEdit() } else { ApproveEdit() } }
-        else if action == 20 { diff_open = !diff_open }
-        else if action == 21 { ModifyGLM(true) }
-    }
-    if CampaignUI.UpdateAllButton(session, selector_open, server_configured && !playing && !glm_busy) { UpdateAll() }
-    if !selector_open {
-        if CampaignUI.CancelApprovalButton(session, CancelAvailable()) {
-            RunAction("cancel")
-            ActionMessage("Approval cancelled")
-        }
-        CampaignUI.Solution(session, SolutionColor(), SolutionText())
-    }
-    {
-        status := StatusText(false)
-        publication := PublicationText()
-        if !playing && publication != "" { status = publication }
-        if selector_open { status = TextView(publish_message[:publish_message_length]) }
-        if glm_busy || action_message_length > 0 { status = TextView(action_message[:action_message_length]) }
-        if level_update_pending { status = "New version ready · Edit to view" }
-        CampaignUI.Status(session, width, selector_open, status)
-    }
+ScreenDiffLabel :: () -> string {
+    length: s32 = 0
+    AppendText(diff_label[:], *length, "Diff ")
+    AppendNumber(diff_label[:], *length, DifferenceCount(current))
+    return TextView(diff_label[:length])
+}
 
-    if selector_open {
-        SelectorScreen(Rectangle.{8.0, 88.0, width - 16.0, height - 96.0})
-        return
-    }
+ScreenPublishMessage :: () -> string { return TextView(publish_message[:publish_message_length]) }
+ScreenActionMessage :: () -> string { return TextView(action_message[:action_message_length]) }
 
-    palette_width: float32 = 360.0
-    boards_area := Rectangle.{8.0, 84.0, width - palette_width - 24.0, height - 84.0 - 8.0}
-    half := (boards_area.height - 28.0) / 2.0
-    edit_top := boards_area.y
-    edit_height := boards_area.height - 26.0
-    #if !#defined(SHOVEY_ADMIN) {
-        if diff_open && server_verified && published_places[current - 1] {
-            edit_top = boards_area.y + half + 28.0
-            edit_height = half - 26.0
-            Caption(11, Rectangle.{boards_area.x, boards_area.y, boards_area.width, 24.0}, "Server version", 15)
-            server_grid := HexBoard(published_boards[(current - 1) * HEX:current * HEX], OurTiles(), layers_original[:],
-                cast(u64)100000, Rectangle.{boards_area.x, boards_area.y + 26.0, boards_area.width, half - 26.0},
-                boards_landscape, "Server version")
-            HighlightDifferences(server_grid, cast(u64)800000)
-        }
-    }
-    Caption(12, Rectangle.{boards_area.x, edit_top, boards_area.width, 24.0},
-        ifx playing then "New level: playing" else ifx diff_open then "Your version" else "New level: editing", 15)
-    edit_area := Rectangle.{boards_area.x, edit_top + 26.0, boards_area.width, edit_height}
-    if playing {
-        landscape_aspect := cast(float32)SHOVEY_HEIGHT / cast(float32)SHOVEY_WIDTH
-        portrait_aspect := cast(float32)SHOVEY_WIDTH / cast(float32)SHOVEY_HEIGHT
-        aspect := ifx boards_landscape then landscape_aspect else portrait_aspect
-        play_width := edit_area.width
-        play_height := play_width / aspect
-        if play_height > edit_area.height {
-            play_height = edit_area.height
-            play_width = play_height * aspect
-        }
-        play_bounds := Rectangle.{edit_area.x + (edit_area.width - play_width) / 2.0,
-            edit_area.y + (edit_area.height - play_height) / 2.0, play_width, play_height}
-        #if !#defined(SHOVEY_ADMIN) {
-            board_chest = ifx current == CHEST_PLACE && play.tiles[CHEST_CELL] == 78 && play.ground[CHEST_CELL] == 0 then CHEST_CELL else -1
-            board_chest_open = false
-        }
-        unused ShoveyBoard(session, *play, play_bounds, cast(u64)200000, cast(float64)now / 1000.0, names[0:0], boards_landscape)
-        board_chest = -1
+ServerBoardVisible :: () -> bool {
+    #if #defined(SHOVEY_ADMIN) {
+        return false
     } else {
-        show_chest := false
-        #if !#defined(SHOVEY_ADMIN) {
-            show_chest = current == CHEST_PLACE
-        }
-        grid := HexBoard(Board(current), OurTiles(), layers_edit[:], cast(u64)200000, edit_area, boards_landscape, "New level", show_chest)
-        if diff_open { HighlightDifferences(grid, cast(u64)801000) }
-        // Alt+click (or Shift+click, if the desktop keeps Alt) picks up the
-        // piece under the pointer to paint with.
-        picking := (modifiers & 5) != 0
-        if !glm_menu_open && picking && pointer.pressed && grid.cell > 0.0 {
-            at := BoardLogicalIndex(TileMap.TileMapCellAt(grid, pointer.x, pointer.y), boards_landscape)
-            if at >= 0 {
-                piece := KindAt(Board(current), at)
-                decoration := KindAt(Board(current), SHOVEY_CELLS * 2 + at)
-                selected = ifx palette_tab == 0 then 256 + KindAt(Board(current), SHOVEY_CELLS + at) else ifx piece == 0 && decoration != 0 then 512 + decoration else piece
-            }
-        }
-        // A stroke paints every cell the pointer crosses; it is undone at once.
-        if !glm_menu_open && !picking && (pointer.down || secondary.down || secondary.pressed) && grid.cell > 0.0 {
-            at := BoardLogicalIndex(TileMap.TileMapCellAt(grid, pointer.x, pointer.y), boards_landscape)
-            if at >= 0 {
-                if !stroke { Remember(); stroke = true }
-                Paint(at, ifx secondary.down || secondary.pressed then 0 else selected)
-            }
-        }
-        if !pointer.down && !secondary.down && !secondary.pressed { stroke = false }
+        return diff_open && server_verified && published_places[current - 1]
     }
-    Palette(Rectangle.{width - palette_width - 8.0, 88.0, palette_width, height - 88.0 - 8.0})
-    GLMMenu()
+}
+
+DrawServerBoard :: (bounds: Rectangle) {
+    grid := HexBoard(published_boards[(current - 1) * HEX:current * HEX], OurTiles(), layers_original[:],
+        cast(u64)100000, bounds, boards_landscape, "Server version")
+    HighlightDifferences(grid, cast(u64)800000)
+}
+
+DrawPlayBoard :: (bounds: Rectangle, now: s64) {
+    #if !#defined(SHOVEY_ADMIN) {
+        board_chest = ifx current == CHEST_PLACE && play.tiles[CHEST_CELL] == 78 && play.ground[CHEST_CELL] == 0 then CHEST_CELL else -1
+        board_chest_open = false
+    }
+    unused ShoveyBoard(session, *play, bounds, cast(u64)200000, cast(float64)now / 1000.0, names[0:0], boards_landscape)
+    board_chest = -1
+}
+
+DrawEditBoard :: (area: Rectangle, modifiers: s32) {
+    show_chest := false
+    #if !#defined(SHOVEY_ADMIN) {
+        show_chest = current == CHEST_PLACE
+    }
+    grid := HexBoard(Board(current), OurTiles(), layers_edit[:], cast(u64)200000, area, boards_landscape, "New level", show_chest)
+    if diff_open { HighlightDifferences(grid, cast(u64)801000) }
+    // Alt+click (or Shift+click, if the desktop keeps Alt) picks up the
+    // piece under the pointer to paint with.
+    picking := (modifiers & 5) != 0
+    if !glm_menu_open && picking && pointer.pressed && grid.cell > 0.0 {
+        at := BoardLogicalIndex(TileMap.TileMapCellAt(grid, pointer.x, pointer.y), boards_landscape)
+        if at >= 0 {
+            piece := KindAt(Board(current), at)
+            decoration := KindAt(Board(current), SHOVEY_CELLS * 2 + at)
+            selected = ifx palette_tab == 0 then 256 + KindAt(Board(current), SHOVEY_CELLS + at) else ifx piece == 0 && decoration != 0 then 512 + decoration else piece
+        }
+    }
+    // A stroke paints every cell the pointer crosses; it is undone at once.
+    if !glm_menu_open && !picking && (pointer.down || secondary.down || secondary.pressed) && grid.cell > 0.0 {
+        at := BoardLogicalIndex(TileMap.TileMapCellAt(grid, pointer.x, pointer.y), boards_landscape)
+        if at >= 0 {
+            if !stroke { Remember(); stroke = true }
+            Paint(at, ifx secondary.down || secondary.pressed then 0 else selected)
+        }
+    }
+    if !pointer.down && !secondary.down && !secondary.pressed { stroke = false }
 }
 
 // Frames in a row that Kryon refused. One refused frame keeps the previous
@@ -3085,23 +2889,7 @@ main :: (argc: s32, argv: **u8) -> s32 {
         CloseDesktop()
         return 1
     }
-    unused WidgetPaletteUse(session, ShoveyPalette())
-    rules := ActiveStyleRules()
-    icons: StyleRule
-    icons.selector = StyleDefaultSelector()
-    icons.selector.kind = StyleKindButton()
-    icons.selector.class_name = 9001
-    icons.style.fields = cast(u32)StyleField.StyleIconSize | cast(u32)StyleField.StyleFontSize |
-    cast(u32)StyleField.StylePaddingX | cast(u32)StyleField.StylePaddingY | cast(u32)StyleField.StyleGap
-    icons.style.icon_size = 64.0
-    icons.style.font_size = 12.0
-    icons.style.padding_x = 4.0
-    icons.style.padding_y = 4.0
-    icons.style.gap = 3.0
-    icons.order = rules.count
-    rules.items[rules.count] = icons
-    rules.count += 1
-    unused InstallStyleRules(rules)
+    EditorUI.InstallPalette(session)
     ok := true
     while ok && PollDesktop() {
         ok = Draw()

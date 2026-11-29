@@ -4,7 +4,7 @@
 #undef main
 #include "fixture_constants.h"
 
-int32_t fixture_player_sprite(ShoveyGame *game, bool landscape);
+int32_t fixture_player_sprite(engine_ShoveyGame *game, bool landscape);
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -41,7 +41,7 @@ static void glm_result(const uint8_t *candidate, const uint8_t *proof_board, con
 int main(int argc, char **argv) {
     /* Starting sprites face up in either presentation; recorded movement
        directions keep their existing board-relative meaning. */
-    ShoveyGame facing = {0};
+    engine_ShoveyGame facing = {0};
     assert(shovey_board_KindSprite(&facing, 64, -1, 1792685443.5, false) == SPRITE_WATER_FLOOR);
     assert(shovey_board_KindSprite(&facing, 22, -1, 1792685443.5, false) == SPRITE_SENSOR + 3);
     assert(shovey_board_KindSprite(&facing, 64, -1, 2147483648.5, false) == SPRITE_WATER_FLOOR);
@@ -399,7 +399,7 @@ int main(int argc, char **argv) {
         editor_SetKind(editor_Board(1), SHOVEY_CELLS + 26, material);
         editor_Paint(26, SHOVEY_DOOR);
         assert(editor_KindAt(editor_Board(1), SHOVEY_CELLS + 26) == material);
-        ShoveyGame opened = {0};
+        engine_ShoveyGame opened = {0};
         opened.ground[26] = SHOVEY_DOOR_OPEN;
         int floor = engine_ShoveyWallFloor(material);
         int floor_sprite = floor == 0 ? 0 : SPRITE_MATERIAL_FLOOR + floor - 99;
@@ -411,7 +411,7 @@ int main(int argc, char **argv) {
     for (int color = 0; color < 5; color++) {
         int wall = color == 0 ? 14 : SHOVEY_MOSS_WALL + color - 1;
         int button = color == 0 ? 13 : SHOVEY_MOSS_BUTTON + color - 1;
-        ShoveyGame moss = {0};
+        engine_ShoveyGame moss = {0};
         moss.ground[26] = wall;
         moss.ground[27] = button;
         moss.objects[27] = 9;

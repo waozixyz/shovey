@@ -2,14 +2,12 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 toolchain=${1:?usage: completion_path_test.sh TOOLCHAIN}
-entity=$(cd "$root" && "$toolchain/build/bin/ziran" pkg path entity)
-mesh=$(cd "$root" && "$toolchain/build/bin/ziran" pkg path mesh_client)
-crypto=$(cd "$root" && "$toolchain/build/bin/ziran" pkg path crypto)
+cd "$root"
+set --
+if [ ! -f ziran.local.toml ]; then set -- --locked; fi
 work="$root/build/completion-path-test"
 mkdir -p "$work"
-"$toolchain/build/bin/ziran" bundle --root "$root" --module-path "$toolchain/std" \
-    --module-path "std=$toolchain/std" --module-path "entity=$entity/src" \
-    --module-path "mesh_client=$mesh" --module-path "crypto=$crypto/src" \
+"$toolchain/build/bin/ziran" bundle --project "$@" --root "$root/src" --module-path "$root/tests" \
     --bind controls:AppServiceHost=completion_path_behavior:FakeService \
     --bind controls:AppRecordHost=completion_path_behavior:FakeRecord \
     --bind controls:SaveAppRecordHost=completion_path_behavior:FakeSave \
@@ -18,9 +16,7 @@ result=$("$toolchain/build/bin/ziran" run "$work/path.zx")
 test "$result" = 42 || { echo "Completion path local test failed: $result" >&2; exit 1; }
 echo 'Classic paths: zero service calls during moves, checkpoint resume, exact slide/portal trace, actual move counts, owner/map bests, qualifying replay, one completion submission and bounded local chunks'
 mkdir -p "$work/c"
-"$toolchain/build/bin/ziran" build --target=c --no-main --root "$root" \
-    --module-path "$toolchain/std" --module-path "std=$toolchain/std" \
-    --module-path "entity=$entity/src" --module-path "mesh_client=$mesh" --module-path "crypto=$crypto/src" \
+"$toolchain/build/bin/ziran" build --project "$@" --target=c --no-main --root "$root/src" --module-path "$root/tests" \
     --bind controls:AppServiceHost=completion_path_behavior:FakeService \
     --bind controls:AppRecordHost=completion_path_behavior:FakeRecord \
     --bind controls:SaveAppRecordHost=completion_path_behavior:FakeSave \

@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -42,15 +43,15 @@ for folder in sorted({p.parent for p in generated.rglob('*.h')}):
 # Each fixture includes the generated unit whose private state it exercises.
 editor_source, = generated.rglob('editor.c')
 board_source, = generated.rglob('shovey_board.c')
-engine_source, = generated.rglob('engine.c')
-# Sprite and rule indices live in the generated implementation units. Share
-# their definitions between the fixture units without making them public.
-constants = [line for source, prefix in ((engine_source, 'SHOVEY_'), (board_source, 'SPRITE_'))
-             for line in source.read_text().splitlines() if line.startswith('#define ' + prefix)]
+# Rule constants from the loaded Ziran unit are inlined into generated C.
+rules = (ROOT / 'src/rules.zi').read_text()
+constants = [f'#define {name} {value}' for name, value in re.findall(
+    r'^(SHOVEY_[A-Z0-9_]+)\s*::\s*(\d+|SHOVEY_[A-Z0-9_]+)[ \t]*(?://[^\n]*)?$', rules, re.M)]
+constants += [line for line in board_source.read_text().splitlines() if line.startswith('#define SPRITE_')]
 (output / 'fixture_constants.h').write_text('\n'.join(constants) + '\n')
 board_fixture = output / 'board_fixture.c'
 board_fixture.write_text('#include "shovey_board.c"\n'
-                         'int32_t fixture_player_sprite(ShoveyGame *game, bool landscape) {\n'
+                         'int32_t fixture_player_sprite(engine_ShoveyGame *game, bool landscape) {\n'
                          '    return shovey_board_PlayerSprite(game, landscape);\n}\n')
 command += [str(p) for p in generated.rglob('*.c') if p not in (editor_source, board_source)]
 command += [str(board_fixture), str(ROOT / 'tests/developer_editor_save_test.c'),
@@ -63,8 +64,7 @@ solver = profile / 'build/solver/shovey-solve-classic'
 solver.parent.mkdir(parents=True, exist_ok=True)
 if solver.is_symlink():
     solver.unlink()
-if not solver.exists():
-    shutil.copy2(ROOT / 'build/solver/shovey-solve-classic', solver)
+shutil.copy2(ROOT / 'build/solver/shovey-solve-classic', solver)
 (profile / 'scripts').mkdir(exist_ok=True)
 shutil.copy2(ROOT / 'scripts/editor_check.py', profile / 'scripts/editor_check.py')
 for mode in ('update', 'status'):

@@ -2,7 +2,6 @@
 // src/player_windows.zi) draws this Frame. Shovey's collection comes from the
 // APK's assets or the files beside the program; saves and game resources live
 // in the app's private files folder.
-UiBox :: #import "kryon/tsx/box";
 #import "kryon/session"
 #import "kryon/geometry"
 #import "kryon/tree_input"
@@ -13,9 +12,7 @@ UiBox :: #import "kryon/tsx/box";
     AndroidJni :: #import "kryon/android_jni";
     AndroidDevice :: #import "kryon/android_device";
     AndroidEgl :: #import "kryon/android_egl";
-    Backdrop :: #import "kryon/box";
-    Theme :: #import "shovey_theme";
-    #import "kryon/drawing_props"
+    ChromeUI :: #import "player_chrome_ui";
 }
 
 #if #defined(ANDROID_BUILD) {
@@ -72,10 +69,7 @@ PlayerStart :: () -> bool {
 #program_export
 Frame :: (session: Session, viewport: Rectangle) -> s32 {
     #if #defined(ANDROID_BUILD) {
-        UiBox.Box(.{.session = session, .props = Backdrop.Props.{.key = cast(u64)49510,
-            .bounds = AndroidDevice.AndroidWindowBounds(), .fill = Color.{0, 0, 0, 255}}})
-        UiBox.Box(.{.session = session, .props = Backdrop.Props.{.key = cast(u64)49511,
-            .bounds = viewport, .fill = ColorFromPacked(Theme.ShoveyPalette().background)}})
+        ChromeUI.AndroidBackdrop(session, AndroidDevice.AndroidWindowBounds(), viewport)
     }
     if player_state == 0 { player_state = ifx PlayerStart() then 1 else 2 }
     if player_state != 1 { return 1 }

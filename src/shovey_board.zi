@@ -22,7 +22,7 @@ TileMap :: #import "kryon/tile_map";
 Math :: #import "std/math";
 #import, file "engine.zi";
 #import, file "orientation.zi";
-Theme :: #import, file "shovey_theme.zi";
+Theme :: #import "shovey_theme_ui";
 
 // Sprites by number: tile-0 to tile-40 by board kind, then Shovey's facings,
 // the open gate, the sensor animation and a shot.

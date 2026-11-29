@@ -35,7 +35,7 @@ def main():
                     stdout=log, stderr=subprocess.STDOUT)
                 driver.attach(child, log_path)
                 try:
-                    driver.wait(label='Play', role='button', timeout=60)
+                    driver.wait(key=49222, label='Level 1', role='button', timeout=60)
                     driver.wait_idle(frames=4)
                     assert child.poll() is None, 'External cwd prevented native startup'
                     # The desktop may already have Shovey open. A concurrent
@@ -63,7 +63,7 @@ def main():
                     stdout=log, stderr=subprocess.STDOUT)
                 driver.attach(child, output / f'reopen-{index}.log')
                 try:
-                    driver.wait(label='Play', role='button', timeout=60)
+                    driver.wait(key=49222, label='Level 1', role='button', timeout=60)
                     driver.wait_idle(frames=4)
                     assert child.poll() is None
                 finally:

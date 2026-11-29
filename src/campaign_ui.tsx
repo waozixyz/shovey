@@ -11,7 +11,8 @@ import { Button } from "kryon/tsx/button";
 import { Image } from "kryon/tsx/image";
 import { Press } from "kryon/tsx/press";
 import { Text } from "kryon/tsx/text";
-import { PipContinue, SHOVEY_HEADER_HEIGHT, ShoveyHeaderBar, ShoveyPalette } from "shovey_theme";
+import { SHOVEY_HEADER_HEIGHT, ShoveyPalette } from "shovey_theme";
+import { PipContinue, ShoveyHeaderBar } from "shovey_theme_ui";
 
 function Caption(session: Session, key: u64, bounds: Rectangle, label: string, size: s32, center: boolean): void {
     <Text session={session} props={{key: key, bounds: bounds, text: label, size: size, wrap: Wrap.TextWrapAuto,

@@ -7,7 +7,8 @@ import { TextAlign } from "kryon/text_align";
 import { Box } from "kryon/tsx/box";
 import { Button } from "kryon/tsx/button";
 import { Text } from "kryon/tsx/text";
-import { SHOVEY_BACK_ICON, SHOVEY_HEADER_HEIGHT, ShoveyHeaderBar, ShoveyPalette } from "shovey_theme";
+import { SHOVEY_BACK_ICON, SHOVEY_HEADER_HEIGHT, ShoveyPalette } from "shovey_theme";
+import { ShoveyHeaderBar } from "shovey_theme_ui";
 
 export function LevelNavigation(session: Session, width: float32, top: float32, back: string,
     title: string, publish: string): s32 {

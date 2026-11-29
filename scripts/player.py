@@ -83,15 +83,6 @@ def package(name):
                                         env=environment()).strip())
 
 
-def package_identity(name):
-    """The compiler identity of one of this project's direct dependencies."""
-    graph = json.loads((ROOT / 'ziran.lock').read_text())
-    try:
-        return graph['root']['dependencies'][name]
-    except KeyError as error:
-        raise SystemExit(f'ziran.lock does not select the {name} dependency') from error
-
-
 def toolchain():
     """The selected package toolchain; Ziran owns its bootstrap and tools."""
     return package('ziran')
@@ -156,7 +147,7 @@ def island_package(record=False):
     print('Island compiled package matches its public descriptor')
 
 
-def declared_apps():
+def declared_apps(*, include_disabled=False):
     """The apps apps.json declares, with their catalogs, in dependency order."""
     declaration = json.loads((ROOT / 'apps.json').read_text())
     apps = []
@@ -186,7 +177,7 @@ def declared_apps():
 
     for app in apps:
         visit(app)
-    return declaration, [app for app in ordered if app['enabled']]
+    return declaration, [app for app in ordered if include_disabled or app['enabled']]
 
 
 def shared_assets(app):
@@ -356,7 +347,7 @@ PREVIEW_LONGEST, COVER_LONGEST, LOGO_LONGEST, COVER_QUALITY = 480, 1600, 1200, 9
 
 
 def cover_art(apps):
-    """(folder, copy name, key, source bytes) for every enabled game's covers and preview."""
+    """(folder, copy name, key, source bytes) for the supplied games' covers and previews."""
     for app in apps:
         name = app['descriptor']['name']
         folder = PRIVATE_COVERS if app['private'] else COVERS
@@ -400,7 +391,8 @@ def small_copy(data, key):
 def covers():
     """Remake the committed copies. The collection packs them as they are, so
     its bytes never depend on the local image library."""
-    _, apps = declared_apps()
+    # Keep artwork for declared titles when their catalog entries are disabled.
+    _, apps = declared_apps(include_disabled=True)
     art = list(cover_art(apps))
     for folder in sorted({item[0] for item in art}):
         folder.mkdir(parents=True, exist_ok=True)
@@ -887,16 +879,11 @@ def android(mode, application_id=None, abis='arm64-v8a,armeabi-v7a', build_dir=N
     android_test_resources(application_id or 'xyz.waozi.shovey', abis)
     sdk = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or Path.home() / 'Android/Sdk')
     env = environment()
-    # This is the same identity `ziran tool kryon` supplies. The standalone
-    # player invokes Gradle directly, so pass it through Gradle and CMake to
-    # Kryon's source generator for the locked Android host modules.
-    identity = package_identity('kryon')
-    env.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), ZIRAN_PACKAGE_ID=identity)
+    env.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
     task = {'debug': 'assembleDebug', 'release': 'assembleRelease', 'gplay': 'assembleRelease',
             'bundle': 'bundleRelease'}[mode]
     command = ['sh', droid / 'gradlew', '-p', droid, '--no-daemon', '--max-workers=1', '-Papp.abis=' + abis,
                '-Pkryon.dir=' + str(kryon), '-Pziran.dir=' + str(compiler),
-               '-Pziran.packageId=' + identity,
                '-Pandroid.aapt2FromMavenOverride=' + str(sdk / 'build-tools/36.0.0/aapt2')]
     # Kryon's Google Play edition adds Play Billing, so Dew is bought through
     # Play; only it may carry a Google library.

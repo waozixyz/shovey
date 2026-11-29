@@ -8,7 +8,7 @@ import { Box } from "kryon/tsx/box";
 import { Button } from "kryon/tsx/button";
 import { Text } from "kryon/tsx/text";
 import { HeaderControl } from "game_controls_ui";
-import { ShoveyAction } from "shovey_theme";
+import { ShoveyAction } from "shovey_theme_ui";
 
 export interface SettingsLabels {
     sound: string;

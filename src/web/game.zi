@@ -1,64 +1,36 @@
 // A game, ready to play, on the shared standalone browser host. Like Arcade's
 // library, the page opens on one cover per app, and each cover opens its app.
-TitleUI :: #import "title_ui";
+CoverUI :: #import "cover_ui";
+Node :: #import "apps/node_types";
 #import "kryon/app_context"
 #import "kryon/app_protocol"
 #import "kryon/app_mini"
 using Canvas :: #import "kryon/Canvas";
 #import "kryon/geometry"
 Carousel :: #import "kryon/carousel";
-Wallet :: #import, file "../shop_state.zi";
-#import "number_text"
-
-Button :: #import "kryon/button";
-#import "kryon/control_props"
 ShopUI :: #import, file "../shop_view.zi";
 Book :: #import, file "../collectible_book.zi";
 #import, file "host.zi";
 #import, file "../shovey_theme.zi";
+#import "shovey_theme_ui"
 #import, file "../shovey_view.zi";
 #import, file "../editor/editor_view.zi";
 #import, file "../controls.zi";
 
 web_covers: Carousel.CarouselState;
-// Classic and the editor, with the cover art apps.json declares for them.
-WebCovers :: (today: s64) {
-    page := ReadAppUiHost()
-    width := cast(float32)page.width
-    top := cast(float32)page.top
-    bottom := cast(float32)(page.height - page.bottom)
-    ShoveyDress(page.session, width, top, bottom)
-    items: [2]Carousel.CarouselItem = .[
-    Carousel.CarouselItem.{.label = AppLocaleHost("shovey_title_art"),
-        .portrait = "assets/shovey/title-portrait.png", .landscape = "assets/shovey/title-landscape.png",
-        .logo = "assets/shovey/logo.png", .action = AppLocaleHost("shovey_play")},
-    Carousel.CarouselItem.{.label = AppLocaleHost("shovey_editor_art"),
-        .portrait = "assets/shovey/editor-portrait.png", .landscape = "assets/shovey/editor-landscape.png",
-        .logo = "assets/covers/shovey-editor-logo.png", .action = AppLocaleHost("shovey_open")}
-    ]
-    labels := TitleUI.CoverLabels.{.shop = AppLocaleHost("shovey_shop_shop"), .chest = AppLocaleHost("shovey_shop_chest"),
-        .book = AppLocaleHost("shovey_book"), .coins = AppLocaleHost("shovey_shop_coins"), .dew = AppLocaleHost("shovey_shop_dew"),
-        .profile = AppLocaleHost("shovey_shop_profile"), .leaderboard = AppLocaleHost("shovey_shop_leaderboard")}
-    digits: [24]u8
-    profile := AppSupports("entity.profile")
-    input := TitleUI.WebCover(page.session, Rectangle.{0.0, top, width, bottom - top}, items[:], *web_covers,
-        page.now, AppKeyHost(), AppLocaleHost("shovey_page_previous"), AppLocaleHost("shovey_page_next"), labels,
-        ShopUI.ChestReady(today), FormatInteger(cast(s64)Wallet.ShopCoins(), digits[:]), ShopUI.DewText(),
-        profile, ShopUI.SignedIn(), ifx profile then ShopUI.SkinPath() else "")
-    entered := input.entered
-    if entered == 0 || entered == 1 {
-        web_covers_open = false
-        web_editor_open = entered == 1
-        if entered == 0 {
-            OpenLevels()
-            selector_from_cover = true
-        }
+WebCoverDigits :: struct { bytes: [24]u8 }
+
+WebCovers :: (today: s64) { CoverUI.Frame(ReadAppUiHost(), today) }
+WebBookOverlay :: (page: Node.AppUiFrame) { CoverUI.BookOverlay(page) }
+WebShopOverlay :: (page: Node.AppUiFrame, today: s64) { CoverUI.ShopOverlay(page, today) }
+
+WebEnterCover :: (entered: s32) {
+    web_covers_open = false
+    web_editor_open = entered == 1
+    if entered == 0 {
+        OpenLevels()
+        selector_from_cover = true
     }
-    if input.controls.shop { ShopUI.Open(1) }
-    if input.controls.chest { ShopUI.Open(2) }
-    if input.controls.book { Book.BookOpen() }
-    if input.controls.profile { unused AppService("entity.profile", "open") }
-    if input.controls.leaderboard { unused AppService("entity.profile", "leaderboard") }
 }
 
 #program_export
@@ -81,11 +53,9 @@ Main :: () -> s64 {
             if ShopUI.IsOpen() && (AppKeyHost() == 256 || AppKeyHost() == 4) { unused ShoveyShopBack() }
             if Book.BookIsOpen() && (AppKeyHost() == 256 || AppKeyHost() == 4) { unused Book.BookBack() }
             if Book.BookIsOpen() {
-                unused Book.BookFrame(page.session, Rectangle.{0.0, cast(float32)page.top,
-                    cast(float32)page.width, cast(float32)(page.height - page.top - page.bottom)}, "")
+                WebBookOverlay(page)
             } else if ShopUI.IsOpen() {
-                unused ShoveyShopFrame(page.session, Rectangle.{0.0, cast(float32)page.top,
-                    cast(float32)page.width, cast(float32)(page.height - page.top - page.bottom)}, page.now, today)
+                WebShopOverlay(page, today)
             } else { WebCovers(today) }
         }
         else if web_editor_open { EditorFrame("en") }

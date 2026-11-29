@@ -63,12 +63,15 @@ Cell :: (layer: s32, at: s32, kind: s32) {
     map_bytes[layer * 480 + at * 2 + 1] = alphabet[kind & 15]
 }
 
-Map :: () -> string {
+ResetMap :: () {
     for at: cast(s32)0..1439 { map_bytes[at] = #char "0" }
     map_bytes[1440] = 0
     Cell(0, 13, 10)
     Cell(0, 15, 7)
-    return TextUntilNul(map_bytes[:])
+}
+
+SnapshotMap :: () -> string {
+    return Owned(TextUntilNul(map_bytes[:]))
 }
 
 Act :: (path: *CompletionPath, game: *ShoveyGame, direction: s32) {
@@ -82,7 +85,8 @@ Act :: (path: *CompletionPath, game: *ShoveyGame, direction: s32) {
 }
 
 RouteTests :: () -> s32 {
-    map := Map()
+    ResetMap()
+    map := SnapshotMap()
     game: ShoveyGame
     unused ShoveyLoadData(*game, 1, map)
     path: CompletionPath
@@ -114,10 +118,9 @@ RouteTests :: () -> s32 {
 }
 
 SpecialTests :: () -> s32 {
-    map := Map()
+    ResetMap()
     Cell(1, 14, 70)
-    // Snapshot the finished fixture: the portable VM owns string values.
-    map = Owned(TextUntilNul(map_bytes[:]))
+    map := SnapshotMap()
     game: ShoveyGame
     unused ShoveyLoadData(*game, 2, map)
     path: CompletionPath
@@ -125,9 +128,9 @@ SpecialTests :: () -> s32 {
     Act(*path, *game, 2)
     if !game.won || game.moves != 2 || TextView(path.actions[:path.actions_count]) != "2" || TextView(path.trace[:path.trace_count]) != "0d0e0f" { return 10 }
     // Teleports retain entrance+exit, separately from accepted action count.
-    map = Map()
+    ResetMap()
     Cell(0, 14, 73); Cell(0, 50, 73)
-    map = Owned(TextUntilNul(map_bytes[:]))
+    map = SnapshotMap()
     unused ShoveyLoadData(*game, 3, map)
     PathStart(*path, *game, map, "first")
     Act(*path, *game, 2)
@@ -160,7 +163,8 @@ SpecialTests :: () -> s32 {
 }
 
 BestTests :: () -> s32 {
-    map := Map()
+    ResetMap()
+    map := SnapshotMap()
     game: ShoveyGame
     path: CompletionPath
     unused ShoveyLoadData(*game, 4, map)
@@ -204,9 +208,9 @@ BestTests :: () -> s32 {
     path.submitted = false
     if PathSubmit(*path, *game) != 1 || path.actions_count != 1 { return 27 }
     // A changed played map gets a new best without replacing either owner.
-    map = Map()
+    ResetMap()
     Cell(2, 20, 135)
-    map = Owned(TextUntilNul(map_bytes[:]))
+    map = SnapshotMap()
     unused ShoveyLoadData(*game, 4, map)
     PathStart(*path, *game, map, "first")
     Act(*path, *game, 2); Act(*path, *game, 2)
@@ -216,7 +220,8 @@ BestTests :: () -> s32 {
 }
 
 ChunkTests :: () -> s32 {
-    map := Map()
+    ResetMap()
+    map := SnapshotMap()
     game: ShoveyGame
     unused ShoveyLoadData(*game, 5, map)
     path: CompletionPath

@@ -9,7 +9,8 @@ toolchain=${REWARDS_TEST_TOOLCHAIN:-$(./scripts/ziran.sh pkg path ziran "$@")}
 work=${REWARDS_TEST_DIR:-"$root/work/rewards-test"}
 git check-ignore -q "$work"
 mkdir -p "$work"
-env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root" \
+env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root/src" \
+    --module-path "$root/tests" \
     --bind controls:AppServiceHost=rewards_behavior:FakeService \
     --bind controls:AppRecordHost=rewards_behavior:FakeRecord \
     --bind controls:SaveAppRecordHost=rewards_behavior:FakeSave \
@@ -17,7 +18,8 @@ env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project 
 result=$(env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" run "$work/rewards.zx")
 test "$result" = 42 || { echo "Rewards local test failed: $result" >&2; exit 1; }
 echo 'Rewards: claims wait for an account; opened and claimed states survive restart, remote sync and stale device saves'
-env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root" \
+env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root/src" \
+    --module-path "$root/tests" \
     --bind controls:AppServiceHost=rewards_sync_behavior:FakeService \
     --bind controls:AppRecordHost=rewards_sync_behavior:FakeRecord \
     --bind controls:SaveAppRecordHost=rewards_sync_behavior:FakeSave \

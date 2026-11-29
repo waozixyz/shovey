@@ -28,7 +28,11 @@ def main():
                         help='run the artwork and editor checks without repeating movement/save checks')
     parser.add_argument('--profile-only', action='store_true',
                         help='check native startup, Profile and Android Back without opening Classic')
+    parser.add_argument('--no-screenshot', action='store_true',
+                        help='run the profile-only assertions without capturing phone pixels')
     args = parser.parse_args()
+    if args.no_screenshot and not args.profile_only:
+        parser.error('--no-screenshot requires --profile-only')
     sys.path.insert(0, str(args.driver_source.resolve()))
     from ui_driver import UiDriver, escape
 
@@ -256,7 +260,8 @@ def main():
     try:
         adb('shell', 'am', 'force-stop', PACKAGE)
         launch()
-        capture('title')
+        if not args.no_screenshot:
+            capture('title')
         print('Native title and test driver ready', flush=True)
         driver.press(key=49204, role='button')
         driver.wait(label='Sign in', timeout=60)
@@ -264,7 +269,7 @@ def main():
         title()
         print('Profile and Android Back passed', flush=True)
         if args.profile_only:
-            print('PASS Android USB host: native startup, Profile and Android Back; gameplay not exercised')
+            print('PASS Android host: native startup, Profile and Android Back')
             return
         if args.artwork_only:
             level()

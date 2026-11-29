@@ -1,21 +1,9 @@
 // The game's title, shared by the standalone player and every node host.
-TitleUI :: #import "title_ui";
+TitleUI :: #import "title_frame_ui";
 Carousel :: #import "kryon/carousel";
-Joystick :: #import "kryon/joystick";
-UiJoystick :: #import "kryon/tsx/joystick";
-#import "kryon/session"
-#import "kryon/geometry"
-#import "kryon/app_context"
-#import "kryon/widget_palette"
-#import "kryon/control_props"
 #import "std/number_text"
-#import "std/c_string"
-#import "std/text_buffer"
-#import "std/json_scan"
-#import, file "shovey_theme.zi";
-#import, file "controls.zi";
+#import "std/vec"
 Shop :: #import, file "shop_view.zi";
-Wallet :: #import, file "shop_state.zi";
 Book :: #import, file "collectible_book.zi";
 #import "apps/node_types"
 host_api :: #system_library "host_api";
@@ -33,103 +21,20 @@ Back :: () -> bool {
     return Shop.Back()
 }
 
-// Shovey's cover controls, with the shared carousel's swipe, wheel and slide behavior.
-TitleCarousel :: (session: Session, bounds: Rectangle, now: float64, key: s32, items: []Carousel.CarouselItem) -> s32 {
-    count := cast(s32)items.count
-    gesture := UiJoystick.SwipeArea(.{.session = session, .props = Joystick.SwipeAreaProps.{.key = 50000, .bounds = bounds,
-        .label = "Shovey", .now = now, .min_distance = 48.0}})
-    delta: s32
-    if gesture.swiped == 0 || key == 262 { delta = 1 }
-    if gesture.swiped == 2 || key == 263 { delta = -1 }
-    wheel := Carousel.CarouselWheel(session,bounds)
-    if wheel != 0.0 && now - state.wheel_time > 0.18 { delta = ifx wheel < 0.0 then 1 else -1; state.wheel_time = now }
-    Carousel.CarouselSelect(*state,count,delta,now)
-    TitleUI.CarouselArtwork(session, bounds, items, count, state.position)
-    Carousel.CarouselTitle(session, Carousel.Props.{.key = 50000, .bounds = bounds,
-        .logo_max_width = ifx bounds.width < 600.0 then bounds.width * 0.58 else 360.0, .logo_top = 120.0}, items, *state, 1.0)
-    input := TitleUI.CarouselActions(session, bounds, items[state.selected], count, state.selected,
-        AppLocaleHost("shovey_levels"), AppLocaleHost("shovey_page_previous"), AppLocaleHost("shovey_page_next"))
-    state.selected = input.selected
-    if input.map { map_requested = true }
-    return input.activated
-}
-
 map_requested: bool;
-Frame :: (today: s64) -> bool {
-    frame := ReadAppUiHost()
-    bounds := Rectangle.{0.0, cast(float32)frame.top, cast(float32)frame.width,
-        cast(float32)(frame.height - frame.bottom - frame.top)}
-    if !prepared {
-        prepared = true
-        Shop.RefreshWallet()
-        map_requested = false
-    }
-    if Book.BookFrame(frame.session, bounds, "") || Shop.ShopFrame(frame.session, bounds, frame.now, today) { return false }
-    unused WidgetPaletteUse(frame.session, ShoveyPalette())
-    defer { unused WidgetPaletteRestore(frame.session) }
-    level_text: [128]u8
+TitleText :: struct { bytes: [128]u8 }
+TitleNotice :: struct { bytes: [192]u8 }
+TitleDigits :: struct { bytes: [24]u8 }
+
+LevelLabel :: (label: string, level_text: []u8) -> string {
     level_digits: [24]u8
-    label := AppLocaleHost("shovey_level")
     length: s64 = 0
     for byte: label { if length < 96 { level_text[length] = byte; length += 1 } }
     level_text[length] = #char " "; length += 1
-    for byte: FormatInteger(cast(s64)home_level,level_digits[:]) { level_text[length] = byte; length += 1 }
-    level_label := TextView(level_text[:length])
-    items: [3]Carousel.CarouselItem
-    items[0] = Carousel.CarouselItem.{.label = "Shovey", .portrait = "assets/shovey/title/shovey-portrait.jpg",
-        .landscape = "assets/shovey/title/shovey-landscape.jpg", .logo = "assets/shovey/title/shovey-logo.png",
-        .action = level_label}
-    standalone := AppSupports("shovey.standalone")
-    island_enabled := standalone && AppSupports("shovey.island.enabled")
-    // A locked Island carries its price and offer on the Unlock action, and
-    // one press on it unlocks. An unlock the host remembers reads Play while
-    // the node checks it.
-    owned := island_enabled && AppSupports("shovey.island.owned")
-    shown := owned || (island_enabled && AppSupports("shovey.island.shown"))
-    // Copied before the next host call can reuse the reply.
-    unlock_text: [128]u8
-    unlock := ""
-    if island_enabled && !owned && CopyCString(AppServiceHost("arcade.navigation", "island-unlock"), unlock_text[:]) {
-        unlock = TextUntilNul(unlock_text[:])
-    }
-    items[1] = Carousel.CarouselItem.{.label = AppLocaleHost("shovey_island_title"),
-        .portrait = "assets/shovey/title/shovey-island-portrait.jpg",
-        .landscape = "assets/shovey/title/shovey-island-landscape.jpg", .logo = "assets/shovey/title/shovey-island-logo.png",
-        .action = ifx unlock != "" then unlock else ifx shown then AppLocaleHost("shovey_play") else AppLocaleHost("shovey_island_unlock"),
-        .action_ribbon = ifx island_enabled && !owned then AppServiceHost("arcade.navigation", "island-offer") else ""}
-    editor := Carousel.CarouselItem.{.label = AppLocaleHost("shovey_editor"),
-        .portrait = "assets/shovey/title/shovey-editor-portrait.jpg",
-        .landscape = "assets/shovey/title/shovey-editor-landscape.jpg", .logo = "assets/shovey/title/shovey-editor-logo.png",
-        .action = AppLocaleHost("shovey_open"), .disabled = !ClassicEditorAvailable()}
-    count: s64 = 3
-    if !island_enabled { items[1] = editor; count = 2 }
-    else { items[2] = editor }
-    selected := TitleCarousel(frame.session,bounds,frame.now,AppKeyHost(),items[:count])
-    if map_requested { prepared = false; return true }
-    Shop.Pump(frame.now, today)
-    // Why a press did not unlock Island, briefly, above its action.
-    if island_enabled && !owned && state.selected == 1 {
-        notice_text: [192]u8
-        if CopyCString(AppServiceHost("arcade.navigation", "island-notice"), notice_text[:]) && notice_text[0] != 0 {
-            TitleUI.IslandNotice(frame.session, bounds, TextUntilNul(notice_text[:]))
-        }
-    }
-    digits: [24]u8
-    avatar := ifx AppSupports("entity.profile.picture") then Shop.SkinPath() else ""
-    labels := TitleUI.CoverLabels.{.shop = AppLocaleHost("shovey_shop_shop"), .chest = AppLocaleHost("shovey_shop_chest"),
-        .book = AppLocaleHost("shovey_book"), .coins = AppLocaleHost("shovey_shop_coins"), .dew = AppLocaleHost("shovey_shop_dew"),
-        .profile = AppLocaleHost("shovey_shop_profile"), .leaderboard = AppLocaleHost("shovey_shop_leaderboard")}
-    input := TitleUI.CoverControls(frame.session, bounds, labels, Shop.SignedIn(), Shop.ChestReady(today), frame.now,
-        FormatInteger(cast(s64)Wallet.ShopCoins(), digits[:]), Shop.DewText(), avatar, cast(u64)(50204 + Shop.Skin()))
-    if input.shop { Shop.Open(1) }
-    if input.chest { Shop.Open(2) }
-    if input.book { Book.BookOpen() }
-    if input.profile { unused AppServiceHost("entity.profile", "open") }
-    if input.leaderboard { unused AppServiceHost("entity.profile", "leaderboard") }
-    if selected == 0 { prepared = false; map_requested = false; return true }
-    if selected == count - 1 { unused OpenClassicEditor() }
-    else if island_enabled && selected == 1 {
-        unused AppServiceHost("arcade.navigation", "island")
-    }
-    return false
+    for byte: FormatInteger(cast(s64)home_level, level_digits[:]) { level_text[length] = byte; length += 1 }
+    return TextView(level_text[:length])
+}
+
+Frame :: (today: s64) -> bool {
+    return TitleUI.Frame(ReadAppUiHost(), today)
 }

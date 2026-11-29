@@ -28,24 +28,35 @@ TestOfficial :: (number: s32, retired: string) {
     progress := ShoveyProgress.{.unlocked = number + 1}
     progress.completed[number - 1] = true
     progress.completed[12] = true
-    saved := ShoveyCampaignSave(*progress, *game)
     // Save's board fingerprint must be the old board, as in the old player.
     mark: u64 = 2166136261
     for byte: retired { mark = ((mark ^ cast(u64)byte) * 16777619) & 4294967295 }
     bytes: [3500]u8
-    for at: cast(s32)0..cast(s32)saved.count - 1 { bytes[at] = saved[at] }
+    saved_length: s64
+    {
+        saved := ShoveyCampaignSave(*progress, *game)
+        saved_length = saved.count
+        for at: cast(s32)0..cast(s32)saved_length - 1 { bytes[at] = saved[at] }
+    }
     alphabet := "0123456789abcdef"
-    for digit: cast(s32)0..7 { bytes[saved.count - 8 + digit] = alphabet[cast(s32)((mark >> cast(u64)((7 - digit) * 4)) & 15)] }
+    for digit: cast(s32)0..7 { bytes[saved_length - 8 + digit] = alphabet[cast(s32)((mark >> cast(u64)((7 - digit) * 4)) & 15)] }
     restored: ShoveyGame
     earned: ShoveyProgress
-    unused Check(ShoveyCampaignRestore(*earned, *restored, TextView(bytes[:saved.count])), "old saved campaign restores")
+    unused Check(ShoveyCampaignRestore(*earned, *restored, TextView(bytes[:saved_length])), "old saved campaign restores")
     unused Check(earned.unlocked == number + 1 && earned.completed[number - 1] && earned.completed[12], "completion and unlock preserved")
     expected: ShoveyGame
     unused ShoveyLoadData(*expected, number, current)
-    expected_save := ShoveySave(*expected)
     expected_bytes: [2432]u8
-    for at: cast(s32)0..cast(s32)expected_save.count - 1 { expected_bytes[at] = expected_save[at] }
-    unused Check(ShoveySave(*restored) == TextView(expected_bytes[:expected_save.count]), "old position reopens redesigned board")
+    expected_length: s64
+    {
+        expected_save := ShoveySave(*expected)
+        expected_length = expected_save.count
+        for at: cast(s32)0..cast(s32)expected_length - 1 { expected_bytes[at] = expected_save[at] }
+    }
+    {
+        restored_position := ShoveySave(*restored)
+        unused Check(restored_position == TextView(expected_bytes[:expected_length]), "old position reopens redesigned board")
+    }
     unused Check(ShoveyLevelBoard(number) == current, "stale official cache resolves to redesign")
     unused Check(ShoveyLevelBoard(96) != current, "other levels not remapped")
     // A one-cell custom revision is never recognized as the official board.
@@ -64,16 +75,21 @@ TestOfficial :: (number: s32, retired: string) {
     unused Check(ShoveyLoad(*custom_game, number), "current live board loads")
     Install(number, TextView(custom[:]))
     unused Check(ShoveyLoad(*custom_game, number), "custom live board loads")
-    custom_position := ShoveySave(*custom_game)
     custom_bytes: [2432]u8
-    for at: cast(s32)0..cast(s32)custom_position.count - 1 { custom_bytes[at] = custom_position[at] }
+    custom_length: s64
+    {
+        custom_position := ShoveySave(*custom_game)
+        custom_length = custom_position.count
+        for at: cast(s32)0..cast(s32)custom_length - 1 { custom_bytes[at] = custom_position[at] }
+    }
     custom_save := ShoveyCampaignSave(*progress, *custom_game)
     custom_restored: ShoveyGame
     custom_progress: ShoveyProgress
     unused Check(ShoveyCampaignRestore(*custom_progress, *custom_restored, custom_save), "custom saved campaign restores")
     unused Check(custom_progress.unlocked == number + 1 && custom_progress.completed[number - 1] && custom_progress.completed[12], "custom progress preserved")
     unused Check(ShoveyLevelBoard(number) == TextView(custom[:]), "custom cache preserved after restore")
-    unused Check(ShoveySave(*custom_restored) == TextView(custom_bytes[:custom_position.count]), "custom position preserved after restore")
+    restored_position := ShoveySave(*custom_restored)
+    unused Check(restored_position == TextView(custom_bytes[:custom_length]), "custom position preserved after restore")
     shovey_live_count = 0
 }
 

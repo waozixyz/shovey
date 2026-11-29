@@ -8,7 +8,8 @@ toolchain=${DAILY_CHEST_TEST_TOOLCHAIN:-$(./scripts/ziran.sh pkg path ziran "$@"
 work="$root/work/daily-chest-test"
 git check-ignore -q "$work"
 mkdir -p "$work"
-env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root" \
+env -u DISPLAY -u WAYLAND_DISPLAY "$toolchain/build/bin/ziran" bundle --project "$@" --root "$root/src" \
+    --module-path "$root/tests" \
     --bind controls:AppServiceHost=daily_chest_behavior:FakeService \
     --bind controls:AppRecordHost=daily_chest_behavior:FakeRecord \
     --bind controls:SaveAppRecordHost=daily_chest_behavior:FakeSave \
