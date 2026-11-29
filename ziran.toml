@@ -14,7 +14,7 @@ ref = "dc5c98840db3def15826013f4cf8ac030c2a556e"
 
 [dependencies.apps]
 git = "https://git.waozi.xyz/waozi/apps.git"
-ref = "5049777c5a9fd99f8a96459f1b364718c251ed08"
+ref = "9907ed0e0020b22cb4de8e7e4fd7b90abe49600f"
 
 [dependencies.mingcute]
 git = "https://github.com/kryonlabs/mingcute.git"
@@ -26,7 +26,7 @@ rules = "src/rules.zi"
 
 [dependencies.entity]
 git = "https://git.waozi.xyz/waozi/entity.git"
-ref = "dfca3f609edcbc1a4b2bfe7841b348255ce5481c"
+ref = "c7ee6cdf820cdf0ce11c5cd5f347ef79aaf2d9c6"
 
 [dependencies.crypto]
 git = "https://github.com/ziranlang/crypto.git"
