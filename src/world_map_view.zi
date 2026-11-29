@@ -9,6 +9,7 @@ WorldMapUI :: #import "world_map_ui";
 Image :: #import "kryon/image";
 
 Shape :: #import "kryon/shape";
+UiShape :: #import "kryon/tsx/shape";
 
 Scroll :: #import "kryon/scroll";
 
@@ -51,7 +52,8 @@ WorldMapViewCameraViewport :: (props: WorldMapViewProps, viewport: Rectangle) ->
 // zoom. Otherwise a reverse notch cannot retrace a forward notch across areas
 // with different spacing limits. Rail movement itself still uses screen units.
 WorldMapViewWheelDistance :: (width: float32, notches: float32) -> float32 {
-    return notches * 90.0 * Layout.WorldMapScale(width) / WorldMapViewAuthoredScale
+    scale := Layout.WorldMapScale(width)
+    return notches * 90.0 * scale / WorldMapViewAuthoredScale
 }
 
 WorldMapViewFlag :: (values: []bool, place: s32) -> bool {
@@ -76,16 +78,16 @@ WorldMapViewAvatarBounds :: (center: Vector2) -> Rectangle {
 // The current circle's gold ring and glow stop here, clear of neighbours.
 WorldMapViewHighlightRadius :: 31.0;
 WorldMapViewCurrentHighlight :: (session: Session, center: Vector2) {
-    unused Shape.Ring(session, Shape.RingProps.{.key = cast(u64)66001, .center = center, .inner_radius = 28.5,
-        .outer_radius = WorldMapViewHighlightRadius, .start_angle = 0.0, .end_angle = 360.0, .color = Color.{255, 222, 110, 72}})
-    unused Shape.Ring(session, Shape.RingProps.{.key = cast(u64)66002, .center = center, .inner_radius = 25.5,
-        .outer_radius = 28.5, .start_angle = 0.0, .end_angle = 360.0, .color = Color.{244, 196, 58, 255}})
+    unused WorldMapUI.HighlightRing(session, cast(u64)66001, center, 28.5, WorldMapViewHighlightRadius,
+        0.0, 360.0, Color.{255, 222, 110, 72})
+    unused WorldMapUI.HighlightRing(session, cast(u64)66002, center, 25.5, 28.5,
+        0.0, 360.0, Color.{244, 196, 58, 255})
 }
 WorldMapViewAvatar :: (session: Session, center: Vector2) {
-    unused Shape.Circle(session, Shape.CircleProps.{.key = cast(u64)66003, .center = Vector2.{center.x, center.y + 4.5},
-        .radius = 19.5, .fill = Color.{40, 60, 30, 60}})
-    unused Shape.Circle(session, Shape.CircleProps.{.key = cast(u64)66004, .center = Vector2.{center.x, center.y + 4.5},
-        .radius = 17.0, .fill = Color.{40, 60, 30, 84}})
+    unused UiShape.Circle(.{.session = session, .props = Shape.CircleProps.{.key = cast(u64)66003, .center = Vector2.{center.x, center.y + 4.5},
+        .radius = 19.5, .fill = Color.{40, 60, 30, 60}}})
+    unused UiShape.Circle(.{.session = session, .props = Shape.CircleProps.{.key = cast(u64)66004, .center = Vector2.{center.x, center.y + 4.5},
+        .radius = 17.0, .fill = Color.{40, 60, 30, 84}}})
     unused ModernImage(session, Image.Props.{.key = cast(u64)64999, .bounds = WorldMapViewAvatarBounds(center),
         .asset_path = "assets/shovey/world-map/shovey-avatar.png", .alt_text = "Shovey", .fit = Image.ImageFit.ImageFitContain, .smooth = true})
 }

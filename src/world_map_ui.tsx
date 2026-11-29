@@ -1,13 +1,20 @@
 import { Session } from "kryon/session";
 import { Rectangle, Vector2 } from "kryon/geometry";
-import { ColorFromPacked } from "kryon/drawing_props";
-import { Circle } from "kryon/shape";
+import { Color, ColorFromPacked } from "kryon/drawing_props";
+import { Circle, Ring } from "kryon/tsx/shape";
 import { Box } from "kryon/tsx/box";
 import { Button } from "kryon/tsx/button";
 import { SvgIcon } from "kryon/tsx/svg_icon";
 
 export function Backdrop(session: Session, area: Rectangle): void {
     <Box session={session} props={{key: u64(59999), bounds: area, fill: ColorFromPacked(u32(0x619d41ff))}}/>;
+}
+
+
+export function HighlightRing(session: Session, key: u64, center: Vector2, inner_radius: float32,
+    outer_radius: float32, start_angle: float32, end_angle: float32, color: Color): void {
+    <Ring session={session} props={{key: key, center: center, inner_radius: inner_radius,
+        outer_radius: outer_radius, start_angle: start_angle, end_angle: end_angle, color: color}}/>;
 }
 
 export function NodeButton(session: Session, place: s32, bounds: Rectangle, label: string, status: string,
@@ -19,10 +26,10 @@ export function NodeButton(session: Session, place: s32, bounds: Rectangle, labe
 
 export function NodeMarker(session: Session, place: s32, center: Vector2, radius: float32, available: boolean,
     completed: boolean, earned: s32, replay: boolean, focused: boolean): void {
-    Circle(session, {key: u64(s32(900000) + place), center: center, radius: radius,
-        fill: ColorFromPacked(u32(0x304c2eff))});
-    Circle(session, {key: u64(s32(920000) + place), center: center, radius: 23.5,
-        fill: ColorFromPacked(completed ? u32(0xf7df81ff) : available ? u32(0x75deafff) : u32(0x4f5b67ff))});
+    <Circle session={session} props={{key: u64(s32(900000) + place), center: center, radius: radius,
+        fill: ColorFromPacked(u32(0x304c2eff))}}/>;
+    <Circle session={session} props={{key: u64(s32(920000) + place), center: center, radius: 23.5,
+        fill: ColorFromPacked(completed ? u32(0xf7df81ff) : available ? u32(0x75deafff) : u32(0x4f5b67ff))}}/>;
     if (completed) {
         // Older completion records carry a completion star without a performance rating.
         const count = earned > s32(0) ? s32(3) : s32(1);
@@ -43,7 +50,7 @@ export function NodeMarker(session: Session, place: s32, center: Vector2, radius
     }
     if (replay) {
         const offset = focused ? float32(18.5) : float32(14);
-        Circle(session, {key: u64(s32(43000) + place), center: {x: center.x + offset, y: center.y - offset},
-            radius: focused ? float32(3.5) : float32(3), fill: ColorFromPacked(u32(0xffe296ff))});
+        <Circle session={session} props={{key: u64(s32(43000) + place), center: {x: center.x + offset, y: center.y - offset},
+            radius: focused ? float32(3.5) : float32(3), fill: ColorFromPacked(u32(0xffe296ff))}}/>;
     }
 }

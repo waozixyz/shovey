@@ -7,6 +7,7 @@ UiDirectionPad :: #import "kryon/tsx/direction_pad";
 UiPress :: #import "kryon/tsx/press";
 UiSvgIcon :: #import "kryon/tsx/svg_icon";
 UiText :: #import "kryon/tsx/text";
+UiJoystick :: #import "kryon/tsx/joystick";
 #import, file "sprite_atlas.zi";
 #import, file "game_ui.zi";
 #import "session"
@@ -1712,15 +1713,15 @@ ShoveyFrame :: () {
     step: s32 = -1
     if !pad_mode {
         play := Rectangle.{0.0, top + 52.0, width, bottom - top - 52.0}
-        gesture := SwipeArea(frame.session, SwipeAreaProps.{.key = cast(u64)31000, .id = 31000, .bounds = play,
-                .label = AppLocaleHost("shovey_controls"), .now = frame.now, .min_distance = grid.cell * 0.6, .repeat_seconds = 0.16, .secondary_tap = true, .disabled = disabled})
+        gesture := UiJoystick.SwipeArea(.{.session = frame.session, .props = SwipeAreaProps.{.key = cast(u64)31000, .id = 31000, .bounds = play,
+                .label = AppLocaleHost("shovey_controls"), .now = frame.now, .min_distance = grid.cell * 0.6, .repeat_seconds = 0.16, .secondary_tap = true, .disabled = disabled}})
         step = BoardEngineDirection(gesture.swiped, landscape)
         if gesture.down && !disabled {
             feedback_size := grid.cell * 1.1
             if feedback_size < 44.0 { feedback_size = 44.0 }
             if feedback_size > 72.0 { feedback_size = 72.0 }
-            SwipeFeedback(frame.session, SwipeFeedbackProps.{.key = cast(u64)20070,
-                    .gesture = gesture, .size = feedback_size})
+            UiJoystick.SwipeFeedback(.{.session = frame.session, .props = SwipeFeedbackProps.{.key = cast(u64)20070,
+                    .gesture = gesture, .size = feedback_size}})
         }
         if gesture.tapped || gesture.held {
             cell := TileMap.TileMapCellAt(grid, gesture.x, gesture.y)

@@ -7,6 +7,7 @@ UiButton :: #import "kryon/tsx/button";
 UiTextField :: #import "kryon/tsx/text_field";
 UiPress :: #import "kryon/tsx/press";
 UiText :: #import "kryon/tsx/text";
+UiJoystick :: #import "kryon/tsx/joystick";
 #import, file "../sprite_atlas.zi";
 // The Shovey Editor's screens: a blank board first, then load one of your
 // own levels, paint boards, play them with the real engines and
@@ -1120,8 +1121,8 @@ EditorPlay :: (width: float32, top: float32, bottom: float32) {
     disabled := won || lost
     // Swipe on the board to step, or tap a cell to step towards it; hold
     // either to keep walking.
-    gesture := SwipeArea(editor_frame.session, SwipeAreaProps.{.key = cast(u64)405, .id = 405, .bounds = grid.board,
-            .label = EditorText("editor_controls"), .now = editor_frame.now, .min_distance = grid.cell * 0.6, .repeat_seconds = 0.16, .secondary_tap = true, .disabled = disabled})
+    gesture := UiJoystick.SwipeArea(.{.session = editor_frame.session, .props = SwipeAreaProps.{.key = cast(u64)405, .id = 405, .bounds = grid.board,
+            .label = EditorText("editor_controls"), .now = editor_frame.now, .min_distance = grid.cell * 0.6, .repeat_seconds = 0.16, .secondary_tap = true, .disabled = disabled}})
     step := BoardEngineDirection(gesture.swiped, landscape)
     player := editor_play.classic.player
     if gesture.tapped || gesture.held {

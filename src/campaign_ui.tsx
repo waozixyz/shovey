@@ -2,7 +2,7 @@ import { Session } from "kryon/session";
 import { Rectangle } from "kryon/geometry";
 import { Color, ColorFromPacked } from "kryon/drawing_props";
 import { ButtonEmphasis, ButtonTone } from "kryon/control_props";
-import { Circle } from "kryon/shape";
+import { Circle } from "kryon/tsx/shape";
 import { ImageFit } from "kryon/image";
 import { TextAlign } from "kryon/text_align";
 import { Wrap } from "kryon/text";
@@ -53,8 +53,8 @@ export function LevelFooter(session: Session, bounds: Rectangle, previewHeight: 
             emphasis: ButtonEmphasis.ButtonEmphasisGhost}}/>;
     }
     if (replay) {
-        Circle(session, {key: u64(s32(43000) + number), center: {x: bounds.x + bounds.width - 13.0, y: bounds.y + 13.0},
-            radius: 4.0, fill: ColorFromPacked(u32(0xffe296ff))});
+        <Circle session={session} props={{key: u64(s32(43000) + number), center: {x: bounds.x + bounds.width - 13.0, y: bounds.y + 13.0},
+            radius: 4.0, fill: ColorFromPacked(u32(0xffe296ff))}}/>;
     }
 }
 

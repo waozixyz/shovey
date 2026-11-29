@@ -10,11 +10,11 @@ ref = "bbaac5e493973e616e90f1f7ac84dfeb32134194"
 
 [dependencies.kryon]
 git = "https://git.waozi.xyz/kryonlabs/kryon.git"
-ref = "258150772d7d55f07140e4d5676adeebbc258d8c"
+ref = "18a629debbe88e8b114651c10a4c25bf3fb0b0f8"
 
 [dependencies.apps]
 git = "https://git.waozi.xyz/waozi/apps.git"
-ref = "26f807b3405e981aa0cbdc654c55db6dfdf8b83d"
+ref = "ba26735ff6fbdd2c8613c44a6afb0bb03abd856d"
 
 [dependencies.mingcute]
 git = "https://github.com/kryonlabs/mingcute.git"
@@ -26,7 +26,7 @@ rules = "src/rules.zi"
 
 [dependencies.entity]
 git = "https://git.waozi.xyz/waozi/entity.git"
-ref = "72f59a88c630265fde1a59fe5534081bac949a2d"
+ref = "e4a71fb2a4e7bf312581b39fbd4518b83a7e3f8f"
 
 [dependencies.crypto]
 git = "https://github.com/ziranlang/crypto.git"

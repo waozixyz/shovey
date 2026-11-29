@@ -2,6 +2,7 @@
 TitleUI :: #import "title_ui";
 Carousel :: #import "kryon/carousel";
 Joystick :: #import "kryon/joystick";
+UiJoystick :: #import "kryon/tsx/joystick";
 #import "kryon/session"
 #import "kryon/geometry"
 #import "kryon/app_context"
@@ -35,8 +36,8 @@ Back :: () -> bool {
 // Shovey's cover controls, with the shared carousel's swipe, wheel and slide behavior.
 TitleCarousel :: (session: Session, bounds: Rectangle, now: float64, key: s32, items: []Carousel.CarouselItem) -> s32 {
     count := cast(s32)items.count
-    gesture := Joystick.SwipeArea(session, Joystick.SwipeAreaProps.{.key = 50000, .bounds = bounds,
-        .label = "Shovey", .now = now, .min_distance = 48.0})
+    gesture := UiJoystick.SwipeArea(.{.session = session, .props = Joystick.SwipeAreaProps.{.key = 50000, .bounds = bounds,
+        .label = "Shovey", .now = now, .min_distance = 48.0}})
     delta: s32
     if gesture.swiped == 0 || key == 262 { delta = 1 }
     if gesture.swiped == 2 || key == 263 { delta = -1 }
