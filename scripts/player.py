@@ -352,7 +352,7 @@ def build_games(apps):
 
 # Full-resolution title covers and small library previews.
 
-PREVIEW_LONGEST, COVER_LONGEST, LOGO_LONGEST, COVER_QUALITY = 480, 3072, 1200, 94
+PREVIEW_LONGEST, COVER_LONGEST, LOGO_LONGEST, COVER_QUALITY = 480, 1600, 1200, 94
 
 
 def cover_art(apps):

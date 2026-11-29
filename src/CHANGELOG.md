@@ -4,6 +4,7 @@
 
 - Show the completion coin reward inside the level-complete modal.
 - Steer with the physical WASD keys on every keyboard layout.
+- Right-size the cover art and cap oversized decoded pictures to cut resident memory.
 - Build on the shared Apps controller that accepts declared host interface floors.
 - Use the current typed Kryon surface and the matching Apps and Entity packages.
 
