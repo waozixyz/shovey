@@ -373,7 +373,9 @@ Sprite :: (key: u64, index: s32, bounds: Rectangle, label: string) {
 reported_levels: s32 = -1;
 
 coin_pending: CompletionCoins.CompletionCoinPending;
-coin_celebrate_at: float64 = -10.0;
+// The level whose first clear paid coins for this owner, so the result
+// modal can show the reward until the board changes.
+coin_reward_level: s32;
 
 // Cache results while the selector is open: hashes/storage reads happen once
 // per visible place, not on every map frame. Account changes clear the cache.
@@ -443,13 +445,16 @@ LevelResultScreen :: (width: float32, top: float32, bottom: float32, key: s32) -
     action := GameResult(frame.session,width,top,bottom,BuilderFinish(title),result.stars,result.score,game.moves,
         AppLocaleHost("shovey_levels"),AppLocaleHost("shovey_result_score"),AppLocaleHost("shovey_result_moves"),
         AppLocaleHost("shovey_next"),AppLocaleHost("shovey_save_failed"),save_failed,coin_pending.active,
-        false,AppLocaleHost("shovey_result_tap"),frame.now,key)
+        false,AppLocaleHost("shovey_result_tap"),frame.now,key,
+        ifx coin_reward_level == game.level then AppLocaleHost("shovey_completion_coins") else "",
+        "assets/shovey/shop/coins.png")
     if action == 1 { OpenLevels() }
     if action == 2 { result_dismissed = game.level; if game.level < ShoveyLevelCount() { ContinueGame() } }
     return true
 }
 
 Remember :: () {
+    coin_reward_level = 0
     RememberLevelResult()
     // A secret level is never saved: the game reopens on the last level.
     if ShoveySecret(game.level) { return }
@@ -462,7 +467,7 @@ Remember :: () {
         awarded := CompletionCoins.CompletionCoinFinish(*coin_pending)
         if awarded < 0 { save_failed = true; return }
         if awarded > 0 && SharedProgressOwner(null) == TextUntilNul(coin_pending.owner[:]) {
-            coin_celebrate_at = frame.now
+            coin_reward_level = game.level
             if !SoundMuted() { unused AppSoundHost("assets/shovey/sounds/pickup.wav") }
         }
     }
@@ -1431,7 +1436,7 @@ ShoveyFrame :: () {
     if !help_open && (!last_won || ending_at > 0.0) { RewardOffer(REWARD_CAMPAIGN) }
     RewardsPump(frame.now)
     shared_change := ifx coin_pending.active then 0 else SharedProgressPump(*shared_progress, frame.now, ShoveySecret(game.level) || (game.moves > 0 && !game.won))
-    if shared_change == 2 { coin_celebrate_at = -10.0; loaded = false; shared_account_changed = true; return }
+    if shared_change == 2 { coin_reward_level = 0; loaded = false; shared_account_changed = true; return }
     // Hydration may finish while an untouched board is idle. Bind that fresh
     // attempt to the cached owner; active attempts retain their original owner.
     if game.moves == 0 && completion_path.actions_count == 0 && !game.won && !game.lost &&
@@ -1690,15 +1695,6 @@ ShoveyFrame :: () {
                 .bounds = Rectangle.{width / 2.0 - 20.0, status_y - 8.0, 40.0, 40.0},
                 .label = status, .icon_shape = status_icon, .icon_only = true,
                 .disabled = true, .fit_content = true, .emphasis = ButtonEmphasis.ButtonEmphasisGhost}})
-    }
-    coin_age := frame.now - coin_celebrate_at
-    if coin_age >= 0.0 && coin_age < 1.8 {
-        rise := cast(float32)coin_age * 18.0
-        toast_width := ifx width < 432.0 then width - 32.0 else 400.0
-        toast_x := (width - toast_width) / 2.0
-        ModernImage(frame.session, Image.Props.{.key = 20801, .asset_path = "assets/shovey/shop/coins.png",
-            .alt_text = AppLocaleHost("shovey_shop_coins"), .bounds = Rectangle.{toast_x, top + 76.0 - rise, 40.0, 40.0}, .fit = Image.ImageFit.ImageFitContain})
-        Caption(20802, Rectangle.{toast_x + 44.0, top + 64.0 - rise, toast_width - 44.0, 64.0}, AppLocaleHost("shovey_completion_coins"), 20, true)
     }
     if save_failed { Caption(20019, Rectangle.{16.0, bottom - 28.0, width - 32.0, 24.0}, AppLocaleHost("shovey_save_failed"), 14, true) }
     if choosing {

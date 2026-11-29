@@ -61,7 +61,7 @@ export function Toolbar(session: Session, width: float32, top: float32, ids: Nat
 export function Result(session: Session, width: float32, top: float32, bottom: float32,
     title: string, stars: string, score: string, moves: string, levelsLabel: string, levelsArt: string,
     continueLabel: string, saveLabel: string, savingFailed: boolean, continueDisabled: boolean,
-    tapPanel: boolean, now: float64, key: s32): s32 {
+    tapPanel: boolean, now: float64, key: s32, rewardText: string = "", rewardArt: string = ""): s32 {
     const middle = (top + bottom) / 2.0;
     const area: Rectangle = {x: 0.0, y: top, width: width, height: bottom - top};
     <Box session={session} props={{key: u64(20900), bounds: area,
@@ -82,11 +82,20 @@ export function Result(session: Session, width: float32, top: float32, bottom: f
         bounds: {x: 16.0, y: middle - 64.0, width: width - 32.0, height: 56.0},
         align: TextAlign.TextAlignCenter, vertical_align: TextAlign.TextAlignCenter}}/>;
     <Text session={session} props={{key: u64(20903), text: score, size: s32(22),
-        bounds: {x: 16.0, y: middle + 4.0, width: width - 32.0, height: 36.0},
+        bounds: {x: 16.0, y: middle, width: width - 32.0, height: 32.0},
         align: TextAlign.TextAlignCenter, vertical_align: TextAlign.TextAlignCenter}}/>;
     <Text session={session} props={{key: u64(20904), text: moves, size: s32(18),
-        bounds: {x: 16.0, y: middle + 44.0, width: width - 32.0, height: 32.0},
+        bounds: {x: 16.0, y: middle + 34.0, width: width - 32.0, height: 28.0},
         align: TextAlign.TextAlignCenter, vertical_align: TextAlign.TextAlignCenter}}/>;
+    if (rewardText !== "") {
+        // The first-clear reward, next to its amount, above the buttons.
+        <Image session={session} props={{key: u64(20912), bounds: {x: width / 2.0 - 30.0, y: middle + 64.0,
+            width: 24.0, height: 30.0}, asset_path: rewardArt, alt_text: rewardText,
+            fit: ImageFit.ImageFitContain}}/>;
+        <Text session={session} props={{key: u64(20913), text: rewardText, size: s32(18),
+            bounds: {x: width / 2.0 - 2.0, y: middle + 64.0, width: 44.0, height: 30.0},
+            align: TextAlign.TextAlignStart, vertical_align: TextAlign.TextAlignCenter}}/>;
+    }
     const next: Rectangle = {x: width / 2.0 - 100.0, y: middle + 100.0, width: 200.0,
         height: tapPanel ? float32(52) : float32(48)};
     const pressed = tapPanel ? ShoveyAction(session, s32(20909), next, continueLabel, true, continueDisabled, "") :

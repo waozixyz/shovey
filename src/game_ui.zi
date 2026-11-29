@@ -26,7 +26,8 @@ GameHeaderControl :: (session: Session, id: s32, bounds: Rectangle, label: strin
 GameResult :: (session: Session, width: float32, top: float32, bottom: float32, title: string,
     stars_count: s32, score_value: s32, moves_count: s32, levels_label: string, score_label: string,
     moves_label: string, continue_label: string, save_label: string, saving_failed: bool, continue_disabled: bool = false,
-    island_art: bool = false, tap_hint: string = "", now: float64 = 0.0, key: s32 = 0) -> s32 {
+    island_art: bool = false, tap_hint: string = "", now: float64 = 0.0, key: s32 = 0,
+    reward_text: string = "", reward_art: string = "") -> s32 {
     stars := ifx stars_count == 3 then "★ ★ ★" else ifx stars_count == 2 then "★ ★ ☆" else ifx stars_count == 1 then "★ ☆ ☆" else "☆ ☆ ☆"
     score: Vec(u8)
     BuilderPrint(*score, "%: % / 1000", score_label, score_value)
@@ -34,7 +35,7 @@ GameResult :: (session: Session, width: float32, top: float32, bottom: float32, 
     BuilderPrint(*moves, "%: %", moves_label, moves_count)
     return GameControlsUI.Result(session, width, top, bottom, title, stars, BuilderFinish(score), BuilderFinish(moves),
         levels_label, GameControlArt(ICON_LEVELS, island_art), continue_label, save_label, saving_failed,
-        continue_disabled, tap_hint != "", now, key)
+        continue_disabled, tap_hint != "", now, key, reward_text, reward_art)
 }
 
 GameToolbar :: (session: Session, width: float32, top: float32, ids: []s32, labels: []string,
