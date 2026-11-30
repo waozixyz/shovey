@@ -11,7 +11,8 @@
 - Steer with the physical WASD keys on every keyboard layout.
 - Right-size the cover art and cap oversized decoded pictures to cut resident memory.
 - Build on the shared Apps controller that accepts declared host interface floors.
-- Use the current typed Kryon surface and the matching Apps and Entity packages.
+- Share Ziran 52aa4063 and Kryon 5a08a314 with the native player, TSX screens
+  and matching Apps and Entity packages.
 
 - Require host interface 50 for portable packages built in Ziran program format 29.
 - Keep the compiled private Island package and its host requirement in sync with the same executable format.
