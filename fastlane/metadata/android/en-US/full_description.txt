@@ -6,6 +6,12 @@ Play the Classic campaign with swipe controls, an on-screen movement pad or a ke
 
 Make your own boards in the integrated level editor. Paint the ground, objects and decorations, undo a stroke and play your puzzle with the same rules as the campaign. Drafts save as you edit.
 
-Play locally without an account. Optional Profile and node services are available separately. No advertising or analytics SDK is included.
+Play the Classic campaign and use the level editor without paying or creating an account. Optional online Profile services include Dew, an account-based virtual currency for optional shop purchases such as skins and coin packs. In the F-Droid edition, Dew can be purchased with Monero at https://dew.waozi.xyz.
+
+The optional referral program rewards referrers with 5% in Dew on their referred users' paid purchases. Neither buying Dew nor participating in referrals is required to play.
+
+Source for the optional services is public: https://github.com/waozixyz/dew (payment page) and https://github.com/ziranlang/mesh (account and payment backend).
+
+No ads are displayed, and no advertising or analytics SDK is included.
 
 Shovey is free and open source, made by Waozi.

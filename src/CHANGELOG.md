@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Explain optional Dew purchases and referral rewards in the F-Droid listing.
+
 - Author the player, game pages, overlays, shop and developer editor in TSX;
   keep game rules, drawing and persistent state in native Ziran modules.
 - Rebuild Android from the locked mixed-source graph and track TSX imports

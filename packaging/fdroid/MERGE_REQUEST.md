@@ -16,6 +16,25 @@ Shovey is a local puzzle game: push colored balls into matching pits, move crate
 
 The author is building a free puzzle adventure with interacting terrain, objects, animals and an editor that tests boards with the game’s own rules. It uses the open-source Ziran compiler and Kryon UI, sharing portable game bundles across standalone and hosted versions.
 
+## Optional paid currency and referrals
+
+The Classic campaign and level editor are playable without payment or an
+account. Optional Profile services include Dew, an account-based virtual
+currency for optional shop purchases such as skins and coin packs. The F-Droid
+edition offers Dew purchases with Monero at https://dew.waozi.xyz.
+
+The app displays no ads and includes no advertising or analytics SDK. The
+Profile's optional referral page describes our own referral program: referrers
+receive 5% in Dew on referred users' paid purchases. Buying Dew and participating
+in referrals are optional. Both are disclosed in the upstream Fastlane listing.
+Charging for Dew does not change Shovey's BSD-3-Clause license.
+
+The optional service's source is public too: the [Dew payment
+page](https://github.com/waozixyz/dew) and [Mesh account and payment
+backend](https://github.com/ziranlang/mesh). Profile supports choosing a node;
+the default is https://api.waozi.xyz. Payment alone is not a reason to label a
+service proprietary.
+
 ## Checklist
 
 ### Policy
