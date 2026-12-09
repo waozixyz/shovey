@@ -1,5 +1,6 @@
 local theme = require("./shovey_theme")
 local text = require("./locales").text
+local chest = require("./daily_chest")
 local title = {}
 local covers = { "shovey", "shovey-editor" }
 local shopArt = "assets/shovey/shop/"
@@ -37,6 +38,19 @@ local function arrow(view, x, y, right)
   theme.hit(view, x, y, 48, 48, function() title.select(view, right and 1 or -1) end)
 end
 
+local function levelsButton(view, x, y)
+  theme.box(x, y, 64, 64, 0x589c3e, nil, 16)
+  theme.color(0xfffbef)
+  love.graphics.setLineWidth(2)
+  for row = 0, 1 do
+    for column = 0, 1 do
+      love.graphics.rectangle("line", x + 23 + column * 12, y + 23 + row * 12, 6, 6)
+    end
+  end
+  love.graphics.setLineWidth(1)
+  theme.hit(view, x, y, 64, 64, function() view:open("levels") end)
+end
+
 function title.draw(view)
   local width, height = view.width, view.height
   local portrait = height > width
@@ -61,7 +75,7 @@ function title.draw(view)
   local action = classic and text("shovey_level") .. " " .. view.game.level or text("shovey_open")
   theme.action(view, x, y, actionWidth, 64, action, function() title.activate(view) end, true)
   if classic then
-    theme.icon(view, x - 72, y, 64, "assets/shovey/controls/levels.png", function() view:open("levels") end, true)
+    levelsButton(view, x - 72, y)
   end
   if view.cover > 1 then
     arrow(view, 12, height / 2 - 24, false)
@@ -80,7 +94,11 @@ function title.draw(view)
   end
 
   theme.icon(view, 12, 12, 44, shopArt .. "stall.png", function() view:open("shop") end)
-  theme.icon(view, 12, 72, 44, shopArt .. "chest-closed.png", function() view:open("rewards") end)
+  local ready = chest.ready(view.chest, chest.today())
+  if ready then theme.rewardGlow(12, 72, 44, 44, view.now) end
+  local chestArt = shopArt .. (ready and "chest-open.png" or "chest-closed.png")
+  theme.icon(view, 12, 72, 44, chestArt, function() view:open("rewards") end)
+  if ready then theme.goldSparkles(12, 72, 44, 44, view.now) end
   theme.icon(view, width - 104, 12, 44, shopArt .. "book.png", function() view:open("collectibles") end)
   theme.art(shopArt .. "coins.png", 60, 14, 24, 24)
   theme.text(tostring(view.coins or 0), 88, 16, 64, 24, 15, "left")

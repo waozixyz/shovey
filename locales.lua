@@ -71,6 +71,10 @@ function locales.languages()
   return languageNames, current
 end
 
+function locales.code()
+  return languageNames[current][1]
+end
+
 function locales.text(key)
   if not translations[key] then
     local value = lookup(key)

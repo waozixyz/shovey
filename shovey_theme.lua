@@ -1,9 +1,11 @@
+local locales = require("./locales")
 local theme = {
   background = 0xf5ecd9, base = 0xfff7e5, text = 0x283b2c,
   selected = 0x3e6e46, selectedText = 0xfff8e9, border = 0xc7b692,
   danger = 0xad3932, warning = 0xb77716,
 }
 local images, fonts = {}, {}
+local localizedFonts = { ja = true, ko = true, zh = true }
 
 function theme.color(rgb, alpha)
   love.graphics.setColor(math.floor(rgb / 65536) / 255,
@@ -23,22 +25,26 @@ function theme.box(x, y, width, height, fill, border, radius, alpha)
   end
 end
 
-function theme.font(size)
-  if not fonts[size] then
-    fonts[size] = love.graphics.newFont(size)
+function theme.font(size, code)
+  code = code or locales.code()
+  local localized = localizedFonts[code]
+  local key = localized and code .. size or size
+  if not fonts[key] then
+    fonts[key] = localized and love.graphics.newFont("assets/shovey/fonts/" .. code .. ".otf", size) or
+      love.graphics.newFont(size)
   end
-  return fonts[size]
+  return fonts[key]
 end
 
-function theme.text(text, x, y, width, height, size, align, color, fit)
+function theme.text(text, x, y, width, height, size, align, color, fit, code)
   if not text or text == "" or width <= 0 or height <= 0 then
     return
   end
-  local font = theme.font(size)
+  local font = theme.font(size, code)
   if fit then
     while size > 12 and font:getWidth(text) > width do
       size = size - 1
-      font = theme.font(size)
+      font = theme.font(size, code)
     end
   end
   love.graphics.setFont(font)
@@ -99,6 +105,15 @@ function theme.action(view, x, y, width, height, label, callback, primary)
   end
 end
 
+function theme.choice(view, x, y, width, height, label, callback, selected, filled, code)
+  local fill = selected and (filled and 0x557f5c or 0xd8d8c1) or 0xd6d5bf
+  if not callback then fill = 0xeae6d1 end
+  theme.box(x, y, width, height, fill, nil, height / 2)
+  local color = selected and filled and theme.selectedText or (not callback and 0x9eb295 or nil)
+  theme.text(label, x + 8, y, width - 16, height, 16, "center", color, true, code)
+  if callback then theme.hit(view, x, y, width, height, callback) end
+end
+
 function theme.icon(view, x, y, size, path, callback, framed)
   if framed then
     theme.box(x, y + 3, size, size, 0x786c4a, nil, 13, 0.67)
@@ -118,6 +133,30 @@ function theme.header(view, height, caption, back)
     theme.icon(view, 4, 4, 44, "assets/shovey/controls/back.png", back, true)
   end
   theme.text(caption, 64, 0, view.width - 128, height, 22, "center", nil, true)
+end
+
+function theme.rewardGlow(x, y, width, height, now)
+  local pulse = 0.5 + 0.5 * math.sin(now * 1.8)
+  local size = math.min(width, height)
+  for ring = 0, 3 do
+    local grow = size * (0.05 + (3 - ring) * 0.045) * (0.85 + 0.15 * pulse)
+    theme.box(x - grow, y - grow, width + grow * 2, height + grow * 2,
+      0xffda7e, nil, size * 0.3 + grow, (13 + 12 * pulse) / 255)
+  end
+end
+
+local sparkleX, sparkleY = { 0.3, 0.58, 0.72, 0.46 }, { 0.52, 0.43, 0.58, 0.63 }
+
+function theme.goldSparkles(x, y, width, height, now)
+  local line = math.max(1, width * 0.018)
+  for point = 1, 4 do
+    local pulse = 0.5 + 0.5 * math.sin(now * 2.4 + (point - 1) * 1.7)
+    local arm = width * (0.035 + 0.025 * pulse)
+    local px, py = x + width * sparkleX[point], y + height * sparkleY[point]
+    local alpha = (95 + 160 * pulse) / 255
+    theme.box(px - arm, py - line / 2, arm * 2, line, 0xfff7b9, nil, line / 2, alpha)
+    theme.box(px - line / 2, py - arm, line, arm * 2, 0xfff7b9, nil, line / 2, alpha)
+  end
 end
 
 function theme.clip(view, x, y, width, height)

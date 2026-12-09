@@ -18,6 +18,8 @@ def public_assets():
     scenes = world_map / "scenes.json"
     yield Path("levels/approved.json")
     yield art / "pip.png"
+    for name in ("ja.otf", "ko.otf", "zh.otf", "LICENSE.txt"):
+        yield art / "fonts" / name
     yield sprites / "atlas.json"
     yield sprites / "atlas.png"
     yield sprites / "player-down.png"
@@ -29,6 +31,7 @@ def public_assets():
     for directory, extension in (("controls", "png"), ("shop", "png"), ("collectibles", "png"), ("sounds", "wav")):
         yield from (APP / art / directory).glob(f"*.{extension}")
     yield scenes
+    yield world_map / "shovey-avatar.png"
     for scene in json.loads((APP / scenes).read_text(encoding="utf-8"))["scenes"]:
         for orientation in ("portrait", "landscape"):
             path = Path(scene[orientation]["path"])

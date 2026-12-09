@@ -19,10 +19,8 @@ function settings.dismiss(view)
   view:back()
 end
 
-local function option(view, x, y, width, caption, selected, action)
-  theme.box(x, y, width, 44, selected and theme.selected or 0xffedc5, nil, 12)
-  theme.text(caption, x + 8, y, width - 16, 44, 16, "center", selected and theme.selectedText or nil, true)
-  theme.hit(view, x, y, width, 44, action)
+local function option(view, x, y, width, caption, selected, action, code)
+  theme.choice(view, x, y, width, 44, caption, action, selected, true, code)
 end
 
 local function panel(view, label)
@@ -33,7 +31,7 @@ local function panel(view, label)
   theme.hit(view, 0, 0, view.width, view.height, function(px, py)
     if px < x or px >= x + width or py < y or py >= y + height then settings.dismiss(view) end
   end)
-  theme.box(x, y, width, height, theme.background, theme.border, 18)
+  theme.box(x, y, width, height, theme.base, theme.border, 18)
   theme.text(label, x + 16, y + 4, width - 110, 48, 24, "left")
   option(view, x + width - 86, y + 6, 74, text("shovey_close"), false, function() settings.dismiss(view) end)
   return x + 16, y + 56, width - 32, y + height - 64
@@ -77,7 +75,7 @@ function settings.draw(view)
   y = y + 56
   for index, language in ipairs(names) do
     option(view, left + (index - 1) % 2 * (half + 8), y + math.floor((index - 1) / 2) * 52,
-      half, language[2], index == current, function() locales.select(index) end)
+      half, language[2], index == current, function() locales.select(index) end, language[1])
   end
   theme.unclip(view)
   view.scrollMax = math.max(0, y + view.scroll - top + math.ceil(#names / 2) * 52 - height)
