@@ -26,7 +26,8 @@ function profile.open()
   local view = entity.profileView({
     app = "shovey",
     language = locales.code(),
-    background = hex(theme.background), surface = hex(theme.base),
+    touch = love.system.getOS() == "Android",
+    background = hex(theme.base), surface = hex(0xfffcf3),
     text = hex(theme.textColor), border = hex(theme.border),
     accent = hex(theme.selected), accentText = hex(theme.selectedText),
   })
@@ -51,12 +52,21 @@ local function frame(view)
     width, height
 end
 
+-- A soft shadow lifts the window off the game, which stays as bright as it is.
+local function shadow(x, y, width, height)
+  for spread = 8, 1, -1 do
+    theme.box(x - spread, y - spread + 4, width + spread * 2, height + spread * 2, 0x000000,
+      nil, 14 + spread, 0.035)
+  end
+end
+
 function profile.draw(view)
   view.targets = {}
-  theme.box(0, 0, view.width, view.height, 0x000000, nil, nil, 128 / 255)
   local x, y, width, height = frame(view)
-  theme.box(x, y, width, height, theme.base, nil, 14)
+  shadow(x, y, width, height)
+  theme.box(x, y, width, height, theme.base, theme.border, 14)
   theme.text(text("shovey_shop_profile"), x + 48, y + 5, width - 96, 40, 22, "center", nil, true)
+  theme.box(x + 1, y + 51, width - 2, 1, theme.border)
   local closeX, closeY = x + width - 42, y + 6
   theme.box(closeX, closeY, 36, 36, 0xd6d5bf, nil, 18)
   theme.color(theme.textColor)
@@ -64,8 +74,9 @@ function profile.draw(view)
   love.graphics.line(closeX + 13, closeY + 13, closeX + 23, closeY + 23)
   love.graphics.line(closeX + 23, closeY + 13, closeX + 13, closeY + 23)
   love.graphics.setLineWidth(1)
-  theme.hit(view, closeX, closeY, 36, 36, function() view:back() end, 18, text("shovey_shop_back"))
-  ui.draw(x, y + 52, width, height - 66)
+  theme.hit(view, closeX - 4, closeY - 4, 44, 44, function() view:back() end, 22,
+    text("shovey_shop_back"))
+  ui.draw(x + 1, y + 52, width - 2, height - 66)
 end
 
 -- The window keeps the title visible without lending it the pointer,
