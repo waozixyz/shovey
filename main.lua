@@ -18,10 +18,14 @@ local collectibles = require("./collectibles")
 local book = require("./collectible_book")
 local shop = require("./shop_view")
 local hintView = require("./hint_view")
+local editor = require("./editor/editor_view")
 
 local pages = {
   title = title, play = play, levels = selector, settings = settings, map = map,
   collectibles = book, shop = shop, rewards = shop,
+  editor = { draw = editor.home }, editor_levels = { draw = editor.list },
+  editor_edit = { draw = editor.draw }, editor_test = { draw = editor.testDraw },
+  editor_export = { draw = editor.exportDraw },
   hints = { draw = function(game) play.draw(game); hintView.draw(game) end },
 }
 local view = {
@@ -47,6 +51,8 @@ function view:open(page)
     shop.open(self)
   elseif page == "hints" then
     hintView.open(self)
+  elseif page == "editor" then
+    editor.open(self)
   end
 end
 
@@ -133,6 +139,8 @@ function love.update(dt)
     play.update(view)
   elseif view.page == "hints" then
     hintView.update(view)
+  elseif view.page == "editor_test" then
+    editor.update(view)
   end
 end
 
@@ -144,6 +152,9 @@ function love.draw()
 end
 
 function love.keypressed(key)
+  if view.editor and editor.key(view, key) then
+    return
+  end
   if key == "escape" then
     if view.page == "title" then
       love.event.quit()
@@ -182,6 +193,8 @@ function love.mousepressed(x, y, button)
   view.pressed = theme.targetAt(view, x, y)
   if not view.pressed and view.page == "play" and view.grid then
     play.press(view, x, y)
+  elseif not view.pressed and (view.page == "editor_edit" or view.page == "editor_test") then
+    editor.press(view, x, y)
   end
 end
 
@@ -205,6 +218,8 @@ function love.mousereleased(x, y, button)
     target.action(x, y)
   elseif view.page == "play" then
     play.release(view, x, y)
+  elseif view.page == "editor_edit" or view.page == "editor_test" then
+    editor.release(view, x, y)
   end
 end
 
@@ -214,6 +229,8 @@ function love.mousemoved(x, y, dx, dy)
   end
   if view.page == "play" then
     play.move(view, x, y)
+  elseif (view.page == "editor_edit" or view.page == "editor_test") and editor.move(view, x, y) then
+    return
   elseif view.page == "map" and not view.pressed and
     (view.pointer.scrolled or math.abs(x - view.pointer.x) + math.abs(y - view.pointer.y) > 6) then
     view.pointer.scrolled = true
@@ -232,4 +249,8 @@ function love.wheelmoved(x, y)
   else
     view.scroll = math.max(0, math.min(view.scrollMax, view.scroll - y * 48))
   end
+end
+
+function love.textinput(value)
+  editor.textinput(view, value)
 end

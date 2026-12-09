@@ -14,21 +14,26 @@ local function catalog(index)
     return catalogs[index]
   end
   local code = languageNames[index][1]
-  local text = assert(love.filesystem.read("src/locales/" .. code .. ".txt"))
   local rows = {}
-  local start = 1
-  while start <= #text do
-    local stop = string.find(text, "\n---", start, true) or #text + 1
-    local header = string.find(text, "\n", start, true)
-    if header and header < stop and string.sub(text, start, start) == "[" then
-      local key = string.sub(text, start + 1, header - 2)
-      local value = string.sub(text, header + 1, stop - 1)
-      rows[#rows + 1] = key .. "|" .. string.gsub(value, "\n", "\\n")
+  for _, directory in ipairs({ "src/locales/", "src/editor/locales/" }) do
+    local text = assert(love.filesystem.read(directory .. code .. ".txt"))
+    local key, lines = nil, {}
+    local function commit()
+      if key then
+        while lines[#lines] == "" do table.remove(lines) end
+        rows[#rows + 1] = key .. "|" .. table.concat(lines, "\\n")
+      end
     end
-    start = stop + 5
-    while string.sub(text, start, start) == "\n" do
-      start = start + 1
+    for line in string.gmatch(text .. "\n", "([^\n]*)\n") do
+      local nextKey = string.match(line, "^%[([%w_]+)%]$")
+      if nextKey or line == "---" then
+        commit()
+        key, lines = nextKey, {}
+      elseif key then
+        lines[#lines + 1] = line
+      end
     end
+    commit()
   end
   catalogs[index] = i18n.localize(table.concat(rows, "\n"))
   return catalogs[index]
