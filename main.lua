@@ -203,6 +203,8 @@ function love.keypressed(key)
   if key == "escape" then
     if view.page == "play" and pip.active(view) then
       pip.acknowledge(view)
+    elseif view.page == "settings" or view.page == "guide" then
+      settings.dismiss(view)
     elseif view.page == "title" then
       love.event.quit()
     else

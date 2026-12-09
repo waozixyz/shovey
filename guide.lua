@@ -7,6 +7,13 @@ local keys = { [0] = "shovey_friend_welcome", "shovey_tip_ball", "shovey_friend_
   "shovey_friend_bridge", "shovey_friend_boat", "shovey_friend_cracks", "shovey_friend_bomb", "shovey_friend_arrows",
   "shovey_friend_slide", "shovey_friend_sensors", "shovey_tip_colors", "shovey_tip_restart", "shovey_friend_doors",
   "shovey_friend_abyss", "shovey_tip_lasers", "shovey_tip_bees", "shovey_tip_shooters" }
+local firstPictures = { [0] = 10, 1, 9, 21, 19, rules.SHOVEY_LEVER, rules.SHOVEY_MOSS_BUTTON,
+  15, 8, 11, 25, 26, 27, 29, 33, rules.SHOVEY_ICE, 36, 40, 82, 9, rules.SHOVEY_BOAT,
+  rules.SHOVEY_CRACKED_FLOOR, rules.SHOVEY_BOMB, 66, 35, 20, 1, 10, rules.SHOVEY_DOOR,
+  65, rules.SHOVEY_MIRROR_NE, rules.SHOVEY_HIVE, rules.SHOVEY_SHOOTER_LEFT }
+local secondPictures = { [0] = 7, 4, 18, 7, 19, rules.SHOVEY_GATE, rules.SHOVEY_MOSS_WALL,
+  1, 8, 10, 10, 28, 10, 32, 34, 10, 39, 10, 10, 64, 10, 10, rules.SHOVEY_CRACKED_WALL,
+  10, 10, 22, 4, 7, rules.SHOVEY_DOOR_OPEN, 10, rules.SHOVEY_LASER_RECEIVER, rules.SHOVEY_BEES, 9 }
 local kinds = {
   [9] = 2, [18] = 2, [21] = 3, [56] = 3, [19] = 4, [8] = 8, [11] = 9, [25] = 10,
   [26] = 11, [28] = 11, [27] = 12, [29] = 13, [30] = 13, [31] = 13, [32] = 13,
@@ -19,6 +26,10 @@ kinds[rules.SHOVEY_CRACKED_FLOOR] = 21
 kinds[rules.SHOVEY_BOMB] = 22
 kinds[rules.SHOVEY_LASER_RECEIVER] = 30
 kinds[rules.SHOVEY_BEES], kinds[rules.SHOVEY_HIVE] = 31, 31
+
+function guide.pictures(topic)
+  return firstPictures[topic], secondPictures[topic]
+end
 
 function guide.kind(kind)
   if kinds[kind] then
