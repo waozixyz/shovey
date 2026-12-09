@@ -15,13 +15,13 @@ end
 function theme.box(x, y, width, height, fill, border, radius, alpha)
   theme.color(fill, alpha)
   if radius then
-    love.graphics.rectangle("fill", x, y, width, height, radius, radius)
+    love.graphics.rectangle("fill", x, y, width, height, radius, radius, 12)
   else
     love.graphics.rectangle("fill", x, y, width, height)
   end
   if border then
     theme.color(border)
-    love.graphics.rectangle("line", x + 0.5, y + 0.5, width - 1, height - 1, radius or 0, radius or 0)
+    love.graphics.rectangle("line", x + 0.5, y + 0.5, width - 1, height - 1, radius or 0, radius or 0, 12)
   end
 end
 
@@ -123,8 +123,8 @@ function theme.buttonFeedback(view)
   if not active then return end
   local clip = target.clip
   if clip then love.graphics.setScissor(clip.x, clip.y, clip.width, clip.height) end
-  theme.color(pointer and 0x162418 or 0xfffae7, pointer and 0.23 or 0.19)
-  love.graphics.rectangle("fill", target.x, target.y, target.width, target.height, target.radius)
+  theme.color(pointer and 0x162418 or 0xfffae7, pointer and 0.2 or 0.14)
+  love.graphics.rectangle("fill", target.x, target.y, target.width, target.height, target.radius, target.radius, 12)
   if clip then love.graphics.setScissor() end
 end
 

@@ -25,7 +25,7 @@ function board.layout(x, y, width, height, landscape, snap)
   if snap then
     left, top = math.floor(left), math.floor(top)
   end
-  return { x = left, y = top, cell = cell, columns = columns, rows = rows, landscape = landscape }
+  return { x = left, y = top, cell = cell, columns = columns, rows = rows, landscape = landscape, snap = snap }
 end
 
 function board.cellAt(grid, x, y)
@@ -267,10 +267,14 @@ local function drawBoats(sheet, game, grid, player, skin, time, sail)
   end
 end
 
-function board.draw(sheet, game, grid, layers, skin, player, time, sail)
+function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides)
   local cell = grid.cell
   if cell <= 0 then
     return
+  end
+  if grid.snap or time == nil then
+    love.graphics.setColor(2 / 255, 4 / 255, 5 / 255, 1)
+    love.graphics.rectangle("fill", grid.x, grid.y, grid.columns * cell, grid.rows * cell)
   end
   love.graphics.setColor(1, 1, 1, 1)
   for layer = 1, #layers do
@@ -278,14 +282,34 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail)
       local name = layers[layer][at]
       if name then
         local x, y = board.cellPosition(grid, at)
+        local glide = layer == 4 and glides and glides[at]
+        if glide then
+          local sx, sy = board.cellPosition(grid, glide.from)
+          local t = glide.progress
+          local eased = t * t * (3 - 2 * t)
+          x, y = sx + (x - sx) * eased, sy + (y - sy) * eased
+          if not rules.ShoveyFish(game.ground[at]) then y = y - cell * 0.32 * t * (1 - t) end
+        end
         atlas.draw(sheet, name, grid.landscape, x, y, cell, cell)
       end
     end
   end
   drawBoats(sheet, game, grid, player, skin, time or 0, sail)
   if player and game.player >= 0 and not (sail and game.ground[game.player] == rules.SHOVEY_BOAT) then
-    local x, y = board.cellPosition(grid, game.player)
-    atlas.draw(sheet, board.PlayerSprite(game, grid.landscape, skin), grid.landscape, x, y, cell, cell)
+    local sprite = board.PlayerSprite(game, grid.landscape, skin)
+    local x, y = board.cellPosition(grid, pose and pose.at or game.player)
+    if not pose then
+      atlas.draw(sheet, sprite, grid.landscape, x, y, cell, cell)
+    elseif pose.width >= 0.015 and pose.height >= 0.015 then
+      local w, h = cell * pose.width, cell * pose.height
+      love.graphics.push()
+      love.graphics.translate(x + cell * (0.5 + (pose.dx or 0)), y + cell * (0.5 + (pose.dy or 0)))
+      love.graphics.rotate(pose.angle or 0)
+      if pose.charred then love.graphics.setColor(58 / 255, 58 / 255, 64 / 255, 1) end
+      atlas.draw(sheet, sprite, grid.landscape, -w / 2, -h / 2, w, h)
+      love.graphics.pop()
+      love.graphics.setColor(1, 1, 1, 1)
+    end
   end
 end
 

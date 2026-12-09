@@ -5,6 +5,7 @@ local rules = require("../rules")
 local levels = require("../levels")
 local progress = require("../progress")
 local board = require("../shovey_board")
+local effects = require("../board_effects")
 local controls = require("../controls")
 local replay = require("../level_replay")
 local solver = require("../solver/solver")
@@ -392,7 +393,10 @@ local function testAct(view, direction)
   remember(test.undo, { game = before, route = test.route }, 120)
   record(test, direction < 0 and "f" or tostring(direction))
   test.game, test.layers = frames[1], nil
-  if changed then play.sound(view, rules.ShoveyEvent(before, final)) end
+  if changed then
+    test.effects = effects.record(test.effects, before, test.game, view.now)
+    play.sound(view, rules.ShoveyEvent(before, final))
+  end
   if #frames > 1 then
     test.slide = { frames = frames, index = 2, at = view.now + 0.06 }
   else
@@ -405,7 +409,7 @@ local function testUndo(view)
   local entry = table.remove(test.undo)
   if entry then
     test.game, test.route = entry.game, entry.route
-    test.slide, test.layers = nil, nil
+    test.slide, test.layers, test.effects = nil, nil, nil
   end
 end
 
@@ -413,13 +417,17 @@ function editor.update(view)
   local test = view.editor.test
   local slide = test.slide
   if slide and view.now >= slide.at then
-    test.game, test.layers = slide.frames[slide.index], nil
+    local nextFrame = slide.frames[slide.index]
+    test.effects = effects.record(test.effects, test.game, nextFrame, view.now)
+    test.game, test.layers = nextFrame, nil
     slide.index, slide.at = slide.index + 1, slide.at + 0.06
     if slide.index > #slide.frames then test.slide = nil; saveProof(view) end
   end
-  if not test.slide and view.now >= test.tickAt then
+  if not test.slide and not test.game.won and not test.game.lost and view.now >= test.tickAt then
     test.tickAt = view.now + 1
+    local before = rules.ShoveyCopy(test.game)
     if rules.ShoveyTick(test.game) then
+      test.effects = effects.record(test.effects, before, test.game, view.now)
       record(test, "t")
       test.layers = nil
       saveProof(view)
@@ -444,7 +452,10 @@ function editor.testDraw(view)
   if not test.layers or phase ~= test.phase or view.landscape ~= test.landscape then
     test.layers, test.phase, test.landscape = board.layers(game, view.now, view.landscape), phase, view.landscape
   end
-  board.draw(view.sheet, game, state.grid, test.layers, 0, true)
+  local pose = effects.playerPose(test.effects, game.player, view.now)
+  local glides = effects.glides(test.effects, view.now)
+  board.draw(view.sheet, game, state.grid, test.layers, 0, true, view.now, nil, pose, glides)
+  effects.draw(view.sheet, state.grid, test.effects, game, view.now)
   if not game.won and not game.lost and bit.band(game.powers, rules.SHOVEY_AMMO) ~= 0 then
     button(view, width - 124, height - 64, 110, 48, text("editor_throw"), function() testAct(view, -1) end)
   end

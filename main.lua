@@ -80,7 +80,7 @@ function view:back()
   if self.page == "play" and self.secretParent then
     self:invalidateControls()
     self.game, self.secretParent, self.edge, self.secretWonAt = self.secretParent, nil, nil, nil
-    self.layers, self.slide = nil, nil
+    self.layers, self.slide, self.effects = nil, nil, nil
     return
   end
   local previous = table.remove(self.history)
@@ -100,7 +100,7 @@ function view:play(number, fromLevels)
     self.game = nextGame
     self.finale, self.finaleDismissed = nil, nil
     self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
-    self.slide, self.layers, self.reward = nil, nil, nil
+    self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
     self.tickAt = self.now + 1
     play.save(self)
   end
@@ -141,7 +141,7 @@ function view:restart()
   self.game = nextGame
   self.finale, self.finaleDismissed = nil, nil
   if self.guide then self.guide.level = nil end
-  self.slide, self.layers, self.reward = nil, nil, nil
+  self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
   self.tickAt = self.now + 1
   play.save(self)
 end

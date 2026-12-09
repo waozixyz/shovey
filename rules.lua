@@ -1241,6 +1241,36 @@ function rules.ShoveyAnimalMix(value)
   return bit.bxor(mixed, bit.rshift(mixed, 16)) % 4294967296
 end
 
+function rules.ShoveyAnimalStep(game, at, roll, visited)
+  if game.won or game.lost or at < 0 or at >= rules.SHOVEY_CELLS then return -1 end
+  local kind = game.ground[at]
+  if not rules.ShoveyAnimal(kind) then return -1 end
+  local aquatic = rules.ShoveyFish(kind)
+  local direction = game.light_from[at]
+  local choices, reverse = {}, -1
+  for facing = 0, 3 do
+    local to = rules.ShoveyNeighbor(at, facing)
+    if to >= 0 and to ~= game.player and game.objects[to] == 0 and not (visited and visited[to]) then
+      local clear = aquatic and game.ground[to] == 64 and game.tiles[to] == 64 or
+        not aquatic and game.ground[to] == 0
+      if clear then
+        if direction >= 0 and direction <= 3 and facing == (direction + 2) % 4 then
+          reverse = facing
+        else
+          choices[#choices + 1] = facing
+        end
+      end
+    end
+  end
+  local facing = reverse
+  if #choices > 0 then facing = choices[roll % #choices + 1] end
+  if facing < 0 then return -1 end
+  local to = rules.ShoveyNeighbor(at, facing)
+  game.ground[at], game.light_from[at] = aquatic and 64 or 0, 4
+  game.ground[to], game.light_from[to] = kind, facing
+  return to
+end
+
 function rules.ShoveyAnimalsTick(game)
   if game.won or game.lost then
     return false
@@ -1255,63 +1285,17 @@ function rules.ShoveyAnimalsTick(game)
     end
   end
   local visited = {}
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    visited[at] = false
-  end
   local moved = false
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    do
-      local kind = game.ground[at]
-      if visited[at] or not rules.ShoveyAnimal(kind) then
-        goto next_animal
+    local kind = game.ground[at]
+    if not visited[at] and rules.ShoveyAnimal(kind) then
+      local roll = rules.ShoveyAnimalMix(bit.bxor(seed, (at + 1) * 131 + kind * 7))
+      local to = rules.ShoveyAnimalStep(game, at, roll, visited)
+      if to >= 0 then
+        visited[to] = true
+        moved = true
       end
-      local aquatic = rules.ShoveyFish(kind)
-      local direction = game.light_from[at]
-      local choices = {}
-      local count = 0
-      local reverse = -1
-      for facing = 0, 3 do
-        do
-          local to = rules.ShoveyNeighbor(at, facing)
-          if to < 0 or to == game.player or game.objects[to] ~= 0 or visited[to] then
-            goto next_animal_direction
-          end
-          if aquatic then
-            if game.ground[to] ~= 64 or game.tiles[to] ~= 64 then
-              goto next_animal_direction
-            end
-          elseif game.ground[to] ~= 0 then
-            goto next_animal_direction
-          end
-
-          -- Turn freely, and retrace a step only when it is the sole exit.
-          if direction >= 0 and direction <= 3 and facing == (direction + 2) % 4 then
-            reverse = facing
-            goto next_animal_direction
-          end
-          choices[count] = facing
-          count = count + 1
-        end
-        ::next_animal_direction::
-      end
-      if count == 0 and reverse >= 0 then
-        choices[0] = reverse
-        count = 1
-      end
-      if count == 0 then
-        goto next_animal
-      end
-      local choice = rules.ShoveyAnimalMix(bit.bxor(seed, (at + 1) * 131 + kind * 7)) % count
-      local facing = choices[choice]
-      local to = rules.ShoveyNeighbor(at, facing)
-      game.ground[at] = (aquatic) and 64 or 0
-      game.light_from[at] = 4
-      game.ground[to] = kind
-      game.light_from[to] = facing
-      visited[to] = true
-      moved = true
     end
-    ::next_animal::
   end
   return moved
 end

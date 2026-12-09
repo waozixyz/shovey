@@ -1,5 +1,6 @@
 local rules = require("./rules")
 local board = require("./shovey_board")
+local effects = require("./board_effects")
 local replay = require("./level_replay")
 local controls = require("./controls")
 local progress = require("./progress")
@@ -77,7 +78,7 @@ function play.act(view, direction)
       view.secretParent = nil
     end
     view.edge = { previous = game, crossedAt = view.now, direction = direction }
-    view.game, view.layers = crossing, nil
+    view.game, view.layers, view.effects = crossing, nil, nil
     view.tickAt = view.now + 1
     return
   end
@@ -89,6 +90,7 @@ function play.act(view, direction)
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
   if changed then
+    view.effects = effects.record(view.effects, before, view.game, view.now)
     play.sound(view, rules.ShoveyEvent(before, frames[#frames]))
     if not view.slide then
       play.save(view)
@@ -102,7 +104,7 @@ function play.update(view)
   if view.game.won and view.secretParent then
     view.secretWonAt = view.secretWonAt or view.now
     if view.now - view.secretWonAt >= 0.9 then
-      view.game, view.secretParent, view.secretWonAt, view.layers = view.secretParent, nil, nil, nil
+      view.game, view.secretParent, view.secretWonAt, view.layers, view.effects = view.secretParent, nil, nil, nil, nil
     end
   end
   if view.game.level == levels.CHEST_LEVEL and view.game.player == secret.CHEST_CELL and
@@ -116,7 +118,9 @@ function play.update(view)
   end
   local slide = view.slide
   if slide and view.now >= slide.at then
-    view.game = slide.frames[slide.index]
+    local nextFrame = slide.frames[slide.index]
+    view.effects = effects.record(view.effects, view.game, nextFrame, view.now)
+    view.game = nextFrame
     view.layers = nil
     slide.index = slide.index + 1
     slide.at = view.now + SLIDE_SECONDS
@@ -126,10 +130,14 @@ function play.update(view)
     end
   end
   if not pip.active(view) and (not view.game.won or view.finaleDismissed) then finale.update(view, play.act) end
-  if not view.slide and view.now >= view.tickAt then
-    rules.ShoveyBlocksTick(view.game)
-    view.layers = nil
-    view.tickAt = view.now + 1
+  if not view.slide and not view.edge then
+    if view.now >= view.tickAt then
+      if rules.ShoveyBlocksTick(view.game) then view.layers = nil end
+      view.tickAt = view.now + 1
+    end
+    local moved
+    view.effects, moved = effects.wander(view.effects, view.game, view.now)
+    if moved then view.layers = nil end
   end
   if not view.game.lost then
     local index = collectibles.available(view.game.level)
@@ -255,8 +263,9 @@ function play.draw(view)
   local game = view.game
   local landscape = orientation.BoardLandscape(width - 16, height - 60)
   view.grid = board.layout(8, 52, width - 16, height - 60, landscape, true)
+  local animating = effects.active(view.effects, view.now)
   if game.level == view.campaign.count and finale.draw(view, view.grid) then return end
-  if game.won and not view.finaleDismissed and not view.slide and not view.secretParent then
+  if game.won and not view.finaleDismissed and not view.slide and not view.secretParent and not animating then
     drawResult(view)
     return
   end
@@ -288,7 +297,10 @@ function play.draw(view)
     love.graphics.pop()
     love.graphics.setScissor()
   else
-    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now)
+    local pose = effects.playerPose(view.effects, game.player, view.now)
+    local glides = effects.glides(view.effects, view.now)
+    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now, nil, pose, glides)
+    effects.draw(view.sheet, view.grid, view.effects, game, view.now)
   end
   if game.level == levels.CHEST_LEVEL and not view.edge then
     local left, top = board.cellPosition(view.grid, secret.CHEST_CELL)
@@ -325,7 +337,7 @@ function play.draw(view)
     local bob = math.sin(view.now * 3) * size * 0.05
     theme.art(item.icon, x + inset, y + inset + bob, size - inset * 2, size - inset * 2)
   end
-  if game.lost then
+  if game.lost and not animating then
     view.targets = {}
     theme.box(0, 0, width, height, 0x0c1819, nil, nil, 0.52)
     local card = math.min(width - 24, 308)
@@ -333,7 +345,7 @@ function play.draw(view)
     theme.box(x, y, card, 120, theme.background, theme.border, 15)
     theme.text(text("shovey_lost"), x + 12, y + 9, card - 24, 49, 20)
     theme.action(view, x + 16, y + 62, card - 32, 43, text("shovey_restart"), function() view:restart() end)
-  elseif view.pad then
+  elseif view.pad and not game.lost then
     drawPad(view)
   end
   if not game.lost and bit.band(game.powers, rules.SHOVEY_AMMO) ~= 0 then
@@ -344,7 +356,7 @@ function play.draw(view)
     love.graphics.circle("fill", x + size / 2, y + size / 2, size * (0.58 + 0.06 * pulse))
     theme.box(x, y, size, size, 0x282e2d, 0xffe296, size / 2, 0.78)
     love.graphics.setColor(1, 1, 1, 1)
-    atlas.draw(view.sheet, "shot", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
+    atlas.draw(view.sheet, "projectile", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
     theme.hit(view, x, y, size, size, function() play.act(view, -1) end, size / 2, "fire")
   end
   local ready = not game.lost and rules.ShoveyRemaining(game) == 0
