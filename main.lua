@@ -9,6 +9,7 @@ local theme = require("./shovey_theme")
 local orientation = require("./orientation")
 local settings = require("./settings")
 local title = require("./title")
+local profile = require("./entity_profile")
 local play = require("./shovey_view")
 local selector = require("./level_select")
 local map = require("./world_map_view")
@@ -187,7 +188,9 @@ end
 
 function love.update(dt)
   view.now = view.now + dt
-  if view.page == "play" then
+  if view.page == "title" then
+    profile.update(view.now)
+  elseif view.page == "play" then
     play.update(view)
   elseif view.page == "hints" then
     hintView.update(view)
@@ -257,7 +260,9 @@ function love.keypressed(key)
 end
 
 function love.focus(focused)
-  if not focused then
+  if focused then
+    profile.refresh()
+  else
     view:cancelPointer()
     view.mouseX, view.mouseY = nil, nil
   end
