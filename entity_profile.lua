@@ -42,9 +42,12 @@ function profile.close()
   end
 end
 
+-- The window stays inside the area the phone's keyboard and bars leave
+-- visible, so the field being edited stays in view.
 local function frame(view)
-  local width, height = math.min(view.width - 32, 560), math.min(view.height - 32, 720)
-  return math.floor((view.width - width) / 2), math.floor((view.height - height) / 2),
+  local left, top, areaWidth, areaHeight = love.window.getSafeArea()
+  local width, height = math.min(areaWidth - 32, 560), math.min(areaHeight - 32, 720)
+  return left + math.floor((areaWidth - width) / 2), top + math.floor((areaHeight - height) / 2),
     width, height
 end
 
