@@ -92,16 +92,14 @@ local function nodes(view, scale, height)
         theme.text("★", x - 14, y + 24, 28, 24, 16, "center", 0xffe048)
       end
       if available then
-        theme.hit(view, x - 28, y - 28, 56, 56, function(px, py)
-          if (px - x) ^ 2 + (py - y) ^ 2 <= 28 ^ 2 then
-            if view.mapLevel == level and view.mapClickLevel == level and view.now - view.mapClickAt < 0.42 then
-              view:play(level, true)
-            else
-              view.mapLevel = level
-              view.mapClickLevel, view.mapClickAt = level, view.now
-            end
+        theme.hit(view, x - 28, y - 28, 56, 56, function()
+          if view.mapLevel == level and view.mapClickLevel == level and view.now - view.mapClickAt < 0.42 then
+            view:play(level, true)
+          else
+            view.mapLevel = level
+            view.mapClickLevel, view.mapClickAt = level, view.now
           end
-        end)
+        end, 28, "map-level-" .. level)
       end
     end
   end

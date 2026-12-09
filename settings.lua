@@ -1,6 +1,5 @@
 local theme = require("./shovey_theme")
-local locales = require("./locales")
-local text = locales.text
+local text = require("./locales").text
 local pip = require("./guide_view")
 local guide = require("./guide")
 local rules = require("./rules")
@@ -19,30 +18,50 @@ function settings.dismiss(view)
   view:back()
 end
 
-local function option(view, x, y, width, caption, selected, action, code)
-  theme.choice(view, x, y, width, 44, caption, action, selected, true, code)
+local function option(view, x, y, width, caption, selected, action)
+  theme.choice(view, x, y, width, 44, caption, action, selected, true)
 end
 
 local function panel(view, label)
   view.targets = {}
-  theme.box(0, 0, view.width, view.height, 0x0c1819, nil, nil, 0.52)
+  theme.box(0, 0, view.width, view.height, 0x000000, nil, nil, 128 / 255)
   local width, height = math.min(view.width - 24, 440), math.min(view.height - 24, 490)
   local x, y = (view.width - width) / 2, (view.height - height) / 2
-  theme.hit(view, 0, 0, view.width, view.height, function(px, py)
-    if px < x or px >= x + width or py < y or py >= y + height then settings.dismiss(view) end
-  end)
-  theme.box(x, y, width, height, theme.base, theme.border, 18)
-  theme.text(label, x + 16, y + 4, width - 110, 48, 24, "left")
-  option(view, x + width - 86, y + 6, 74, text("shovey_close"), false, function() settings.dismiss(view) end)
-  return x + 16, y + 56, width - 32, y + height - 64
+  theme.hit(view, 0, 0, view.width, view.height, function() settings.dismiss(view) end,
+    false, "outside-settings")
+  theme.box(x, y, width, height, theme.base, nil, 14)
+  theme.hit(view, x, y, width, height, function() end, false, "settings-panel")
+  theme.text(label, x + 48, y + 5, width - 96, 40, 22, "center", nil, true)
+  local closeX, closeY = x + width - 42, y + 6
+  theme.box(closeX, closeY, 36, 36, 0xd6d5bf, nil, 18)
+  theme.color(theme.textColor)
+  love.graphics.setLineWidth(1.5)
+  love.graphics.line(closeX + 13, closeY + 13, closeX + 23, closeY + 23)
+  love.graphics.line(closeX + 23, closeY + 13, closeX + 13, closeY + 23)
+  love.graphics.setLineWidth(1)
+  theme.hit(view, closeX, closeY, 36, 36, function() settings.dismiss(view) end, 18, "close-settings")
+  return x + 18, y + 58, width - 36, y + height - 16
+end
+
+local function endScroll(view, left, top, width, height, content)
+  theme.unclip(view)
+  view.scrollMax = math.max(0, content - height)
+  if view.scrollMax > 0 then
+    local thumb = math.min(height, math.max(56, height * height / content))
+    local y = top + math.min(view.scroll, view.scrollMax) / view.scrollMax * (height - thumb)
+    theme.box(left + width - 8, y, 6, thumb, 0xb3b3a2, nil, 3)
+  end
 end
 
 function settings.draw(view)
-  local left, top, width, foot = panel(view, text("shovey_settings"))
-  local height = math.max(0, foot - top - 8)
+  local left, top, areaWidth, bottom = panel(view, text("shovey_settings"))
+  local width = areaWidth - 16
+  local height = math.max(0, bottom - top - 66)
+  local friend = view.game.level >= 1 and view.game.level < view.campaign.count
+  view.scroll = math.min(view.scroll, math.max(0, 220 + (friend and 52 or 0) - height))
   local y = top - view.scroll
   local half = (width - 8) / 2
-  theme.clip(view, left, top, width, height)
+  theme.scrollClip(view, left, top, width, height)
   theme.text(text("shovey_sound"), left, y, width / 2, 44, 18, "left")
   theme.icon(view, left + width - 48, y, 44, art .. (view.muted and "sound-off.png" or "sound-on.png"), function()
     local muted = not view.muted
@@ -60,7 +79,7 @@ function settings.draw(view)
     if love.filesystem.write("controls", "on") then view.pad = true end
   end)
   y = y + 90
-  if view.game.level >= 1 and view.game.level < view.campaign.count then
+  if friend then
     theme.action(view, left, y, width, 44, text("shovey_friend_replay"), function()
       pip.replay(view)
       view:back()
@@ -71,15 +90,8 @@ function settings.draw(view)
     view.guideAll = false
     view:open("guide")
   end)
-  local names, current = locales.languages()
-  y = y + 56
-  for index, language in ipairs(names) do
-    option(view, left + (index - 1) % 2 * (half + 8), y + math.floor((index - 1) / 2) * 52,
-      half, language[2], index == current, function() locales.select(index) end, language[1])
-  end
-  theme.unclip(view)
-  view.scrollMax = math.max(0, y + view.scroll - top + math.ceil(#names / 2) * 52 - height)
-  theme.action(view, left, foot + 4, width, 48, text("shovey_continue"), function() view:back() end, true)
+  endScroll(view, left, top, areaWidth, height, 220 + (friend and 52 or 0))
+  theme.action(view, left, bottom - 52, areaWidth, 48, text("shovey_continue"), function() view:back() end, true)
 end
 
 local function tile(view, kind, x, y)
@@ -98,12 +110,12 @@ local function tile(view, kind, x, y)
 end
 
 function settings.guide(view)
-  local left, top, width, foot = panel(view, text("shovey_guide"))
-  width = width - 16
+  local left, top, areaWidth, bottom = panel(view, text("shovey_guide"))
+  local width = areaWidth - 16
   local half = (width - 8) / 2
   local y = top - view.scroll
-  local available = math.max(0, foot - top - 8)
-  theme.clip(view, left, top, width, available)
+  local available = math.max(0, bottom - top - 66)
+  theme.scrollClip(view, left, top, width, available)
   option(view, left, y, half, text("shovey_guide_level"), not view.guideAll, function()
     view.guideAll, view.scroll = false, 0
   end)
@@ -124,14 +136,13 @@ function settings.guide(view)
         tile(view, first, left + 12, y + 8)
         theme.text("→", left + 56, y + 10, 28, 36, 20)
         tile(view, second, left + 88, y + 8)
-        theme.text(copy, left + 12, y + 57, width - 24, font:getHeight(), 14, "left")
+        theme.text(copy, left + 12, y + 54, width - 24, font:getHeight(), 14, "left")
       end
       y = y + height + 10
     end
   end
-  theme.unclip(view)
-  view.scrollMax = math.max(0, y + view.scroll - top - available)
-  theme.action(view, left, foot + 4, width + 16, 48, text("shovey_settings"), function() view:back() end)
+  endScroll(view, left, top, areaWidth, available, y + view.scroll - top)
+  theme.action(view, left, bottom - 52, areaWidth, 48, text("shovey_settings"), function() view:back() end)
 end
 
 return settings

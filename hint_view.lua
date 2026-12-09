@@ -72,9 +72,9 @@ function view.draw(game)
   elseif hint and hint.accepted then caption = message(hint, game.grid and game.grid.landscape or game.landscape) end
   game.targets = {}
   theme.box(0, 0, game.width, game.height, 0x141b1b, nil, nil, 0.55)
-  theme.hit(game, 0, 0, game.width, game.height, function() game:back() end)
+  theme.hit(game, 0, 0, game.width, game.height, function() game:back() end, false, "outside-hints")
   theme.box(x, y, width, height, theme.base, theme.border, 14)
-  theme.hit(game, x, y, width, height, function() end)
+  theme.hit(game, x, y, width, height, function() end, false, "hint-panel")
   theme.text(text("shovey_hint"), x + 44, y + 8, width - 88, 38, 22)
   theme.icon(game, x + 6, y + 6, 38, "assets/shovey/controls/back.png", function() game:back() end, true)
   theme.text(caption, x + 20, y + 61, width - 40, 18, 17, "left")

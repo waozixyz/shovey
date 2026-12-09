@@ -39,13 +39,23 @@ local view = {
   targets = {}, sounds = {}, previews = {}, history = {}, scroll = 0, scrollMax = 0,
 }
 
+function view:cancelPointer()
+  if self.editor then editor.cancelPointer(self) end
+  self.pointer, self.gesture = nil, nil
+end
+
+function view:invalidateControls()
+  self:cancelPointer()
+  self.targets, self.scrollArea = {}, nil
+end
+
 function view:open(page)
   if not pages[page] or page == self.page then
     return
   end
   self.history[#self.history + 1] = self.page
   self.page = page
-  self.gesture, self.pressed = nil, nil
+  self:invalidateControls()
   self.scroll, self.scrollMax = 0, 0
   if page == "map" then
     map.open(self)
@@ -64,16 +74,18 @@ end
 
 function view:back()
   if (self.page == "shop" or self.page == "rewards") and shop.back(self) then
+    self:invalidateControls()
     return
   end
   if self.page == "play" and self.secretParent then
+    self:invalidateControls()
     self.game, self.secretParent, self.edge, self.secretWonAt = self.secretParent, nil, nil, nil
     self.layers, self.slide = nil, nil
     return
   end
   local previous = table.remove(self.history)
   self.page = previous or "title"
-  self.gesture, self.pressed = nil, nil
+  self:invalidateControls()
   self.scroll, self.scrollMax = 0, 0
 end
 
@@ -82,6 +94,7 @@ function view:play(number, fromLevels)
     return
   end
   if number ~= self.game.level or self.game.won then
+    self:invalidateControls()
     local nextGame = {}
     assert(engine.ShoveyLoad(self.campaign, nextGame, number))
     self.game = nextGame
@@ -122,6 +135,7 @@ function view:resume()
 end
 
 function view:restart()
+  self:invalidateControls()
   local nextGame = {}
   assert(engine.ShoveyLoad(self.campaign, nextGame, self.game.level))
   self.game = nextGame
@@ -134,7 +148,7 @@ end
 
 function view:leaveFinale()
   self.page, self.history = "title", {}
-  self.pressed, self.gesture = nil, nil
+  self:invalidateControls()
   self.scroll, self.scrollMax = 0, 0
 end
 
@@ -154,6 +168,9 @@ function view:score()
 end
 
 function love.load()
+  if love.mouse.isCursorSupported() then
+    view.handCursor, view.handActive = love.mouse.getSystemCursor("hand"), false
+  end
   view.saveFailed = not migration.run()
   locales.load()
   local campaignData = assert(love.filesystem.read("levels/approved.json"))
@@ -184,8 +201,9 @@ end
 function love.draw()
   view.width, view.height = love.graphics.getDimensions()
   view.landscape = orientation.BoardLandscape(view.width, view.height)
-  view.targets = {}
+  view.targets, view.scrollArea, view.padHover = {}, nil, false
   pages[view.page].draw(view)
+  theme.buttonFeedback(view)
 end
 
 function love.keypressed(key)
@@ -238,37 +256,52 @@ function love.keypressed(key)
   end
 end
 
-function love.mousepressed(x, y, button)
-  if button ~= 1 then
-    return
+function love.focus(focused)
+  if not focused then
+    view:cancelPointer()
+    view.mouseX, view.mouseY = nil, nil
   end
-  view.pointer = { x = x, y = y }
-  view.pressed = theme.targetAt(view, x, y)
-  if not view.pressed and view.page == "play" and view.grid then
+end
+
+function love.mousefocus(inside)
+  if inside then
+    view.mouseX, view.mouseY = love.mouse.getPosition()
+  else
+    view.mouseX, view.mouseY = nil, nil
+  end
+end
+
+function love.resize()
+  view:invalidateControls()
+end
+
+function love.mousepressed(x, y, button)
+  view.mouseX, view.mouseY = x, y
+  if button ~= 1 or view.pointer then return end
+  local target = theme.targetAt(view, x, y)
+  view.pointer = { x = x, y = y, target = target }
+  if target then return end
+  if view.page == "play" and view.grid then
     play.press(view, x, y)
-  elseif not view.pressed and (view.page == "editor_edit" or view.page == "editor_test") then
+  elseif view.page == "editor_edit" or view.page == "editor_test" then
     editor.press(view, x, y)
   end
 end
 
 function love.mousereleased(x, y, button)
+  view.mouseX, view.mouseY = x, y
   local pointer = view.pointer
-  if button ~= 1 or not pointer then
-    return
-  end
+  if button ~= 1 or not pointer then return end
   view.pointer = nil
-  local pressed = view.pressed
-  view.pressed = nil
-  if view.page == "title" and math.abs(pointer.x - x) >= 48 then
+  if view.page == "title" and math.abs(pointer.x - x) >= 48 and
+      math.abs(pointer.x - x) > math.abs(pointer.y - y) then
     title.select(view, x < pointer.x and 1 or -1)
     return
   end
-  if pointer.scrolled then
-    return
-  end
-  local target = theme.targetAt(view, x, y)
-  if pressed and target and target.x == pressed.x and target.y == pressed.y then
-    target.action(x, y)
+  if pointer.scrolled then return end
+  if pointer.target then
+    local target = theme.targetAt(view, x, y)
+    if theme.sameTarget(pointer.target, target) then target.action(x, y) end
   elseif view.page == "play" then
     play.release(view, x, y)
   elseif view.page == "editor_edit" or view.page == "editor_test" then
@@ -277,29 +310,33 @@ function love.mousereleased(x, y, button)
 end
 
 function love.mousemoved(x, y, dx, dy)
-  if not view.pointer then
-    return
-  end
-  if view.page == "play" then
+  view.mouseX, view.mouseY = x, y
+  local pointer = view.pointer
+  if not pointer then return end
+  if view.page == "play" and not pointer.target then
     play.move(view, x, y)
   elseif (view.page == "editor_edit" or view.page == "editor_test") and editor.move(view, x, y) then
     return
-  elseif view.page == "map" and view.pointer.y >= 56 and view.pointer.y < view.height - 112 and
-    (view.pointer.scrolled or math.abs(x - view.pointer.x) + math.abs(y - view.pointer.y) > 6) then
-    view.pointer.scrolled = true
+  elseif view.page == "map" and pointer.y >= 56 and pointer.y < view.height - 112 and
+    (pointer.scrolled or math.abs(x - pointer.x) + math.abs(y - pointer.y) > 6) then
+    pointer.scrolled = true
     map.pan(view, dx, dy)
-  elseif view.scrollMax > 0 and (view.pointer.scrolled or math.abs(y - view.pointer.y) > 6) then
-    view.pointer.scrolled = true
+  elseif view.scrollMax > 0 and theme.inside(view.scrollArea, pointer.x, pointer.y) and
+      (pointer.scrolled or math.abs(y - pointer.y) > 6) then
+    pointer.scrolled = true
     view.scroll = math.max(0, math.min(view.scrollMax, view.scroll - dy))
   end
 end
 
 function love.wheelmoved(x, y)
+  if y == 0 and x == 0 then return end
   if view.page == "title" and y ~= 0 and view.now - view.coverAt > 0.18 then
     title.select(view, y < 0 and 1 or -1)
   elseif view.page == "map" then
+    if view.pointer then view.pointer.scrolled = true end
     map.pan(view, view.landscape and y * 90 or x * 90, view.landscape and 0 or -y * 90)
-  else
+  elseif view.scrollMax > 0 then
+    if view.pointer then view.pointer.scrolled = true end
     view.scroll = math.max(0, math.min(view.scrollMax, view.scroll - y * 48))
   end
 end

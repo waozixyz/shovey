@@ -1,6 +1,6 @@
 local locales = require("./locales")
 local theme = {
-  background = 0xf5ecd9, base = 0xfff7e5, text = 0x283b2c,
+  background = 0xf5ecd9, base = 0xfff7e5, textColor = 0x283b2c,
   selected = 0x3e6e46, selectedText = 0xfff8e9, border = 0xc7b692,
   danger = 0xad3932, warning = 0xb77716,
 }
@@ -48,7 +48,7 @@ function theme.text(text, x, y, width, height, size, align, color, fit, code)
     end
   end
   love.graphics.setFont(font)
-  theme.color(color or theme.textColor or 0x283b2c)
+  theme.color(color or theme.textColor)
   love.graphics.printf(text, x, y + (height - font:getHeight()) / 2, width, align or "center")
 end
 
@@ -71,26 +71,61 @@ function theme.art(path, x, y, width, height, cover, tint)
     y + (height - imageHeight * scale) / 2, 0, scale, scale)
 end
 
-function theme.hit(view, x, y, width, height, action)
+-- Passing false for the radius registers an invisible click surface.
+function theme.hit(view, x, y, width, height, action, radius, id)
+  local left, top, right, bottom = x, y, x + width, y + height
   local clip = view.clip
   if clip then
-    local right = math.min(x + width, clip.x + clip.width)
-    local bottom = math.min(y + height, clip.y + clip.height)
-    x, y = math.max(x, clip.x), math.max(y, clip.y)
-    width, height = right - x, bottom - y
+    left, top = math.max(left, clip.x), math.max(top, clip.y)
+    right, bottom = math.min(right, clip.x + clip.width), math.min(bottom, clip.y + clip.height)
   end
-  if width > 0 and height > 0 then
-    view.targets[#view.targets + 1] = { x = x, y = y, width = width, height = height, action = action }
+  if right > left and bottom > top then
+    view.targets[#view.targets + 1] = {
+      id = id or #view.targets + 1, x = x, y = y, width = width, height = height,
+      left = left, top = top, right = right, bottom = bottom, clip = clip,
+      radius = radius == false and 0 or math.min(radius or 8, width / 2, height / 2),
+      surface = radius == false, action = action,
+    }
   end
+end
+
+function theme.inside(area, x, y)
+  return area and x >= area.x and x < area.x + area.width and y >= area.y and y < area.y + area.height
 end
 
 function theme.targetAt(view, x, y)
   for index = #view.targets, 1, -1 do
     local target = view.targets[index]
-    if x >= target.x and x < target.x + target.width and y >= target.y and y < target.y + target.height then
-      return target
+    if x >= target.left and x < target.right and y >= target.top and y < target.bottom then
+      local r = target.radius
+      local dx = math.max(target.x + r - x, x - (target.x + target.width - r), 0)
+      local dy = math.max(target.y + r - y, y - (target.y + target.height - r), 0)
+      if dx * dx + dy * dy <= r * r then return target end
     end
   end
+end
+
+function theme.sameTarget(a, b)
+  return a and b and a.id == b.id and a.x == b.x and a.y == b.y and
+    a.width == b.width and a.height == b.height and a.surface == b.surface
+end
+
+function theme.buttonFeedback(view)
+  local pointer = view.pointer
+  local target = view.mouseX and theme.targetAt(view, view.mouseX, view.mouseY)
+  local active = target and not target.surface and
+    (not pointer or (not pointer.scrolled and theme.sameTarget(pointer.target, target)))
+  local hand = not not active or not not view.padHover
+  if view.handCursor and view.handActive ~= hand then
+    view.handActive = hand
+    if hand then love.mouse.setCursor(view.handCursor) else love.mouse.setCursor() end
+  end
+  if not active then return end
+  local clip = target.clip
+  if clip then love.graphics.setScissor(clip.x, clip.y, clip.width, clip.height) end
+  theme.color(pointer and 0x162418 or 0xfffae7, pointer and 0.23 or 0.19)
+  love.graphics.rectangle("fill", target.x, target.y, target.width, target.height, target.radius)
+  if clip then love.graphics.setScissor() end
 end
 
 function theme.action(view, x, y, width, height, label, callback, primary)
@@ -101,7 +136,7 @@ function theme.action(view, x, y, width, height, label, callback, primary)
   theme.text(label, x + 16, y, width - 32, height, height >= 60 and 26 or 20, "center",
     primary and 0xfffbef or 0x283b2c, true)
   if callback then
-    theme.hit(view, x, y, width, height, callback)
+    theme.hit(view, x, y, width, height, callback, 15, label)
   end
 end
 
@@ -111,7 +146,7 @@ function theme.choice(view, x, y, width, height, label, callback, selected, fill
   theme.box(x, y, width, height, fill, nil, height / 2)
   local color = selected and filled and theme.selectedText or (not callback and 0x9eb295 or nil)
   theme.text(label, x + 8, y, width - 16, height, 16, "center", color, true, code)
-  if callback then theme.hit(view, x, y, width, height, callback) end
+  if callback then theme.hit(view, x, y, width, height, callback, height / 2, label) end
 end
 
 function theme.icon(view, x, y, size, path, callback, framed)
@@ -122,7 +157,7 @@ function theme.icon(view, x, y, size, path, callback, framed)
   local inset = framed and 6 or 0
   theme.art(path, x + inset, y + inset, size - inset * 2, size - inset * 2)
   if callback then
-    theme.hit(view, x, y, size, size, callback)
+    theme.hit(view, x, y, size, size, callback, framed and 13 or 8, path)
   end
 end
 
@@ -162,6 +197,11 @@ end
 function theme.clip(view, x, y, width, height)
   view.clip = { x = x, y = y, width = width, height = height }
   love.graphics.setScissor(x, y, width, height)
+end
+
+function theme.scrollClip(view, x, y, width, height)
+  theme.clip(view, x, y, width, height)
+  view.scrollArea = view.clip
 end
 
 function theme.unclip(view)

@@ -34,7 +34,7 @@ local function button(view, x, y, width, height, label, action, selected)
   theme.box(x, y, width, height, selected and theme.selected or theme.base, theme.border, 9)
   theme.text(label, x + 6, y, width - 12, height, 16, "center",
     selected and theme.selectedText or (action and theme.textColor or 0x8e8269), true)
-  if action then theme.hit(view, x, y, width, height, action) end
+  if action then theme.hit(view, x, y, width, height, action, 9, label) end
 end
 
 function editor.open(view)
@@ -97,7 +97,7 @@ function editor.list(view)
   local story = progress.ShoveyHighestUnlocked(view.campaign, view.progress)
   view.scrollMax = math.max(0, 100 + math.ceil(count / columns) * 72 + 36 + math.ceil(story / columns) * 72 - area)
   local y = 56 - view.scroll
-  theme.clip(view, 16, 56, width - 32, area)
+  theme.scrollClip(view, 16, 56, width - 32, area)
   button(view, 16, y, width - 32, 56, text("editor_new_level"), function() create(view) end, true)
   theme.text(text("editor_classic"), 16, y + 64, width - 32, 36, 18, "left")
   y = y + 100
@@ -132,6 +132,7 @@ function editor.list(view)
   theme.unclip(view)
   button(view, 16, foot, width - 32, 48, text("editor_export"), function()
     state.export, state.exportCount = drafts.export(state.catalog, name)
+    state.notice = nil
     view:open("editor_export")
   end)
   if state.notice and view.now < state.noticeUntil then
@@ -338,7 +339,7 @@ function editor.draw(view)
   local paletteHeight = math.max(0, height - y - 8)
   local columns = math.max(1, math.floor((areaWidth - 8) / 52))
   local count = 0
-  theme.clip(view, 8, y, areaWidth, paletteHeight)
+  theme.scrollClip(view, 8, y, areaWidth, paletteHeight)
   for _, kind in ipairs(palette.kinds) do
     if (kind >= 256 and kind < 512) == state.tiles then
       local x = 8 + count % columns * 52
@@ -449,19 +450,30 @@ function editor.testDraw(view)
   end
 end
 
+local function copyExport(view)
+  love.system.setClipboardText(view.editor.export)
+  note(view, "editor_copied_text")
+end
+
 function editor.exportDraw(view)
   local state, width, height = view.editor, view.width, view.height
-  theme.header(view, 56, text("editor_export"), function() view:back() end)
-  theme.text(say(state.exportCount == 0 and "editor_export_none" or "editor_export_note", state.exportCount), 16, 58, width - 32, 44, 16)
+  button(view, 8, 6, 96, 40, text("editor_back"), function() view:back() end)
+  theme.text(text("editor_export"), 112, 6, width - 232, 40, 20, "center")
+  local copy
+  if state.exportCount > 0 then copy = function() copyExport(view) end end
+  button(view, width - 112, 6, 104, 40, text("editor_copy"), copy)
+  local status = say(state.exportCount == 0 and "editor_export_none" or "editor_export_note", state.exportCount)
+  if state.notice and view.now < state.noticeUntil then status = state.notice end
+  theme.text(status, 16, 52, width - 32, 44, 14)
   if state.exportCount == 0 then return end
-  theme.box(16, 108, width - 32, height - 124, theme.base, theme.border, 10)
-  theme.clip(view, 24, 116, width - 48, height - 140)
+  theme.box(16, 100, width - 32, height - 108, theme.base, theme.border, 10)
+  theme.scrollClip(view, 24, 108, width - 48, height - 124)
   local font = theme.font(14)
   local _, wrapped = font:getWrap(state.export, width - 48)
-  view.scrollMax = math.max(0, #wrapped * font:getHeight() - (height - 140))
+  view.scrollMax = math.max(0, #wrapped * font:getHeight() - (height - 124))
   theme.color(theme.textColor or 0x283b2c)
   love.graphics.setFont(font)
-  love.graphics.printf(state.export, 24, 116 - view.scroll, width - 48, "left")
+  love.graphics.printf(state.export, 24, 108 - view.scroll, width - 48, "left")
   theme.unclip(view)
 end
 
@@ -490,11 +502,16 @@ function editor.move(view, x, y)
   return false
 end
 
+function editor.cancelPointer(view)
+  local state = view.editor
+  if state.stroke and state.stroke.changed then changed(view) end
+  state.stroke, state.gesture = nil, nil
+end
+
 function editor.release(view, x, y)
   local state = view.editor
   if view.page == "editor_edit" and state.stroke then
-    if state.stroke.changed then changed(view) end
-    state.stroke = nil
+    editor.cancelPointer(view)
   elseif view.page == "editor_test" and state.gesture then
     if not state.gesture.swiped then
       local direction = controls.tap(state.grid, state.test.game.player, x, y)
@@ -515,6 +532,9 @@ function editor.key(view, key)
     return true
   elseif view.page == "editor_edit" and (key == "z" or key == "backspace") then
     undo(view)
+    return true
+  elseif view.page == "editor_export" and state.exportCount > 0 and key == "c" and love.keyboard.isDown("lctrl", "rctrl") then
+    copyExport(view)
     return true
   elseif view.page == "editor_test" then
     local direction = controls.GameKeyDirection(key, view.landscape)

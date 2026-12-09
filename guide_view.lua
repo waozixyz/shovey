@@ -111,7 +111,7 @@ function pip.draw(view, hasStatus)
       love.graphics.rectangle("line", left - grow, top - grow, size + grow * 2, size + grow * 2, 6 + grow, 6 + grow)
     end
   end
-  theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end)
+  theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
   theme.box(x + 68, y, width - 68, height, theme.base, theme.selected, 18)
   theme.text(label, x + 108, y + 16, width - 122, 20, 15, "left")
   theme.art("assets/shovey/pip.png", x - 4, y + height - 112 + math.sin(view.now * 2) * 2.5, 110, 116)
@@ -119,6 +119,7 @@ function pip.draw(view, hasStatus)
   theme.box(buttonX - glow, buttonY - glow, 96 + glow * 2, 38 + glow * 2, 0x34b930, nil, 12 + glow, (50 + 70 * pulse) / 255)
   theme.box(buttonX, buttonY, 96, 38, theme.selected, nil, 12)
   theme.text(text("shovey_friend_continue"), buttonX + 4, buttonY, 88, 38, 16, "center", theme.selectedText, true)
+  theme.hit(view, buttonX, buttonY, 96, 38, function() pip.acknowledge(view) end, 12, "guide-continue")
 end
 
 return pip

@@ -173,7 +173,7 @@ local function credits(view, state, landscape)
   local middle = view.height * 0.42
   theme.text(text("shovey_the_end"), 16, middle - 44, view.width - 32, 72, 52)
   theme.text(text("shovey_finale"), 24, middle + 36, view.width - 48, 64, 18)
-  theme.hit(view, 0, 0, view.width, view.height, function() view:leaveFinale() end)
+  theme.hit(view, 0, 0, view.width, view.height, function() view:leaveFinale() end, false, "leave-finale")
 end
 
 function finale.draw(view, grid)

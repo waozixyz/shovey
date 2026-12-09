@@ -31,7 +31,7 @@ function book.draw(view)
   local cardHeight = picture + 104
   view.scrollMax = math.max(0, math.ceil(count / columns) * (cardHeight + gap) - height)
   view.scroll = math.min(view.scroll, view.scrollMax)
-  theme.clip(view, left, top, width, height)
+  theme.scrollClip(view, left, top, width, height)
   for index, item in ipairs(collectibles.items) do
     local x = left + (index - 1) % columns * (cardWidth + gap)
     local y = top + math.floor((index - 1) / columns) * (cardHeight + gap) - view.scroll

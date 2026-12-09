@@ -173,7 +173,7 @@ function shop.draw(view)
   end
   view.scrollMax = math.max(0, content - height)
   view.scroll = math.min(view.scroll, view.scrollMax)
-  theme.clip(view, x, y, width, height)
+  theme.scrollClip(view, x, y, width, height)
   y = y - view.scroll
   if view.shopConfirm then
     confirm(view, x, y, width)

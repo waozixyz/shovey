@@ -8,6 +8,7 @@ local shopArt = "assets/shovey/shop/"
 function title.select(view, delta)
   local nextCover = math.max(1, math.min(#covers, view.cover + delta))
   if nextCover ~= view.cover then
+    view:invalidateControls()
     view.cover = nextCover
     view.coverFrom = view.coverPosition
     view.coverAt = view.now
@@ -35,7 +36,7 @@ local function arrow(view, x, y, right)
   love.graphics.setLineWidth(2)
   love.graphics.line(middle - offset, y + 17, middle + offset, y + 24, middle - offset, y + 31)
   love.graphics.setLineWidth(1)
-  theme.hit(view, x, y, 48, 48, function() title.select(view, right and 1 or -1) end)
+  theme.hit(view, x, y, 48, 48, function() title.select(view, right and 1 or -1) end, 24, right and "next-cover" or "previous-cover")
 end
 
 local function levelsButton(view, x, y)
@@ -48,7 +49,7 @@ local function levelsButton(view, x, y)
     end
   end
   love.graphics.setLineWidth(1)
-  theme.hit(view, x, y, 64, 64, function() view:open("levels") end)
+  theme.hit(view, x, y, 64, 64, function() view:open("levels") end, 16, "levels")
 end
 
 function title.draw(view)

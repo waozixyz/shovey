@@ -156,7 +156,7 @@ function play.update(view)
     end
   end
   local gesture = view.gesture
-  if gesture and gesture.direction and view.now >= gesture.nextStep then
+  if gesture and gesture.direction and not gesture.outside and view.now >= gesture.nextStep then
     play.act(view, gesture.direction)
     gesture.nextStep = view.now + controls.REPEAT_SECONDS
   end
@@ -189,7 +189,10 @@ end
 
 function play.move(view, x, y)
   local gesture = view.gesture
-  if gesture and not view.pad then
+  if not gesture then return end
+  if view.pad then
+    gesture.outside = padDirection(view, x, y) ~= gesture.direction
+  else
     local direction = controls.drag(gesture, view.grid, x, y, view.now)
     if direction >= 0 then
       play.act(view, direction)
@@ -214,9 +217,16 @@ local function drawPad(view)
   view.padBounds = { x = x, y = y, size = size }
   local unit = size / 3
   local arms = { { 0, 1, "‹" }, { 1, 0, "⌃" }, { 2, 1, "›" }, { 1, 2, "⌄" } }
-  for _, arm in ipairs(arms) do
+  local gesture = view.gesture
+  local interactive = view.page == "play" and not pip.active(view) and (not view.pointer or gesture)
+  local hovered = interactive and view.mouseX and padDirection(view, view.mouseX, view.mouseY) or -1
+  view.padHover = hovered >= 0
+  for index, arm in ipairs(arms) do
     local left, top = x + unit * arm[1], y + unit * arm[2]
-    theme.box(left, top, unit, unit, 0x282e2d, 0xffe296, 8, 0.78)
+    local direction = orientation.BoardEngineDirection(index - 1, view.grid.landscape)
+    local pressed = gesture and not gesture.outside and gesture.direction == direction
+    local fill = pressed and 0x17211d or hovered == direction and 0x4d5a46 or 0x282e2d
+    theme.box(left, top, unit, unit, fill, 0xffe296, 8, pressed and 1 or 0.78)
     theme.text(arm[3], left, top, unit, unit, 24, "center", 0xffedb5)
   end
 end
@@ -226,7 +236,7 @@ local function drawResult(view)
   local middle = height / 2
   local label = tostring(view.game.level)
   local caption = string.gsub(text("shovey_result_complete"), "%%", label)
-  theme.hit(view, 0, 0, width, height, function() view:resume() end)
+  theme.hit(view, 0, 0, width, height, function() view:resume() end, false, "result-backdrop")
   theme.icon(view, 16, 16, 48, art .. "levels.png", function() view:open("levels") end, true)
   theme.text(caption, 16, middle - 140, width - 32, 64, 28)
   local score, stars = view:score()
@@ -335,7 +345,7 @@ function play.draw(view)
     theme.box(x, y, size, size, 0x282e2d, 0xffe296, size / 2, 0.78)
     love.graphics.setColor(1, 1, 1, 1)
     atlas.draw(view.sheet, "shot", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
-    theme.hit(view, x, y, size, size, function() play.act(view, -1) end)
+    theme.hit(view, x, y, size, size, function() play.act(view, -1) end, size / 2, "fire")
   end
   local ready = not game.lost and rules.ShoveyRemaining(game) == 0
   if ready then

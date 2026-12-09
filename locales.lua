@@ -1,11 +1,7 @@
 local i18n = require("./localize")
 local getCatalog = require("./catalogs").catalog
 local locales = {}
-local languageNames = {
-  { "en", "English" }, { "cs", "Čeština" }, { "de", "Deutsch" }, { "es", "Español" },
-  { "fr", "Français" }, { "id", "Bahasa Indonesia" }, { "it", "Italiano" }, { "ja", "日本語" },
-  { "ko", "한국어" }, { "pt", "Português" }, { "ru", "Русский" }, { "zh", "中文" },
-}
+local codes = { "en", "cs", "de", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "zh" }
 local current = 1
 local catalogs, translations = {}, {}
 local lookup
@@ -14,7 +10,7 @@ local function catalog(index)
   if catalogs[index] then
     return catalogs[index]
   end
-  local code = languageNames[index][1]
+  local code = codes[index]
   local rows = {}
   for _, isEditor in ipairs({ false, true }) do
     local text = getCatalog(code, isEditor)
@@ -53,8 +49,8 @@ function locales.load()
     selected = preferred and preferred[1]
   end
   local code = type(selected) == "string" and string.sub(selected, 1, 2) or "en"
-  for index, language in ipairs(languageNames) do
-    if language[1] == code then
+  for index, language in ipairs(codes) do
+    if language == code then
       use(index)
       return
     end
@@ -62,17 +58,8 @@ function locales.load()
   use(1)
 end
 
-function locales.select(index)
-  use(index)
-  return love.filesystem.write("language", languageNames[index][1])
-end
-
-function locales.languages()
-  return languageNames, current
-end
-
 function locales.code()
-  return languageNames[current][1]
+  return codes[current]
 end
 
 function locales.text(key)
