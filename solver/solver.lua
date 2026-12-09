@@ -1,12 +1,14 @@
 local rules = require("../rules")
 local replay = require("../level_replay")
 local classic = require("./classic_rules")
+local deadlocks = require("./classic_deadlocks")
 local solver = {}
 local letters = { "0", "1", "2", "3", "f", "t" }
 
 function solver.start(game, limit)
   if game.lost then return { status = "never", count = 0 } end
   if game.won then return { status = "won", count = 0, route = "" } end
+  if deadlocks.trailBallsBlocked(game) then return { status = "never", count = 0 } end
   local root = rules.ShoveyCopy(game)
   local key = classic.key(root, root)
   return { root = root, queue = { { key = key } }, seen = { [key] = true },
@@ -46,7 +48,7 @@ function solver.step(search, budget)
       if nextGame.won and not nextGame.lost then verify(search, node, letter); return end
       if not nextGame.lost and (changed or nextGame.direction ~= game.direction) then
         local key = classic.key(nextGame, search.root)
-        if not search.seen[key] then
+        if not search.seen[key] and not deadlocks.trailBallsBlocked(nextGame) then
           if search.count >= search.limit then finish(search, "unknown"); return end
           search.count = search.count + 1
           search.seen[key] = true
