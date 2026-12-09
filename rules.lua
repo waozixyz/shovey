@@ -1,0 +1,1448 @@
+-- Pure Shovey Classic rules. Cell indices and piece IDs match the legacy boards.
+local rules = {}
+
+local function ResetGame(game, level)
+  game.level = level
+  game.player = -1
+  game.direction = 1
+  game.finale_level = -1
+  game.powers = 0
+  game.keys = 0
+  game.moves = 0
+  game.teleports = 0
+  game.won = false
+  game.lost = false
+  game.tiles = {}
+  game.decorations = {}
+  game.ground = {}
+  game.objects = {}
+  game.light_from = {}
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    game.decorations[at] = 0
+    game.ground[at] = 0
+    game.objects[at] = 0
+  end
+end
+
+function rules.ShoveyCopy(game)
+  local copy = {}
+  for key, value in pairs(game) do
+    if type(value) == "table" then
+      local layer = {}
+      for at = 0, rules.SHOVEY_CELLS - 1 do
+        layer[at] = value[at]
+      end
+      copy[key] = layer
+    else
+      copy[key] = value
+    end
+  end
+  return copy
+end
+
+-- 16-bit limbs keep the full unsigned 32-bit product exact in Lua numbers.
+local function Multiply32(value, factor)
+  local low = value % 65536
+  local high = math.floor((value % 4294967296) / 65536)
+  return (low * factor + high * (factor % 65536) * 65536) % 4294967296
+end
+
+-- Pure Shovey Classic rules, independent of campaigns, graphics and storage.
+rules.SHOVEY_WIDTH = 12
+rules.SHOVEY_HEIGHT = 20
+rules.SHOVEY_CELLS = 240
+rules.SHOVEY_TRAIL = 1
+rules.SHOVEY_REVERSE = 2
+rules.SHOVEY_CHARGED = 4
+rules.SHOVEY_AMMO = 8
+rules.SHOVEY_SLIDE = 16
+
+-- Directions are left, up, right, down. Never wrap an edge into another row.
+function rules.ShoveyNeighbor(position, direction)
+  if position < 0 or position >= rules.SHOVEY_CELLS then
+    return -1
+  end
+  if direction == 0 and position % rules.SHOVEY_WIDTH > 0 then
+    return position - 1
+  end
+  if direction == 1 and position >= rules.SHOVEY_WIDTH then
+    return position - rules.SHOVEY_WIDTH
+  end
+  if direction == 2 and position % rules.SHOVEY_WIDTH < rules.SHOVEY_WIDTH - 1 then
+    return position + 1
+  end
+  if direction == 3 and position < rules.SHOVEY_CELLS - rules.SHOVEY_WIDTH then
+    return position + rules.SHOVEY_WIDTH
+  end
+  return -1
+end
+
+function rules.ShoveyBallColor(kind)
+  if kind >= 1 and kind <= 3 then
+    return kind
+  end
+  if kind >= 44 and kind <= 46 then
+    return kind - 40
+  end
+  return -1
+end
+
+function rules.ShoveyPitColor(kind)
+  if kind >= 4 and kind <= 6 then
+    return kind - 3
+  end
+  if kind >= 47 and kind <= 49 then
+    return kind - 43
+  end
+  return -1
+end
+
+function rules.ShoveyPaintColor(kind)
+  if kind >= 15 and kind <= 17 then
+    return kind - 14
+  end
+  if kind >= 50 and kind <= 52 then
+    return kind - 46
+  end
+  return -1
+end
+
+function rules.ShoveyBallForColor(color)
+  if color >= 1 and color <= 3 then
+    return color
+  end
+  if color >= 4 and color <= 6 then
+    return color + 40
+  end
+  return -1
+end
+
+function rules.ShoveyColorBlock(kind)
+  return (kind >= 36 and kind <= 38) or (kind >= 53 and kind <= 55)
+end
+
+-- A colour goal is done while its block shows the first colour of its set.
+function rules.ShoveyColorRest(kind)
+  return kind == 36 or kind == 53
+end
+
+-- The block a colour goal takes: each colour has its own goal, and the red
+-- goal (39) also keeps taking the cyan block. -1 for any other kind.
+function rules.ShoveyGoalBlock(kind)
+  if kind == 39 then
+    return 36
+  end
+  if kind == rules.SHOVEY_BLUE_GOAL then
+    return 37
+  end
+  if kind == rules.SHOVEY_BLUE_GOAL + 1 then
+    return 38
+  end
+  if kind == rules.SHOVEY_BLUE_GOAL + 2 then
+    return 53
+  end
+  if kind == rules.SHOVEY_BLUE_GOAL + 3 then
+    return 54
+  end
+  if kind == rules.SHOVEY_GREEN_GOAL then
+    return 55
+  end
+  return -1
+end
+
+function rules.ShoveyColorGoal(kind)
+  return rules.ShoveyGoalBlock(kind) >= 0
+end
+
+function rules.ShoveyGoalDone(ground, object)
+  if ground == 39 then
+    return rules.ShoveyColorRest(object)
+  end
+  return object == rules.ShoveyGoalBlock(ground)
+end
+
+-- A kind a board cell may start with.
+function rules.ShoveyCellKind(kind)
+  return (kind >= 0 and kind <= rules.SHOVEY_LAST_BUTTON) or rules.ShoveyColorGoal(kind) or kind == rules.SHOVEY_BOAT or kind == rules.SHOVEY_BARREL or
+  kind == rules.SHOVEY_FLOATING_CRATE or rules.ShoveyMirror(kind) or rules.ShoveyLaserEmitter(kind) or kind == rules.SHOVEY_LASER_RECEIVER or kind == rules.SHOVEY_BEES or kind == rules.SHOVEY_HIVE or rules.ShoveyShooter(kind)
+end
+
+-- Where a level ends: the house, or the boat.
+function rules.ShoveyHome(kind)
+  return kind == 7 or kind == rules.SHOVEY_BOAT
+end
+
+-- Decorations that change nothing about play, and the solid ones that act as
+-- walls. Cracked wall (62) is the one wall a bomb crate (72) can break.
+function rules.ShoveyMaterialFloor(kind)
+  return kind >= 99 and kind <= 103
+end
+
+function rules.ShoveyDecorFloor(kind)
+  return (kind >= 57 and kind <= 61) or rules.ShoveyMaterialFloor(kind)
+end
+
+function rules.ShoveyBlockingDecoration(kind)
+  return kind == rules.SHOVEY_TREE or kind == rules.SHOVEY_LANTERN or kind == rules.SHOVEY_BOULDER or (kind >= rules.SHOVEY_BUSH and kind <= rules.SHOVEY_STUMP and kind ~= rules.SHOVEY_BARREL) or
+  (kind >= rules.SHOVEY_PINE and kind <= rules.SHOVEY_MOSSY_BOULDER) or kind == rules.SHOVEY_CRYSTALS
+end
+
+function rules.ShoveySolidDecor(kind)
+  return (kind >= 62 and kind <= 64) or kind == 76 or rules.ShoveyBlockingDecoration(kind) or (kind >= 95 and kind <= 98) or kind == rules.SHOVEY_CAVE_WALL
+end
+rules.SHOVEY_CRACKED_WALL = 62
+rules.SHOVEY_PIT = 65
+rules.SHOVEY_ICE = 70
+rules.SHOVEY_CRACKED_FLOOR = 71
+rules.SHOVEY_BOMB = 72
+rules.SHOVEY_DUCK = 82
+rules.SHOVEY_CHICKEN = rules.SHOVEY_DUCK -- Existing boards keep their stored kind.
+rules.SHOVEY_DOG = rules.SHOVEY_CHICKEN -- Existing boards keep their stored kind.
+rules.SHOVEY_TURTLE = 83
+rules.SHOVEY_TREE = 84
+rules.SHOVEY_CRAB = 88
+rules.SHOVEY_FISH = 89
+rules.SHOVEY_GATE = 92
+rules.SHOVEY_LEVER = 93
+rules.SHOVEY_LEVER_ON = 94
+rules.SHOVEY_DOOR = 104
+rules.SHOVEY_DOOR_OPEN = 105
+rules.SHOVEY_LANTERN = 106
+rules.SHOVEY_BOULDER = 122
+rules.SHOVEY_OPEN_GATE = 123
+rules.SHOVEY_MOSS_WALL = 127
+rules.SHOVEY_MOSS_BUTTON = 131
+rules.SHOVEY_LAST_BUTTON = 134
+-- Colour block goals besides the red one (39): blue, yellow, cyan, purple
+-- and green. A board cell holds a kind up to SHOVEY_LAST_BUTTON or one of these.
+rules.SHOVEY_BLUE_GOAL = 143
+rules.SHOVEY_GREEN_GOAL = 147
+-- A boat at the shore takes Shovey home like the house does
+-- a crate pushed
+-- into water floats there and can be walked on.
+rules.SHOVEY_BOAT = 148
+rules.SHOVEY_FLOATING_CRATE = 149
+rules.SHOVEY_MIRROR_NE = 150
+rules.SHOVEY_MIRROR_NW = 151
+rules.SHOVEY_LASER_LEFT = 152
+rules.SHOVEY_LASER_UP = 153
+rules.SHOVEY_LASER_RIGHT = 154
+rules.SHOVEY_LASER_DOWN = 155
+rules.SHOVEY_LASER_RECEIVER = 156
+rules.SHOVEY_BEES = 167
+rules.SHOVEY_HIVE = 168
+rules.SHOVEY_SHOOTER_LEFT = 169
+rules.SHOVEY_SHOOTER_UP = 170
+rules.SHOVEY_SHOOTER_RIGHT = 171
+rules.SHOVEY_SHOOTER_DOWN = 172
+rules.SHOVEY_LAST_KIND = 172
+rules.SHOVEY_SHOOTER_INTERVAL = 3
+function rules.ShoveyMirror(kind)
+  return kind == rules.SHOVEY_MIRROR_NE or kind == rules.SHOVEY_MIRROR_NW
+end
+
+function rules.ShoveyLaserEmitter(kind)
+  return kind >= rules.SHOVEY_LASER_LEFT and kind <= rules.SHOVEY_LASER_DOWN
+end
+
+function rules.ShoveyShooter(kind)
+  return kind >= rules.SHOVEY_SHOOTER_LEFT and kind <= rules.SHOVEY_SHOOTER_DOWN
+end
+
+-- Decorations on top of tiles: mushrooms, fallen leaves, bluebells and lily
+-- pads are walked over
+-- a bush, flower pot and stump block. Barrels push like crates.
+rules.SHOVEY_MUSHROOMS = 135
+rules.SHOVEY_LILY_PADS = 138
+rules.SHOVEY_BUSH = 139
+rules.SHOVEY_BARREL = 141
+rules.SHOVEY_STUMP = 142
+-- Forest decorations: a pine, a fallen log and a mossy boulder block the
+-- way and beams
+-- ferns are walked over.
+rules.SHOVEY_PINE = 158
+rules.SHOVEY_MOSSY_BOULDER = 160
+rules.SHOVEY_FERN = 161
+-- Dark forest ground: a floor like grass, drawn under woods.
+rules.SHOVEY_FOREST_FLOOR = 162
+-- Caves: a rock floor, a rock wall like the other walls, and crystals that
+-- block the way and beams.
+rules.SHOVEY_CAVE_FLOOR = 163
+rules.SHOVEY_CAVE_WALL = 164
+rules.SHOVEY_CRYSTALS = 165
+-- Lava: like the abyss, Shovey falls in and nothing can be pushed there.
+rules.SHOVEY_LAVA = 166
+function rules.ShoveyDrop(kind)
+  return kind == rules.SHOVEY_PIT or kind == rules.SHOVEY_LAVA
+end
+
+function rules.ShoveyMossColor(kind)
+  if kind == 14 then
+    return 0
+  end
+  if kind >= rules.SHOVEY_MOSS_WALL and kind < rules.SHOVEY_MOSS_BUTTON then
+    return kind - rules.SHOVEY_MOSS_WALL + 1
+  end
+  return -1
+end
+
+function rules.ShoveyButtonColor(kind)
+  if kind == 13 then
+    return 0
+  end
+  if kind >= rules.SHOVEY_MOSS_BUTTON and kind <= rules.SHOVEY_LAST_BUTTON then
+    return kind - rules.SHOVEY_MOSS_BUTTON + 1
+  end
+  return -1
+end
+
+function rules.ShoveyMossFloor(kind)
+  return (kind == 14) and 0 or 99 + kind - rules.SHOVEY_MOSS_WALL
+end
+
+function rules.ShoveyWallFloor(kind)
+  if rules.ShoveyMossColor(kind) >= 0 then
+    return rules.ShoveyMossFloor(kind)
+  end
+  if kind >= 95 and kind <= 98 then
+    return 99 + kind - 95
+  end
+  if kind == rules.SHOVEY_CAVE_WALL then
+    return rules.SHOVEY_CAVE_FLOOR
+  end
+  if kind == 12 or kind == 62 or kind == 63 or kind == 76 then
+    return 0
+  end
+  return -1
+end
+
+function rules.ShoveyGateStartsOpen(kind)
+  return kind >= rules.SHOVEY_OPEN_GATE and kind <= rules.SHOVEY_OPEN_GATE + 3
+end
+
+function rules.ShoveyGateColor(kind)
+  if kind == rules.SHOVEY_GATE then
+    return 0
+  end
+  if rules.ShoveyGateStartsOpen(kind) then
+    return kind - rules.SHOVEY_OPEN_GATE
+  end
+  if kind >= 107 and kind <= 113 and (kind - 107) % 3 == 0 then
+    return 1 + math.floor((kind - 107) / 3)
+  end
+  return -1
+end
+
+function rules.ShoveyLeverColor(kind)
+  if kind == rules.SHOVEY_LEVER or kind == rules.SHOVEY_LEVER_ON then
+    return 0
+  end
+  if kind >= 108 and kind <= 115 and (kind - 108) % 3 < 2 then
+    return 1 + math.floor((kind - 108) / 3)
+  end
+  return -1
+end
+
+function rules.ShoveyLever(kind)
+  return rules.ShoveyLeverColor(kind) >= 0
+end
+
+function rules.ShoveyLeverActive(kind)
+  return kind == rules.SHOVEY_LEVER_ON or (kind >= 108 and kind <= 115 and (kind - 108) % 3 == 1)
+end
+
+function rules.ShoveyClosedDoor(kind)
+  return kind == rules.SHOVEY_DOOR or (kind >= 116 and kind <= 120 and kind % 2 == 0)
+end
+
+function rules.ShoveyOpenDoor(kind)
+  return kind == rules.SHOVEY_DOOR_OPEN or (kind >= 117 and kind <= 121 and kind % 2 == 1)
+end
+
+function rules.ShoveyFish(kind)
+  return kind >= rules.SHOVEY_FISH and kind <= 91
+end
+
+function rules.ShoveyAnimal(kind)
+  return kind == rules.SHOVEY_CHICKEN or kind == rules.SHOVEY_TURTLE or kind == rules.SHOVEY_CRAB or rules.ShoveyFish(kind)
+end
+
+-- One-way arrows (66 left, 67 up, 68 right, 69 down): the direction, or -1.
+function rules.ShoveyArrow(kind)
+  if kind >= 66 and kind <= 69 then
+    return kind - 66
+  end
+  return -1
+end
+
+-- Portals of their own colour (cyan 73, purple 74, yellow 75) lead to the
+-- other portal of the same colour.
+function rules.ShoveyColorPortal(kind)
+  return (kind >= 73 and kind <= 75) or (kind >= 85 and kind <= 87)
+end
+
+-- The way the mover now entering a cell is going, so a one-way arrow can
+-- refuse the other three. -1 means any way: estimates that do not move.
+local shovey_enter = -1
+
+-- Barrels retain their picture and otherwise obey every wooden-crate rule.
+function rules.ShoveyCrate(kind)
+  return kind == 9 or kind == rules.SHOVEY_BARREL
+end
+
+function rules.ShoveyMovable(kind)
+  return rules.ShoveyBallColor(kind) > 0 or rules.ShoveyCrate(kind) or kind == 19 or kind == 28 or
+  rules.ShoveyColorBlock(kind) or kind == 40 or kind == rules.SHOVEY_BOMB or rules.ShoveyMirror(kind) or kind == rules.SHOVEY_HIVE
+end
+
+function rules.ShoveyHasIce(game)
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if game.ground[at] == rules.SHOVEY_ICE then
+      return true
+    end
+  end
+  return false
+end
+
+function rules.ShoveyDigit(byte)
+  if byte >= 48 and byte <= 57 then
+    return (byte - 48)
+  end
+  if byte >= 97 and byte <= 102 then
+    return (byte - 97) + 10
+  end
+  return -1
+end
+
+function rules.ShoveyByte(text, at)
+  if at < 0 or at + 1 >= #text then
+    return -1
+  end
+  local high = rules.ShoveyDigit(string.byte(text, at + 1))
+  local low = rules.ShoveyDigit(string.byte(text, at + 2))
+  if high < 0 or low < 0 then
+    return -1
+  end
+  return high * 16 + low
+end
+
+-- Existing boards contain 480 hex digits of pieces. Layered boards append
+-- 480 digits of independent floor tiles. Tiles never change puzzle rules.
+function rules.ShoveyTerrain(kind)
+  return kind == 0 or kind == 12 or rules.ShoveyMossColor(kind) >= 0 or rules.ShoveyPitColor(kind) > 0 or
+  kind == 60 or kind == 61 or (kind >= 63 and kind <= 65) or kind == 70 or kind == 76 or kind == 77 or kind == 78 or (kind >= 95 and kind <= 103) or
+  (kind >= rules.SHOVEY_FOREST_FLOOR and kind <= rules.SHOVEY_CAVE_WALL) or kind == rules.SHOVEY_LAVA
+end
+
+function rules.ShoveyTile(kind)
+  return rules.ShoveyTerrain(kind) or (kind >= 57 and kind <= 59) or (kind >= 66 and kind <= 69) or kind == 62 or kind == 71
+end
+
+function rules.ShoveyDecoration(kind)
+  return kind == 0 or (kind >= 57 and kind <= 59) or (kind >= rules.SHOVEY_MUSHROOMS and kind <= rules.SHOVEY_LILY_PADS) or kind == rules.SHOVEY_FERN or
+  rules.ShoveyBlockingDecoration(kind) or kind == rules.SHOVEY_BARREL
+end
+
+function rules.ShoveyCosmeticTile(kind)
+  return kind == 0 or (kind >= 57 and kind <= 61) or kind == 77 or kind == 78 or rules.ShoveyMaterialFloor(kind) or kind == rules.SHOVEY_FOREST_FLOOR or kind == rules.SHOVEY_CAVE_FLOOR
+end
+
+function rules.ShoveyDefaultTile(kind)
+  if kind == 62 then
+    return 12
+  end
+  if rules.ShoveyFish(kind) then
+    return 64
+  end
+  if rules.ShoveyTerrain(kind) then
+    return kind
+  end
+  if kind == 7 then
+    return 77
+  end
+  if kind == rules.SHOVEY_BOAT or kind == rules.SHOVEY_FLOATING_CRATE then
+    return 64
+  end
+  return 0
+end
+
+function rules.ShoveyLoadData(game, level, data)
+  if #data ~= rules.SHOVEY_CELLS * 2 and #data ~= rules.SHOVEY_CELLS * 4 and #data ~= rules.SHOVEY_CELLS * 6 then
+    return false
+  end
+  ResetGame(game, level)
+  for position = 0, rules.SHOVEY_CELLS - 1 do
+    local kind = rules.ShoveyByte(data, position * 2)
+    local tile = (#data >= rules.SHOVEY_CELLS * 4) and rules.ShoveyByte(data, rules.SHOVEY_CELLS * 2 + position * 2) or rules.ShoveyDefaultTile(kind)
+    if not rules.ShoveyCellKind(kind) or not rules.ShoveyTile(tile) then
+      return false
+    end
+    if rules.ShoveyFish(kind) and tile ~= 64 then
+      return false
+    end
+    game.tiles[position] = (tile == 62 and 12) or (tile == 71 and 0) or tile
+    if not rules.ShoveyCosmeticTile(tile) then
+      game.ground[position] = tile
+    end
+    if #data == rules.SHOVEY_CELLS * 6 then
+      local decoration = rules.ShoveyByte(data, rules.SHOVEY_CELLS * 4 + position * 2)
+      if decoration >= 79 and decoration <= 81 then
+        decoration = 0
+      end
+      if not rules.ShoveyDecoration(decoration) then
+        return false
+      end
+      game.decorations[position] = decoration
+    end
+    game.light_from[position] = 4
+    if kind == 10 then
+      game.player = position
+    elseif rules.ShoveyMovable(kind) then
+      game.objects[position] = kind
+    elseif kind == rules.SHOVEY_CRACKED_FLOOR and (game.tiles[position] == 12 or rules.ShoveySolidDecor(game.tiles[position])) then
+      game.ground[position] = rules.SHOVEY_CRACKED_WALL
+    elseif kind ~= 0 then
+      game.ground[position] = kind
+    end
+
+    -- Existing boards store barrels in scenery. Put them in the moving
+    -- object layer once
+    -- leaving scenery here would draw a second barrel.
+    if game.decorations[position] == rules.SHOVEY_BARREL then
+      if kind ~= 0 then
+        return false
+      end
+      game.objects[position] = rules.SHOVEY_BARREL
+      game.decorations[position] = 0
+    end
+    if rules.ShoveyBlockingDecoration(game.decorations[position]) then
+      if kind ~= 0 then
+        return false
+      end
+      game.ground[position] = game.decorations[position]
+    end
+  end
+
+  -- Stars join only after a push. Reject an already touching starting
+  -- pair in built-in, downloaded and custom boards alike.
+  for position = 0, rules.SHOVEY_CELLS - 1 do
+    do
+      if game.objects[position] ~= 19 then
+        goto next_star
+      end
+      for side = 2, 3 do
+        local neighbor = rules.ShoveyNeighbor(position, side)
+        if neighbor >= 0 and game.objects[neighbor] == 19 then
+          return false
+        end
+      end
+    end
+    ::next_star::
+  end
+  return game.player >= 0
+end
+
+function rules.ShoveyDoorOpen(game, position)
+  if game.objects[position] ~= 0 then
+    return true
+  end
+  local color = rules.ShoveyMossColor(game.ground[position])
+  if color < 0 then
+    return false
+  end
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if rules.ShoveyButtonColor(game.ground[at]) == color and game.objects[at] ~= 0 then
+      return true
+    end
+  end
+  return false
+end
+
+function rules.ShoveyLeversActive(game, color)
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local kind = game.ground[at]
+    if rules.ShoveyLeverColor(kind) == color and rules.ShoveyLeverActive(kind) then
+      return true
+    end
+  end
+  return false
+end
+
+function rules.ShoveyToggleLevers(game, color)
+  local active = not rules.ShoveyLeversActive(game, color)
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local kind = game.ground[at]
+    if rules.ShoveyLeverColor(kind) == color and rules.ShoveyLeverActive(kind) ~= active then
+      game.ground[at] = (active) and kind + 1 or kind - 1
+    end
+  end
+end
+
+function rules.ShoveyGateOpen(game, position)
+  if game.objects[position] ~= 0 or game.player == position then
+    return true
+  end
+  local color = rules.ShoveyGateColor(game.ground[position])
+  if color < 0 then
+    return false
+  end
+  local starts_open = rules.ShoveyGateStartsOpen(game.ground[position])
+  if rules.ShoveyLeversActive(game, color) then
+    return not starts_open
+  end
+  return starts_open
+end
+
+function rules.ShoveyRemaining(game)
+  local remaining = 0
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local object = game.objects[at]
+    local ground = game.ground[at]
+    if rules.ShoveyBallColor(object) > 0 or object == 19 or object == 28 or object == 40 or ground == 21 or ground == 56 or
+    (ground == 18 and not rules.ShoveyCrate(object)) or (rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object)) or ground == 29 or ground == 30 or
+    (ground == rules.SHOVEY_LASER_RECEIVER and not rules.ShoveyLaserLit(game, at)) then
+      remaining = remaining + 1
+    end
+  end
+  return remaining
+end
+
+-- A mirror turns a beam: / swaps left with down and up with right, \ swaps
+-- left with up and right with down.
+function rules.ShoveyLaserReflect(mirror, direction)
+  if mirror == rules.SHOVEY_MIRROR_NE then
+    return 3 - direction
+  end
+  return (direction % 2 == 0) and direction + 1 or direction - 1
+end
+
+-- A beam crosses floor, water, pits, ice and open gates or doors. Crates
+-- and every other piece, walls, trees, closed gates and doors stop it.
+function rules.ShoveyBeamStops(game, at)
+  local ground = game.ground[at]
+  if game.objects[at] ~= 0 then
+    return true
+  end
+  if rules.ShoveyMossColor(ground) >= 0 then
+    return not rules.ShoveyDoorOpen(game, at)
+  end
+  if rules.ShoveyGateColor(ground) >= 0 then
+    return not rules.ShoveyGateOpen(game, at)
+  end
+  return ground == 12 or ground == 62 or ground == 63 or ground == 76 or (ground >= 95 and ground <= 98) or ground == rules.SHOVEY_CAVE_WALL or
+  rules.ShoveyBlockingDecoration(ground) or rules.ShoveyClosedDoor(ground) or rules.ShoveyLever(ground) or rules.ShoveyLaserEmitter(ground) or rules.ShoveyShooter(ground) or ground == 34
+end
+
+-- The next cell of a beam leaving `at`, and the way it then travels, or -1
+-- where the beam ends: past the board, at a receiver or at something solid.
+function rules.ShoveyBeamStep(game, at, direction)
+  if game.ground[at] == rules.SHOVEY_LASER_RECEIVER then
+    return -1, direction
+  end
+  local next = rules.ShoveyNeighbor(at, direction)
+  if next < 0 then
+    return -1, direction
+  end
+  if game.ground[next] == rules.SHOVEY_LASER_RECEIVER then
+    return next, direction
+  end
+  local mirror = game.objects[next]
+  if rules.ShoveyMirror(mirror) then
+    direction = rules.ShoveyLaserReflect(mirror, direction)
+    return next, direction
+  end
+  if rules.ShoveyBeamStops(game, next) then
+    return -1, direction
+  end
+  return next, direction
+end
+
+-- Whether a beam from any emitter reaches the receiver at `receiver`.
+function rules.ShoveyLaserLit(game, receiver)
+  for source = 0, rules.SHOVEY_CELLS - 1 do
+    do
+      local emitter = game.ground[source]
+      if not rules.ShoveyLaserEmitter(emitter) then
+        goto next_emitter
+      end
+      local direction = emitter - rules.SHOVEY_LASER_LEFT
+      local at = source
+      for step = 0, rules.SHOVEY_CELLS * 4 do
+        at, direction = rules.ShoveyBeamStep(game, at, direction)
+        if at < 0 then
+          break
+        end
+        if at == receiver then
+          return true
+        end
+      end
+    end
+    ::next_emitter::
+  end
+  return false
+end
+
+-- A parked hive calms the neighboring swarm. Moving it away closes the
+-- passage again. Only cardinal neighbors count
+-- hives never float in water.
+function rules.ShoveyBeesCalm(game, position)
+  for side = 0, 3 do
+    local neighbor = rules.ShoveyNeighbor(position, side)
+    if neighbor >= 0 and game.objects[neighbor] == rules.SHOVEY_HIVE then
+      return true
+    end
+  end
+  return false
+end
+
+-- Each shooter counts moves in light_from[at] (4 on a fresh load counts as 0)
+-- and fires along its facing direction on every SHOVEY_SHOOTER_INTERVAL-th move.
+function rules.ShoveyShooterPhase(game, at)
+  local phase = game.light_from[at]
+  return (phase >= 0 and phase < rules.SHOVEY_SHOOTER_INTERVAL) and phase or 0
+end
+
+-- Enemy shots cross floor, water, pits, ice and open gates or doors, and stop
+-- at pushed pieces, walls, blocking scenery, closed gates or doors, levers,
+-- emitters, receivers and other shooters.
+function rules.ShoveyEnemyShotStops(game, at)
+  local ground = game.ground[at]
+  if game.objects[at] ~= 0 then
+    return true
+  end
+  if rules.ShoveyMossColor(ground) >= 0 then
+    return not rules.ShoveyDoorOpen(game, at)
+  end
+  if rules.ShoveyGateColor(ground) >= 0 then
+    return not rules.ShoveyGateOpen(game, at)
+  end
+  return ground == 12 or ground == 62 or ground == 63 or ground == 76 or (ground >= 95 and ground <= 98) or ground == rules.SHOVEY_CAVE_WALL or
+  rules.ShoveyBlockingDecoration(ground) or rules.ShoveyClosedDoor(ground) or rules.ShoveyLever(ground) or rules.ShoveyLaserEmitter(ground) or
+  ground == rules.SHOVEY_LASER_RECEIVER or rules.ShoveyShooter(ground) or ground == 34
+end
+
+function rules.ShoveyShootersStep(game)
+  if game.won or game.lost then
+    return
+  end
+  for source = 0, rules.SHOVEY_CELLS - 1 do
+    do
+      local kind = game.ground[source]
+      if not rules.ShoveyShooter(kind) then
+        goto next_shooter
+      end
+      local phase = rules.ShoveyShooterPhase(game, source) + 1
+      if phase < rules.SHOVEY_SHOOTER_INTERVAL then
+        game.light_from[source] = phase
+        goto next_shooter
+      end
+      game.light_from[source] = 0
+      local direction = kind - rules.SHOVEY_SHOOTER_LEFT
+      local at = rules.ShoveyNeighbor(source, direction)
+      while at >= 0 and not rules.ShoveyEnemyShotStops(game, at) do
+        if at == game.player then
+          game.lost = true
+          break
+        end
+        at = rules.ShoveyNeighbor(at, direction)
+      end
+    end
+    ::next_shooter::
+  end
+end
+
+function rules.ShoveyFloorAllows(game, position, object)
+  if position < 0 or position >= rules.SHOVEY_CELLS then
+    return false
+  end
+  local kind = game.ground[position]
+  if kind == rules.SHOVEY_BEES then
+    return object ~= rules.SHOVEY_HIVE and rules.ShoveyBeesCalm(game, position)
+  end
+  if rules.ShoveyAnimal(kind) then
+    return false
+  end
+  local player = object == 10
+  if rules.ShoveyClosedDoor(kind) then
+    return player
+  end
+  if rules.ShoveyOpenDoor(kind) then
+    return true
+  end
+  if kind == 0 or rules.ShoveyButtonColor(kind) >= 0 or kind == 18 or kind == 20 or
+  kind == 29 or kind == 30 or kind == 31 or kind == 41 or kind == 42 or kind == 43 then
+    return true
+  end
+  if rules.ShoveyMossColor(kind) >= 0 then
+    return rules.ShoveyDoorOpen(game, position)
+  end
+  if rules.ShoveyGateColor(kind) >= 0 then
+    return rules.ShoveyGateOpen(game, position)
+  end
+  if rules.ShoveyDecorFloor(kind) or kind == rules.SHOVEY_ICE or kind == rules.SHOVEY_CRACKED_FLOOR then
+    return true
+  end
+  if rules.ShoveyDrop(kind) then
+    return player
+  end
+  local arrow = rules.ShoveyArrow(kind)
+  if arrow >= 0 then
+    return shovey_enter < 0 or shovey_enter == arrow
+  end
+  if rules.ShoveyColorPortal(kind) then
+    return player
+  end
+  local pit = rules.ShoveyPitColor(kind)
+  if pit > 0 then
+    return player or rules.ShoveyBallColor(object) == pit
+  end
+  if rules.ShoveyPaintColor(kind) > 0 then
+    return player or rules.ShoveyBallColor(object) > 0
+  end
+  if rules.ShoveyColorGoal(kind) then
+    return player or rules.ShoveyColorBlock(object)
+  end
+  if kind == 26 then
+    return player and bit.band(game.powers, rules.SHOVEY_AMMO) == 0
+  end
+  if kind == rules.SHOVEY_FLOATING_CRATE then
+    return true
+  end
+  if kind == 7 or kind == rules.SHOVEY_BOAT or kind == 8 or kind == 11 or kind == 21 or kind == 56 or kind == 25 or
+  kind == 27 or kind == 33 or kind == 35 then
+    return player
+  end
+  return false
+end
+
+function rules.ShoveyCanEnter(game, position, object)
+  return position >= 0 and position < rules.SHOVEY_CELLS and game.objects[position] == 0 and
+  rules.ShoveyFloorAllows(game, position, object)
+end
+
+function rules.ShoveyPush(game, from, direction)
+  local object = game.objects[from]
+  local to = rules.ShoveyNeighbor(from, direction)
+  if not rules.ShoveyMovable(object) or object == 40 or to == game.player then
+    return false
+  end
+
+  -- A bomb crate pushed into a cracked wall breaks it and is used up.
+  if object == rules.SHOVEY_BOMB and to >= 0 and game.ground[to] == rules.SHOVEY_CRACKED_WALL and game.objects[to] == 0 then
+    game.objects[from] = 0
+    game.ground[to] = 0
+    game.tiles[to] = 0
+    return true
+  end
+
+  -- A crate pushed into water floats there, and Shovey can walk on it.
+  if rules.ShoveyCrate(object) and to >= 0 and game.ground[to] == 64 and game.objects[to] == 0 then
+    game.objects[from] = 0
+    game.ground[to] = rules.SHOVEY_FLOATING_CRATE
+    return true
+  end
+  shovey_enter = direction
+  local allowed = rules.ShoveyCanEnter(game, to, object)
+  shovey_enter = -1
+  if not allowed then
+    return false
+  end
+  local ground = game.ground[to]
+  game.objects[from] = 0
+  if ground == 42 then
+    game.ground[to] = 23
+  end
+  if rules.ShoveyPitColor(ground) == rules.ShoveyBallColor(object) and rules.ShoveyBallColor(object) > 0 then
+    return true
+  end
+  local paint = rules.ShoveyPaintColor(ground)
+  if paint > 0 and rules.ShoveyBallColor(object) > 0 then
+    object = rules.ShoveyBallForColor(paint)
+    game.ground[to] = 0
+  end
+  if rules.ShoveyColorBlock(object) then
+    local last = (object <= 38) and 38 or 55
+    local first = last - 2
+    object = (object == last) and first or object + 1
+  end
+  game.objects[to] = object
+  if object == 19 then
+    local touching = false
+    for side = 0, 3 do
+      local neighbor = rules.ShoveyNeighbor(to, side)
+      if neighbor >= 0 and game.objects[neighbor] == 19 then
+        touching = true
+        game.objects[neighbor] = 0
+      end
+    end
+    if touching then
+      game.objects[to] = 0
+    end
+  end
+  return true
+end
+
+-- The shadow mirrors every accepted move, then the game tests whether both
+-- actors meet. Walls and failed pushes do not move the shadow, and neither
+-- does home: the shadow only crosses plain floor.
+function rules.ShoveyShadowAdvance(game, direction)
+  local shadow = -1
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if game.objects[at] == 40 then
+      shadow = at
+      break
+    end
+  end
+  if shadow < 0 then
+    return
+  end
+  local to = rules.ShoveyNeighbor(shadow, (direction + 2) % 4)
+  if to >= 0 and game.objects[to] == 0 and game.ground[to] == 0 then
+    game.objects[shadow] = 0
+    shadow = to
+    game.objects[shadow] = 40
+  end
+  if shadow == game.player then
+    game.objects[shadow] = 0
+  end
+end
+
+function rules.ShoveySensor(game, position)
+  local another = false
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if at ~= position and game.ground[at] == 41 then
+      another = true
+    end
+  end
+  if not another then
+    game.ground[position] = 41
+    return
+  end
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if at == position or game.ground[at] == 41 then
+      game.ground[at] = (game.objects[at] == 0) and 23 or 42
+    end
+  end
+end
+
+function rules.ShoveyStep(game, direction)
+  local to = rules.ShoveyNeighbor(game.player, direction)
+  if to < 0 then
+    return false
+  end
+  if rules.ShoveyLever(game.ground[to]) then
+    rules.ShoveyToggleLevers(game, rules.ShoveyLeverColor(game.ground[to]))
+    game.moves = game.moves + 1
+    rules.ShoveyShootersStep(game)
+    return true
+  end
+  if game.ground[to] == 34 and game.keys > 0 then
+    game.keys = game.keys - 1
+    game.ground[to] = 0
+    return true
+  end
+
+  -- Decide floor entry before moving an object: pushing the crate off a
+  -- door must allow Shovey to follow it through that previously open door.
+  -- Conversely, a solid floor must never move an object as a side effect.
+  shovey_enter = direction
+  local entered = rules.ShoveyFloorAllows(game, to, 10)
+  shovey_enter = -1
+  if not entered then
+    return false
+  end
+  local from = game.player
+  if game.objects[to] ~= 0 and game.objects[to] ~= 40 and not rules.ShoveyPush(game, to, direction) then
+    return false
+  end
+  local kind = game.ground[to]
+  if rules.ShoveyClosedDoor(kind) then
+    game.ground[to] = kind + 1
+  end
+  game.player = to
+  rules.ShoveyShadowAdvance(game, direction)
+  if kind == 8 or rules.ShoveyColorPortal(kind) then
+
+    -- Teleporting scans columns first and takes the first other free portal
+    -- of the same kind.
+    local destination = -1
+    for x = 0, rules.SHOVEY_WIDTH - 1 do
+      for y = 0, rules.SHOVEY_HEIGHT - 1 do
+        local at = y * rules.SHOVEY_WIDTH + x
+        if at ~= to and game.ground[at] == kind and game.objects[at] == 0 then
+          destination = at
+          break
+        end
+      end
+      if destination >= 0 then
+        break
+      end
+    end
+    if destination >= 0 then
+      to = destination
+      game.player = to
+      rules.ShoveyShadowAdvance(game, direction)
+      game.teleports = game.teleports + 1
+    end
+  end
+  game.player = to
+  game.moves = game.moves + 1
+  -- Cracked floor gives way once Shovey has stepped off it.
+  if from ~= to and game.ground[from] == rules.SHOVEY_CRACKED_FLOOR then
+    game.ground[from] = rules.SHOVEY_PIT
+  end
+  if rules.ShoveyDrop(kind) then
+    game.lost = true
+  end
+  if kind == 11 then
+    game.powers = bit.bor(game.powers, rules.SHOVEY_TRAIL)
+  end
+  if kind == 25 then
+    game.powers = bit.bor(game.powers, rules.SHOVEY_REVERSE)
+    game.ground[to] = 0
+  end
+  if kind == 26 then
+    game.powers = bit.bor(game.powers, rules.SHOVEY_AMMO)
+    game.ground[to] = 0
+  end
+  if kind == 35 then
+    game.powers = bit.bor(game.powers, rules.SHOVEY_SLIDE)
+    game.ground[to] = 0
+  end
+  if kind == 21 or kind == 56 then
+    game.ground[to] = 0
+  end
+  if kind == 33 then
+    game.keys = game.keys + 1
+    game.ground[to] = 0
+  end
+  if kind == 27 then
+    if bit.band(game.powers, rules.SHOVEY_CHARGED) ~= 0 then
+      game.lost = true
+    else
+      game.powers = bit.bor(game.powers, rules.SHOVEY_CHARGED)
+    end
+  end
+  if kind == 20 or kind == 41 then
+    rules.ShoveySensor(game, to)
+  end
+  if kind == 42 then
+    game.ground[to] = 23
+  end
+  if game.ground[to] == 0 and bit.band(game.powers, rules.SHOVEY_TRAIL) ~= 0 then
+    game.ground[to] = 11
+  end
+  if rules.ShoveyHome(kind) and rules.ShoveyRemaining(game) == 0 then
+    game.won = true
+  end
+  rules.ShoveyShootersStep(game)
+  return true
+end
+
+function rules.ShoveyMove(game, direction)
+  if direction < 0 or direction > 3 or game.won or game.lost or game.level == game.finale_level then
+    return false
+  end
+  if bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
+    direction = (direction + 2) % 4
+  end
+  game.direction = direction
+  local slide = bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
+  -- Shovey stops sliding the moment he pushes something: a crate or ball
+  -- pushed on the ice moves one cell, then Shovey stands still.
+  local ahead = rules.ShoveyNeighbor(game.player, direction)
+  local pushing = ahead >= 0 and ((game.objects[ahead] ~= 0 and game.objects[ahead] ~= 40) or rules.ShoveyLever(game.ground[ahead]))
+  local changed = rules.ShoveyStep(game, direction)
+  if changed and not pushing then
+    local visited = {}
+    -- The slide power keeps him going
+    -- so does standing on ice.
+    while not game.won and not game.lost and not visited[game.player] do
+      if not slide and game.ground[game.player] ~= rules.SHOVEY_ICE then
+        break
+      end
+      visited[game.player] = true
+      local next = rules.ShoveyNeighbor(game.player, direction)
+      local stop = next >= 0 and ((game.objects[next] ~= 0 and game.objects[next] ~= 40) or rules.ShoveyLever(game.ground[next]))
+      if not rules.ShoveyStep(game, direction) or stop then
+        break
+      end
+    end
+  end
+  return changed
+end
+
+-- The boards a move passes through, for drawing a slide one cell at a time:
+-- the same rules as ShoveyMove, recording the game after every step. Returns
+-- how many boards were written
+-- the last is the board rules.ShoveyMove leaves.
+function rules.ShoveyMoveFrames(start, direction, frames, capacity)
+  capacity = capacity or rules.SHOVEY_CELLS + 1
+  if capacity < 2 then
+    return 0
+  end
+  local game = rules.ShoveyCopy(start)
+  if direction < 0 or direction > 3 or game.won or game.lost or game.level == game.finale_level then
+    return 0
+  end
+  if bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
+    direction = (direction + 2) % 4
+  end
+  game.direction = direction
+  local slide = bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
+  local ahead = rules.ShoveyNeighbor(game.player, direction)
+  local pushing = ahead >= 0 and ((game.objects[ahead] ~= 0 and game.objects[ahead] ~= 40) or rules.ShoveyLever(game.ground[ahead]))
+  local count = 0
+  if not rules.ShoveyStep(game, direction) then
+    return 0
+  end
+  frames[count + 1] = rules.ShoveyCopy(game)
+  count = count + 1
+  if not pushing then
+    local visited = {}
+    while not game.won and not game.lost and not visited[game.player] do
+      if not slide and game.ground[game.player] ~= rules.SHOVEY_ICE then
+        break
+      end
+      visited[game.player] = true
+      local next = rules.ShoveyNeighbor(game.player, direction)
+      local stop = next >= 0 and ((game.objects[next] ~= 0 and game.objects[next] ~= 40) or rules.ShoveyLever(game.ground[next]))
+      if not rules.ShoveyStep(game, direction) then
+        break
+      end
+      if count < capacity then
+        count = count + 1
+      end
+      frames[count] = rules.ShoveyCopy(game)
+      if stop then
+        break
+      end
+    end
+  end
+  return count
+end
+
+-- Whether a shot flying through this cell stops there. A shot pierces
+-- targets but stops at solid objects, walls, doors and pickups
+-- in
+-- particular a star survives it. The view and the solvers ask the same.
+function rules.ShoveyShotStops(game, at)
+  local ground = game.ground[at]
+  local object = game.objects[at]
+  if object == 28 then
+    return false
+  end
+  return rules.ShoveyBallColor(object) > 0 or rules.ShoveyCrate(object) or object == 19 or
+  rules.ShoveyColorBlock(object) or object == rules.SHOVEY_BOMB or ground == 12 or rules.ShoveySolidDecor(ground) or rules.ShoveyMossColor(ground) >= 0 or
+  rules.ShoveyLaserEmitter(ground) or ground == rules.SHOVEY_LASER_RECEIVER or rules.ShoveyShooter(ground) or
+  ground == 26 or ground == 33 or ground == 34 or rules.ShoveyGateColor(ground) >= 0 or rules.ShoveyClosedDoor(ground) or rules.ShoveyLever(ground)
+end
+
+function rules.ShoveyFire(game)
+  if game.won or game.lost or game.level == game.finale_level or bit.band(game.powers, rules.SHOVEY_AMMO) == 0 then
+    return false
+  end
+  game.powers = bit.band(game.powers, bit.bnot(rules.SHOVEY_AMMO))
+  local at = rules.ShoveyNeighbor(game.player, game.direction)
+  while at >= 0 and not rules.ShoveyShotStops(game, at) do
+    if game.objects[at] == 28 then
+      game.objects[at] = 0
+    end
+    at = rules.ShoveyNeighbor(at, game.direction)
+  end
+  game.moves = game.moves + 1
+  rules.ShoveyShootersStep(game)
+  return true
+end
+
+-- What one move or shot did that is worth hearing. The engine reports no
+-- events, so the view keeps the board from before and compares.
+rules.SHOVEY_EVENT_NONE = 0
+rules.SHOVEY_EVENT_PUSH = 1
+rules.SHOVEY_EVENT_PIT = 2
+rules.SHOVEY_EVENT_GOAL = 3
+rules.SHOVEY_EVENT_PICKUP = 4
+rules.SHOVEY_EVENT_DOOR = 5
+rules.SHOVEY_EVENT_TELEPORT = 6
+rules.SHOVEY_EVENT_SHOT = 7
+rules.SHOVEY_EVENT_WON = 8
+rules.SHOVEY_EVENT_LOST = 9
+function rules.ShoveyCount(game)
+  local tally = {balls = 0, apples = 0, closed = 0}
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local object = game.objects[at]
+    local ground = game.ground[at]
+    if rules.ShoveyBallColor(object) > 0 then
+      tally.balls = tally.balls + 1
+    end
+    if ground == 21 or ground == 56 then
+      tally.apples = tally.apples + 1
+    end
+    if ground == 34 or rules.ShoveyClosedDoor(ground) or (rules.ShoveyMossColor(ground) >= 0 and not rules.ShoveyDoorOpen(game, at)) or (rules.ShoveyGateColor(ground) >= 0 and not rules.ShoveyGateOpen(game, at)) then
+      tally.closed = tally.closed + 1
+    end
+  end
+  return tally
+end
+
+-- The most meaningful event first
+-- a plain step is quiet.
+function rules.ShoveyEvent(before, after)
+  if after.won and not before.won then
+    return rules.SHOVEY_EVENT_WON
+  end
+  if after.lost and not before.lost then
+    return rules.SHOVEY_EVENT_LOST
+  end
+  local was = rules.ShoveyCount(before)
+  local now = rules.ShoveyCount(after)
+  if now.balls < was.balls then
+    return rules.SHOVEY_EVENT_PIT
+  end
+
+  -- A crate or colour block on its goal, stars that meet, a target or
+  -- the shadow cleared. An eaten apple is a pickup, not a goal.
+  if rules.ShoveyRemaining(after) + was.apples - now.apples < rules.ShoveyRemaining(before) then
+    return rules.SHOVEY_EVENT_GOAL
+  end
+  if now.closed < was.closed then
+    return rules.SHOVEY_EVENT_DOOR
+  end
+  if after.teleports > before.teleports then
+    return rules.SHOVEY_EVENT_TELEPORT
+  end
+  if now.apples < was.apples or after.keys > before.keys or bit.band(after.powers, bit.bnot(before.powers)) ~= 0 then
+    return rules.SHOVEY_EVENT_PICKUP
+  end
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+
+    -- The shadow moves by itself with every step.
+    if before.objects[at] ~= after.objects[at] and before.objects[at] ~= 40 and after.objects[at] ~= 40 then
+      return rules.SHOVEY_EVENT_PUSH
+    end
+  end
+  if bit.band(before.powers, rules.SHOVEY_AMMO) ~= 0 and bit.band(after.powers, rules.SHOVEY_AMMO) == 0 then
+    return rules.SHOVEY_EVENT_SHOT
+  end
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if rules.ShoveyShooter(before.ground[at]) and rules.ShoveyShooterPhase(before, at) == rules.SHOVEY_SHOOTER_INTERVAL - 1 and
+    rules.ShoveyShooterPhase(after, at) == 0 then
+      return rules.SHOVEY_EVENT_SHOT
+    end
+  end
+  return rules.SHOVEY_EVENT_NONE
+end
+
+-- Animals wander on clear floor and block both Shovey and pushed pieces.
+-- Trees, hazards, objects and the player are never valid destinations.
+function rules.ShoveyAnimalMix(value)
+  local mixed = Multiply32(bit.bxor(value, bit.rshift(value, 16)), 0x7feb352d)
+  mixed = Multiply32(bit.bxor(mixed, bit.rshift(mixed, 15)), 0x846ca68b)
+  return bit.bxor(mixed, bit.rshift(mixed, 16)) % 4294967296
+end
+
+function rules.ShoveyAnimalsTick(game)
+  if game.won or game.lost then
+    return false
+  end
+
+  -- Use the animal state already kept by saves, undo and solver searches.
+  -- Each animal gets its own choice, including its very first step.
+  local seed = 0x9e3779b9
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if rules.ShoveyAnimal(game.ground[at]) then
+      seed = rules.ShoveyAnimalMix(bit.bxor(seed, at * 137 + game.ground[at] * 17 + game.light_from[at]))
+    end
+  end
+  local visited = {}
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    visited[at] = false
+  end
+  local moved = false
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    do
+      local kind = game.ground[at]
+      if visited[at] or not rules.ShoveyAnimal(kind) then
+        goto next_animal
+      end
+      local aquatic = rules.ShoveyFish(kind)
+      local direction = game.light_from[at]
+      local choices = {}
+      local count = 0
+      local reverse = -1
+      for facing = 0, 3 do
+        do
+          local to = rules.ShoveyNeighbor(at, facing)
+          if to < 0 or to == game.player or game.objects[to] ~= 0 or visited[to] then
+            goto next_animal_direction
+          end
+          if aquatic then
+            if game.ground[to] ~= 64 or game.tiles[to] ~= 64 then
+              goto next_animal_direction
+            end
+          elseif game.ground[to] ~= 0 then
+            goto next_animal_direction
+          end
+
+          -- Turn freely, and retrace a step only when it is the sole exit.
+          if direction >= 0 and direction <= 3 and facing == (direction + 2) % 4 then
+            reverse = facing
+            goto next_animal_direction
+          end
+          choices[count] = facing
+          count = count + 1
+        end
+        ::next_animal_direction::
+      end
+      if count == 0 and reverse >= 0 then
+        choices[0] = reverse
+        count = 1
+      end
+      if count == 0 then
+        goto next_animal
+      end
+      local choice = rules.ShoveyAnimalMix(bit.bxor(seed, (at + 1) * 131 + kind * 7)) % count
+      local facing = choices[choice]
+      local to = rules.ShoveyNeighbor(at, facing)
+      game.ground[at] = (aquatic) and 64 or 0
+      game.light_from[at] = 4
+      game.ground[to] = kind
+      game.light_from[to] = facing
+      visited[to] = true
+      moved = true
+    end
+    ::next_animal::
+  end
+  return moved
+end
+
+function rules.ShoveyTick(game)
+  if game.won or game.lost or game.level == game.finale_level then
+    return false
+  end
+  local moved = rules.ShoveyBlocksTick(game)
+  return rules.ShoveyAnimalsTick(game) or moved
+end
+
+-- Moving blocks advance one cell along their paths.
+function rules.ShoveyBlocksTick(game)
+  if game.won or game.lost or game.level == game.finale_level then
+    return false
+  end
+  local occupied = {}
+  local reserved = {}
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    occupied[at] = false
+    reserved[at] = false
+  end
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if game.ground[at] == 29 then
+      occupied[at] = true
+    end
+  end
+  local moved = false
+  for block = 0, rules.SHOVEY_CELLS - 1 do
+    do
+      if not occupied[block] then
+        goto next_block
+      end
+      local direction = game.light_from[block]
+      if direction == 4 then
+        direction = 2
+      end
+      local to = rules.ShoveyNeighbor(block, direction)
+      if to < 0 or occupied[to] or reserved[to] or game.objects[to] ~= 0 or
+      (game.ground[to] ~= 30 and game.ground[to] ~= 31) then
+        to = -1
+      end
+      if to < 0 then
+        local order = {3, 1, 2, 0}
+        if direction == 1 or direction == 3 then
+          order = {2, 0, 3, 1}
+        end
+        for terrain = 30, 31 do
+          for _, next in ipairs(order) do
+            local neighbor = rules.ShoveyNeighbor(block, next)
+            if neighbor >= 0 and not occupied[neighbor] and not reserved[neighbor] and
+            game.objects[neighbor] == 0 and game.ground[neighbor] == terrain then
+              game.light_from[block] = next
+              break
+            end
+          end
+          if game.light_from[block] ~= 4 and game.light_from[block] ~= direction then
+            break
+          end
+        end
+        if game.light_from[block] == direction then
+          game.ground[block] = 31
+        end
+        moved = true
+        goto next_block
+      end
+      game.ground[block] = 31
+      game.ground[to] = 29
+      game.light_from[block] = 4
+      game.light_from[to] = direction
+      reserved[to] = true
+      moved = true
+    end
+    ::next_block::
+  end
+  return moved
+end
+
+-- One animal takes its own step, by the rules of ShoveyAnimalsTick: it turns
+-- freely and turns back only when that is its sole way out. `roll` picks
+-- among its ways. Returns the cell it moved to, or -1 when it stays.
+function rules.ShoveyAnimalStep(game, at, roll)
+  if game.won or game.lost or at < 0 or at >= rules.SHOVEY_CELLS then
+    return -1
+  end
+  local kind = game.ground[at]
+  if not rules.ShoveyAnimal(kind) then
+    return -1
+  end
+  local aquatic = rules.ShoveyFish(kind)
+  local direction = game.light_from[at]
+  local choices = {}
+  local count = 0
+  local reverse = -1
+  for facing = 0, 3 do
+    do
+      local to = rules.ShoveyNeighbor(at, facing)
+      if to < 0 or to == game.player or game.objects[to] ~= 0 then
+        goto next_step_direction
+      end
+      if aquatic then
+        if game.ground[to] ~= 64 or game.tiles[to] ~= 64 then
+          goto next_step_direction
+        end
+      elseif game.ground[to] ~= 0 then
+        goto next_step_direction
+      end
+      if direction >= 0 and direction <= 3 and facing == (direction + 2) % 4 then
+        reverse = facing
+        goto next_step_direction
+      end
+      choices[count] = facing
+      count = count + 1
+    end
+    ::next_step_direction::
+  end
+  if count == 0 and reverse >= 0 then
+    choices[0] = reverse
+    count = 1
+  end
+  if count == 0 then
+    return -1
+  end
+  local facing = choices[(roll % count)]
+  local to = rules.ShoveyNeighbor(at, facing)
+  game.ground[at] = (aquatic) and 64 or 0
+  game.light_from[at] = 4
+  game.ground[to] = kind
+  game.light_from[to] = facing
+  return to
+end
+
+return rules

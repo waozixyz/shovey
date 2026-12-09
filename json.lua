@@ -1,0 +1,214 @@
+-- Decoder for campaign files, atlas metadata, and editor documents.
+local json = { null = {} }
+
+local function escaped(code)
+  if code < 0x80 then
+    return string.char(code)
+  elseif code < 0x800 then
+    return string.char(0xc0 + math.floor(code / 64), 0x80 + code % 64)
+  elseif code < 0x10000 then
+    return string.char(0xe0 + math.floor(code / 4096), 0x80 + math.floor(code / 64) % 64, 0x80 + code % 64)
+  end
+  return string.char(0xf0 + math.floor(code / 262144), 0x80 + math.floor(code / 4096) % 64,
+    0x80 + math.floor(code / 64) % 64, 0x80 + code % 64)
+end
+
+local escapes = {
+  ['"'] = '"', ["\\"] = "\\", ["/"] = "/",
+  b = "\b", f = "\f", n = "\n", r = "\r", t = "\t",
+}
+
+function json.decode(text)
+  local at = 1
+  local size = #text
+  local chunkSize = 8192
+  local chunk, chunkStart, chunkEnd = "", 1, 0
+
+  local function buffer()
+    if at > chunkEnd then
+      chunkStart = at
+      chunkEnd = math.min(at + chunkSize - 1, size)
+      chunk = string.sub(text, chunkStart, chunkEnd)
+    end
+    return at - chunkStart + 1
+  end
+
+  local function sequence(length)
+    local offset = buffer()
+    if at + length - 1 <= chunkEnd then
+      return string.sub(chunk, offset, offset + length - 1)
+    end
+    return string.sub(text, at, at + length - 1)
+  end
+
+  local function peek()
+    local offset = buffer()
+    return string.sub(chunk, offset, offset)
+  end
+
+  local function fail(message)
+    error("JSON byte " .. tostring(at) .. ": " .. message)
+  end
+
+  local function skipSpace()
+    local offset = buffer()
+    local byte = string.byte(chunk, offset)
+    while byte == 32 or byte == 9 or byte == 10 or byte == 13 do
+      at = at + 1
+      offset = buffer()
+      byte = string.byte(chunk, offset)
+    end
+  end
+
+  local function hex()
+    local part = sequence(4)
+    if #part ~= 4 or not string.match(part, "^%x+$") then
+      fail("invalid Unicode escape")
+    end
+    at = at + 4
+    return tonumber(part, 16)
+  end
+
+  local function readString()
+    at = at + 1
+    local parts = {}
+    while true do
+      if at > size then
+        fail("unterminated string")
+      end
+      do
+        local offset = buffer()
+        local stop = string.find(chunk, '["\\%z\001-\031]', offset)
+        if not stop then
+          parts[#parts + 1] = string.sub(chunk, offset)
+          at = chunkEnd + 1
+          goto next_chunk
+        end
+        if stop > offset then
+          parts[#parts + 1] = string.sub(chunk, offset, stop - 1)
+        end
+        local char = string.sub(chunk, stop, stop)
+        at = chunkStart + stop
+        if char == '"' then
+          return table.concat(parts)
+        end
+        if char ~= "\\" then
+          fail("control character in string")
+        end
+        char = peek()
+        at = at + 1
+        if char == "u" then
+          local code = hex()
+          if code >= 0xd800 and code <= 0xdbff then
+            if sequence(2) ~= "\\u" then
+              fail("missing low surrogate")
+            end
+            at = at + 2
+            local low = hex()
+            if low < 0xdc00 or low > 0xdfff then
+              fail("invalid low surrogate")
+            end
+            code = 0x10000 + (code - 0xd800) * 1024 + low - 0xdc00
+          elseif code >= 0xdc00 and code <= 0xdfff then
+            fail("unexpected low surrogate")
+          end
+          parts[#parts + 1] = escaped(code)
+        else
+          if not escapes[char] then
+            fail("invalid escape")
+          end
+          parts[#parts + 1] = escapes[char]
+        end
+      end
+      ::next_chunk::
+    end
+  end
+
+  local readValue
+
+  local function readContainer(object, depth)
+    local result = {}
+    local close = object and "}" or "]"
+    at = at + 1
+    skipSpace()
+    if peek() == close then
+      at = at + 1
+      return result
+    end
+    while true do
+      local key = #result + 1
+      if object then
+        if peek() ~= '"' then
+          fail("expected property name")
+        end
+        key = readString()
+        skipSpace()
+        if peek() ~= ":" then
+          fail("expected colon")
+        end
+        at = at + 1
+      end
+      result[key] = readValue(depth + 1)
+      skipSpace()
+      local nextChar = peek()
+      at = at + 1
+      if nextChar == close then
+        return result
+      end
+      if nextChar ~= "," then
+        fail("expected comma or " .. close)
+      end
+      skipSpace()
+    end
+  end
+
+  readValue = function(depth)
+    if depth > 64 then
+      fail("document is too deeply nested")
+    end
+    skipSpace()
+    local char = peek()
+    if char == '"' then
+      return readString()
+    elseif char == "{" or char == "[" then
+      return readContainer(char == "{", depth)
+    elseif sequence(4) == "true" then
+      at = at + 4
+      return true
+    elseif sequence(5) == "false" then
+      at = at + 5
+      return false
+    elseif sequence(4) == "null" then
+      at = at + 4
+      return json.null
+    end
+    local start = at
+    while char ~= "" and string.find("0123456789.eE+-", char, 1, true) do
+      at = at + 1
+      char = peek()
+    end
+    if at == start then
+      fail("expected value")
+    end
+    local token
+    if start >= chunkStart and at - 1 <= chunkEnd then
+      token = string.sub(chunk, start - chunkStart + 1, at - chunkStart)
+    else
+      token = string.sub(text, start, at - 1)
+    end
+    local value = tonumber(token)
+    if not value or string.match(token, "^-?0%d") or string.match(token, "%.%D") or string.sub(token, -1) == "." then
+      fail("invalid number")
+    end
+    return value
+  end
+
+  local value = readValue(0)
+  skipSpace()
+  if at <= size then
+    fail("trailing data")
+  end
+  return value
+end
+
+return json
