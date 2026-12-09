@@ -107,6 +107,11 @@ inbe-ui-test:
 
 all: bundles
 
+.PHONY: tao-linux
+tao-linux:
+	cd ../../.. && ./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
+	python3 scripts/fuse-tao.py ../../../build/shovey
+
 # Shovey's player, the standalone game people download, built from this
 # package's own lock (scripts/player.py): its collection, then the Linux and
 # Windows downloads and the Google Play edition's bundle. The F-Droid recipe

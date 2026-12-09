@@ -62,8 +62,10 @@ From the Tao checkout, run the Lua port with Tao's `love` module.
 
 ```sh
 ./ziran run apps/waozi/shovey/main.lua
-./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
+make -C apps/waozi/shovey tao-linux
 ```
+
+The Linux build writes `build/shovey` with the public game assets embedded.
 
 The port is in development. The commands below describe the legacy player.
 
