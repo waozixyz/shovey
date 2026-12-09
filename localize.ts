@@ -1,4 +1,4 @@
-import { createI18n } from "../../../modules/i18n/i18n";
+import { createI18n } from "ziran/i18n/i18n";
 
 export function localize(catalog: string): (key: string) => string {
   const lookup = createI18n([catalog]);

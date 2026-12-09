@@ -55,3 +55,6 @@ __pycache__/
 /tools/art/node_modules/
 /tests/island_behavior.zi
 /tests/island_shared_progress_behavior.zi
+
+# Ziran project packages are installed from ziran.lock.
+/modules/

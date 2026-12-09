@@ -109,7 +109,7 @@ all: bundles
 
 .PHONY: tao-linux
 tao-linux:
-	cd ../../.. && ZIRAN_SERVICE_PATH=$$PWD/apps/waozi ./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
+	cd ../../.. && ./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
 	python3 scripts/fuse-tao.py ../../../build/shovey
 
 # The Lua port as an Android package for development phones, beside the
@@ -347,7 +347,8 @@ bench: levels build/ziran/libziran.a
 # rather than building a second compiler/runtime tree just for this fixture.
 CHEST_RUNTIME = $(if $(wildcard $(TOOLCHAIN)/build/libziran.a),$(TOOLCHAIN)/build/libziran.a,build/ziran/libziran.a)
 .PHONY: chest-fixture
-chest-fixture: $(CHEST_RUNTIME)
+.SECONDEXPANSION:
+chest-fixture: $$(CHEST_RUNTIME)
 	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
 		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
 		--entry chest_fixture:main -o build/chest-test/c tests/chest_fixture.zi

@@ -24,7 +24,7 @@ local migration = require("./migration")
 local pip = require("./guide_view")
 local rewards = require("./rewards")
 local secret = require("./secret_travel")
-local ui = require("love.ui")
+local ui = require("ziran/love/ui")
 
 local pages = {
   title = title, play = play, levels = selector, map = map,
