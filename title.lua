@@ -15,7 +15,11 @@ end
 
 function title.activate(view)
   if view.cover == 1 then
-    view:open("play")
+    if view.finaleDismissed then
+      view:play(view.game.level)
+    else
+      view:open("play")
+    end
   else
     view:open("editor")
   end

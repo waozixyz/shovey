@@ -2,6 +2,7 @@ local rules = require("./rules")
 local engine = require("./engine")
 local guide = require("./guide")
 local replay = require("./level_replay")
+local solver = require("./solver/solver")
 local hints = {}
 
 function hints.same(a, b, ambient, ignoreWalker)
@@ -111,12 +112,21 @@ local function walker(board, armed)
   return board.player * 4 + (armed and board.direction or 0)
 end
 
-local function finishSearch(hint)
-  hint.restart = hint.target.lost
+local function finishSearch(hint, never)
+  hint.restart = hint.target.lost or never
   if hint.restart and hint.route ~= "" then
     actions(hint, hint.route, hint.initial)
   else
     mechanics(hint)
+  end
+end
+
+local function search(hint)
+  if hint.target.lost then
+    finishSearch(hint, true)
+  else
+    hint.search = solver.start(hint.target, 2000)
+    hint.status = "thinking"
   end
 end
 
@@ -163,7 +173,7 @@ function hints.start(campaign, board)
     hint.status = "thinking"
   else
     hint.route = ""
-    finishSearch(hint)
+    search(hint)
   end
   return hint
 end
@@ -172,7 +182,7 @@ local function join(hint)
   if hint.joinAt and not hint.target.lost then
     hint.join = coroutine.create(function() return tryJoin(hint) end)
   else
-    finishSearch(hint)
+    search(hint)
   end
 end
 
@@ -180,12 +190,24 @@ function hints.step(hint)
   if hint.status ~= "thinking" then
     return
   end
+  if hint.search then
+    solver.step(hint.search, 8)
+    local status = hint.search.status
+    if status == "running" then return end
+    if status == "won" then
+      actions(hint, hint.search.route, hint.target)
+    else
+      finishSearch(hint, status == "never")
+    end
+    hint.search = nil
+    return
+  end
   if hint.join then
     local ok, matched = coroutine.resume(hint.join)
     assert(ok, matched)
     if coroutine.status(hint.join) == "dead" then
       hint.join = nil
-      if not matched then finishSearch(hint) end
+      if not matched then search(hint) end
     end
     return
   end
@@ -199,7 +221,7 @@ function hints.step(hint)
         end
       elseif not hint.replay.won then
         hint.route, hint.joinAt = "", nil
-        finishSearch(hint)
+        search(hint)
       elseif hint.exact or hint.match then
         verify(hint, hint.exact or hint.match)
       else

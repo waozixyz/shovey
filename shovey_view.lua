@@ -16,6 +16,7 @@ local pip = require("./guide_view")
 local secret = require("./secret_travel")
 local rewards = require("./rewards")
 local levels = require("./levels")
+local finale = require("./finale")
 local play = {}
 local SLIDE_SECONDS = 0.06
 local audio = { "push", "pit", "goal", "pickup", "door", "teleport", "shot", "won", "lost" }
@@ -124,6 +125,7 @@ function play.update(view)
       play.save(view)
     end
   end
+  if not pip.active(view) and (not view.game.won or view.finaleDismissed) then finale.update(view, play.act) end
   if not view.slide and view.now >= view.tickAt then
     rules.ShoveyBlocksTick(view.game)
     view.layers = nil
@@ -170,7 +172,7 @@ local function padDirection(view, x, y)
 end
 
 function play.press(view, x, y)
-  if y < 52 or view.game.won or view.game.lost or pip.active(view) then
+  if y < 52 or view.game.won or view.game.lost or pip.active(view) or (view.finale and view.finale.walk) then
     return
   end
   local gesture = { x = x, y = y, nextStep = view.now }
@@ -241,7 +243,10 @@ end
 function play.draw(view)
   local width, height = view.width, view.height
   local game = view.game
-  if game.won and not view.slide and not view.secretParent then
+  local landscape = orientation.BoardLandscape(width - 16, height - 60)
+  view.grid = board.layout(8, 52, width - 16, height - 60, landscape, true)
+  if game.level == view.campaign.count and finale.draw(view, view.grid) then return end
+  if game.won and not view.finaleDismissed and not view.slide and not view.secretParent then
     drawResult(view)
     return
   end
@@ -253,8 +258,6 @@ function play.draw(view)
   local hintCount = shop.hintFree(game.level) + shop.hintBank()
   theme.text(tostring(hintCount), width - 81, 29, 19, 15, 12, "right")
   theme.icon(view, width - 52, 4, 44, "assets/shovey/shop/settings.png", function() view:open("settings") end, true)
-  local landscape = orientation.BoardLandscape(width - 16, height - 60)
-  view.grid = board.layout(8, 52, width - 16, height - 60, landscape, true)
   local phase = math.floor(view.now * 10)
   if not view.layers or phase ~= view.boardPhase or landscape ~= view.boardLandscape then
     view.layers = board.layers(game, view.now, landscape)
@@ -269,13 +272,13 @@ function play.draw(view)
     love.graphics.setScissor(0, 52, width, height - 52)
     love.graphics.push()
     love.graphics.translate(-slide * dx, -slide * dy)
-    board.draw(view.sheet, edge.previous, view.grid, board.layers(edge.previous, view.now, landscape), view.skin or 0, true)
+    board.draw(view.sheet, edge.previous, view.grid, board.layers(edge.previous, view.now, landscape), view.skin or 0, true, view.now)
     love.graphics.translate(dx, dy)
-    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true)
+    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now)
     love.graphics.pop()
     love.graphics.setScissor()
   else
-    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true)
+    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now)
   end
   if game.level == levels.CHEST_LEVEL and not view.edge then
     local left, top = board.cellPosition(view.grid, secret.CHEST_CELL)

@@ -85,6 +85,7 @@ function view:play(number, fromLevels)
     local nextGame = {}
     assert(engine.ShoveyLoad(self.campaign, nextGame, number))
     self.game = nextGame
+    self.finale, self.finaleDismissed = nil, nil
     self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
     self.slide, self.layers, self.reward = nil, nil, nil
     self.tickAt = self.now + 1
@@ -99,7 +100,13 @@ end
 
 function view:resume()
   if self.game.won and self.game.level == self.campaign.count then
-    self:open("levels")
+    if self.page == "play" and not self.finaleDismissed then
+      self.finaleDismissed = true
+    elseif self.page == "levels" then
+      self:play(self.campaign.count, true)
+    else
+      self:open("levels")
+    end
   elseif self.game.won and self.game.level < self.campaign.count then
     if route.choice(self.progress, self.game.level, self.campaign.count) then
       self:open("map")
@@ -118,10 +125,17 @@ function view:restart()
   local nextGame = {}
   assert(engine.ShoveyLoad(self.campaign, nextGame, self.game.level))
   self.game = nextGame
+  self.finale, self.finaleDismissed = nil, nil
   if self.guide then self.guide.level = nil end
   self.slide, self.layers, self.reward = nil, nil, nil
   self.tickAt = self.now + 1
   play.save(self)
+end
+
+function view:leaveFinale()
+  self.page, self.history = "title", {}
+  self.pressed, self.gesture = nil, nil
+  self.scroll, self.scrollMax = 0, 0
 end
 
 function view:score()
@@ -160,6 +174,8 @@ function love.update(dt)
     play.update(view)
   elseif view.page == "hints" then
     hintView.update(view)
+  elseif view.page == "editor_edit" then
+    editor.check(view)
   elseif view.page == "editor_test" then
     editor.update(view)
   end
@@ -174,6 +190,14 @@ end
 
 function love.keypressed(key)
   if view.editor and editor.key(view, key) then
+    return
+  end
+  if view.page == "play" and view.finale and (view.finale.walk or view.finale.wonAt) then
+    if view.finale.endAt and (key == "escape" or key == "return" or key == "space") then
+      view:leaveFinale()
+    elseif key == "escape" and view.finale.walk then
+      view:back()
+    end
     return
   end
   if key == "escape" then

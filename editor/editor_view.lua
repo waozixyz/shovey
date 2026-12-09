@@ -7,6 +7,7 @@ local progress = require("../progress")
 local board = require("../shovey_board")
 local controls = require("../controls")
 local replay = require("../level_replay")
+local solver = require("../solver/solver")
 local atlas = require("../sprite_atlas")
 local theme = require("../shovey_theme")
 local text = require("../locales").text
@@ -46,6 +47,7 @@ local function openBoard(view, source, draft, from, route)
   state.board, state.draft, state.from = source, draft, from
   state.route, state.undo = route or "", {}
   state.preview, state.layers, state.nameFocus, state.deleteArmed = nil, nil, false, false
+  state.search, state.check, state.checkAt = nil, nil, view.now
   view:open("editor_edit")
 end
 
@@ -146,8 +148,36 @@ local function changed(view)
       return
     end
     draft.proof, draft.completed, state.route = "-", false, ""
+    state.search, state.check, state.checkAt = nil, nil, view.now + 0.6
+    state.deleteArmed = false
     if not drafts.saveIndex(state.catalog) then note(view, "shovey_save_failed") end
   end
+end
+
+function editor.check(view)
+  local state, draft = view.editor, view.editor.draft
+  if not draft or draft.proof ~= "-" or state.stroke or state.check or view.now < state.checkAt then return end
+  if not state.search then
+    local game = {}
+    if not rules.ShoveyLoadData(game, 0, edit.hex(state.board)) then
+      state.check = "editor_never"
+      return
+    end
+    state.search = solver.start(game, 3000)
+  end
+  local search = state.search
+  solver.step(search, 8)
+  if search.status == "running" then return end
+  state.search = nil
+  if search.status == "won" and #search.route <= drafts.MAX_ROUTE then
+    if drafts.saveLevel(draft, state.board, search.route) then
+      state.route, draft.proof = search.route, "s"
+      if drafts.saveIndex(state.catalog) then return end
+      state.route, draft.proof = "", "-"
+    end
+    note(view, "shovey_save_failed")
+  end
+  state.check = search.status == "never" and "editor_never" or "editor_unknown"
 end
 
 local function remember(history, entry, limit)
@@ -259,8 +289,15 @@ function editor.draw(view)
   button(view, width - 104, 6, 96, 40, text("editor_play"), function()
     if startTest(view) then view:open("editor_test") end
   end)
-  local status = state.draft and text(state.draft.proof == "p" and "editor_proven_played" or "editor_not_proven") or
-    say("editor_story_note", state.from)
+  local status
+  if not state.draft then
+    status = say("editor_story_note", state.from)
+  elseif state.draft.proof == "-" then
+    status = state.search and say("editor_checking", state.search.count) or text(state.check or "editor_check_waiting")
+  else
+    local proof = state.draft.proof
+    status = text(proof == "p" and "editor_proven_played" or (proof == "s" and "editor_proven_solver" or "editor_proven_download"))
+  end
   if state.notice and view.now < state.noticeUntil then status = state.notice end
   theme.text(status, 16, 50, width - 32, 24, 14, "center", nil, true)
   local areaWidth, areaHeight = width - 16, height - 86
