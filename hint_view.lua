@@ -1,0 +1,89 @@
+local hints = require("./hints")
+local guide = require("./guide")
+local pieces = require("./pieces")
+local wallet = require("./shop_state")
+local theme = require("./shovey_theme")
+local text = require("./locales").text
+local view = {}
+local direction = { [0] = "left", "up", "right", "down" }
+
+function view.open(game)
+  local hint = game.hint
+  wallet.load()
+  if hint and (hint.target.level ~= game.game.level or not hints.same(hint.target, game.game, true)) then
+    game.hint, hint = nil, nil
+  end
+  local level = game.game.level
+  local authored = (game.campaign.solutions[level] or "") ~= ""
+  game.hintEmpty = not hint and authored and wallet.hintFree(level) + wallet.hintBank() == 0
+  if not hint and not game.hintEmpty then
+    game.hint = hints.start(game.campaign, game.game)
+  end
+end
+
+function view.update(game)
+  local hint = game.hint
+  if not hint or hint.accepted or hint.failed then
+    return
+  end
+  hints.step(hint)
+  if hint.status == "ready" then
+    local authored = (game.campaign.solutions[game.game.level] or "") ~= ""
+    hint.accepted = hint.topics or hint.restart or not authored or wallet.hintUse(game.game.level)
+    hint.failed = not hint.accepted
+  end
+end
+
+local function message(hint, landscape)
+  local lines = {}
+  if hint.topics then
+    lines[#lines + 1] = text("shovey_hint_board")
+    for _, topic in ipairs(hint.topics) do lines[#lines + 1] = text(guide.keys[topic]) end
+  else
+    if hint.restart then lines[#lines + 1] = text("shovey_hint_restart") end
+    lines[#lines + 1] = text("shovey_hint_target") .. " " .. text(pieces.ShoveyPieceKey(hint.kind))
+    lines[#lines + 1] = text(guide.keys[hint.topic])
+    lines[#lines + 1] = "\n" .. text("shovey_hint_next")
+    local parts = {}
+    local index = 1
+    while index <= #hint.preview do
+      local action = string.sub(hint.preview, index, index)
+      local run = 1
+      while string.sub(hint.preview, index + run, index + run) == action do run = run + 1 end
+      local step = tonumber(action)
+      local label = step and direction[(step + (landscape and 3 or 0)) % 4] or (action == "f" and "throw" or "wait")
+      parts[#parts + 1] = text("shovey_hint_" .. label) .. (run > 1 and " ×" .. run or "")
+      index = index + run
+    end
+    lines[#lines + 1] = table.concat(parts, "  ")
+  end
+  return table.concat(lines, "\n")
+end
+
+function view.draw(game)
+  local hint = game.hint
+  local width = math.min(game.width - 32, 520)
+  local height = math.min(game.height - 56, 300)
+  local x, y = (game.width - width) / 2, (game.height - height) / 2
+  local caption = text("shovey_hint_unavailable")
+  if game.hintEmpty then caption = text("shovey_hint_empty")
+  elseif hint and hint.failed then caption = text("shovey_save_failed")
+  elseif hint and hint.status == "thinking" then caption = text("shovey_hint_thinking")
+  elseif hint and hint.accepted then caption = message(hint, game.grid and game.grid.landscape or game.landscape) end
+  game.targets = {}
+  theme.box(0, 0, game.width, game.height, 0x141b1b, nil, nil, 0.55)
+  theme.hit(game, 0, 0, game.width, game.height, function() game:back() end)
+  theme.box(x, y, width, height, theme.base, theme.border, 14)
+  theme.hit(game, x, y, width, height, function() end)
+  theme.text(text("shovey_hint"), x + 44, y + 8, width - 88, 38, 22)
+  theme.icon(game, x + 6, y + 6, 38, "assets/shovey/controls/back.png", function() game:back() end, true)
+  theme.text(caption, x + 20, y + 61, width - 40, 18, 17, "left")
+  if game.hintEmpty then
+    theme.action(game, x + 20, y + height - 62, width - 40, 44, text("shovey_shop_shop"), function()
+      game.shopTab = "hints"
+      game:open("shop")
+    end, true)
+  end
+end
+
+return view

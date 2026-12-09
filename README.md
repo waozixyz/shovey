@@ -56,6 +56,17 @@ against the public catalog's exact size and SHA-256 digest.
 
 BSD 3-Clause. See [LICENSE](LICENSE).
 
+## Tao development
+
+From the Tao checkout, run the Lua port with Tao's `love` module.
+
+```sh
+./ziran run apps/waozi/shovey/main.lua
+./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
+```
+
+The port is in development. The commands below describe the legacy player.
+
 ## Android verification
 
 After installing the signed APK on an authorized test phone, check the actual
