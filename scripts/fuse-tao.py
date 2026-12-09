@@ -1,4 +1,5 @@
-"""Attach the public Classic and editor assets to Tao's Linux executable."""
+"""Attach the public Classic and editor assets to Tao's Linux executable, or
+stage them for an Android package."""
 
 import json
 import shutil
@@ -56,7 +57,17 @@ def fuse(executable):
         output.replace(executable)
 
 
+def stage(directory):
+    for path in sorted({APP / path for path in public_assets()}):
+        target = directory / path.relative_to(APP)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit(f"Usage: {Path(sys.argv[0]).name} EXECUTABLE")
-    fuse(Path(sys.argv[1]).resolve(strict=True))
+    if len(sys.argv) == 3 and sys.argv[1] == "--stage":
+        stage(Path(sys.argv[2]))
+    elif len(sys.argv) == 2:
+        fuse(Path(sys.argv[1]).resolve(strict=True))
+    else:
+        raise SystemExit(f"Usage: {Path(sys.argv[0]).name} EXECUTABLE | --stage DIRECTORY")
