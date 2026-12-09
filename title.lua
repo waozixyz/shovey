@@ -102,7 +102,7 @@ function title.draw(view)
   theme.icon(view, 12, 72, 44, chestArt, function() view:open("rewards") end)
   if ready then theme.goldSparkles(12, 72, 44, 44, view.now) end
   theme.icon(view, width - 104, 12, 44, shopArt .. "book.png", function() view:open("collectibles") end)
-  profile.draw(view, width - 56, 12)
+  profile.portrait(view, width - 56, 12)
   theme.art(shopArt .. "coins.png", 60, 14, 24, 24)
   theme.text(tostring(view.coins or 0), 88, 16, 64, 24, 15, "left")
 end

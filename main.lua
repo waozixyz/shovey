@@ -24,6 +24,7 @@ local migration = require("./migration")
 local pip = require("./guide_view")
 local rewards = require("./rewards")
 local secret = require("./secret_travel")
+local ui = require("love.ui")
 
 local pages = {
   title = title, play = play, levels = selector, map = map,
@@ -34,6 +35,7 @@ local pages = {
   hints = { draw = function(game) play.draw(game); hintView.draw(game) end },
   settings = { draw = function(game) play.draw(game); settings.draw(game) end },
   guide = { draw = function(game) play.draw(game); settings.guide(game) end },
+  profile = { draw = function(game) title.draw(game); profile.draw(game) end },
 }
 local view = {
   now = 0, tickAt = 1, page = "title", cover = 1, coverFrom = 1, coverPosition = 1, coverAt = 0,
@@ -70,10 +72,15 @@ function view:open(page)
     hintView.open(self)
   elseif page == "editor" then
     editor.open(self)
+  elseif page == "profile" then
+    profile.open()
   end
 end
 
 function view:back()
+  if self.page == "profile" then
+    profile.close()
+  end
   if (self.page == "shop" or self.page == "rewards") and shop.back(self) then
     self:invalidateControls()
     return
@@ -188,9 +195,7 @@ end
 
 function love.update(dt)
   view.now = view.now + dt
-  if view.page == "title" then
-    profile.update(view.now)
-  elseif view.page == "play" then
+  if view.page == "play" then
     play.update(view)
   elseif view.page == "hints" then
     hintView.update(view)
@@ -210,6 +215,10 @@ function love.draw()
 end
 
 function love.keypressed(key)
+  if view.page == "profile" then
+    profile.key(view, key)
+    return
+  end
   if view.editor and editor.key(view, key) then
     return
   end
@@ -260,9 +269,7 @@ function love.keypressed(key)
 end
 
 function love.focus(focused)
-  if focused then
-    profile.refresh()
-  else
+  if not focused then
     view:cancelPointer()
     view.mouseX, view.mouseY = nil, nil
   end
@@ -280,8 +287,14 @@ function love.resize()
   view:invalidateControls()
 end
 
-function love.mousepressed(x, y, button)
+function love.mousepressed(x, y, button, istouch)
   view.mouseX, view.mouseY = x, y
+  if view.page == "profile" and not view.pointer and not theme.targetAt(view, x, y) then
+    if ui.mousepressed(x, y, button, istouch) then
+      view.pointer = { x = x, y = y, ui = true }
+    end
+    return
+  end
   if button ~= 1 or view.pointer then return end
   local target = theme.targetAt(view, x, y)
   view.pointer = { x = x, y = y, target = target }
@@ -293,9 +306,14 @@ function love.mousepressed(x, y, button)
   end
 end
 
-function love.mousereleased(x, y, button)
+function love.mousereleased(x, y, button, istouch)
   view.mouseX, view.mouseY = x, y
   local pointer = view.pointer
+  if pointer and pointer.ui then
+    view.pointer = nil
+    if ui.isOpen() then ui.mousereleased(x, y, button, istouch) end
+    return
+  end
   if button ~= 1 or not pointer then return end
   view.pointer = nil
   if view.page == "title" and math.abs(pointer.x - x) >= 48 and
@@ -314,9 +332,13 @@ function love.mousereleased(x, y, button)
   end
 end
 
-function love.mousemoved(x, y, dx, dy)
+function love.mousemoved(x, y, dx, dy, istouch)
   view.mouseX, view.mouseY = x, y
   local pointer = view.pointer
+  if view.page == "profile" and not (pointer and pointer.target) then
+    ui.mousemoved(x, y, dx, dy, istouch)
+    return
+  end
   if not pointer then return end
   if view.page == "play" and not pointer.target then
     play.move(view, x, y)
@@ -335,6 +357,10 @@ end
 
 function love.wheelmoved(x, y)
   if y == 0 and x == 0 then return end
+  if view.page == "profile" then
+    ui.wheelmoved(x, y)
+    return
+  end
   if view.page == "title" and y ~= 0 and view.now - view.coverAt > 0.18 then
     title.select(view, y < 0 and 1 or -1)
   elseif view.page == "map" then
@@ -347,5 +373,9 @@ function love.wheelmoved(x, y)
 end
 
 function love.textinput(value)
+  if view.page == "profile" then
+    ui.textinput(value)
+    return
+  end
   editor.textinput(view, value)
 end

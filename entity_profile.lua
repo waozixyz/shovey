@@ -1,47 +1,80 @@
-local client = require("../entity/profile/client.ts")
+local entity = require("../entity/hosted")
+local ui = require("love.ui")
 local theme = require("./shovey_theme")
+local shop = require("./shop_state")
+local locales = require("./locales")
+local text = locales.text
+
+-- Entity's profile in a Shovey window over the title, as in the original
+-- player: the portrait shows the selected skin and opens the shared profile.
 
 local profile = {}
-local refreshAt = 0
-local images = {}
-local image, quad, portrait
+local art = "assets/shovey/shop/"
 
-function profile.refresh()
-  refreshAt = 0
+local function hex(rgb)
+  return string.format("#%06x", rgb)
 end
 
-function profile.update(now)
-  if now < refreshAt then return end
-  refreshAt = now + 2
-  local picture = client.entityPicture("shovey")
-  if not picture then
-    portrait = nil
-    return
-  end
-  if portrait and portrait.image == picture.image and portrait.x == picture.x and
-      portrait.y == picture.y and portrait.width == picture.width and portrait.height == picture.height then
-    return
-  end
-  portrait = picture
-  image = images[picture.image]
-  if not image then
-    image = love.graphics.newImage(picture.image)
-    image:setFilter("linear", "linear")
-    images[picture.image] = image
-  end
-  quad = love.graphics.newQuad(picture.x, picture.y, picture.width, picture.height,
-    image:getWidth(), image:getHeight())
+function profile.portrait(view, x, y)
+  local skin = shop.skin()
+  theme.art(art .. (skin > 0 and "profile-skin-" .. skin .. "-96.png" or "profile-96.png"),
+    x, y, 44, 44)
+  theme.hit(view, x, y, 44, 44, function() view:open("profile") end, 22, "profile")
 end
 
-function profile.draw(view, x, y)
-  if not portrait then return end
-  local size = 44
-  love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(image, quad, x, y, 0, size / portrait.width, size / portrait.height)
-  theme.hit(view, x, y, size, size, function()
-    client.openEntityProfile("shovey")
-    profile.refresh()
-  end, size / 2, "entity-profile")
+function profile.open()
+  local view = entity.profileView({
+    app = "shovey",
+    language = locales.code(),
+    background = hex(theme.background), surface = hex(theme.base),
+    text = hex(theme.textColor), border = hex(theme.border),
+    accent = hex(theme.selected), accentText = hex(theme.selectedText),
+  })
+  if not view then
+    error("Entity cannot show its profile in " .. locales.code())
+  end
+  ui.open(view)
+end
+
+function profile.close()
+  if ui.isOpen() then
+    ui.close()
+  end
+end
+
+local function frame(view)
+  local width, height = math.min(view.width - 32, 560), math.min(view.height - 32, 720)
+  return math.floor((view.width - width) / 2), math.floor((view.height - height) / 2),
+    width, height
+end
+
+function profile.draw(view)
+  view.targets = {}
+  theme.box(0, 0, view.width, view.height, 0x000000, nil, nil, 128 / 255)
+  local x, y, width, height = frame(view)
+  theme.box(x, y, width, height, theme.base, nil, 14)
+  theme.text(text("shovey_shop_profile"), x + 48, y + 5, width - 96, 40, 22, "center", nil, true)
+  local closeX, closeY = x + width - 42, y + 6
+  theme.box(closeX, closeY, 36, 36, 0xd6d5bf, nil, 18)
+  theme.color(theme.textColor)
+  love.graphics.setLineWidth(1.5)
+  love.graphics.line(closeX + 13, closeY + 13, closeX + 23, closeY + 23)
+  love.graphics.line(closeX + 23, closeY + 13, closeX + 13, closeY + 23)
+  love.graphics.setLineWidth(1)
+  theme.hit(view, closeX, closeY, 36, 36, function() view:back() end, 18, text("shovey_shop_back"))
+  ui.draw(x, y + 52, width, height - 66)
+end
+
+-- The window keeps the title visible without lending it the pointer,
+-- keyboard or text input; Escape first closes Entity's own menus.
+function profile.key(view, key)
+  if key == "escape" then
+    if not ui.back() then
+      view:back()
+    end
+  else
+    ui.keypressed(key)
+  end
 end
 
 return profile

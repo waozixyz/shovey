@@ -66,8 +66,9 @@ make -C apps/waozi/shovey tao-linux
 ```
 
 The Linux build writes `build/shovey` with the public game assets embedded.
-The top-right portrait shows the current picture from the running installed
-[Entity app](../entity/README.md). It opens Entity's shared desktop profile.
+The top-right portrait shows the selected skin, as in the original player.
+It opens [Entity](../entity/README.md)'s profile in a Shovey window over the
+title, with the same profile and account documents as the Entity app.
 
 The port is in development. The commands below describe the legacy player.
 

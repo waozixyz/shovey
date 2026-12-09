@@ -109,7 +109,7 @@ all: bundles
 
 .PHONY: tao-linux
 tao-linux:
-	cd ../../.. && ./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
+	cd ../../.. && ZIRAN_SERVICE_PATH=$$PWD/apps/waozi ./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
 	python3 scripts/fuse-tao.py ../../../build/shovey
 
 # Shovey's player, the standalone game people download, built from this
