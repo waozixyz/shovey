@@ -19,14 +19,20 @@ local book = require("./collectible_book")
 local shop = require("./shop_view")
 local hintView = require("./hint_view")
 local editor = require("./editor/editor_view")
+local migration = require("./migration")
+local pip = require("./guide_view")
+local rewards = require("./rewards")
+local secret = require("./secret_travel")
 
 local pages = {
-  title = title, play = play, levels = selector, settings = settings, map = map,
+  title = title, play = play, levels = selector, map = map,
   collectibles = book, shop = shop, rewards = shop,
   editor = { draw = editor.home }, editor_levels = { draw = editor.list },
   editor_edit = { draw = editor.draw }, editor_test = { draw = editor.testDraw },
   editor_export = { draw = editor.exportDraw },
   hints = { draw = function(game) play.draw(game); hintView.draw(game) end },
+  settings = { draw = function(game) play.draw(game); settings.draw(game) end },
+  guide = { draw = function(game) play.draw(game); settings.guide(game) end },
 }
 local view = {
   now = 0, tickAt = 1, page = "title", cover = 1, coverFrom = 1, coverPosition = 1, coverAt = 0,
@@ -60,6 +66,11 @@ function view:back()
   if (self.page == "shop" or self.page == "rewards") and shop.back(self) then
     return
   end
+  if self.page == "play" and self.secretParent then
+    self.game, self.secretParent, self.edge, self.secretWonAt = self.secretParent, nil, nil, nil
+    self.layers, self.slide = nil, nil
+    return
+  end
   local previous = table.remove(self.history)
   self.page = previous or "title"
   self.gesture, self.pressed = nil, nil
@@ -74,6 +85,7 @@ function view:play(number, fromLevels)
     local nextGame = {}
     assert(engine.ShoveyLoad(self.campaign, nextGame, number))
     self.game = nextGame
+    self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
     self.slide, self.layers, self.reward = nil, nil, nil
     self.tickAt = self.now + 1
     play.save(self)
@@ -86,7 +98,13 @@ function view:play(number, fromLevels)
 end
 
 function view:resume()
-  if self.game.won and self.game.level < self.campaign.count then
+  if self.game.won and self.game.level == self.campaign.count then
+    self:open("levels")
+  elseif self.game.won and self.game.level < self.campaign.count then
+    if route.choice(self.progress, self.game.level, self.campaign.count) then
+      self:open("map")
+      return
+    end
     local nextLevel = route.next(self.progress, self.game.level, self.campaign.count)
     if nextLevel then
       self:play(nextLevel)
@@ -100,6 +118,7 @@ function view:restart()
   local nextGame = {}
   assert(engine.ShoveyLoad(self.campaign, nextGame, self.game.level))
   self.game = nextGame
+  if self.guide then self.guide.level = nil end
   self.slide, self.layers, self.reward = nil, nil, nil
   self.tickAt = self.now + 1
   play.save(self)
@@ -121,14 +140,16 @@ function view:score()
 end
 
 function love.load()
+  view.saveFailed = not migration.run()
   locales.load()
   local campaignData = assert(love.filesystem.read("levels/approved.json"))
-  view.campaign = levels.ReadCampaign(campaignData)
+  view.campaign = levels.ReadCampaign(campaignData, love.filesystem.read("levels/secret.json"))
   view.progress, view.game = progress.load(view.campaign, love.filesystem.read)
   view.sheet = atlas.load()
   shop.refresh(view)
   collectibles.read()
   settings.load(view)
+  view.rewards = rewards.load()
   local fill = theme.background
   love.graphics.setBackgroundColor(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255)
 end
@@ -156,7 +177,9 @@ function love.keypressed(key)
     return
   end
   if key == "escape" then
-    if view.page == "title" then
+    if view.page == "play" and pip.active(view) then
+      pip.acknowledge(view)
+    elseif view.page == "title" then
       love.event.quit()
     else
       view:back()
@@ -169,9 +192,13 @@ function love.keypressed(key)
     elseif key == "return" or key == "space" then
       title.activate(view)
     end
+  elseif view.page == "map" then
+    map.key(view, key)
   elseif view.page == "play" then
     local direction = controls.GameKeyDirection(key, view.grid and view.grid.landscape or view.landscape)
-    if view.game.won and (key == "return" or key == "space") then
+    if key == "return" and pip.active(view) then
+      pip.acknowledge(view)
+    elseif view.game.won and (key == "return" or key == "space") then
       view:resume()
     elseif direction >= 0 then
       play.act(view, direction)
@@ -231,7 +258,7 @@ function love.mousemoved(x, y, dx, dy)
     play.move(view, x, y)
   elseif (view.page == "editor_edit" or view.page == "editor_test") and editor.move(view, x, y) then
     return
-  elseif view.page == "map" and not view.pressed and
+  elseif view.page == "map" and view.pointer.y >= 56 and view.pointer.y < view.height - 112 and
     (view.pointer.scrolled or math.abs(x - view.pointer.x) + math.abs(y - view.pointer.y) > 6) then
     view.pointer.scrolled = true
     map.pan(view, dx, dy)

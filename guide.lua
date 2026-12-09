@@ -103,7 +103,7 @@ function guide.decode(text)
     return nil
   end
   local seen = {}
-  local mask = tonumber(string.sub(text, -9), 16)
+  local mask = tonumber(string.sub(text, #text == 10 and -8 or -9), 16)
   for topic = 0, #keys do
     seen[topic] = math.floor(mask / 2 ^ topic) % 2 == 1
   end

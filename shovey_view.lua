@@ -12,6 +12,10 @@ local collectibles = require("./collectibles")
 local book = require("./collectible_book")
 local shop = require("./shop_state")
 local hints = require("./hints")
+local pip = require("./guide_view")
+local secret = require("./secret_travel")
+local rewards = require("./rewards")
+local levels = require("./levels")
 local play = {}
 local SLIDE_SECONDS = 0.06
 local audio = { "push", "pit", "goal", "pickup", "door", "teleport", "shot", "won", "lost" }
@@ -34,7 +38,8 @@ end
 
 function play.save(view)
   local game = view.game
-  if game.won and game.level < view.campaign.count and not view.progress.completed[game.level] then
+  if secret.key(game.level) then return end
+  if game.won and game.level <= view.campaign.count and not view.progress.completed[game.level] then
     local award = coins.award(game.level)
     if award == nil then
       view.saveFailed = true
@@ -46,12 +51,33 @@ function play.save(view)
     end
   end
   progress.ShoveyRecordWin(view.campaign, view.progress, game)
+  if game.won and view.rewards.campaign == 0 then
+    local all = true
+    for level = 1, view.campaign.count do
+      if not view.progress.completed[level] then all = false; break end
+    end
+    if all and rewards.earn(view.rewards, "campaign") < 0 then view.saveFailed = true; return end
+  end
   view.saveFailed = not love.filesystem.write("local.campaign", progress.ShoveyCampaignSave(view.campaign, view.progress, game))
 end
 
 function play.act(view, direction)
   local game = view.game
-  if view.page ~= "play" or view.slide or game.won or game.lost then
+  if view.page ~= "play" or view.slide or view.edge or game.won or game.lost then
+    return
+  end
+  local crossing = secret.edge(view.campaign, game, view.secretParent, direction)
+  if crossing then
+    local discovery = secret.key(crossing.level)
+    if discovery then
+      view.secretParent = game
+      if not love.filesystem.write(discovery, "1") then view.saveFailed = true end
+    else
+      view.secretParent = nil
+    end
+    view.edge = { previous = game, crossedAt = view.now, direction = direction }
+    view.game, view.layers = crossing, nil
+    view.tickAt = view.now + 1
     return
   end
   local before = rules.ShoveyCopy(game)
@@ -70,6 +96,23 @@ function play.act(view, direction)
 end
 
 function play.update(view)
+  pip.prepare(view)
+  if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
+  if view.game.won and view.secretParent then
+    view.secretWonAt = view.secretWonAt or view.now
+    if view.now - view.secretWonAt >= 0.9 then
+      view.game, view.secretParent, view.secretWonAt, view.layers = view.secretParent, nil, nil, nil
+    end
+  end
+  if view.game.level == levels.CHEST_LEVEL and view.game.player == secret.CHEST_CELL and
+    view.game.tiles[secret.CHEST_CELL] == 78 and view.game.ground[secret.CHEST_CELL] == 0 and view.rewards.chest == 0 then
+    local earned = rewards.earn(view.rewards, "chest")
+    if earned < 0 then view.saveFailed = true end
+    if earned > 0 then
+      if shop.hintReward(levels.CHEST_LEVEL) then view.hintFoundAt = view.now end
+      play.sound(view, 3)
+    end
+  end
   local slide = view.slide
   if slide and view.now >= slide.at then
     view.game = slide.frames[slide.index]
@@ -127,7 +170,7 @@ local function padDirection(view, x, y)
 end
 
 function play.press(view, x, y)
-  if y < 52 or view.game.won or view.game.lost then
+  if y < 52 or view.game.won or view.game.lost or pip.active(view) then
     return
   end
   local gesture = { x = x, y = y, nextStep = view.now }
@@ -198,11 +241,12 @@ end
 function play.draw(view)
   local width, height = view.width, view.height
   local game = view.game
-  if game.won and not view.slide then
+  if game.won and not view.slide and not view.secretParent then
     drawResult(view)
     return
   end
-  theme.header(view, 52, "", function() view:back() end)
+  theme.header(view, 52, "")
+  theme.icon(view, 8, 4, 44, art .. "back.png", function() view:back() end, true)
   theme.icon(view, 56, 4, 44, "assets/shovey/shop/book.png", function() view:open("collectibles") end, true)
   theme.icon(view, width - 156, 4, 44, art .. "restart.png", function() view:restart() end, true)
   theme.icon(view, width - 104, 4, 44, art .. "hint.png", function() view:open("hints") end, true)
@@ -216,7 +260,29 @@ function play.draw(view)
     view.layers = board.layers(game, view.now, landscape)
     view.boardPhase, view.boardLandscape = phase, landscape
   end
-  board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true)
+  if view.edge then
+    local edge = view.edge
+    local slide = math.min(1, (view.now - edge.crossedAt) / 0.55)
+    local direction = landscape and (edge.direction + 3) % 4 or edge.direction
+    local dx = direction == 0 and -(view.grid.columns * view.grid.cell) or (direction == 2 and (view.grid.columns * view.grid.cell) or 0)
+    local dy = direction == 1 and -(view.grid.rows * view.grid.cell) or (direction == 3 and (view.grid.rows * view.grid.cell) or 0)
+    love.graphics.setScissor(0, 52, width, height - 52)
+    love.graphics.push()
+    love.graphics.translate(-slide * dx, -slide * dy)
+    board.draw(view.sheet, edge.previous, view.grid, board.layers(edge.previous, view.now, landscape), view.skin or 0, true)
+    love.graphics.translate(dx, dy)
+    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true)
+    love.graphics.pop()
+    love.graphics.setScissor()
+  else
+    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true)
+  end
+  if game.level == levels.CHEST_LEVEL and not view.edge then
+    local left, top = board.cellPosition(view.grid, secret.CHEST_CELL)
+    local size = view.grid.cell
+    local image = view.rewards.chest == 0 and "chest-closed.png" or "chest-open.png"
+    theme.art("assets/shovey/shop/" .. image, left, top, size, size)
+  end
   local hint = view.hint
   if hint and hint.accepted and not hint.departed and hint.target.level == game.level then
     if not hints.same(hint.target, game, true) then
@@ -268,6 +334,16 @@ function play.draw(view)
     atlas.draw(view.sheet, "shot", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
     theme.hit(view, x, y, size, size, function() play.act(view, -1) end)
   end
+  local ready = not game.lost and rules.ShoveyRemaining(game) == 0
+  if ready then
+    local center = width / 2
+    theme.color(0x7d826d)
+    love.graphics.setLineWidth(1.8)
+    love.graphics.line(center - 6, 62, center - 6, 73, center + 6, 73, center + 6, 62, center - 6, 62)
+    love.graphics.line(center - 4, 62, center - 4, 58, center - 2, 56, center + 2, 56, center + 4, 58, center + 4, 62)
+    love.graphics.setLineWidth(1)
+  end
+  pip.draw(view, ready)
   if view.saveFailed then
     theme.text(text("shovey_save_failed"), 16, height - 28, width - 32, 24, 14)
   end

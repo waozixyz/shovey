@@ -23,7 +23,7 @@ function progress.ShoveyHighestUnlocked(campaign, state)
 end
 
 function progress.ShoveyRecordWin(campaign, state, game)
-  if game.won and game.level < campaign.count and progress.ShoveyLevelUnlocked(campaign, state, game.level) then
+  if game.won and game.level <= campaign.count and progress.ShoveyLevelUnlocked(campaign, state, game.level) then
     state.completed[game.level] = true
   end
 end

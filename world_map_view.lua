@@ -9,7 +9,7 @@ local HEADER, PANEL = 56, 112
 local scenes
 
 local function metrics(view)
-  local width, height = view.width, view.height - HEADER
+  local width, height = view.width, view.height
   local landscape = view.landscape
   local scale = landscape and height / 941 or math.max(0.41, width / 1086)
   local cameraHeight = height > 168 and height - PANEL or height
@@ -75,8 +75,8 @@ local function nodes(view, scale, height)
   local centerX, centerY
   for level = 1, math.min(view.campaign.count, 175) do
     local x, y = layout.position(level, view.landscape, scale)
-    x, y = x - view.mapX, y + HEADER - view.mapY
-    if x + 31 >= 0 and x - 31 < view.width and y + 31 >= HEADER and y - 31 < height then
+    x, y = x - view.mapX, y - view.mapY
+    if x + 31 >= 0 and x - 31 < view.width and y + 31 >= 0 and y - 31 < height then
       local available = route.available(view.progress, level, view.campaign.count)
       local complete = view.progress.completed[level]
       round("fill", x, y, 26, 0x304c2e)
@@ -94,7 +94,12 @@ local function nodes(view, scale, height)
       if available then
         theme.hit(view, x - 28, y - 28, 56, 56, function(px, py)
           if (px - x) ^ 2 + (py - y) ^ 2 <= 28 ^ 2 then
-            focus(view, level)
+            if view.mapLevel == level and view.mapClickLevel == level and view.now - view.mapClickAt < 0.42 then
+              view:play(level, true)
+            else
+              view.mapLevel = level
+              view.mapClickLevel, view.mapClickAt = level, view.now
+            end
           end
         end)
       end
@@ -112,6 +117,18 @@ local function nodes(view, scale, height)
   end
 end
 
+function map.key(view, key)
+  if key == "return" or key == "space" then
+    view:play(view.mapLevel, true)
+  elseif key == "left" or key == "up" or key == "a" or key == "w" or key == "right" or key == "down" or key == "d" or key == "s" then
+    local backward = key == "left" or key == "up" or key == "a" or key == "w"
+    local direction = backward and -1 or 1
+    for level = view.mapLevel + direction, backward and 1 or view.campaign.count, direction do
+      if route.available(view.progress, level, view.campaign.count) then focus(view, level); return end
+    end
+  end
+end
+
 function map.draw(view)
   if not scenes then
     scenes = json.decode(assert(love.filesystem.read(art .. "scenes.json"))).scenes
@@ -122,16 +139,16 @@ function map.draw(view)
     focus(view, view.mapLevel)
     view.mapWidth, view.mapHeight = width, height
   end
-  local panelTop = HEADER + cameraHeight
-  theme.box(0, HEADER, width, height - HEADER, 0x619d41)
-  theme.clip(view, 0, HEADER, width, height - HEADER)
+  local panelTop = cameraHeight
+  theme.box(0, 0, width, height, 0x619d41)
+  theme.clip(view, 0, 0, width, height)
   local orientation = view.landscape and "landscape" or "portrait"
   for _, scene in ipairs(scenes) do
     local entry = scene[orientation]
     local bounds = entry.world_bounds_before_zoom
-    local x, y = bounds[1] * scale - view.mapX, HEADER + bounds[2] * scale - view.mapY
+    local x, y = bounds[1] * scale - view.mapX, bounds[2] * scale - view.mapY
     local artWidth, artHeight = bounds[3] * scale, bounds[4] * scale
-    if x + artWidth >= 0 and x < width and y + artHeight >= HEADER and y < height then
+    if x + artWidth >= 0 and x < width and y + artHeight >= 0 and y < height then
       theme.art(entry.path, x, y, artWidth, artHeight)
     end
   end

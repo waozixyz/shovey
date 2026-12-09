@@ -1,4 +1,5 @@
 local i18n = require("./localize")
+local getCatalog = require("./catalogs").catalog
 local locales = {}
 local languageNames = {
   { "en", "English" }, { "cs", "Čeština" }, { "de", "Deutsch" }, { "es", "Español" },
@@ -15,8 +16,8 @@ local function catalog(index)
   end
   local code = languageNames[index][1]
   local rows = {}
-  for _, directory in ipairs({ "src/locales/", "src/editor/locales/" }) do
-    local text = assert(love.filesystem.read(directory .. code .. ".txt"))
+  for _, isEditor in ipairs({ false, true }) do
+    local text = getCatalog(code, isEditor)
     local key, lines = nil, {}
     local function commit()
       if key then

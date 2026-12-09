@@ -1,7 +1,7 @@
 local theme = require("./shovey_theme")
 local text = require("./locales").text
 local title = {}
-local covers = { "shovey", "shovey-island", "shovey-editor" }
+local covers = { "shovey", "shovey-editor" }
 local shopArt = "assets/shovey/shop/"
 
 function title.select(view, delta)
@@ -16,8 +16,6 @@ end
 function title.activate(view)
   if view.cover == 1 then
     view:open("play")
-  elseif view.cover == 2 then
-    view:open("island")
   else
     view:open("editor")
   end
@@ -46,7 +44,7 @@ function title.draw(view)
       love.graphics.setScissor(math.max(0, left), 0, math.min(left + width, width) - math.max(0, left), height)
       theme.art("assets/player/" .. cover .. (portrait and "-portrait.jpg" or "-landscape.jpg"), left, 0, width, height, true)
       local logo = width < 600 and width * 0.58 or 360
-      theme.art("assets/player/" .. cover .. "-logo.png", left + (width - logo) / 2, 120, logo, logo, false)
+      theme.art("assets/player/" .. cover .. "-logo.png", left + (width - logo) / 2, 120, logo, logo * 0.36)
       love.graphics.setScissor()
     end
   end
@@ -56,11 +54,10 @@ function title.draw(view)
   local rowWidth = math.min(width - 48, 348)
   local actionWidth = classic and rowWidth - 72 or math.min(width - 64, 280)
   local x = classic and (width - rowWidth) / 2 + 72 or (width - actionWidth) / 2
-  local action = classic and text("shovey_level") .. " " .. view.game.level or
-    text(view.cover == 2 and "shovey_play" or "shovey_open")
+  local action = classic and text("shovey_level") .. " " .. view.game.level or text("shovey_open")
   theme.action(view, x, y, actionWidth, 64, action, function() title.activate(view) end, true)
   if classic then
-    theme.icon(view, x - 72, y, 64, "assets/shovey/controls/levels.png", function() view:open("map") end, true)
+    theme.icon(view, x - 72, y, 64, "assets/shovey/controls/levels.png", function() view:open("levels") end, true)
   end
   if view.cover > 1 then
     arrow(view, 12, height / 2 - 24, false)
