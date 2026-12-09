@@ -101,13 +101,6 @@ function title.draw(view)
   theme.icon(view, 12, 72, 44, chestArt, function() view:open("rewards") end)
   if ready then theme.goldSparkles(12, 72, 44, 44, view.now) end
   theme.icon(view, width - 104, 12, 44, shopArt .. "book.png", function() view:open("collectibles") end)
-  local skin = view.skin or 0
-  local portraitArt = skin == 0 and "profile-96.png" or "profile-skin-" .. skin .. "-96.png"
-  theme.art(shopArt .. portraitArt, width - 56, 12, 44, 44)
-  theme.hit(view, width - 56, 12, 44, 44, function()
-    view.shopTab = "skins"
-    view:open("shop")
-  end, 22, "skin-portrait")
   theme.art(shopArt .. "coins.png", 60, 14, 24, 24)
   theme.text(tostring(view.coins or 0), 88, 16, 64, 24, 15, "left")
 end
