@@ -1,4 +1,4 @@
-"""Attach the public Classic and editor assets to Tao's Linux executable, or
+"""Attach the public Classic and editor assets to the Linux executable, or
 stage them for an Android package."""
 
 import json
@@ -43,18 +43,18 @@ def public_assets():
 
 def fuse(executable):
     paths = {APP / path for path in public_assets()}
-    with tempfile.TemporaryDirectory(dir=executable.parent) as scratch:
+    with tempfile.TemporaryDirectory(prefix="shovey-fuse-") as scratch:
         output = Path(scratch) / executable.name
         shutil.copyfile(executable, output)
         with ZipFile(output, "a", compression=ZIP_STORED, allowZip64=False) as data:
             if data.namelist():
                 raise ValueError(f"{executable} is already fused")
-            data.comment = b"Tao love"
+            data.comment = b"Ziran love"
             for path in sorted(paths):
                 with path.open("rb") as source, data.open(path.relative_to(APP).as_posix(), "w") as target:
                     shutil.copyfileobj(source, target)
         shutil.copymode(executable, output)
-        output.replace(executable)
+        shutil.copyfile(output, executable)
 
 
 def stage(directory):

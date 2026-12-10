@@ -1,4 +1,6 @@
 local rules = require("./rules")
+local engine = require("./engine")
+local levels = require("./levels")
 local replay = {}
 
 function replay.action(game, action)
@@ -71,6 +73,27 @@ function replay.ShoveyRulesVerify(level, map, actions, trace, moves)
     game = frames[#frames]
   end
   return offset == #trace and game.moves == moves and game.won and not game.lost
+end
+
+-- Campaign authors can replay the exact campaign loaded by the player with
+-- SHOVEY_VERIFY_ROUTES=1, without changing the player's progress.
+function replay.verifyCampaign(campaign)
+  local count, won = campaign.count, 0
+  for index = 1, count + 1 do
+    local number = index <= count and index or levels.CHEST_LEVEL
+    local game = {}
+    assert(engine.ShoveyLoad(campaign, game, number), "cannot load level " .. number)
+    local solution = levels.ShoveyLevelSolution(campaign, number)
+    local changed = 0
+    for at = 1, #solution do
+      if replay.action(game, string.sub(solution, at, at)) then changed = changed + 1 end
+    end
+    if game.won and not game.lost then won = won + 1 end
+    print(string.format("level %d won=%s actions=%d changed=%d moves=%d state=%s", number,
+      tostring(game.won), #solution, changed, game.moves or -1, engine.ShoveySave(campaign, game)))
+  end
+  print(string.format("replayed %d levels: %d won, %d failed", count + 1, won, count + 1 - won))
+  assert(won == count + 1, "campaign has a failing stored solution")
 end
 
 return replay

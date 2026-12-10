@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Build the production Classic player and editor from the Lua entry using the
+  current Ziran compiler and LÖVE implementation.
+- Keep public player assets separate from the private Island conversion, and
+  preserve published Island descriptors and hashes.
+- Retain the original save identity and Android package when building the new player.
+
 - Explain optional Dew purchases and referral rewards in the F-Droid listing.
 
 - Author the player, game pages, overlays, shop and developer editor in TSX;

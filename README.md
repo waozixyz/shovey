@@ -43,75 +43,65 @@ analytics SDK. Optional account and node features are separate from local play.
 Shovey also runs inside [Arcade](https://github.com/waozixyz/arcade) and
 [Breeze](https://github.com/waozixyz/breeze).
 
-Shovey Island is an optional paid expansion. Its compiled game is bundled with the standalone
-player. Choose Buy to purchase it; verified owners can play without a separate
-Island download. Browser collections without the included game use protected
-package delivery.
-The start of each signed-in session needs a connection to verify access. Once
-verified, that session can keep playing offline. Cached packages are checked
-against the public catalog's exact size and SHA-256 digest.
+Shovey Island is an optional paid expansion. Existing released editions verify
+ownership before opening it. Its package history and published hashes are
+preserved while the current player integration is converted. Source builds of
+the new player currently include Classic and the editor; Island needs the
+current entitlement and protected package integration before it can ship.
 
 [F-Droid submission](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/53911)
 · [Report a problem](https://github.com/waozixyz/shovey/issues)
 
 BSD 3-Clause. See [LICENSE](LICENSE).
 
-## Tao development
+## Building from source
 
-From the Tao checkout, run the Lua port with Tao's `love` module.
-
-```sh
-./ziran run apps/waozi/shovey/main.lua
-make -C apps/waozi/shovey tao-linux
-```
-
-The Linux build writes `build/shovey` with the public game assets embedded.
-The top-right portrait shows the selected skin, as in the original player.
-It opens [Entity](../entity/README.md)'s profile in a Shovey window over the
-title, with the same profile and account documents as the Entity app.
-
-| Folder | Contents |
-| --- | --- |
-| `main.lua`, `conf.lua` | The LÖVE entry and its window settings |
-| `game/puzzle` | Rules, pieces, the engine, levels, par and replays |
-| `game/solver` | The Classic solver |
-| `game/play` | The board, its effects and controls |
-| `game/map` | World map, level select, secret travel and the finale |
-| `game/guide` | Pip's guide and hints |
-| `game/shop` | Wallet, daily chest, coins, rewards and collectibles |
-| `game/profile` | Progress, save migration and the Entity profile window |
-| `game/ui` | Theme, sprites, title and settings |
-| `game/i18n` | Translations, read from the player's catalogs in `src/` |
-| `game/editor` | The level editor |
-| `levels/` | The approved Classic campaign and its publication record |
-| `assets/`, `art/` | Game art, fonts and sounds, and their sources |
-| `packaging/`, `fastlane/`, `site/` | Android, Linux, F-Droid and Play packaging, store text and the web page |
-| `scripts/`, `tools/`, `tests/` | Build and release scripts, level and art tools, and checks |
-| `src/` | The released player |
-| `docs/` | Screenshots |
-
-`apps.json` and `version.json` stay at the root, where Arcade and F-Droid
-read them.
-
-Shovey Island stays private, in the ignored `src/island` folder.
-`game/island.lua` brings it into a build made where that folder exists. The
-title shows its cover between Classic and the editor only when Island's
-pictures can be read too.
-
-The port is in development. The commands below describe the legacy player.
-
-## Android verification
-
-After installing the signed APK on an authorized test phone, check the actual
-installed player:
+Shovey uses Ziran's Lua frontend and its C implementation of the LÖVE API.
+Use the current compiler with this app's installed dependencies:
 
 ```sh
-python3 tests/android_player_smoke_test.py --serial PHONE_SERIAL
+./scripts/ziran.sh install
+make player
+make player-linux
 ```
 
-This opens Shovey without clearing its data, checks startup errors and a visible
-screen, and saves phone screenshots under `build/player/android-smoke`. Also
-verify the title artwork, Classic map, level sprites and movement on that phone.
+`make player` builds `build/shovey.zx`, `build/shovey-assets.zip` and its
+`build/shovey.json` descriptor from `main.lua`. `make player-linux` builds
+`build/shovey` with its public assets embedded, plus the Linux download.
+`tao-linux` remains an alias for `player-linux`. Build intermediates live
+in Ziran's external cache. Set `ZIRAN` to select a current compiler outside
+the Ziran source tree.
+
+The top-right portrait opens Entity's profile inside Shovey. Classic progress,
+settings and editor drafts are imported once from Arcade's records; the
+originals are preserved. New saves retain the `arcade.shovey` identity.
+
+Campaign authors can replay every published Classic route, including the
+chest level, through the actual player without changing progress:
+
+```sh
+SHOVEY_VERIFY_ROUTES=1 build/shovey
+```
+
+`python3 scripts/player.py android` builds a development APK; `--release`
+builds an unsigned APK for the existing release signer. Both use the original
+`xyz.waozi.shovey` package and version code, and keep the old launcher aliases.
+No build command installs or publishes an app.
+
+Island is built separately with `python3 scripts/player.py island-package`
+when its private source is available. The output and candidate descriptor go
+in `build/`; this never changes a published Island hash. The public player
+does not import private Island source. Paid enablement remains gated pending
+the current account entitlement and protected guest integration. The older
+reviewed package and its public descriptor remain immutable during conversion.
+Play Billing, browser and Windows packaging are not yet verified on the new
+player. They must use current providers before those editions can ship.
+
+`game/` contains the Lua rules, engine, play screens, map, guide, shop,
+profile, translations and editor. `levels/approved.json` is the public Classic
+campaign. Legacy authoring tools and reference sources under `src/`, `tools/`
+and `tests/` remain until their replacements have been verified; the
+production player never builds them.
 
 ## World map development
 
@@ -132,12 +122,6 @@ Run spacing validation, the map suite and the Linux player build:
 python3 tests/world_map_spacing_test.py
 build-queue -- make world-map-test player-linux
 ```
-
-Linux and Windows player builds use `ccache` when installed, reusing unchanged
-C units in `$XDG_CACHE_HOME/shovey-ccache` (or `~/.cache/shovey-ccache`), with a
-512 MB limit. Compiler, header and flag changes invalidate those units;
-libraries are linked on every build. Without `ccache`, builds use the normal
-compiler. The chest fixture reuses the locked compiler's runtime when present.
 
 On a published release, GitHub verifies and reuses Gitea's signed normal APK
 as the identical F-Droid reference. Manual rehearsals still build it from

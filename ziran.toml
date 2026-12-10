@@ -1,5 +1,9 @@
 [package]
 name = "Shovey"
+entry = "main.lua"
+
+[entries]
+shovey = "main.lua"
 
 [dependencies]
 "ziran/love" = "latest"

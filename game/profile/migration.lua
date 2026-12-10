@@ -53,7 +53,10 @@ end
 function migration.run()
   if love.filesystem.getInfo(marker, "file") then return true end
   local root = os.getenv("ARCADE_DATA")
-  if not root or root == "" then root = love.filesystem.getAppdataDirectory() .. "/arcade" end
+  if not root or root == "" then
+    root = love.filesystem.getAppdataDirectory()
+    if love.system.getOS() ~= "Android" then root = root .. "/arcade" end
+  end
   if string.sub(root, 1, 1) ~= "/" then root = love.filesystem.getWorkingDirectory() .. "/" .. root end
   return import(root, "shovey-player", settings) and import(root, "shovey", classic) and
     import(root, "shovey-editor", editor) and love.filesystem.write(marker, "1")

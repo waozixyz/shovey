@@ -105,79 +105,36 @@ inbe-ui-test:
 		timeout 240s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
 		python3 tests/level_change_ui_test.py --binary '$(INBE_BINARY)' --inbe-source '$(INBE_SOURCE)' --bundle '$(ARCADE_BUNDLE)'
 
-all: bundles
+all: player
 
-.PHONY: tao-linux
-tao-linux:
-	cd ../../.. && ./ziran build apps/waozi/shovey/main.lua --target native -o build/shovey
-	python3 scripts/fuse-tao.py ../../../build/shovey
-
-# The Lua port as an Android package for development phones, beside the
-# released game: build/shovey-android/shovey.apk.
-.PHONY: tao-android
-tao-android:
-	rm -rf ../../../build/shovey-android/assets
-	mkdir -p ../../../build/shovey-android/assets
-	python3 scripts/fuse-tao.py --stage ../../../build/shovey-android/assets
-	cd ../../.. && ZIRAN_ANDROID_ASSETS=build/shovey-android/assets \
-		ZIRAN_ANDROID_BUILD=build/shovey-android/apk \
-		ZIRAN_ANDROID_APK=build/shovey-android/shovey.apk \
-		ZIRAN_ANDROID_PACKAGE=xyz.waozi.shovey.tao \
-		sh android/build.sh build apps/waozi/shovey/main.lua
-
-# Shovey's player, the standalone game people download, built from this
-# package's own lock (scripts/player.py): its collection, then the Linux and
-# Windows downloads and the Google Play edition's bundle. The F-Droid recipe
-# builds the APK with android-fdroid.
-.PHONY: player player-linux player-windows player-bundle android-fdroid
-player: levels landscape
+# Production and development use the same Lua player and stable artifacts.
+.PHONY: player player-zx player-linux tao-linux tao-android player-bundle android-fdroid android-gplay install
+player player-zx:
 	python3 scripts/player.py collection
 
-player-linux: player
+player-linux tao-linux:
 	python3 scripts/player.py linux
 
-# Cross-builds with MinGW (x86_64-w64-mingw32-gcc, -windres and CMake).
-player-windows: player
-	python3 scripts/player.py windows
+tao-android:
+	python3 scripts/player.py android
 
-# The Windows player's sources through Ziran's front end, without MinGW: a
-# call Kryon removed fails here in a minute rather than in the release build.
-.PHONY: player-windows-check
-player-windows-check: levels
-	rm -rf build/player/windows-check
-	'$(TOOLCHAIN)/build/bin/ziran' ir --project $(LOCK_FLAGS) --target=c --target-os windows --target-cpu x64 \
-		--define _WIN32 --define PLATFORM_DESKTOP --define __x86_64__ \
-		-o build/player/windows-check src/player_windows.zi
-test: player-windows-check
-public-test: player-windows-check
-
-player-bundle: player
+player-bundle:
 	python3 scripts/player.py android --bundle
 
-# Installs the Linux player for this user, as Arcade installed Shovey before;
-# saves and the account stay in ~/.local/share/arcade.
-BIN_DIR ?= $(HOME)/.local/bin
-LIB_DIR ?= $(HOME)/.local/lib/shovey
-DATA_DIR ?= $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)
-.PHONY: install
-install: player-linux
-	mkdir -p '$(BIN_DIR)' '$(LIB_DIR)/startup/shovey' '$(LIB_DIR)/games' '$(DATA_DIR)/applications' '$(DATA_DIR)/icons/hicolor/256x256/apps'
-	install -m 0644 build/player/linux/startup/shovey/*.png '$(LIB_DIR)/startup/shovey/'
-	install -m 0644 build/player/linux/shovey.zx build/player/linux/shovey.json build/player/linux/entity.zx '$(LIB_DIR)/'
-	rm -f '$(LIB_DIR)/games/'*.zx
-	install -m 0644 build/player/linux/games/*.zx '$(LIB_DIR)/games/'
-	install -m 0755 build/player/linux/shovey '$(LIB_DIR)/shovey.new'
-	mv -f '$(LIB_DIR)/shovey.new' '$(LIB_DIR)/shovey'
-	ln -sfn '$(LIB_DIR)/shovey' '$(BIN_DIR)/shovey'
-	install -m 0644 build/player/linux/shovey-icon.png '$(DATA_DIR)/icons/hicolor/256x256/apps/xyz.waozi.shovey.png'
-	install -m 0644 packaging/linux/xyz.waozi.shovey.desktop '$(DATA_DIR)/applications/'
-
 android-fdroid:
-	sh scripts/android-build.sh
+	python3 scripts/player.py android --release
 
-# The Google Play edition's APK, the only APK with Play Billing.
 android-gplay:
-	sh scripts/android-build.sh gplay
+	python3 scripts/player.py android --gplay
+
+BIN_DIR ?= $(HOME)/.local/bin
+DATA_DIR ?= $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)
+install: player-linux
+	mkdir -p '$(BIN_DIR)' '$(DATA_DIR)/applications' '$(DATA_DIR)/icons/hicolor/256x256/apps'
+	install -m 0755 build/shovey '$(BIN_DIR)/shovey.new'
+	mv -f '$(BIN_DIR)/shovey.new' '$(BIN_DIR)/shovey'
+	install -m 0644 assets/branding/shovey-icon.png '$(DATA_DIR)/icons/hicolor/256x256/apps/xyz.waozi.shovey.png'
+	install -m 0644 packaging/linux/xyz.waozi.shovey.desktop '$(DATA_DIR)/applications/'
 
 # The JSON level files are the source; the game reads the generated code.
 levels: src/levels.zi
@@ -191,104 +148,14 @@ src/levels.zi: $(wildcard levels/classic.json levels/secret.json) levels/approve
 landscape:
 	python3 tools/levels/landscape.py --check
 
-bundles: levels landscape
-	python3 tests/build_bundles_test.py
-	python3 scripts/build-bundles.py --toolchain '$(TOOLCHAIN)' --kryon '$(KRYON)' --apps '$(APPS)' --mingcute '$(MINGCUTE)'
+bundles: player
 
-# The standalone desktop app, built here without Arcade: Shovey's own bundle
-# on Kryon's native player, in one folder. DESKTOP_DEFINES='--define
-# SHOVEY_UNLOCK_ALL' makes a testing copy with every level open.
-DESKTOP_DIR ?= build/desktop/shovey
-DESKTOP_APP_DIR = $(DESKTOP_DIR)/share/kryon/shovey
-DESKTOP_DEFINES ?=
-.PHONY: desktop
-desktop: bundles
-	python3 scripts/prepare-web.py
-	$(MAKE) -C '$(KRYON)' zx-player zx-window-host ZIRAN_DIR='$(TOOLCHAIN)'
-	rm -rf '$(DESKTOP_DIR)'
-	mkdir -p '$(DESKTOP_DIR)/bin' '$(DESKTOP_APP_DIR)'
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root src \
-		--module-path build/web-generated --module-path src/web --module-path src/editor --module-path src/solver \
-		--define KRYON_HOSTED_UI --define SHOVEY_WEB --define SHOVEY_RELEASE $(DESKTOP_DEFINES) \
-		--bind editor_view:ReadAppUiHost=host:ReadAppUiHost --bind editor_view:AppLocaleHost=host:EditorLocaleHost \
-		--bind editor_view:AppRecordHost=host:EditorRecordHost --bind editor_view:SaveAppRecordHost=host:EditorSaveRecordHost \
-		--bind editor_view:AppKeyHost=host:GameKeyHost --bind editor_view:AppSoundHost=host:AppSoundHost \
-		--bind editor_view:SmoothFramesHost=host:SmoothFramesHost --bind editor_view:AppSupportsHost=host:GameSupportsHost \
-		--bind editor_view:AppServiceHost=controls:GameServiceHost --bind editor_view:AppFieldInputHost=host:GameFieldInputHost \
-		--asset-dir assets=build/web-assets/assets --entry game:Main \
-		-o '$(DESKTOP_APP_DIR)/app.zx' src/web/game.zi
-	cp '$(KRYON)/build/bin/zx' '$(DESKTOP_DIR)/bin/shovey'
-	cp '$(KRYON)/assets/fonts/LiberationSans-Regular.ttf' '$(DESKTOP_DIR)/bin/kryon-font.ttf'
-	printf 'Shovey\n' > '$(DESKTOP_APP_DIR)/app.title'
-	'$(DESKTOP_DIR)/bin/shovey' --check '$(DESKTOP_APP_DIR)/app.zx'
-
-web-zx: bundles
-	python3 scripts/prepare-web.py
-	rm -rf build/web
-	mkdir -p build/web
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root src \
-		--module-path build/web-generated --module-path src/web --module-path src/editor --module-path src/solver \
-		--define KRYON_HOSTED_UI --define SHOVEY_WEB --define SHOVEY_RELEASE \
-		--bind editor_view:ReadAppUiHost=host:ReadAppUiHost --bind editor_view:AppLocaleHost=host:EditorLocaleHost \
-		--bind editor_view:AppRecordHost=host:EditorRecordHost --bind editor_view:SaveAppRecordHost=host:EditorSaveRecordHost \
-		--bind editor_view:AppKeyHost=host:GameKeyHost --bind editor_view:AppSoundHost=host:AppSoundHost \
-		--bind editor_view:SmoothFramesHost=host:SmoothFramesHost --bind editor_view:AppSupportsHost=host:GameSupportsHost \
-		--bind editor_view:AppServiceHost=controls:GameServiceHost --bind editor_view:AppFieldInputHost=host:GameFieldInputHost \
-		--asset-dir assets=build/web-assets/assets --entry game:Main \
-		-o build/web/shovey.zx src/web/game.zi
-	python3 scripts/build_artifacts.py --ziran '$(ZIRAN)' profile --output build/web/entity.zx
-	ZIRAN='$(TOOLCHAIN)/build/bin/ziran' python3 '$(ENTITY)/scripts/build-web.py' \
-		--bundle build/web/shovey.zx --profile build/web/entity.zx --output build/web/runtime.html \
-		--linked build/web/shovey.zx --linked build/web/entity.zx
-	cp src/web/index.html build/web/index.html
-	cp src/web/privacy.html build/web/privacy.html
-	python3 scripts/stamp-web.py
-	cp assets/shovey/preview.png build/web/loading.png
-	cp assets/shovey/title-landscape.png assets/shovey/title-portrait.png assets/shovey/logo.png build/web/
-	cp assets/branding/shovey-icon.png build/web/icon.png
-	cp assets/branding/shovey-social.png build/web/og.png
-	cp src/web/manifest.webmanifest src/web/_headers build/web/
-	cp build/web/runtime.js build/web/index.js
-	cp build/web/runtime.wasm build/web/index.wasm
-	rm -f build/web/runtime.html build/web/runtime.js build/web/runtime.wasm
-
-
-# The browser game compiled to WebAssembly: smooth on slow phones, where
-# the interpreted ZX lagged. Kryon's canvas runner answers the app's
-# context calls and keeps saves where the ZX player kept them, so players
-# keep their progress. Entity supplies the shared Profile overlay and owns
-# its account, referral and password services. `make web-zx` keeps the ZX
-# edition available in the same output directory.
-ZIRAN_BIN ?= $(TOOLCHAIN)/build/bin
-EMCC ?= $(or $(wildcard $(HOME)/emsdk/upstream/emscripten/emcc),emcc)
-WEB_OUT ?= build/web
-WEB_NATIVE_OUT ?= build/web-native
-web: bundles
-	python3 scripts/prepare-web.py
-	rm -rf $(WEB_OUT) $(WEB_NATIVE_OUT)
-	mkdir -p $(WEB_OUT) $(WEB_NATIVE_OUT)/c
-	'$(ZIRAN)' build --project $(LOCK_FLAGS) --target=c --target-os web --target-cpu wasm32 --root src --module-path build/web-generated \
-		--module-path src/web --module-path src/editor --module-path src/solver \
-		$(if $(KRYON_TEST_DRIVER),--define KRYON_TEST_DRIVER) \
-		--define PLATFORM_WEB --define BUNDLE_NATIVE_RENDERER --define SHOVEY_WEB --define SHOVEY_RELEASE \
-		--entry web_profile_main:main --bind kryon/canvas_app_run:CanvasAppMain=game:Main \
-		--bind editor_view:ReadAppUiHost=host:ReadAppUiHost --bind editor_view:AppLocaleHost=host:EditorLocaleHost \
-		--bind editor_view:AppRecordHost=host:EditorRecordHost --bind editor_view:SaveAppRecordHost=host:EditorSaveRecordHost \
-		--bind editor_view:AppKeyHost=host:GameKeyHost --bind editor_view:AppSoundHost=host:AppSoundHost \
-		--bind editor_view:SmoothFramesHost=host:SmoothFramesHost --bind editor_view:AppSupportsHost=host:GameSupportsHost \
-		--bind editor_view:AppServiceHost=controls:GameServiceHost --bind editor_view:AppFieldInputHost=host:GameFieldInputHost \
-		-o $(WEB_NATIVE_OUT)/c '$(KRYON)/src/backend/canvas_app_run.zi' '$(KRYON)/src/backend/canvas_raster.zi' \
-		src/web_profile_main.zi src/web/game.zi
-	python3 scripts/build_artifacts.py --ziran '$(ZIRAN)' web-link --cc '$(EMCC)' \
-		--include '$(TOOLCHAIN)/include' --generated $(WEB_NATIVE_OUT)/c \
-		--assets build/web-assets/assets --output $(WEB_OUT)/index.js
-	cp src/web/index.html $(WEB_OUT)/index.html
-	cp src/web/privacy.html $(WEB_OUT)/privacy.html
-	SHOVEY_WEB_OUT='$(WEB_OUT)' python3 scripts/stamp-web.py --deployed
-	cp assets/shovey/preview.png $(WEB_OUT)/loading.png
-	python3 scripts/build-site.py --pictures $(WEB_OUT)
-	cp assets/branding/shovey-social.png $(WEB_OUT)/og.png
-	cp src/web/manifest.webmanifest src/web/_headers $(WEB_OUT)/
+# All platform routes select the current Lua entry.
+.PHONY: desktop web-zx web
+desktop: player-linux
+web-zx: player
+web:
+	$(ZIRAN) build main.lua --target web -o build/shovey-web
 
 web-itch: web
 
