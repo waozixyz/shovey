@@ -93,6 +93,11 @@ title, with the same profile and account documents as the Entity app.
 `apps.json` and `version.json` stay at the root, where Arcade and F-Droid
 read them.
 
+Shovey Island stays private, in the ignored `src/island` folder.
+`game/island.lua` brings it into a build made where that folder exists. The
+title shows its cover between Classic and the editor only when Island's
+pictures can be read too.
+
 The port is in development. The commands below describe the legacy player.
 
 ## Android verification

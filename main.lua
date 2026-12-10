@@ -24,6 +24,7 @@ local migration = require("./game/profile/migration")
 local pip = require("./game/guide/guide_view")
 local rewards = require("./game/shop/rewards")
 local secret = require("./game/map/secret_travel")
+local island = require("./game/island")
 local ui = require("ziran/love/ui")
 
 local pages = {
@@ -37,6 +38,7 @@ local pages = {
   guide = { draw = function(game) play.draw(game); settings.guide(game) end },
   profile = { draw = function(game) title.draw(game); profile.draw(game) end },
 }
+if island then pages.island = { draw = island.draw } end
 local view = {
   now = 0, tickAt = 1, page = "title", cover = 1, coverFrom = 1, coverPosition = 1, coverAt = 0,
   targets = {}, sounds = {}, previews = {}, history = {}, scroll = 0, scrollMax = 0,
@@ -74,6 +76,8 @@ function view:open(page)
     editor.open(self)
   elseif page == "profile" then
     profile.open()
+  elseif page == "island" then
+    island.open(self)
   end
 end
 
@@ -82,6 +86,10 @@ function view:back()
     profile.close()
   end
   if (self.page == "shop" or self.page == "rewards") and shop.back(self) then
+    self:invalidateControls()
+    return
+  end
+  if self.page == "island" and island.back(self) then
     self:invalidateControls()
     return
   end
@@ -203,6 +211,8 @@ function love.update(dt)
     editor.check(view)
   elseif view.page == "editor_test" then
     editor.update(view)
+  elseif view.page == "island" then
+    island.update(view)
   end
 end
 
@@ -220,6 +230,10 @@ function love.keypressed(key)
     return
   end
   if view.editor and editor.key(view, key) then
+    return
+  end
+  if view.page == "island" then
+    island.key(view, key)
     return
   end
   if view.page == "play" and view.finale and (view.finale.walk or view.finale.wonAt) then
@@ -303,6 +317,8 @@ function love.mousepressed(x, y, button, istouch)
     play.press(view, x, y)
   elseif view.page == "editor_edit" or view.page == "editor_test" then
     editor.press(view, x, y)
+  elseif view.page == "island" then
+    island.press(view, x, y)
   end
 end
 
@@ -329,6 +345,8 @@ function love.mousereleased(x, y, button, istouch)
     play.release(view, x, y)
   elseif view.page == "editor_edit" or view.page == "editor_test" then
     editor.release(view, x, y)
+  elseif view.page == "island" then
+    island.release(view, x, y)
   end
 end
 
@@ -348,6 +366,12 @@ function love.mousemoved(x, y, dx, dy, istouch)
     (pointer.scrolled or math.abs(x - pointer.x) + math.abs(y - pointer.y) > 6) then
     pointer.scrolled = true
     map.pan(view, dx, dy)
+  elseif view.page == "island" and view.island.selector and pointer.y < view.height - 88 and
+    (pointer.scrolled or math.abs(x - pointer.x) + math.abs(y - pointer.y) > 6) then
+    pointer.scrolled = true
+    island.pan(view, dx, dy)
+  elseif view.page == "island" and not pointer.target and not view.island.book and island.move(view, x, y) then
+    return
   elseif view.scrollMax > 0 and theme.inside(view.scrollArea, pointer.x, pointer.y) and
       (pointer.scrolled or math.abs(y - pointer.y) > 6) then
     pointer.scrolled = true
@@ -366,6 +390,9 @@ function love.wheelmoved(x, y)
   elseif view.page == "map" then
     if view.pointer then view.pointer.scrolled = true end
     map.pan(view, view.landscape and y * 90 or x * 90, view.landscape and 0 or -y * 90)
+  elseif view.page == "island" and not view.island.book then
+    if view.pointer then view.pointer.scrolled = true end
+    island.wheel(view, y)
   elseif view.scrollMax > 0 then
     if view.pointer then view.pointer.scrolled = true end
     view.scroll = math.max(0, math.min(view.scrollMax, view.scroll - y * 48))

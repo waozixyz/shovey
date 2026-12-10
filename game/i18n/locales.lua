@@ -6,14 +6,11 @@ local current = 1
 local catalogs, translations = {}, {}
 local lookup
 
-local function catalog(index)
-  if catalogs[index] then
-    return catalogs[index]
-  end
-  local code = codes[index]
+-- A lookup over catalog texts written as [key] lines followed by the text,
+-- with --- ending a text.
+function locales.parse(texts)
   local rows = {}
-  for _, isEditor in ipairs({ false, true }) do
-    local text = getCatalog(code, isEditor)
+  for _, text in ipairs(texts) do
     local key, lines = nil, {}
     local function commit()
       if key then
@@ -32,7 +29,13 @@ local function catalog(index)
     end
     commit()
   end
-  catalogs[index] = i18n.localize(table.concat(rows, "\n"))
+  return i18n.localize(table.concat(rows, "\n"))
+end
+
+local function catalog(index)
+  if not catalogs[index] then
+    catalogs[index] = locales.parse({ getCatalog(codes[index], false), getCatalog(codes[index], true) })
+  end
   return catalogs[index]
 end
 

@@ -2,12 +2,22 @@ local theme = require("./shovey_theme")
 local text = require("../i18n/locales").text
 local chest = require("../shop/daily_chest")
 local profile = require("../profile/entity_profile")
+local island = require("../island")
 local title = {}
-local covers = { "shovey", "shovey-editor" }
+local covers
+
+-- Island's cover shows only when this build carries Island and its pictures.
+local function coverList()
+  if not covers then
+    covers = island and island.available() and { "shovey", "shovey-island", "shovey-editor" } or
+      { "shovey", "shovey-editor" }
+  end
+  return covers
+end
 local shopArt = "assets/shovey/shop/"
 
 function title.select(view, delta)
-  local nextCover = math.max(1, math.min(#covers, view.cover + delta))
+  local nextCover = math.max(1, math.min(#coverList(), view.cover + delta))
   if nextCover ~= view.cover then
     view:invalidateControls()
     view.cover = nextCover
@@ -23,6 +33,8 @@ function title.activate(view)
     else
       view:open("play")
     end
+  elseif coverList()[view.cover] == "shovey-island" then
+    view:open("island")
   else
     view:open("editor")
   end
@@ -58,7 +70,7 @@ function title.draw(view)
   local portrait = height > width
   local started = math.min((view.now - view.coverAt) / 0.26, 1)
   view.coverPosition = view.cover + (view.coverFrom - view.cover) * (1 - started) ^ 3
-  for index, cover in ipairs(covers) do
+  for index, cover in ipairs(coverList()) do
     local left = (index - view.coverPosition) * width
     if left > -width and left < width then
       love.graphics.setScissor(math.max(0, left), 0, math.min(left + width, width) - math.max(0, left), height)
@@ -74,7 +86,8 @@ function title.draw(view)
   local rowWidth = math.min(width - 48, 348)
   local actionWidth = classic and rowWidth - 72 or math.min(width - 64, 280)
   local x = classic and (width - rowWidth) / 2 + 72 or (width - actionWidth) / 2
-  local action = classic and text("shovey_level") .. " " .. view.game.level or text("shovey_open")
+  local action = classic and text("shovey_level") .. " " .. view.game.level or
+    (coverList()[view.cover] == "shovey-island" and text("shovey_play") or text("shovey_open"))
   theme.action(view, x, y, actionWidth, 64, action, function() title.activate(view) end, true)
   if classic then
     levelsButton(view, x - 72, y)
@@ -82,13 +95,13 @@ function title.draw(view)
   if view.cover > 1 then
     arrow(view, 12, height / 2 - 24, false)
   end
-  if view.cover < #covers then
+  if view.cover < #coverList() then
     arrow(view, width - 60, height / 2 - 24, true)
   end
-  local dotsWidth = (#covers - 1) * 16 + 22
+  local dotsWidth = (#coverList() - 1) * 16 + 22
   local dotsX = (width - dotsWidth) / 2
   theme.box(dotsX - 10, y + 78, dotsWidth + 20, 24, 0x18311c, nil, 12, 0.71)
-  for index = 1, #covers do
+  for index = 1, #coverList() do
     local current = index == view.cover
     local dot = current and 22 or 8
     theme.box(dotsX, y + 86, dot, 8, current and 0xffedb5 or 0xffffff, nil, 4, current and 1 or 0.53)
