@@ -96,11 +96,11 @@ def ziran():
 
 
 def release():
-    """This release's version and Android version code, as update_version.sh wrote them."""
+    """This release's version and Android version code, as scripts/update_version.sh wrote them."""
     version = json.loads((ROOT / 'version.json').read_text())
     current = re.search(r'^## \[([0-9.]+)\]', (ROOT / 'src/CHANGELOG.md').read_text(), re.M)
     if not current or current[1] != version['version']:
-        raise SystemExit('Run update_version.sh: version.json differs from src/CHANGELOG.md')
+        raise SystemExit('Run scripts/update_version.sh: version.json differs from src/CHANGELOG.md')
     return version
 
 

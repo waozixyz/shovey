@@ -70,6 +70,29 @@ The top-right portrait shows the selected skin, as in the original player.
 It opens [Entity](../entity/README.md)'s profile in a Shovey window over the
 title, with the same profile and account documents as the Entity app.
 
+| Folder | Contents |
+| --- | --- |
+| `main.lua`, `conf.lua` | The LÖVE entry and its window settings |
+| `game/puzzle` | Rules, pieces, the engine, levels, par and replays |
+| `game/solver` | The Classic solver |
+| `game/play` | The board, its effects and controls |
+| `game/map` | World map, level select, secret travel and the finale |
+| `game/guide` | Pip's guide and hints |
+| `game/shop` | Wallet, daily chest, coins, rewards and collectibles |
+| `game/profile` | Progress, save migration and the Entity profile window |
+| `game/ui` | Theme, sprites, title and settings |
+| `game/i18n` | Translations, read from the player's catalogs in `src/` |
+| `game/editor` | The level editor |
+| `levels/` | The approved Classic campaign and its publication record |
+| `assets/`, `art/` | Game art, fonts and sounds, and their sources |
+| `packaging/`, `fastlane/`, `site/` | Android, Linux, F-Droid and Play packaging, store text and the web page |
+| `scripts/`, `tools/`, `tests/` | Build and release scripts, level and art tools, and checks |
+| `src/` | The released player |
+| `docs/` | Screenshots |
+
+`apps.json` and `version.json` stay at the root, where Arcade and F-Droid
+read them.
+
 The port is in development. The commands below describe the legacy player.
 
 ## Android verification

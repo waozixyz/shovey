@@ -306,7 +306,7 @@ def publish_campaign():
                       f'- Play the approved Classic campaign through level {len(approved)}.\n- All objects stop at the abyss and leave it open.\n- Keep your progress and use the integrated level editor.', True)
             changelog(ROOT / 'src/editor/CHANGELOG.md', versions['shovey-editor'],
                       '- All objects stop at the abyss when testing Classic levels.\n- Create your own Classic levels; story examples follow the approved Classic campaign.', True)
-            run(['sh', ROOT / 'update_version.sh'])
+            run(['sh', ROOT / 'scripts' / 'update_version.sh'])
             run(['python3', 'tools/levels/levels.py', 'generate'])
             run(['python3', 'tools/pixel/pixel.py', 'build'])
             run(['python3', 'tools/levels/landscape.py'])

@@ -118,14 +118,12 @@ tao-linux:
 tao-android:
 	rm -rf ../../../build/shovey-android/assets
 	mkdir -p ../../../build/shovey-android/assets
-	cd ../../.. && ZIRAN_SERVICE_PATH=$$PWD/apps/waozi ./ziran build apps/waozi/shovey/main.lua -o build/shovey-android/app.zx
 	python3 scripts/fuse-tao.py --stage ../../../build/shovey-android/assets
-	cd ../../.. && ZIRAN_SERVICE_PATH=$$PWD/apps/waozi \
-		ZIRAN_ANDROID_ASSETS=build/shovey-android/assets \
+	cd ../../.. && ZIRAN_ANDROID_ASSETS=build/shovey-android/assets \
 		ZIRAN_ANDROID_BUILD=build/shovey-android/apk \
 		ZIRAN_ANDROID_APK=build/shovey-android/shovey.apk \
 		ZIRAN_ANDROID_PACKAGE=xyz.waozi.shovey.tao \
-		sh android/build.sh build build/shovey-android/app.zx
+		sh android/build.sh build apps/waozi/shovey/main.lua
 
 # Shovey's player, the standalone game people download, built from this
 # package's own lock (scripts/player.py): its collection, then the Linux and

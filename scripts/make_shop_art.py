@@ -13,7 +13,7 @@ from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ICON_SOURCE = ROOT / "design/shop-icons-source.png"
+ICON_SOURCE = ROOT / "art/shop/shop-icons-source.png"
 ICON_NAMES = (
     "chest-closed",
     "chest-open",
@@ -301,7 +301,7 @@ def expected_outputs():
     for name, icon in cut_icons(ICON_SOURCE).items():
         if name == "stall":
             # Reviewed cutout keeps the serving window transparent too.
-            with Image.open(ROOT / "design/shop-stall-transparent.png") as source:
+            with Image.open(ROOT / "art/shop/shop-stall-transparent.png") as source:
                 icon = source.convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
         path = ROOT / f"assets/shovey/shop/{name}.png"
         outputs[path] = optimized_png(icon)

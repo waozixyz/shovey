@@ -1,0 +1,139 @@
+local engine = require("../puzzle/engine")
+local levels = require("../puzzle/levels")
+local rules = require("../puzzle/rules")
+local route = require("../map/world_map_progression")
+local progress = {}
+local marks = 1000
+
+function progress.ShoveyProgressNew()
+  return { unlocked = 1, completed = {} }
+end
+
+function progress.ShoveyLevelUnlocked(campaign, state, level)
+  return route.available(state, level, campaign.count)
+end
+
+function progress.ShoveyHighestUnlocked(campaign, state)
+  for level = campaign.count, 2, -1 do
+    if progress.ShoveyLevelUnlocked(campaign, state, level) then
+      return level
+    end
+  end
+  return 1
+end
+
+function progress.ShoveyRecordWin(campaign, state, game)
+  if game.won and game.level <= campaign.count and progress.ShoveyLevelUnlocked(campaign, state, game.level) then
+    state.completed[game.level] = true
+  end
+end
+
+function progress.ShoveyBoardMark(campaign, level)
+  local data = levels.ShoveyLevelData(campaign, level)
+  local mark = 2166136261
+  for index = 1, #data do
+    local word = bit.bxor(mark, string.byte(data, index)) % 4294967296
+    local high = math.floor(word / 65536)
+    local low = word % 65536
+    mark = (low * 16777619 + high * 403 * 65536) % 4294967296
+  end
+  return mark
+end
+
+function progress.ShoveyCampaignSave(campaign, state, game)
+  local fields = { "C6", string.format("%04x", state.unlocked) }
+  for level = 1, marks do
+    fields[level + 2] = state.completed[level] and "1" or "0"
+  end
+  fields[marks + 3] = engine.ShoveySave(campaign, game)
+  fields[marks + 4] = string.format("%08x", progress.ShoveyBoardMark(campaign, game.level))
+  return table.concat(fields)
+end
+
+function progress.ShoveyCampaignRestore(campaign, text)
+  local version = string.sub(text, 1, 2)
+  local graph = version == "C6"
+  local wide = graph or version == "C5"
+  local header = wide and 6 or 4
+  local numberOfMarks = wide and marks or 175
+  local start = header + numberOfMarks
+  local marked = version ~= "C1"
+  local length = #text - start - (marked and 8 or 0)
+  if wide then
+    if length ~= 1472 and length ~= 1952 and length ~= 2432 then
+      return nil
+    end
+  elseif not (((version == "C1" or version == "C2") and length == 1472) or
+    (version == "C3" and length == 1952) or (version == "C4" and length == 2432)) then
+    return nil
+  end
+  local state = progress.ShoveyProgressNew()
+  state.unlocked = 0
+  for index = 3, header do
+    local digit = rules.ShoveyDigit(string.byte(text, index))
+    if digit < 0 then
+      return nil
+    end
+    state.unlocked = state.unlocked * 16 + digit
+  end
+  if state.unlocked < 1 or state.unlocked > engine.ShoveyLevelLimit(campaign) then
+    return nil
+  end
+  for level = 1, numberOfMarks do
+    local value = string.sub(text, header + level, header + level)
+    if value ~= "0" and value ~= "1" then
+      return nil
+    end
+    if value == "1" then
+      if not graph and level >= state.unlocked then
+        return nil
+      end
+      state.completed[level] = true
+    end
+  end
+
+  local position = {}
+  if not engine.ShoveyRestore(campaign, position, string.sub(text, start + 1, start + length)) then
+    return nil
+  end
+  local level = position.level
+  if level > state.unlocked and not progress.ShoveyLevelUnlocked(campaign, state, level) then
+    if not graph or not engine.ShoveyLoad(campaign, position, progress.ShoveyHighestUnlocked(campaign, state)) then
+      return nil
+    end
+  elseif level > campaign.count then
+    if not engine.ShoveyLoad(campaign, position, campaign.count) then
+      return nil
+    end
+  elseif not marked or tonumber(string.sub(text, start + length + 1), 16) ~= progress.ShoveyBoardMark(campaign, level) then
+    if not engine.ShoveyLoad(campaign, position, level) then
+      return nil
+    end
+  end
+  return state, position
+end
+
+function progress.load(campaign, read)
+  local data = read("local.campaign")
+  if not data or data == "" then
+    data = read("campaign")
+  end
+  if data and data ~= "" then
+    local state, game = progress.ShoveyCampaignRestore(campaign, data)
+    if state then
+      return state, game
+    end
+  end
+  local game = {}
+  local state = progress.ShoveyProgressNew()
+  local position = read("position")
+  if position and engine.ShoveyRestore(campaign, game, position) then
+    state.unlocked = game.level
+    progress.ShoveyRecordWin(campaign, state, game)
+  else
+    assert(engine.ShoveyLoad(campaign, game, 1))
+  end
+  return state, game
+end
+
+return progress
