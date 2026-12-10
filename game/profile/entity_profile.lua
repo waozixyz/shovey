@@ -1,4 +1,4 @@
-local entity = require("waozi-apps/entity/hosted")
+local entity = require("waozi/entity/hosted")
 local ui = require("ziran/love/ui")
 local theme = require("../ui/shovey_theme")
 local shop = require("../shop/shop_state")
