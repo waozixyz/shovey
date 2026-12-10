@@ -161,9 +161,9 @@ web-itch: web
 
 # CrazyGames Basic Launch: a self-contained relative-only ZIP made from the
 # verified compiled web build, with index.html at the archive root.
-CRAZYGAMES_OUT ?= work/crazygames.zip
+CRAZYGAMES_OUT ?= build/crazygames.zip
 web-crazygames: web
-	'$(ZIRAN)' run --target=c scripts/package_crazygames.zi -- --output '$(CRAZYGAMES_OUT)'
+	python3 scripts/package_crazygames.py --output '$(CRAZYGAMES_OUT)'
 
 package-crazygames-test:
 	sh tests/package_crazygames_test.sh

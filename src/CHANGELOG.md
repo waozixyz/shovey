@@ -7,6 +7,8 @@
 - Keep public player assets separate from the private Island conversion, and
   preserve published Island descriptors and hashes.
 - Retain the original save identity and Android package when building the new player.
+- Remove superseded Ziran build scripts and package CrazyGames builds without
+  the legacy compiler.
 
 - Explain optional Dew purchases and referral rewards in the F-Droid listing.
 

@@ -1,12 +1,12 @@
 set -eu
 
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
-work="$root/work/package-crazygames-test"
+work=$(mktemp -d "${TMPDIR:-/tmp}/shovey-package-test.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT HUP INT TERM
 source="$work/source"
 output="$work/shovey-crazygames.zip"
 revision=$(git -C "$root" rev-parse HEAD)
 
-rm -rf "$work"
 mkdir -p "$source"
 cat >"$source/index.html" <<PAGE
 <!doctype html><html><head><title>Shovey</title>
@@ -25,7 +25,7 @@ done
 printf '{"revision":"%s"}\n' "$revision" >"$source/build.json"
 
 cd "$root"
-ziran run --target=c scripts/package_crazygames.zi -- --source "$source" --output "$output"
+python3 scripts/package_crazygames.py --source "$source" --output "$output"
 listing=$(unzip -Z1 "$output")
 expected='index.html
 index.js
@@ -46,7 +46,7 @@ page=$(unzip -p "$output" index.html)
 printf '%s' "$page" | grep -Fq "function gameFile(name) { return name + '?v=' + buildRevision; }"
 
 printf '{"revision":"0000000000000000000000000000000000000000"}\n' >"$source/build.json"
-if ziran run --target=c scripts/package_crazygames.zi -- --source "$source" --output "$output" >"$work/stale.log" 2>&1; then
+if python3 scripts/package_crazygames.py --source "$source" --output "$output" >"$work/stale.log" 2>&1; then
   echo 'The stale web build was accepted' >&2
   exit 1
 fi
