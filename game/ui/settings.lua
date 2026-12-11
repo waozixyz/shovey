@@ -13,7 +13,6 @@ function settings.load(view)
   view.pad = love.filesystem.read("controls") == "on"
 end
 
-function settings.dismiss(view)
 function settings.setMuted(view, muted)
   if not love.filesystem.write("sound", muted and "muted" or "on") or not love.filesystem.flush() then return false end
   view.muted = muted
@@ -27,6 +26,7 @@ function settings.setPad(view, enabled)
   return true
 end
 
+function settings.dismiss(view)
   if view.page == "guide" then view:back() end
   view:back()
 end
