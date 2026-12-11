@@ -78,7 +78,11 @@ function migration.run()
     root = love.filesystem.getAppdataDirectory()
     if love.system.getOS() ~= "Android" then root = root .. "/arcade" end
   end
-  if string.sub(root, 1, 1) ~= "/" then root = love.filesystem.getWorkingDirectory() .. "/" .. root end
+  local windows = love.system.getOS() == "Windows"
+  if windows then root = string.gsub(root, "\\", "/") end
+  if string.sub(root, 1, 1) ~= "/" and not (windows and string.match(root, "^[A-Za-z]:/")) then
+    root = love.filesystem.getWorkingDirectory() .. "/" .. root
+  end
   if not migrated and not (import(root, "shovey-player", settings) and import(root, "shovey", classic) and
     import(root, "shovey-editor", editor) and love.filesystem.write(marker, "1")) then
     return false
