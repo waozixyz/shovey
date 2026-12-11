@@ -1,0 +1,38 @@
+local fixture = require("./test_support")
+local atlas = require("../game/ui/sprite_atlas")
+local board = require("../game/play/shovey_board")
+local engine = require("../game/puzzle/engine")
+local locales = require("../game/i18n/locales")
+local play = require("../game/play/shovey_view")
+local player = require("../game/player")
+local theme = require("../game/ui/shovey_theme")
+
+local function noop() end
+love.filesystem = { read = function(name) if name == "language" then return "en" end end }
+love.graphics = { circle = noop, line = noop, polygon = noop, rectangle = noop, setColor = noop, setLineWidth = noop }
+atlas.draw, board.draw = noop, noop
+local labels = {}
+function theme.text(label) labels[label] = true end
+locales.load()
+player.campaign = fixture.campaign()
+player.game = {}
+assert(engine.ShoveyLoad(player.campaign, player.game, 1))
+player.progress = { unlocked = 1, completed = {} }
+player.mini, player.page = true, "play"
+player.rewards = { chest = 0 }
+for _, size in ipairs({ { 390, 600 }, { 800, 425 } }) do
+  player.width, player.height = size[1], size[2]
+  player.targets, labels = {}, {}
+  play.draw(player)
+  assert(labels["Level 1 / 175"] and labels.Levels and labels.Restart)
+  assert(#player.targets == 2 and player.targets[1].id == "Levels" and player.targets[2].id == "Restart")
+  for _, label in ipairs({ "Profile", "Back", "Help", "Play", "Mute", "Unmute" }) do assert(not labels[label]) end
+  player.targets[1].action()
+  assert(player.page == "levels")
+  player:back()
+  assert(player.page == "play" and #player.history == 0)
+  player:open("profile")
+  assert(player.page == "play")
+end
+print("Mini board draws its level number and exactly Levels and Restart in both orientations")
+os.exit(0)

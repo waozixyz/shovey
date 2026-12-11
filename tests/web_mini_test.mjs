@@ -2,22 +2,23 @@
 // and check that it opens straight into a level without Profile or the title
 // screen, and that the wheel over it never scrolls the embedding page.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const root =
   process.env.WEB_TEST_ROOT || new URL("../build/web/", import.meta.url).pathname;
+execFileSync("./scripts/ziran.sh", ["run", "tests/web_mini_controls.lua"], {
+  cwd: fileURLToPath(new URL("../", import.meta.url)),
+  stdio: "inherit"
+});
 const profile = await mkdtemp(join(tmpdir(), "shovey-mini-"));
 const embed = `<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{display:block;margin:200px 20px;border:0}</style>
 <div style="height:200px"></div><iframe id="mini" src="/index.html?mini&theme=waozi" width="390" height="600"></iframe><div style="height:3000px"></div>`;
-const driver = `document.addEventListener('DOMContentLoaded', () => {
-  Module.preRun = Module.preRun || [];
-  Module.preRun.push(function() { ENV.KRYON_TEST_DRIVER = '/tmp/test-driver'; Module.FS.mkdirTree('/tmp/test-driver'); });
-}, {once:true});`;
 const server = createServer(async (request, response) => {
   try {
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
@@ -29,22 +30,11 @@ const server = createServer(async (request, response) => {
       response.end(embed);
       return;
     }
-    // DevTools does not script a new child frame, so the served game page
-    // turns on its widget test driver itself.
-    if (path === "/index.html") {
-      const page = (await readFile(join(root, "index.html"), "utf8")).replace(
-        "<head>",
-        `<head><script>${driver}</script>`
-      );
-      response.setHeader("Content-Type", "text/html");
-      response.end(page);
-      return;
-    }
     response.setHeader(
       "Content-Type",
       path.endsWith(".wasm")
         ? "application/wasm"
-        : path.endsWith(".js")
+        : /\.m?js$/.test(path)
           ? "text/javascript"
           : path.endsWith(".png")
             ? "image/png"
@@ -57,7 +47,7 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const target = `http://127.0.0.1:${server.address().port}/embed.html`;
-const environment = { ...process.env };
+const environment = { ...process.env, HARMONY_DESKTOP_RECOVERY: "0" };
 for (const key of [
   "DISPLAY",
   "WAYLAND_DISPLAY",
@@ -74,6 +64,8 @@ const browser = spawn(
     "--headless",
     "--no-sandbox",
     "--disable-gpu",
+    "--enable-unsafe-swiftshader",
+    "--mute-audio",
     "--disable-dev-shm-usage",
     "--no-first-run",
     "--no-default-browser-check",
@@ -117,6 +109,14 @@ try {
           message.params.exceptionDetails.text
       );
     }
+    if (
+      message.method === "Runtime.consoleAPICalled" &&
+      message.params.type === "error"
+    ) {
+      failures.push(
+        message.params.args.map((arg) => arg.value ?? arg.description).join(" ")
+      );
+    }
     if (pending.has(message.id)) {
       pending.get(message.id)(message);
       pending.delete(message.id);
@@ -138,12 +138,16 @@ try {
     return message.result;
   }
   async function evaluate(expression) {
-    const result = await call("Runtime.evaluate", { expression, returnByValue: true });
+    const result = await call("Runtime.evaluate", {
+      expression,
+      returnByValue: true,
+      awaitPromise: true
+    });
     assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails));
     return result.result.value;
   }
   async function wait(expression) {
-    for (let end = Date.now() + 60000; Date.now() < end;) {
+    for (let end = Date.now() + 60000; Date.now() < end && !failures.length;) {
       if (await evaluate(expression)) {
         return;
       }
@@ -163,7 +167,7 @@ try {
   await call("Page.navigate", { url: target });
   // While the game is still loading, the wheel over it already stays inside.
   await wait(
-    `document.getElementById('mini').contentDocument?.getElementById('loading-screen')`
+    `document.getElementById('mini').contentDocument?.getElementById('loading')`
   );
   {
     const early = JSON.parse(
@@ -185,49 +189,87 @@ try {
       "The wheel over the loading game scrolled the page"
     );
   }
-  // The ZX edition waits for its profile; the compiled one has none.
   await wait(
-    `(${mini}?.Module?.profileReady || ${mini}?.Module?.FS?.analyzePath('/assets/shovey/catalog.json').exists) && ${mini}.document.querySelector('#loading-screen').classList.contains('is-hidden')`
+    `${mini}?.document.querySelector('#loading.done') && ${mini}.document.querySelector('#ziran-love-canvas')?.width > 0`
   );
-  // The embedded page's test driver lists the widgets it drew; nothing is captured.
-  let serial = 0;
-  async function nodes() {
-    const command = ++serial + "\ttree\n";
-    await evaluate(
-      `${mini}.Module.FS.writeFile('/tmp/test-driver/command', ${JSON.stringify(command)})`
-    );
-    await wait(`${mini}.Module.FS.analyzePath('/tmp/test-driver/reply').exists`);
-    const reply = await evaluate(
-      `${mini}.Module.FS.readFile('/tmp/test-driver/reply', {encoding: 'utf8'})`
-    );
-    await evaluate(`${mini}.Module.FS.unlink('/tmp/test-driver/reply')`);
-    const result = JSON.parse(reply);
-    assert(result.ok, JSON.stringify(result));
-    return result.nodes;
+  const campaignMoves = `(async () => {
+    if (!(await indexedDB.databases()).some(({name}) => name === '/ziran-save')) return -1;
+    return await new Promise((resolve, reject) => {
+      const request = indexedDB.open('/ziran-save');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('FILE_DATA')) { db.close(); resolve(-1); return; }
+        const get = db.transaction('FILE_DATA').objectStore('FILE_DATA').get('/ziran-save/love/arcade.shovey/local.campaign');
+        get.onerror = () => { db.close(); reject(get.error); };
+        get.onsuccess = () => {
+          db.close();
+          if (!get.result) { resolve(-1); return; }
+          const text = new TextDecoder().decode(get.result.contents);
+          resolve(text.startsWith('C6') && text.slice(1006, 1010) === 'P101' ? parseInt(text.slice(1018, 1026), 16) : -1);
+        };
+      };
+    });
+  })()`;
+  async function key(name, code) {
+    for (const type of ["keyDown", "keyUp"]) {
+      await call("Input.dispatchKeyEvent", {
+        type,
+        key: name,
+        code: name,
+        windowsVirtualKeyCode: code
+      });
+    }
   }
+  async function click(x, y) {
+    const [clientX, clientY] = await evaluate(`(() => {
+      const frame = document.getElementById('mini');
+      const canvas = frame.contentDocument.querySelector('#ziran-love-canvas');
+      const outer = frame.getBoundingClientRect(), inner = canvas.getBoundingClientRect();
+      return [outer.x + inner.x + ${x} * inner.width / canvas.width,
+              outer.y + inner.y + ${y} * inner.height / canvas.height];
+    })()`);
+    for (const [type, buttons] of [
+      ["mouseMoved", 0],
+      ["mousePressed", 1],
+      ["mouseReleased", 0]
+    ]) {
+      await call("Input.dispatchMouseEvent", {
+        type,
+        button: "left",
+        buttons,
+        clickCount: 1,
+        x: clientX,
+        y: clientY
+      });
+      if (type === "mousePressed") await delay(60);
+    }
+  }
+  await evaluate(`${mini}.document.querySelector('#ziran-love-canvas').focus({preventScroll: true})`);
+  await delay(450);
+  await key("ArrowLeft", 37);
+  await wait(`${campaignMoves}.then(moves => moves === 1)`);
+  const width = await evaluate(`${mini}.document.querySelector('#ziran-love-canvas').width`);
+  const buttonCenter = 8 + Math.min(92, (width - 24) / 3) / 2;
+  await click(width - buttonCenter, 26);
+  await wait(`${campaignMoves}.then(moves => moves === 0)`);
+  await click(buttonCenter, 26);
+  await delay(250);
+  await key("ArrowLeft", 37);
   await delay(800);
-  const drawn = await nodes();
-  const labels = drawn.map((node) => node.label);
-  const buttons = drawn
-    .filter((node) => node.role === "button" || node.kind === "button")
-    .map((node) => node.label);
-  assert(
-    labels.some((label) => /^Level \d+ \/ \d+$/.test(label)),
-    "Mini did not open a level: " + labels.join("|")
+  assert.equal(
+    await evaluate(campaignMoves),
+    0,
+    "Levels must leave board input inactive"
   );
-  assert(
-    buttons.includes("Levels") && buttons.includes("Restart"),
-    "Mini lost its level controls: " + buttons.join("|")
-  );
-  for (const hidden of ["Profile", "Back", "Help", "Play", "Mute", "Unmute"]) {
-    assert(
-      !buttons.includes(hidden),
-      "Mini shows " + hidden + ": " + buttons.join("|")
-    );
-  }
-  assert.notEqual(await evaluate(`${mini}.Module.profileVisible`), true);
+  await click(30, 28);
+  await delay(250);
+  await evaluate(`${mini}.document.querySelector('#ziran-love-canvas').focus({preventScroll: true})`);
+  await key("ArrowLeft", 37);
+  await wait(`${campaignMoves}.then(moves => moves === 1)`);
 
   // The page itself scrolls when the wheel is outside the game.
+  const beforeWheel = await evaluate("window.scrollY");
   await call("Input.dispatchMouseEvent", {
     type: "mouseWheel",
     x: 600,
@@ -235,9 +277,9 @@ try {
     deltaX: 0,
     deltaY: 400
   });
-  await wait("window.scrollY > 0");
-  await evaluate("window.scrollTo(0, 0)");
-  await wait("window.scrollY === 0");
+  await wait(`window.scrollY > ${beforeWheel}`);
+  await delay(400);
+  const embeddedScroll = await evaluate("window.scrollY");
   const frame = await evaluate(
     `JSON.stringify(document.getElementById('mini').getBoundingClientRect())`
   );
@@ -255,7 +297,7 @@ try {
   await delay(500);
   assert.equal(
     await evaluate("window.scrollY"),
-    0,
+    embeddedScroll,
     "The wheel over the embedded game scrolled the page"
   );
   assert.equal(failures.length, 0, failures.join("|"));
