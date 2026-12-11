@@ -25,7 +25,7 @@ def run(directory, root=ROOT):
     board, prefix, level, seconds, mode = (directory / 'request').read_text().splitlines()
     if not re.fullmatch('[0-9a-f]{1440}', board) or not re.fullmatch('[0123ft]{0,60000}', prefix):
         raise ValueError('Invalid checkpoint')
-    if not level.isdigit() or not 0 <= int(level) <= 200 or not seconds.isdigit() or not 1 <= int(seconds) <= 120:
+    if not level.isdigit() or not (0 <= int(level) <= 200 or int(level) == 1003) or not seconds.isdigit() or not 1 <= int(seconds) <= 120:
         raise ValueError('Invalid solver limits')
     if mode not in ('live', 'repair'):
         raise ValueError('Invalid checkpoint mode')
@@ -45,7 +45,7 @@ def run(directory, root=ROOT):
             if mode == 'live' and name not in LIVE_SEARCHES:
                 (directory / (name + '.out')).write_text('')
                 continue
-            command = BACKGROUND + [str(root / 'build/solver/shovey-solve-classic'), 'solve', '--level', level,
+            command = BACKGROUND + [str(root / 'build/shovey-solve-classic'), 'solve', '--level', level,
                        '--seconds', seconds, '--max-mb', '128', '--only', name]
             if prefix:
                 if mode == 'live':
