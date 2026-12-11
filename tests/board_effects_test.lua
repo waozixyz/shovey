@@ -1,0 +1,174 @@
+local fixture = require("./test_support")
+local rules = require("../game/puzzle/rules")
+local board = require("../game/play/shovey_board")
+local effects = require("../game/play/board_effects")
+local json = require("../game/puzzle/json")
+local neighbor, move, copy = rules.ShoveyNeighbor, rules.ShoveyMove, rules.ShoveyCopy
+local atlas = json.decode(fixture.read("assets/shovey/sprites/atlas.json")).frames
+
+local function selected(state, kind)
+  local found
+  for _, effect in ipairs(state.list) do
+    if effect.kind == kind then
+      assert(not found, "one event creates one " .. kind .. " effect")
+      found = effect
+    end
+  end
+  return found
+end
+
+local function starts()
+  local function load(cells)
+    cells[0] = 10
+    return rules.ShoveyLoadData({}, 1, fixture.hex(cells))
+  end
+  assert(not load({ [13] = 19, [14] = 19 }), "horizontally adjacent stars are refused")
+  assert(not load({ [13] = 19, [25] = 19 }), "vertically adjacent stars are refused")
+  assert(load({ [13] = 19, [15] = 19 }), "stars two cells apart load")
+  assert(load({ [11] = 19, [12] = 19 }), "stars on opposite row edges do not touch")
+end
+
+local function starMerges()
+  for direction = 0, 3 do
+    local meeting = 100
+    local reverse = (direction + 2) % 4
+    local mover, partner = neighbor(meeting, reverse), neighbor(meeting, direction)
+    local game = fixture.board(neighbor(mover, reverse))
+    game.objects[mover], game.objects[partner] = 19, 19
+    local initial = copy(game)
+    local state = effects.record(nil, initial, game, 10)
+    assert(not selected(state, "stars"), "no pulse before the push")
+    assert(move(game, direction) and game.objects[meeting] == 0 and game.objects[partner] == 0,
+      "the joined stars disappear")
+    state = effects.record(state, initial, game, 10.1)
+    local merge = assert(selected(state, "stars"), "the join pulses")
+    assert(merge.at == meeting and merge.start == 10.1 and #merge.cells == 2 and merge.cells[2] == partner)
+    state = effects.record(state, copy(game), game, 10.2)
+    assert(selected(state, "stars") == merge, "an unchanged frame keeps the original pulse")
+    state = effects.record(nil, initial, initial, 10.3)
+    assert(not selected(state, "stars"), "a fresh effects state has no old pulse")
+
+    local extra = neighbor(meeting, (direction + 1) % 4)
+    game = copy(initial)
+    game.objects[extra] = 19
+    local before = copy(game)
+    assert(move(game, direction), "the star joins a group")
+    merge = assert(selected(effects.record(nil, before, game, 11.1), "stars"))
+    local cells = {}
+    for _, at in ipairs(merge.cells) do cells[at] = true end
+    assert(#merge.cells == 3 and cells[meeting] and cells[partner] and cells[extra], "the whole group pulses once")
+
+    game = copy(initial)
+    game.objects[partner] = 0
+    before = copy(game)
+    assert(move(game, direction) and game.objects[meeting] == 19)
+    assert(not selected(effects.record(nil, before, game, 12.1), "stars"), "a lone star does not pulse")
+  end
+end
+
+local function firstCharge()
+  local start = fixture.board(13)
+  start.ground[14], start.ground[15] = 27, 27
+  local game = copy(start)
+  local state = effects.record(nil, start, game, 10)
+  assert(not selected(state, "charge"), "no burst before the pickup")
+  assert(move(game, 2) and not game.lost and bit.band(game.powers, rules.SHOVEY_CHARGED) ~= 0)
+  state = effects.record(state, start, game, 10.1)
+  local charge = assert(selected(state, "charge"), "the pickup bursts")
+  assert(charge.at == 14 and charge.start == 10.1)
+  local chargeRings, color = 0, 0
+  local function draw() end
+  love = { graphics = {
+    setColor = function(red, green, blue)
+      color = math.floor(red * 255 + 0.5) * 65536 + math.floor(green * 255 + 0.5) * 256 + math.floor(blue * 255 + 0.5)
+    end,
+    circle = function(mode)
+      if mode == "line" and color == 0x87ebff then chargeRings = chargeRings + 1 end
+    end,
+    line = draw, polygon = draw,
+  } }
+  local grid = board.layout(0, 0, 240, 400, false, true)
+  effects.draw({}, grid, state, game, 10.1)
+  assert(chargeRings == 1, "the pickup draws a charge ring")
+  state = effects.record(state, copy(game), game, 10.2)
+  assert(selected(state, "charge") == charge, "an unchanged frame keeps the original burst")
+  local before = copy(game)
+  assert(move(game, 2) and game.lost, "a second touch loses")
+  state = effects.record(state, before, game, 10.3)
+  assert(state.shock == 10.3 and effects.playerPose(state, game.player, 10.3).at == 15,
+    "the fatal touch starts the shock effect")
+  effects.draw({}, grid, state, game, 10.3)
+  assert(chargeRings == 1, "the loss suppresses the remaining pickup ring")
+
+  game = copy(start)
+  state = effects.record(nil, start, game, 10.4)
+  assert(not selected(state, "charge"), "restarting with a fresh effects state clears the burst")
+  assert(move(game, 2))
+  assert(selected(effects.record(state, start, game, 10.5), "charge"), "a fresh touch bursts again")
+  game = copy(start)
+  assert(move(game, 2))
+  before = copy(game)
+  state = effects.record(nil, start, game, 11)
+  assert(move(game, 3))
+  state = effects.record(state, before, game, 11.1)
+  assert(selected(state, "charge") and not game.lost, "two moves before drawing preserve the pickup")
+  assert(not selected(effects.record(nil, copy(game), game, 12), "charge"), "an already charged save never bursts")
+  game.level, game.moves = game.level + 1, game.moves + 1
+  assert(not selected(effects.record(nil, copy(game), game, 12.1), "charge"), "a newly loaded level never bursts")
+end
+
+local function wallPictures()
+  local center = 100
+  local kinds = { 12, 14, 62, 63, 76, 95, 96, 97, 98, 127, 128, 129, 130, 164 }
+  local masks = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 19, 23, 27, 31, 38, 39, 46,
+    47, 55, 63, 76, 77, 78, 79, 95, 110, 111, 127, 137, 139, 141, 143, 155, 159, 175, 191, 205, 207, 223, 239, 255 }
+  for _, kind in ipairs(kinds) do
+    for _, mask in ipairs(masks) do
+      local game = fixture.board(200)
+      game.ground[center], game.tiles[center] = kind, kind
+      for side = 0, 3 do
+        local at, other = neighbor(center, side), (side + 1) % 4
+        if bit.band(mask, 2 ^ side) ~= 0 then
+          game.ground[at], game.tiles[at] = 12, 12
+          if bit.band(mask, 2 ^ other) ~= 0 and bit.band(mask, 16 * 2 ^ side) == 0 then
+            local diagonal = neighbor(at, other)
+            game.ground[diagonal], game.tiles[diagonal] = 12, 12
+          end
+        end
+      end
+      local sides, corners = mask % 16, math.floor(mask / 16)
+      local turned = math.floor(sides / 2) + 8 * (sides % 2) + 16 * (math.floor(corners / 2) + 8 * (corners % 2))
+      local portrait = board.KindSprite(game, kind, center, 0, false)
+      local landscape = board.KindSprite(game, kind, center, 0, true)
+      assert(portrait == "wall-" .. kind .. "-" .. mask and atlas["portrait/" .. portrait], "portrait wall atlas arrangement")
+      assert(landscape == "wall-" .. kind .. "-" .. turned and atlas["landscape/" .. landscape], "rotated wall atlas arrangement")
+    end
+  end
+  local game = fixture.board(200)
+  local right = neighbor(center, 2)
+  game.ground[center], game.tiles[center], game.ground[right], game.tiles[right] = 12, 12, 14, 14
+  assert(board.KindSprite(game, 12, center, 0, false) == "wall-12-4", "closed button wall joins")
+  game.ground[150], game.objects[150] = 13, 9
+  assert(board.KindSprite(game, 12, center, 0, false) == "wall-12-0", "lowered button wall leaves an exposed edge")
+  game.ground[right] = 105
+  assert(board.KindSprite(game, 12, center, 0, false) == "wall-12-0", "open door leaves an exposed edge")
+  for _, kind in ipairs({ 4, 5, 6, 47, 48, 49 }) do
+    for _, floor in ipairs({ 0, 60, 61, 77, 78, 99, 100, 101, 102, 103, 162, 163 }) do
+      game = fixture.board(200)
+      for at = 0, rules.SHOVEY_CELLS - 1 do game.tiles[at] = floor end
+      game.ground[center], game.tiles[center] = kind, kind
+      for _, wide in ipairs({ false, true }) do
+        local layers = board.layers(game, 0, wide)
+        assert(layers[1][center] == board.KindSprite(game, floor, center, 0, wide) and
+          layers[2][center] == board.KindSprite(game, kind, center, 0, wide), "pit matches its surrounding floor")
+      end
+    end
+  end
+end
+
+starts()
+starMerges()
+firstCharge()
+wallPictures()
+print("Board effects: star starts, merges, charge and shock, connected atlas frames and floor layers passed")
+os.exit(0)
