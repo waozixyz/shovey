@@ -40,7 +40,7 @@ end
 local function read(name)
   local value, missing = storage.read(name)
   if missing then
-    return string.rep("0", 64)
+    return string.rep("0", 64), true
   elseif value and #value == 64 and not string.find(value, "[^01]") then
     return value
   end
@@ -67,11 +67,15 @@ function collectibles.record(index, owner)
   if not items[index] then return 0 end
   if owner == nil then owner = account.owner() end
   local name = recordName(owner)
-  local current = read(name)
+  local current, missing = read(name)
   if not current then return -1 end
   if string.sub(current, index, index) == "1" then return 0 end
   local nextMarks = string.sub(current, 1, index - 1) .. "1" .. string.sub(current, index + 1)
-  if not storage.write(name, nextMarks) then
+  local durable, staged = storage.write(name, nextMarks)
+  if not durable then
+    if staged then
+      if missing then storage.restore(name) else storage.restore(name, current) end
+    end
     if markedOwner == owner then marks = nil end
     return -1
   end

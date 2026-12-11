@@ -4,7 +4,9 @@ local chest = { prizes = { 20, 25, 30, 35, 40, 50, 100 } }
 
 local function record(owner)
   if owner == "" then return "earned.shovey.daily-chest.guest.v1" end
-  if owner then return "earned.shovey.daily-chest.account." .. owner .. ".v1" end
+  if type(owner) == "string" and #owner == 64 and not string.find(owner, "[^0-9a-f]") then
+    return "earned.shovey.daily-chest.account." .. owner .. ".v1"
+  end
 end
 
 local function littleEndian(bytes, offset, length)
