@@ -21,24 +21,23 @@ spec.loader.exec_module(pages)
 
 class PagesPackaging(unittest.TestCase):
     def fixture(self, folder, size):
-        data = (b'full map and embedded Island\x00' * (size // 28 + 1))[:size]
-        (folder / 'runtime.data').write_bytes(data)
-        (folder / 'runtime.data.gz').write_bytes(b'obsolete oversized gzip')
-        (folder / 'index.html').write_text((ROOT / 'site/index.html').read_text())
-        for name in ('runtime.js', 'runtime.wasm', 'arcade.json'): (folder / name).write_bytes(name.encode())
-        identity = hashlib.sha256()
-        for name in ('runtime.js', 'runtime.wasm', 'runtime.data', 'arcade.json'):
-            identity.update(name.encode() + b'\0'); identity.update((folder / name).read_bytes())
-        (folder / 'build.json').write_text(json.dumps(dict(source_revision='released', version='0.6.164', assets_sha256=identity.hexdigest())))
+        data = (b'full map and public Classic\x00' * (size // 27 + 1))[:size]
+        (folder / 'index-native-module.data').write_bytes(data)
+        (folder / 'index.html').write_text('<!doctype html><script type="module" src="index.js"></script>')
+        for name in ('index.js', 'index.wasm', 'index-web.zx', 'index-native-module.mjs'):
+            (folder / name).write_bytes(name.encode())
+        files = {p.name: pages.file_record(p) for p in folder.iterdir()}
+        (folder / 'build.json').write_text(json.dumps(dict(id='arcade.shovey-player', entry='main.lua',
+            island_bundled=False, revision='released', source_revision='released', version='0.6.164', files=files)))
         return data
 
     def test_exact_reassembly_boundaries_and_release_identity(self):
-        work = ROOT / 'work/pages-packaging'; work.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.gettempdir())
         for size in (1, pages.CHUNK_SIZE, pages.CHUNK_SIZE + 1, 37323153):
             with self.subTest(size=size), tempfile.TemporaryDirectory(dir=work) as temporary:
                 folder = Path(temporary)
                 original = self.fixture(folder, size)
-                original_identity = json.loads((folder / 'build.json').read_text())['assets_sha256']
+                original_identity = json.loads((folder / 'build.json').read_text())['files']
                 manifest = pages.prepare_pages(folder, 'packaging')
                 chunks = [(folder / chunk['name']).read_bytes() for chunk in manifest['chunks']]
                 self.assertEqual(b''.join(chunks), original)
@@ -48,17 +47,16 @@ class PagesPackaging(unittest.TestCase):
                     self.assertEqual(chunk['sha256'], hashlib.sha256(content).hexdigest())
                     self.assertLessEqual(len(content), pages.CHUNK_SIZE)
                     self.assertEqual(Path(chunk['name']).name, chunk['name'])
-                self.assertFalse((folder / 'runtime.data').exists())
-                self.assertFalse((folder / 'runtime.data.gz').exists())
+                self.assertFalse((folder / 'index-native-module.data').exists())
                 receipt = json.loads((folder / 'build.json').read_text())
                 self.assertEqual(receipt['source_revision'], 'released')
                 self.assertEqual(receipt['version'], '0.6.164')
-                self.assertEqual(receipt['assets_sha256'], original_identity)
+                self.assertEqual(receipt['files'], original_identity)
                 self.assertEqual(receipt['packaging_revision'], 'packaging')
                 self.assertTrue(all(p.stat().st_size <= pages.LIMIT for p in folder.rglob('*') if p.is_file()))
 
     def test_whole_output_limit_including_unrelated_file(self):
-        work = ROOT / 'work/pages-packaging'; work.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.gettempdir())
         with tempfile.TemporaryDirectory(dir=work) as temporary:
             folder = Path(temporary); self.fixture(folder, 10)
             with (folder / 'another.bin').open('wb') as stream: stream.truncate(pages.LIMIT + 1)
@@ -66,8 +64,8 @@ class PagesPackaging(unittest.TestCase):
                 pages.prepare_pages(folder, 'packaging')
 
     def test_preflight_symlinks_and_source_identity_before_mutation(self):
-        work = ROOT / 'work/pages-packaging'; work.mkdir(parents=True, exist_ok=True)
-        for name in ('runtime.data.part-0000', 'runtime.data.json', 'runtime.data', 'nested'):
+        work = Path(tempfile.gettempdir())
+        for name in ('index-native-module.data.part-0000', 'index-native-module.data.json', 'index-native-module.data', 'nested'):
             with self.subTest(name=name), tempfile.TemporaryDirectory(dir=work) as temporary:
                 folder = Path(temporary); self.fixture(folder, 10)
                 sentinel = folder / 'sentinel'; sentinel.write_bytes(b'owner data')
@@ -75,13 +73,13 @@ class PagesPackaging(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Symlink'):
                     pages.prepare_pages(folder, 'packaging')
                 self.assertEqual(sentinel.read_bytes(), b'owner data')
-                self.assertFalse((folder / 'runtime.data.json').is_file() and name != 'runtime.data.json')
+                self.assertFalse((folder / 'index-native-module.data.json').is_file() and name != 'index-native-module.data.json')
         with tempfile.TemporaryDirectory(dir=work) as temporary:
             folder = Path(temporary); self.fixture(folder, 10)
-            (folder/'runtime.wasm').write_bytes(b'wrong release')
+            (folder/'index.wasm').write_bytes(b'wrong release')
             with self.assertRaisesRegex(ValueError, 'do not match'):
                 pages.prepare_pages(folder, 'packaging')
-            self.assertFalse((folder/'runtime.data.json').exists())
+            self.assertFalse((folder/'index-native-module.data.json').exists())
 
     def workflow_python(self, marker):
         source = (ROOT/'.github/workflows/web.yml').read_text()
@@ -126,7 +124,7 @@ class PagesPackaging(unittest.TestCase):
     def test_actual_scope_shell_without_ripgrep(self):
         source = (ROOT/'.github/workflows/web.yml').read_text().split('      - id: scope', 1)[1]
         script = textwrap.dedent(source.split('        run: |\n', 1)[1].split('  build:', 1)[0])
-        work = ROOT/'work/pages-packaging'; work.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.gettempdir())
         with tempfile.TemporaryDirectory(dir=work) as temporary:
             folder = Path(temporary)
             git = folder/'git'

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Keep browser game data in verified bounded packages for Pages hosting.
 - Build the production Classic player and editor from the Lua entry using the
   current Ziran compiler and LÖVE implementation.
 - Keep public player assets separate from the private Island conversion, and
