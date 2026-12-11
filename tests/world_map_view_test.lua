@@ -6,11 +6,13 @@ local locales = require("../game/i18n/locales")
 local layout = require("../game/map/world_map_layout")
 local route = require("../game/map/world_map_progression")
 local graph = require("../game/map/world_map_graph")
+local engine = require("../game/puzzle/engine")
 
-local pictures, captions = {}, {}
+local pictures, captions, discoveries = {}, {}, {}
 local function noop() end
 love = { filesystem = { read = function(path)
   if path == "language" then return "en" end
+  if path:match("^local%.secret") then return discoveries[path] end
   return fixture.read(path)
 end }, graphics = {
   circle = noop, rectangle = noop, setColor = noop, setLineWidth = noop, setScissor = noop, setFont = noop,
@@ -41,13 +43,14 @@ local function select(view, item)
   item.action()
 end
 
-local function new(width, height, landscape, level, unlocked, completed)
+local function new(width, height, landscape, level, unlocked, completed, campaign)
   local view = { width = width, height = height, landscape = landscape, now = 1, targets = {},
-    game = { level = level }, campaign = { count = 175 }, progress = { unlocked = unlocked, completed = completed or {} } }
+    game = { level = level }, campaign = campaign or { count = 175 }, progress = { unlocked = unlocked, completed = completed or {} } }
   function view:play(number, fromLevels)
     assert(fromLevels and route.available(self.progress, number, self.campaign.count))
     self.activated = number
   end
+  function view:open(page) self.opened = page end
   map.open(view)
   paint(view)
   return view
@@ -140,5 +143,59 @@ assert(view.mapLevel == 174 and captions["★"] and target(view, 174))
 map.key(view, "right")
 paint(view)
 assert(view.mapLevel == 175 and target(view, 175))
-print("World map view: sixteen viewports, pan bounds, double taps, locks, both fork rails, reversal and final focus passed")
+
+local private = io.open("levels/secret.json", "rb")
+local privateCampaign = private and fixture.campaign(private:read("*a"))
+if private then private:close() end
+local publicCampaign = fixture.campaign()
+local rooms = {
+  { 1003, 29, "21-S", "local.secret29a", { -220, 60 }, { -80, -230 }, 119 },
+  { 1001, 175, "159-S1", "local.secret175a", { -380, 35 }, { -150, -198 }, 108 },
+  { 1002, 175, "159-S2", "local.secret175b", { 140, 290 }, { -545, 166 }, 119 },
+}
+for _, room in ipairs(rooms) do
+  local level, anchor, label, record = room[1], room[2], room[3], room[4]
+  for _, wide in ipairs({ false, true }) do
+    local x, y = layout.position(anchor, wide, 1)
+    local roomX, roomY = layout.secretPosition(level, anchor, wide, 1)
+    local offset = room[wide and 6 or 5]
+    assert(roomX == x + offset[1] and roomY == y + offset[2])
+    local width, height = wide and 1050 or 540, wide and 570 or 930
+    local campaign = level == 1003 and publicCampaign or privateCampaign
+    discoveries[record] = "0"
+    local undiscovered = new(width, height, wide, anchor, 175, nil, campaign)
+    assert(not target(undiscovered, level) and not captions["?"])
+    discoveries[record] = "1"
+    if level ~= 1003 then
+      local public = new(width, height, wide, anchor, 175, nil, publicCampaign)
+      assert(not target(public, level), "a discovery record cannot add an absent room")
+    end
+    if campaign then
+      local discovered = new(width, height, wide, anchor, 175, nil, campaign)
+      local parent = {}
+      assert(engine.ShoveyLoad(campaign, parent, anchor))
+      parent.moves = 19
+      discovered.game = parent
+      local node = assert(target(discovered, level), "the discovered room has a detached marker")
+      local _, _, artWidth, artHeight = layout.worldBounds(wide, 1)
+      local scale = wide and height / artHeight or math.max(0.41, width / artWidth)
+      assert(math.abs(node.x + 28 + discovered.mapX - roomX * scale) < 0.001)
+      assert(math.abs(node.y + 28 + discovered.mapY - roomY * scale) < 0.001)
+      select(discovered, node)
+      assert(discovered.mapLevel == level and not discovered.opened and discovered.game == parent)
+      paint(discovered)
+      assert(captions[locales.text("shovey_level") .. " " .. label] and not captions["★"])
+      if wide then
+        map.key(discovered, "return")
+      else
+        discovered.now = discovered.now + 0.2
+        select(discovered, assert(target(discovered, level)))
+      end
+      assert(discovered.opened == "play" and discovered.secretParent == parent and parent.moves == 19)
+      assert(discovered.game.level == level and discovered.game.player == room[7])
+    end
+    discoveries[record] = nil
+  end
+end
+print("World map view: sixteen viewports, pan bounds, double taps, locks, fork rails, reversal, final focus and discovered detached rooms passed")
 os.exit(0)

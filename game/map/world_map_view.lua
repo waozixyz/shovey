@@ -3,11 +3,39 @@ local theme = require("../ui/shovey_theme")
 local route = require("./world_map_progression")
 local layout = require("./world_map_layout")
 local camera = require("./world_map_camera")
+local levels = require("../puzzle/levels")
+local secret = require("./secret_travel")
 local text = require("../i18n/locales").text
 local map = {}
 local art = "assets/shovey/world-map/"
 local HEADER, PANEL = 56, 112
 local scenes
+local rooms = { levels.CHEST_LEVEL, levels.SHOVEY_SECRET_UP, levels.SHOVEY_SECRET_DOWN }
+local roomLabels = { [levels.CHEST_LEVEL] = "21-S", [levels.SHOVEY_SECRET_UP] = "159-S1", [levels.SHOVEY_SECRET_DOWN] = "159-S2" }
+
+local function roomAnchor(level)
+  return level == levels.CHEST_LEVEL and secret.CHEST_PARENT_LEVEL or 175
+end
+
+local function position(level, wide, scale)
+  if roomLabels[level] then return layout.secretPosition(level, roomAnchor(level), wide, scale) end
+  return layout.position(level, wide, scale)
+end
+
+local function activate(view, level)
+  if roomLabels[level] then
+    if view.pendingCompletionCoin then return end
+    local parent = view.game
+    local room = secret.select(view.campaign, parent, level, love.filesystem.read)
+    if not room then return end
+    view.secretParent, view.game = parent, room
+    view.layers, view.slide, view.effects, view.edge = nil, nil, nil, nil
+    view.secretWonAt, view.enteredAt, view.tickAt = nil, view.now, view.now + 1
+    view:open("play")
+    return
+  end
+  view:play(level, true)
+end
 
 local function metrics(view)
   local width, height = view.width, view.height
@@ -29,7 +57,7 @@ local function focus(view, level)
   view.mapLevel = level
   view.mapRail = nil
   local scale, cameraHeight = metrics(view)
-  local x, y = layout.position(level, view.landscape, scale)
+  local x, y = position(level, view.landscape, scale)
   view.mapX, view.mapY = x - view.width / 2, y - cameraHeight / 2
   clampCamera(view, scale, cameraHeight)
 end
@@ -59,6 +87,12 @@ function map.open(view)
   view.mapLevel = initialLevel(view)
   view.mapWidth = nil
   view.mapClickLevel = nil
+  view.mapRooms = {}
+  for _, room in ipairs(rooms) do
+    if view.campaign.boards and secret.discovered(view.campaign, room, love.filesystem.read) then
+      view.mapRooms[#view.mapRooms + 1] = room
+    end
+  end
 end
 
 function map.pan(view, dx, dy)
@@ -77,7 +111,8 @@ function map.wheel(view, horizontal, vertical, pointer)
   local cursor = view.mapRail or { branches = {}, past = 0 }
   view.mapRail = cursor
   local side = not pointer and 0 or (pointer < view.width / 2 and -1 or 1)
-  camera.move(cursor, view.mapLevel, view.campaign.count, view.landscape, scale, vertical * 90, side)
+  local level = view.mapLevel
+  camera.move(cursor, roomLabels[level] and roomAnchor(level) or level, view.campaign.count, view.landscape, scale, vertical * 90, side)
   view.mapClickLevel = nil
   if not cursor.edge then return end
   local x, y = camera.point(cursor, view.landscape, scale)
@@ -96,15 +131,20 @@ end
 
 local function nodes(view, scale, height)
   local centerX, centerY
-  for level = 1, math.min(view.campaign.count, 175) do
-    local x, y = layout.position(level, view.landscape, scale)
+  local count = math.min(view.campaign.count, 175)
+  for index = 1, count + #view.mapRooms do
+    local level = index <= count and index or view.mapRooms[index - count]
+    local isRoom = roomLabels[level] ~= nil
+    local x, y = position(level, view.landscape, scale)
     x, y = x - view.mapX, y - view.mapY
     if x + 31 >= 0 and x - 31 < view.width and y + 31 >= 0 and y - 31 < height then
-      local available = route.available(view.progress, level, view.campaign.count)
-      local complete = view.progress.completed[level]
+      local available = isRoom or route.available(view.progress, level, view.campaign.count)
+      local complete = not isRoom and view.progress.completed[level]
       round("fill", x, y, 26, 0x304c2e)
       round("fill", x, y, 23.5, complete and 0xf7df81 or (available and 0x75deaf or 0x4f5b67))
-      if not available then
+      if isRoom and view.mapLevel ~= level then
+        theme.text("?", x - 16, y - 16, 32, 32, 22, "center")
+      elseif not available then
         theme.box(x - 5, y - 1, 10, 9, 0xc8d0a2, nil, 1)
         round("line", x, y - 2, 3, 0xc8d0a2)
       elseif view.mapLevel == level then
@@ -117,7 +157,7 @@ local function nodes(view, scale, height)
       if available then
         theme.hit(view, x - 28, y - 28, 56, 56, function()
           if view.mapLevel == level and view.mapClickLevel == level and view.now - view.mapClickAt < 0.42 then
-            view:play(level, true)
+            activate(view, level)
           else
             view.mapLevel = level
             view.mapRail = nil
@@ -141,10 +181,11 @@ end
 
 function map.key(view, key)
   if key == "return" or key == "space" then
-    view:play(view.mapLevel, true)
+    activate(view, view.mapLevel)
   elseif key == "left" or key == "up" or key == "a" or key == "w" or key == "right" or key == "down" or key == "d" or key == "s" then
     local backward = key == "left" or key == "up" or key == "a" or key == "w"
     local direction = backward and -1 or 1
+    if roomLabels[view.mapLevel] then focus(view, roomAnchor(view.mapLevel)); return end
     for level = view.mapLevel + direction, backward and 1 or view.campaign.count, direction do
       if route.available(view.progress, level, view.campaign.count) then focus(view, level); return end
     end
@@ -179,10 +220,10 @@ function map.draw(view)
   theme.header(view, HEADER, text("shovey_levels"), function() view:back() end)
   theme.icon(view, width - 52, 4, 44, "assets/shovey/controls/levels.png", function() view:open("levels") end, true)
   theme.box(0, panelTop, width, height - panelTop, theme.base, theme.border)
-  theme.text(text("shovey_level") .. " " .. route.label(view.mapLevel), 16, panelTop + 4, width - 32, 32, 20)
+  theme.text(text("shovey_level") .. " " .. (roomLabels[view.mapLevel] or route.label(view.mapLevel)), 16, panelTop + 4, width - 32, 32, 20)
   local button = math.min(280, width - 48)
   theme.action(view, (width - button) / 2, panelTop + 43, button, 50, text("shovey_play"), function()
-    view:play(view.mapLevel, true)
+    activate(view, view.mapLevel)
   end, true)
 end
 

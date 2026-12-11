@@ -2,6 +2,7 @@
 local json = require("../puzzle/json")
 local layout = {}
 local geometry
+local portraitSecretOffsets = { [1001] = { -380, 35 }, [1002] = { 140, 290 }, [1003] = { -220, 60 } }
 
 function layout.data()
   if not geometry then
@@ -18,6 +19,12 @@ function layout.position(level, wide, scale)
   local point = layout.data().nodes[orientation(wide)][level]
   assert(point, "unknown world map level " .. tostring(level))
   return point[1] * scale, point[2] * scale
+end
+
+function layout.secretPosition(room, anchor, wide, scale)
+  local x, y = layout.position(anchor, wide, scale)
+  local offset = wide and layout.data().secret_offsets_native_pixels.landscape[tostring(room)] or portraitSecretOffsets[room]
+  return x + offset[1] * scale, y + offset[2] * scale
 end
 
 function layout.worldBounds(wide, scale)

@@ -12,6 +12,18 @@ function secret.key(level)
   return keys[level]
 end
 
+function secret.discovered(campaign, level, read)
+  local key = keys[level]
+  return key ~= nil and levels.ShoveyLevelData(campaign, level) ~= "" and read(key) == "1"
+end
+
+function secret.select(campaign, parent, level, read)
+  if parent.level < 1 or parent.level > campaign.count or not secret.discovered(campaign, level, read) then return end
+  local entry = level == levels.SHOVEY_SECRET_UP and 108 or secret.CHEST_ENTRY_CELL
+  local direction = level == levels.SHOVEY_SECRET_UP and 2 or 0
+  return secret.enter(campaign, parent, level, entry, direction)
+end
+
 function secret.enter(campaign, parent, level, entry, direction)
   if not keys[level] or keys[parent.level] then return nil end
   local game = {}
