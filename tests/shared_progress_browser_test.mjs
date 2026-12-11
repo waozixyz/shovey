@@ -1,14 +1,16 @@
 // Real browser input against a disposable headless Chromium profile.
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { readFile, mkdtemp, mkdir, rm } from "node:fs/promises";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, extname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const root = resolve("build/shared-progress-browser-test");
+const root = resolve(process.argv[2]);
 const types = {
   ".html": "text/html",
   ".js": "text/javascript",
+  ".mjs": "text/javascript",
   ".wasm": "application/wasm",
   ".png": "image/png",
   ".wav": "audio/wav",
@@ -22,13 +24,6 @@ const server = createServer(async (req, res) => {
   if (path === "/favicon.ico") {
     res.writeHead(204);
     res.end();
-    return;
-  }
-  if (path === "/browser-storage.html") {
-    res.writeHead(200, { "Content-Type": "text/html" });
-    res.end(
-      '<!doctype html><title>Browser storage setup</title><link rel="icon" href="data:,">'
-    );
     return;
   }
   try {
@@ -48,9 +43,8 @@ const server = createServer(async (req, res) => {
   }
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
-await mkdir("work", { recursive: true });
-const profile = await mkdtemp(resolve("work/shovey-progress-browser-"));
-const env = { ...process.env, YUE_DESKTOP_RECOVERY: "0" };
+const profile = await mkdtemp(join(tmpdir(), "shovey-progress-browser-"));
+const env = { ...process.env, HARMONY_DESKTOP_RECOVERY: "0" };
 for (const key of [
   "DISPLAY",
   "WAYLAND_DISPLAY",
@@ -65,6 +59,7 @@ const browser = spawn(
   [
     "--headless=new",
     "--disable-gpu",
+    "--enable-unsafe-swiftshader",
     "--mute-audio",
     "--no-sandbox",
     "--disable-dev-shm-usage",
@@ -96,26 +91,15 @@ const command = (method, params = {}) =>
     pending.set(id, { resolve, reject, timer });
     socket.send(JSON.stringify({ id, method, params }));
   });
-const evaluate = async (expression) => {
-  const result = await command("Runtime.evaluate", {
-    expression,
-    returnByValue: true,
-    awaitPromise: true
-  });
-  if (result.exceptionDetails) {
-    throw Error(result.exceptionDetails.text);
-  }
-  return result.result.value;
-};
-const until = async (expression, timeout = 120000) => {
+let phase;
+const until = async (expected, timeout = 60000) => {
   const start = Date.now();
   while (Date.now() - start < timeout) {
-    if (await evaluate(expression)) {
-      return;
-    }
+    if (errors.length || phase && phase !== expected) break;
+    if (phase === expected) return;
     await delay(100);
   }
-  throw Error("Timed out: " + expression + "\n" + errors.slice(-8).join("\n"));
+  throw Error(`Expected ${expected}, reached ${phase ?? "no checkpoint"}\n${errors.slice(-8).join("\n")}\n${missing.join("\n")}`);
 };
 try {
   let port;
@@ -148,8 +132,10 @@ try {
           m.params.exceptionDetails.text
       );
     }
-    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") {
-      errors.push(m.params.args.map((a) => a.value || a.description).join(" "));
+    if (m.method === "Runtime.consoleAPICalled") {
+      const text = m.params.args.map((a) => a.value || a.description).join(" ").trim();
+      if (m.params.type === "error" || text.startsWith("Shovey browser progress failed ")) errors.push(text);
+      if (text.startsWith("Shovey browser progress passed ")) phase = text.split(" ").at(-1);
     }
     const p = pending.get(m.id);
     if (!p) {
@@ -161,40 +147,30 @@ try {
   };
   await command("Runtime.enable");
   await command("Page.enable");
+  const { identifier } = await command("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      const put = IDBObjectStore.prototype.put;
+      let reject = false;
+      IDBObjectStore.prototype.put = function(entry, key) {
+        if (!String(key).endsWith('/earned.shovey.classic.account.' + 'a'.repeat(64) + '.v1')) return put.apply(this, arguments);
+        if (reject) throw new DOMException('injected flush failure', 'QuotaExceededError');
+        const text = new TextDecoder().decode(entry.contents);
+        if (text.includes('"pending":true') && text.includes('"completed":"01"')) reject = true;
+        return put.apply(this, arguments);
+      };
+    })()`
+  });
   await command("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-  await until('typeof globalThis.progressTestResult==="number"');
-  const result = await evaluate("globalThis.progressTestResult");
-  if (result !== 0 || errors.length) {
-    throw Error(
-      `Production browser progress adapter failed: ${result}, ${errors.join(" ")}`
-    );
-  }
-  await command("Page.addScriptToEvaluateOnNewDocument", {
-    source: "globalThis.progressRecovery=true"
-  });
+  await until("initial");
+  await command("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  phase = undefined;
   await command("Page.reload");
-  await until(
-    'globalThis.progressRecovery===true && typeof globalThis.progressTestResult==="number"'
-  );
-  const recovered = await evaluate("globalThis.progressTestResult");
-  if (recovered !== 0 || errors.length) {
-    throw Error(
-      `Production browser recovery failed: ${recovered}, ${errors.join(" ")}`
-    );
-  }
-  await command("Page.addScriptToEvaluateOnNewDocument", {
-    source: "globalThis.progressRecovery=2"
-  });
+  await until("recovered");
+  phase = undefined;
   await command("Page.reload");
-  await until(
-    'globalThis.progressRecovery===2 && typeof globalThis.progressTestResult==="number"'
-  );
-  const final = await evaluate("globalThis.progressTestResult");
-  if (final !== 0) {
-    throw Error("Acknowledged save did not survive reload: " + final);
-  }
+  await until("acknowledged");
   console.log(
-    "Shovey local browser adapter tests passed: before-ready, failed flush suppresses upload/durable ack, recovery, atomic earned+pending reload, new account isolation."
+    "Shovey browser progress: IDBFS hydration, failed flush, atomic pending reload, durable acknowledgement and new account isolation passed"
   );
 } finally {
   const exited =
