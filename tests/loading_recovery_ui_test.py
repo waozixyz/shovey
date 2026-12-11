@@ -1,74 +1,68 @@
-"""Keep native input usable after a decoder stalls, then retry and reload."""
-import argparse
-import os
-from pathlib import Path
-import signal
-import subprocess
-import sys
-import tempfile
-import time
-from world_map_test_support import private_environment, wait_gameplay
+"""Open, retry and reload Classic hints through the unpacked Lua player."""
+import json
 
-p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--binary', type=Path, required=True)
-p.add_argument('--driver-source', type=Path, required=True)
-a = p.parse_args()
-root = Path(__file__).resolve().parents[1]
-out = root / 'work/loading-recovery-ui-test'
-subprocess.run(['git', 'check-ignore', '-q', str(out)], cwd=root, check=True)
-out.mkdir(parents=True, exist_ok=True)
-sys.path.insert(0, str(a.driver_source.resolve()))
-from ui_driver import UiDriver
+from native_player_ui import CONTROLS, arguments, session
 
-# Inject only the readiness argument at the exact native entry, on x86_64.
-# Missing files are also covered by the production loading-policy test.
-# GDB owns only this private app, and the build remains untouched.
-commands = out / 'stalled.gdb'
-commands.write_text('set pagination off\nset confirm off\nset breakpoint pending on\nbreak *player_loading_CollectionNeedsCover\ncommands\nsilent\nset $rcx = 0\ncontinue\nend\nrun\n')
-with tempfile.TemporaryDirectory(prefix='profile-', dir=out) as folder:
-    profile = Path(folder)
-    records = profile / 'games/arcade.shovey-player/records'
-    records.mkdir(parents=True)
-    (records / 'level-updates').write_text('off')
-    driver = UiDriver(profile / 'driver')
-    for stalled in (True, False):
-        driver.reset()
-        log_path = out / ('stalled.log' if stalled else 'reloaded.log')
-        command = [str(a.binary.resolve())]
-        if stalled:
-            command = ['gdb', '--batch', '-x', str(commands), '--args'] + command
-        with log_path.open('w') as log:
-            child = subprocess.Popen(command, cwd=a.binary.resolve().parent,
-                env=private_environment(profile, driver.environment()),
-                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-            driver.attach(child, log_path)
-            try:
-                driver.wait(key=49222, role='button', timeout=60)
-                if stalled:
-                    driver.wait(key=49401, role='button')
-                    start = time.monotonic()
-                driver.wait_gone(key=49401, role='button', timeout=20)
-                if stalled:
-                    assert time.monotonic() - start >= 7, 'Fault injection did not hold the cover'
-                driver.press(key=49222, role='button')
-                wait_gameplay(driver)
-                if driver.find(label='How do you want to move?', role='text'):
-                    driver.press(label='Swipe and tap', role='button')
-                driver.wait(key=20017, role='button')
-                if driver.find(label='Got it', role='button'):
-                    driver.press(label='Got it', role='button')
-                driver.wait(key=20017, label=f'Hint · {3 if stalled else 2}', role='button')
-                driver.press(key=20017, role='button')
-                remaining = 2 if stalled else 1
-                driver.wait(key=20017, label=f'Hint · {remaining}', role='button')
-                driver.press(key=20905, role='button')
-                driver.press(key=20016, role='button')
-                driver.press(key=20017, role='button')
-                driver.wait(key=20017, label=f'Hint · {remaining}', role='button')
-                driver.press(key=20905, role='button')
-                assert child.poll() is None
-            finally:
-                if child.poll() is None:
-                    os.killpg(child.pid, signal.SIGTERM)
-                child.wait(timeout=10)
-print('Local native loading test passed: forced pending decoder escaped after 8s; input, retry and saved hint allowance survived process reload.')
+HINT = CONTROLS + 'hint.png'
+BACK = CONTROLS + 'back.png'
+WALLET = 'shop.v1.guest'
+
+
+def hint_count(player, expected):
+    def shown(frame):
+        icon = player.target(HINT, frame)
+        return icon and any(item['label'] == str(expected) and
+                            icon['x'] <= item['x'] < icon['x'] + icon['w'] and
+                            icon['y'] <= item['y'] < icon['y'] + icon['h']
+                            for item in frame['text'])
+    player.wait(shown, f'Expected {expected} hints on the play header')
+
+
+def open_hint(player):
+    before = player.game.screenshot()
+    player.click(HINT)
+    frame = player.wait(lambda frame: frame['page'] == 'hints' and
+                        any('Try next' in label or 'Next moves' in label for label in frame['labels']),
+                        'Authored hint did not finish')
+    player.changed_picture(before, 'Unpacked hint panel never rendered')
+    return next(label for label in frame['labels'] if 'Next moves' in label)
+
+
+def close_hint(player):
+    modal = player.game.screenshot()
+    player.click(BACK)
+    player.page('play')
+    player.changed_picture(modal, 'Unpacked hint panel did not close')
+
+
+def main():
+    args = arguments().parse_args()
+    with session(args) as player:
+        player.seed(**{'level-updates': b'off'})
+        for used in (1, 2):
+            with player.run():
+                player.select_classic()
+                player.dismiss_guide()
+                hint_count(player, 4 - used)
+                labels = open_hint(player)
+                data = player.probe.records.joinpath(WALLET).read_bytes()
+                wallet = json.loads(data)
+                assert wallet['owner'] == '' and wallet['hint_used'] == 0
+                assert wallet['hint_free'][1] == str(used) and wallet['hint_free'].count(str(used)) == 1
+                player.saved(WALLET, data)
+                close_hint(player)
+                hint_count(player, 3 - used)
+                assert open_hint(player) == labels
+                close_hint(player)
+                hint_count(player, 3 - used)
+                player.saved(WALLET, data)
+                if used == 2:
+                    player.move()
+                player.click(CONTROLS + 'restart.png')
+                player.wait(lambda frame: frame['moves'] == 0, 'Restart did not reset the board')
+                player.assert_guest()
+    print('Unpacked hints retain retry, input and allowance across process restart')
+
+
+if __name__ == '__main__':
+    main()
