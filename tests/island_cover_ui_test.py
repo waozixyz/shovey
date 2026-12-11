@@ -57,8 +57,12 @@ def covers(args, locale, open_label, unlock):
                 profile = player.page('profile')
                 assert any(node['id'] == 'entity-create-account' for node in profile['profileControls'])
                 assert all('purchase' not in target['id'] for target in profile['targets'])
-                player.key('Escape')
+                player.presented()
+                opened = player.changed_picture(island, 'Unpacked Island account prompt did not open')
+                player.click('Back' if locale == 'en_US.UTF-8' else 'Zurück')
                 player.page('title')
+                player.presented()
+                player.changed_picture(opened, 'Unpacked Island account prompt did not close')
                 assert player.target(unlock)
                 assert not player.frame()['labels'].count('Level 1')
                 player.click('next-cover')
@@ -91,12 +95,13 @@ def covers(args, locale, open_label, unlock):
             player.assert_guest()
 
 
-def main():
+def main(*, default_island=False):
     parser = arguments()
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument('--island', action='store_true', help='Use artifacts that carry the actual Island cover')
     edition.add_argument('--public', action='store_true', help='Verify the public covers omit Island')
     args = parser.parse_args()
+    args.island = args.island or (default_island and not args.public)
     for locale, open_label, unlock in (('en_US.UTF-8', 'Open', 'Unlock · 51 Dew'),
                                       ('de_DE.UTF-8', 'Öffnen', 'Freischalten · 51 Dew')):
         covers(args, locale, open_label, unlock)

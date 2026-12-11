@@ -1,502 +1,238 @@
-"""Run the standalone Shovey app privately: its covers, Classic and Editor
-opening directly from them, and independent saves."""
-import argparse
-import contextlib
+"""Exercise the unpacked Linux game's controls, orientation, map and saved resume."""
 import json
-import os
-from pathlib import Path
-import subprocess
-import sys
-import tempfile
+import re
 import time
-from world_map_test_support import assert_fullscreen_map, board_layout, start_map_destination, wait_gameplay
+
+from native_player_ui import CONTROLS, ROOT, SETTINGS, arguments, checkpoint, session
+
+ARROWS = ('Left', 'Up', 'Right', 'Down')
+SIZES = ((960, 600, 5 / 3), (480, 820, 3 / 5))
 
 
+def geometry(frame, aspect):
+    grid = frame['grid']
+    assert grid['x'] >= 0 and grid['y'] >= 0
+    assert grid['x'] + grid['w'] <= frame['w'] + .02
+    assert grid['y'] + grid['h'] <= frame['h'] + .02
+    assert abs(grid['w'] / grid['h'] - aspect) < .01, grid
+    return grid
 
 
-LEVEL_UPDATES = 'Download new levels when they come out?'
+def displayed_cell(frame):
+    cell = frame['cell']
+    if frame['grid']['wide']:
+        return cell // 12, 11 - cell % 12
+    return cell % 12, cell // 12
 
 
-def assert_no_progress_wait(driver):
-    """Account progress merges quietly: no screen says it is loading it."""
-    for node in driver.tree():
-        text = f"{node.get('label') or ''}\n{node.get('detail') or ''}".lower()
-        assert 'account progress' not in text, node
+def move_pointer(player, frame, pad=False, beside=False):
+    grid, screen = frame['grid'], displayed_cell(frame)
+    if pad:
+        rect = frame['pad']
+        x, y, third = rect['x'] + rect['size'] / 2, rect['y'] + rect['size'] / 2, rect['size'] / 3
+    else:
+        x, y = grid['x'] + grid['w'] / 2, grid['y'] + grid['h'] / 2
+        if beside:
+            assert grid['x'] > 8
+            x = grid['x'] / 2
+    for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
+        if beside and dx:
+            continue
+        moves = player.frame()['moves']
+        if pad:
+            player.point(x + dx * third, y + dy * third)
+        else:
+            player.point(x, y, (x + dx * 90, y + dy * 90))
+        try:
+            moved = player.wait(lambda current: current['moves'] > moves, 'Pointer did not move', 1)
+        except AssertionError:
+            continue
+        moved_x, moved_y = displayed_cell(moved)
+        assert (moved_x - screen[0], moved_y - screen[1]) == (dx, dy), (screen, moved, dx, dy)
+        player.saved_campaign(moved)
+        return
+    raise AssertionError('No swipe or pad input moved the board')
 
-def answer_cover_question(driver):
-    """Shovey asks once on its covers whether games
-    download new levels; tests keep the levels they ship with. The question
-    shows in the covers' first frame."""
-    driver.wait(key=49224, role='button', timeout=60)
-    # The question follows the collection's records, which can load a frame
-    # after Play first appears; let the covers settle before looking.
-    driver.wait_idle(frames=4)
-    assert_no_progress_wait(driver)
-    if driver.find(label=LEVEL_UPDATES, role='text'):
-        driver.press(label='Not now', role='button')
-        driver.wait_gone(label=LEVEL_UPDATES, role='text')
+
+def map_open(player):
+    player.click('levels')
+    levels = player.page('levels')
+    card = player.target('level-1', levels)
+    assert card['w'] >= 48 and card['h'] >= 48
+    save = levels['campaign'].encode()
+    if not save or b'1' not in checkpoint(save)[1]:
+        assert not any(re.fullmatch(r'level-(?!1$)\d+', target['id']) for target in levels['targets'])
+    player.click('world-map')
+    frame = player.page('map')
+    panels = [art for art in frame['artBounds'] if '/world-map/' in art['path'] and art['path'].endswith('.webp')]
+    covered_to = 56
+    for panel in sorted(panels, key=lambda art: art['y']):
+        if panel['y'] <= covered_to + 1:
+            covered_to = max(covered_to, panel['y'] + panel['h'])
+    assert covered_to >= frame['h'] - 112, panels
+    assert {'Levels', 'Play'} <= set(frame['labels'])
+    return frame
 
 
+def select_map(player, level):
+    frame = map_open(player)
+    if frame['mapLevel'] != level:
+        player.click(f'map-level-{level}')
+        player.wait(lambda current: current['mapLevel'] == level, f'Map did not select {level}')
+    player.click('Play')
+    return player.wait(lambda current: current['page'] == 'play' and current['level'] == level, f'Map did not start {level}')
 
-def answer_level_updates(driver, timeout=20):
-    """An installed Shovey first asks once whether to download new levels;
-    tests keep the levels it ships with. Returns once a level takes input
-    or asks how to move."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if driver.find(label=LEVEL_UPDATES, role='text'):
-            driver.press(label='Not now', role='button')
-            driver.wait_gone(label=LEVEL_UPDATES, role='text')
-            return
-        if driver.find(label='How do you want to move?', role='text') or driver.find(label='Restart', role='button'):
-            return
-        time.sleep(0.05)
 
-def wait_level_one(driver, classic_levels):
-    """Level 1 of the campaign, started from the world map when it opens
-    first. The game screen no longer shows the campaign's length, so this
-    no longer compares it with classic_levels."""
-    deadline = time.monotonic() + 30
-    while not driver.find(label='Restart', role='button', visible=True):
-        if driver.find(key=20105, visible=True):
-            assert_fullscreen_map(driver)
-            assert_no_progress_wait(driver)
-            start_map_destination(driver, 1)
-            break
-        assert time.monotonic() < deadline, 'Neither map nor level opened'
-        time.sleep(.05)
-    wait_gameplay(driver)
+def return_to_title(player):
+    player.click(CONTROLS + 'back.png')
+    frame = player.wait(lambda current: current['page'] in ('title', 'levels'), 'Classic level did not close')
+    if frame['page'] == 'levels':
+        player.click('back')
+    player.page('title')
+
+
+def editor(player):
+    player.click('next-cover')
+    player.wait(lambda frame: player.target('Open', frame), 'Editor cover missing')
+    player.click('Open')
+    player.page('editor')
+    player.click('Levels')
+    listing = player.wait(lambda frame: frame['page'] == 'editor_levels' and
+                          {'Classic', 'Your levels', 'New level'} <= set(frame['labels']) and frame,
+                          'Editor drafts did not finish loading')
+    assert not any(re.fullmatch(r'(Level )?\d+', label) for label in listing['labels'])
+    player.click('New level')
+    player.page('editor')
+    player.click('Classic')
+    player.page('editor_edit')
+    for width, height in ((390, 844), (844, 390), (580, 600), (480, 820)):
+        geometry(player.size(width, height), 5 / 3 if width > height else 3 / 5)
+    player.click('Play')
+    player.page('editor_test')
+    for width, height in ((390, 844), (844, 390), (480, 820)):
+        frame = player.size(width, height)
+        grid = geometry(frame, 5 / 3 if width > height else 3 / 5)
+        start = (grid['x'] + grid['w'] / 2, grid['y'] + grid['h'] / 2)
+        for dx, dy in ((0, -90), (90, 0), (0, 90), (-90, 0)):
+            player.point(*start, (start[0] + dx, start[1] + dy))
+            try:
+                player.wait(lambda view: view['editorCell'] != frame['editorCell'], 'Editor swipe did not move', 1)
+                break
+            except AssertionError:
+                pass
+        else:
+            raise AssertionError('Editor play stayed still at every swipe direction')
+    for name in ('editor_edit', 'editor', 'editor_levels', 'editor', 'title'):
+        player.key('Escape')
+        player.page(name)
+    player.click('previous-cover')
+    player.wait(lambda frame: player.target('Level 1', frame) or player.target('Play', frame), 'Classic cover missing')
+
+
+def campaign_result(player):
+    route = json.loads((ROOT / 'levels/approved.json').read_text())['levels'][0]['solution']
+    first = player.frame()
+    for count, direction in enumerate(route, 1):
+        player.key(ARROWS[(int(direction) + (3 if first['grid']['wide'] else 0)) % 4])
+        player.wait(lambda frame: frame['moves'] == count, f'Campaign route failed at move {count}')
+    result = player.wait(lambda frame: any('1000 / 1000' in label for label in frame['labels']), 'Level 1 result missing')
+    assert any('51' in label for label in result['labels'])
+    player.click('Next')
+    played = player.wait(lambda frame: frame['level'] == 2 and frame['page'] == 'play', 'Next did not open Level 2')
+    assert played['cell'] != first['cell'] or played['campaign'] != first['campaign']
+
+
+def choose_controls(player, label, setting):
+    board = player.game.screenshot()
+    player.click(SETTINGS)
+    player.page('settings')
+    player.changed_picture(board, 'The unpacked player did not open Settings')
+    player.click(label)
+    player.saved('controls', setting)
+    player.click('close-settings')
+    player.page('play')
+
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--binary', type=Path, required=True)
-    parser.add_argument('--inbe-source', type=Path, required=True)
-    parser.add_argument('--classic-levels', type=int, help='Expected campaign length of an already built artifact')
-    parser.add_argument('--map-only', action='store_true', help='Run the focused Classic map navigation and selection test')
-    parser.add_argument('--map-resume-only', action='store_true', help='Run the focused same-level map Play resume regression')
+    parser = arguments()
+    parser.add_argument('--classic-levels', type=int, default=175)
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument('--map-only', action='store_true')
+    options.add_argument('--map-resume-only', action='store_true')
     args = parser.parse_args()
-    assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-    assert os.environ['YUE_DESKTOP_RECOVERY'] == '0'
-    root = Path(__file__).resolve().parents[1]
-    output = root / ('work/map-play-resume-test' if args.map_resume_only else
-                     'work/classic-map-ui-test' if args.map_only else 'build/shovey-standalone-ui-test')
-    subprocess.run(['git', 'check-ignore', '-q', str(output)], cwd=root, check=True)
-    # Classic's heading counts its levels, which the published campaign lists.
-    classic_levels = args.classic_levels or len(json.loads((root / 'levels/approved.json').read_text())['levels'])
-    output.mkdir(parents=True, exist_ok=True)
-    for path in (root / 'src/locales').glob('*.txt'):
-        assert '[shovey_progress_loading]' not in path.read_text(), path
-    sys.path.insert(0, str(args.inbe_source / 'tests'))
-    from ui_driver import UiDriver
-    driver = UiDriver(output / 'driver')
-
-    @contextlib.contextmanager
-    def application(profile, name):
-        log_path = output / (name + '.log')
-        with log_path.open('w') as log:
-            child = subprocess.Popen([str(args.binary.resolve())], cwd=args.binary.resolve().parent,
-                                     env=os.environ | driver.environment() |
-                                     {'ARCADE_DATA': str(profile), 'LANG': 'en_US.UTF-8'},
-                                     stdout=log, stderr=subprocess.STDOUT)
-            driver.attach(child, log_path)
-            try:
-                driver.wait(key=49224, role='button')
-                driver.wait(label='Next', role='button')
-                yield child
-            finally:
-                if child.poll() is None:
-                    child.terminate()
-                returncode = child.wait(timeout=10)
-                (output / (name + '.exit.json')).write_text(json.dumps({'pid': child.pid, 'returncode': returncode}) + '\n')
-
-    def move_until_saved(record):
-        before = record.read_bytes() if record.exists() else b''
-        for key in ('left', 'up', 'right', 'down'):
-            driver.key(key)
-            deadline = time.monotonic() + 3
-            while time.monotonic() < deadline:
-                if record.exists() and record.read_bytes() != before:
-                    return record.read_bytes()
-                time.sleep(.05)
-        raise AssertionError(f'No move was saved to {record}')
-
-    def campaign_progress(data):
-        # Animals keep wandering while the window rotates. Campaign unlocks,
-        # completion marks, player state and board identity must stay intact.
-        text = data.decode()
-        assert text[:2] in ('C1', 'C2', 'C3', 'C4', 'C5', 'C6')
-        header, marks = (6, 1000) if text[:2] in ('C5', 'C6') else (4, 175)
-        state = text[header + marks:]
-        assert state[:2] in ('P1', 'P2', 'P3')
-        assert set(text[header:header + marks]) <= {'0', '1'}
-        return (int(text[2:header], 16), text[header:header + marks], state[:32]), text[-8:]
-
-    def swipe_beside_board_until_saved(record):
-        """A swipe on the game screen moves Shovey even where the board is not."""
-        nodes = driver.tree()
-        screen = nodes[0]
-        # The board is the box Shovey stands in, not the slate behind the screen.
-        shovey_image = next(node for node in nodes if node['kind'] == 'image' and node['label'] == 'Shovey')
-        sx, sy = shovey_image['x'] + shovey_image['width'] / 2, shovey_image['y'] + shovey_image['height'] / 2
-        board = max((node for node in nodes if node['kind'] == 'box' and node['visible'] and node['key'] != 19990 and
-                     node['x'] <= sx <= node['x'] + node['width'] and node['y'] <= sy <= node['y'] + node['height']),
-                    key=lambda node: node['width'] * node['height'])
-        left_gap = board['x'] - screen['x']
-        below_gap = screen['y'] + screen['height'] - (board['y'] + board['height'])
-        if left_gap >= below_gap:
-            x, y = screen['x'] + left_gap / 2, board['y'] + board['height'] / 2
-        else:
-            x, y = board['x'] + board['width'] / 2, board['y'] + board['height'] + below_gap / 2
-        # The portrait layout has a 24 px margin; a vertical swipe fits there.
-        assert max(left_gap, below_gap) > 8, f'no room beside the board: {board} in {screen}'
-        before = record.read_bytes()
-        for dx, dy in ((-80, 0), (0, -80), (80, 0), (0, 80)):
-            driver.drag((x, y), (x + dx, y + dy))
-            deadline = time.monotonic() + 3
-            while time.monotonic() < deadline:
-                if record.read_bytes() != before:
-                    return
-                time.sleep(.05)
-        raise AssertionError(f'A swipe beside the board at {x}, {y} moved nothing')
-
-    def board_and_player(board_key=22000):
-        board = driver.find(key=board_key, visible=True)[0]
-        players = driver.find(label='Shovey', role='image', visible=True)
-        assert len(players) == 1, 'Only the player may be labelled Shovey; terrain must have its own name'
-        player = players[0]
-        return board, player
-
-    def resize_owned_window(child, width, height):
-        windows = subprocess.check_output(
-            ['xdotool', 'search', '--onlyvisible', '--pid', str(child.pid)], text=True).split()
-        assert len(windows) == 1
-        window = windows[0]
-        owner = subprocess.check_output(['xdotool', 'getwindowpid', window], text=True).strip()
-        assert owner == str(child.pid)
-        subprocess.run(['xdotool', 'windowsize', '--sync', window, str(width), str(height)], check=True)
-        subprocess.run(['xdotool', 'windowmove', window, '0', '0'], check=True)
-        deadline = time.monotonic() + 5
-        while time.monotonic() < deadline:
-            screen = driver.tree()[0]
-            if (screen['width'], screen['height']) == (width, height):
-                driver.wait_idle(frames=3)
-                return window
-            time.sleep(.05)
-        raise AssertionError('Shovey did not adopt the resized window')
-
-    def swipe_in_visible_direction(board_key=22000):
-        board, player = board_and_player(board_key)
-        before = UiDriver.center(player)
-        start = (board['x'] + board['width'] / 2, board['y'] + board['height'] / 2)
-        for dx, dy in ((-100, 0), (0, -100), (100, 0), (0, 100)):
-            driver.drag(start, (start[0] + dx, start[1] + dy))
-            deadline = time.monotonic() + .8
-            while time.monotonic() < deadline:
-                _, player = board_and_player(board_key)
-                after = UiDriver.center(player)
-                moved_x, moved_y = after[0] - before[0], after[1] - before[1]
-                if abs(moved_x) + abs(moved_y) > 2:
-                    if dx:
-                        assert moved_x * dx > 0 and abs(moved_y) < 2, 'horizontal swipe moved in another direction'
-                    else:
-                        assert moved_y * dy > 0 and abs(moved_x) < 2, 'vertical swipe moved in another direction'
-                    return
-                time.sleep(.05)
-        raise AssertionError('No visible swipe direction moved Shovey')
-
-    def press_pad_in_visible_direction(pad):
-        """A short press on an arm steps Shovey that way on the screen."""
-        third = pad['width'] / 3
-        arms = {(-1, 0): (pad['x'] + third / 2, pad['y'] + third * 1.5), (0, -1): (pad['x'] + third * 1.5, pad['y'] + third / 2),
-                (1, 0): (pad['x'] + third * 2.5, pad['y'] + third * 1.5), (0, 1): (pad['x'] + third * 1.5, pad['y'] + third * 2.5)}
-        for (dx, dy), (x, y) in arms.items():
-            before = UiDriver.center(board_and_player()[1])
-            driver.pointer(x, y)
-            driver.pointer(x, y, down=True)
-            driver.pointer(x, y, down=False)
-            driver.release_pointer()
-            deadline = time.monotonic() + .8
-            while time.monotonic() < deadline:
-                after = UiDriver.center(board_and_player()[1])
-                moved_x, moved_y = after[0] - before[0], after[1] - before[1]
-                if abs(moved_x) + abs(moved_y) > 2:
-                    if dx:
-                        assert moved_x * dx > 0 and abs(moved_y) < 2, 'a horizontal arm moved Shovey another way'
-                    else:
-                        assert moved_y * dy > 0 and abs(moved_x) < 2, 'a vertical arm moved Shovey another way'
-                    return
-                time.sleep(.05)
-        raise AssertionError('No arm of the movement pad moved Shovey')
-
-    def assert_map_terrain_fills_height():
-        nodes = driver.tree()
-        viewport = next(node for node in nodes if node.get('key') == 20105)
-        water = next(node for node in nodes if node.get('key') == 59999)
-        # Fixed authored water fills the viewport between regional paintings.
-        # Image panels alone need not cover every point in that water.
-        assert water['x'] <= viewport['x'] + 1 and water['y'] <= viewport['y'] + 1
-        assert water['x'] + water['width'] >= viewport['x'] + viewport['width'] - 16
-        assert water['y'] + water['height'] >= viewport['y'] + viewport['height'] - 16
-        panels = [node for node in nodes if node.get('kind') == 'image' and 60000 <= node.get('key', 0) < 60100]
-        assert any(panel['visible'] for panel in panels), 'Focused map has no visible regional painting'
-
-    def overlaps(a, b):
-        return a['x'] < b['x'] + b['width'] and b['x'] < a['x'] + a['width'] and \
-            a['y'] < b['y'] + b['height'] and b['y'] < a['y'] + a['height']
-
-    with tempfile.TemporaryDirectory(prefix='profile-', dir=output) as temporary:
-        profile = Path(temporary)
-        classic = profile / 'games/arcade.shovey/records/local.campaign'
-        account_progress = profile / 'entity/records/local/game-progress/fd65a3d7ac3d5ceb2d4d96cc5224a740.json'
-        if args.map_resume_only:
-            with application(profile, 'focused-play'):
-                answer_cover_question(driver)
-                driver.press(key=49222, role='button')
-                wait_level_one(driver, classic_levels)
-                answer_level_updates(driver)
-                if driver.find(label='How do you want to move?', role='text'):
-                    driver.press(label='Swipe and tap')
-                    driver.wait_gone(label='How do you want to move?', role='text')
-                if driver.find(label='Got it', role='button'):
-                    driver.press(label='Got it', role='button')
-                    driver.wait_gone(label='Got it', role='button')
-                move_until_saved(classic)
-                saved = campaign_progress(classic.read_bytes())
-                before_board, before_player = board_and_player()
-                driver.press(label='Back', role='button')
-                driver.wait(key=49224, role='button')
-            with application(profile, 'focused-resume'):
-                answer_cover_question(driver)
-                driver.press(key=49222, role='button')
-                wait_level_one(driver, classic_levels)
-                after_board, after_player = board_and_player()
-                before = UiDriver.center(before_player)
-                after = UiDriver.center(after_player)
-                before_cell = ((before[0] - before_board['x']) / before_board['width'],
-                               (before[1] - before_board['y']) / before_board['height'])
-                after_cell = ((after[0] - after_board['x']) / after_board['width'],
-                              (after[1] - after_board['y']) / after_board['height'])
-                assert abs(after_cell[0] - before_cell[0]) < .01 and abs(after_cell[1] - before_cell[1]) < .01, \
-                    ('same-level map Play restarted the board', before_cell, after_cell)
-                assert campaign_progress(classic.read_bytes()) == saved
-                driver.press(label='Restart', role='button')
-                deadline = time.monotonic() + 5
-                while campaign_progress(classic.read_bytes()) == saved:
-                    assert time.monotonic() < deadline, 'explicit Restart is blocked after map resume'
-                    time.sleep(.05)
-            print('Focused same-level map Play resume local test passed: moved board/moves/save preserved, explicit Restart resets')
-            return
-        with application(profile, 'play') as child:
-            assert not driver.find(label='Arcade', role='text')
-            # Older controllers ask on the covers; current controllers keep
-            # bundled play offline until a connection is requested.
-            answer_cover_question(driver)
-            updates = profile / 'games/arcade.shovey-player/records/level-updates'
-            assert not updates.exists() or updates.read_text() == 'off'
-            driver.press(key=49222, role='button')
-            wait_level_one(driver, classic_levels)
-            # Desktop play uses its default controls; a chooser may appear on touch hosts.
-            answer_level_updates(driver)
-            if driver.find(label='How do you want to move?', role='text'):
-                driver.press(label='Swipe and tap')
-                driver.wait_gone(label='How do you want to move?', role='text')
-            if driver.find(label='Got it', role='button'):
-                driver.press(label='Got it', role='button')
-                driver.wait_gone(label='Got it', role='button')
-            assert not driver.find(label='Continue', role='button'), 'Classic must open straight on a level'
-            assert driver.find(label='Shovey', role='image', visible=True), 'Shovey must be drawn as a picture'
-            assert driver.find(label='Back', role='button', visible=True), 'Classic lacks its return control'
-            driver.press(key=20907, role='button')
-            driver.press(label='Mute', role='button')
-            driver.wait(label='Unmute', role='button')
-            assert (profile / 'games/arcade.shovey-player/records/sound').read_text() == 'muted'
-            driver.press(label='Unmute', role='button')
-            driver.wait(label='Mute', role='button')
-            assert (profile / 'games/arcade.shovey-player/records/sound').read_text() == 'on'
-            driver.press(key=20704, role='button')
-            driver.wait_gone(key=20704, role='button')
-            # Play opened the level directly, so Back returns to the title.
-            driver.press(label='Back', role='button')
-            driver.wait(key=49224, role='button')
-            driver.press(key=49224, role='button')
-            assert_fullscreen_map(driver)
-            window = resize_owned_window(child, 390, 844)
-            portrait_card = driver.wait(key=33001, role='button', visible=True)
-            assert portrait_card['enabled'] and portrait_card['width'] >= 48 and portrait_card['height'] >= 48
-            locked = driver.wait(key=33002, role='button', visible=True)
-            assert not locked['enabled'], 'A locked level became playable'
-            assert not any(33002 <= node.get('key', 0) <= 33175 and node.get('enabled') for node in driver.tree()), \
-                'Fresh progress made a later level playable'
-            subprocess.run(['import', '-window', window, str(output / 'level-selector-portrait.png')], check=True)
-            window = resize_owned_window(child, 960, 600)
-            landscape_card = driver.wait(key=33001, role='button', visible=True)
-            assert landscape_card['enabled'] and landscape_card['width'] >= 48 and landscape_card['height'] >= 48
-            subprocess.run(['import', '-window', window, str(output / 'level-selector-landscape.png')], check=True)
-            start_map_destination(driver, 1)
-            wait_level_one(driver, classic_levels)
-            driver.press(label='Back', role='button')
-            assert_fullscreen_map(driver)
-            # Back from the level selector returns to the covers, not to gameplay again.
-            driver.press(key=20022)
-            driver.wait(key=49224, role='button')
-            assert not driver.find(label='Restart', role='button', visible=True)
+    with session(args) as player:
+        with player.run():
+            cover = player.game.screenshot()
+            title = player.frame()
+            assert title['count'] == args.classic_levels
+            assert not any('account progress' in label.lower() or label == 'Arcade' for label in title['labels'])
+            if args.map_only or args.map_resume_only:
+                select_map(player, 1)
+            else:
+                player.click('Level 1')
+                player.page('play')
+            player.dismiss_guide()
+            frame = player.page('play')
+            assert not player.target('continue', frame)
+            assert frame['grid'] and player.target(CONTROLS + 'back.png', frame)
+            assert len([target for target in frame['targets'] if target['id'] == CONTROLS + 'back.png']) == 1
+            player.changed_picture(cover, 'Unpacked player did not draw the Classic board')
             if args.map_only:
-                print('Classic level selector local UI test passed: 390x844 and 960x600, locked cards, selection and Back')
+                return_to_title(player)
+                player.size(960, 600)
+                assert map_open(player)['mapLevel'] == 1
+                print('Unpacked Linux player: both orientations retain the map terrain and Level 1 selection')
                 return
-            answer_cover_question(driver)
-            driver.press(key=49222, role='button')
-            wait_level_one(driver, classic_levels)
-            move_until_saved(classic)
-            swipe_beside_board_until_saved(classic)
-            # Rotation changes presentation without replacing the saved game.
-            swipe_boards = {}
-            for width, height, columns, rows in ((960, 600, 20, 12), (480, 820, 12, 20)):
-                saved = campaign_progress(classic.read_bytes())
-                window = resize_owned_window(child, width, height)
-                board, player = board_and_player()
-                swipe_boards[width, height] = board
-                assert abs(board['width'] / board['height'] - columns / rows) < .01
-                assert board['x'] >= 0 and board['y'] >= 0
-                assert board['x'] + board['width'] <= width and board['y'] + board['height'] <= height
-                assert campaign_progress(classic.read_bytes()) == saved, 'rotation changed or reset the saved game'
-                orientation = 'landscape' if width > height else 'portrait'
-                subprocess.run(['import', '-window', window, str(output / (orientation + '.png'))], check=True)
-                swipe_in_visible_direction()
-            # The movement pad floats over the board's bottom left corner: the
-            # board keeps its place and size, and the pad's arms step Shovey.
-            # Settings open directly from the toolbar; closing returns to the level.
-            driver.press(key=20907, role='button')
-            driver.press(label='Movement pad', role='button')
-            driver.press(key=20704)
-            driver.wait(key=20040, role='button')
-            assert (profile / 'games/arcade.shovey-player/records/controls').read_text() == 'on'
-            for width, height in ((480, 820), (960, 600)):
-                resize_owned_window(child, width, height)
-                board = board_and_player()[0]
-                pad = driver.find(key=20040, visible=True)[0]
-                before = swipe_boards[width, height]
-                assert all(abs(board[field] - before[field]) <= 1 for field in ('x', 'y', 'width', 'height')), \
-                    ('the pad moved the board', width, height, before, board)
-                assert pad['x'] < width / 3 and height * .7 < pad['y'] + pad['height'] <= height, ('pad corner', pad)
-                assert overlaps(pad, board), ('the pad should float over the board', pad, board)
-                press_pad_in_visible_direction(pad)
-            # Back to swipe and tap: the pad goes and the board stays put.
-            driver.press(key=20907, role='button')
-            driver.press(label='Swipe and tap', role='button')
-            driver.press(key=20704)
-            driver.wait_gone(key=20040, role='button')
-            assert (profile / 'games/arcade.shovey-player/records/controls').read_text() == 'off'
-            board = board_and_player()[0]
-            assert all(abs(board[field] - swipe_boards[960, 600][field]) <= 1 for field in ('x', 'y', 'width', 'height'))
-            swipe_in_visible_direction()
-            restart_saved = campaign_progress(classic.read_bytes())
-            restarted_board, restarted_player = board_and_player()
-            driver.press(label='Restart', role='button')
-            deadline = time.monotonic() + 5
-            while campaign_progress(classic.read_bytes()) == restart_saved:
-                assert time.monotonic() < deadline, 'explicit Restart did not reset the board'
-                time.sleep(.05)
-            driver.wait_idle(frames=3)
-            reset_board, reset_player = board_and_player()
-            assert (reset_player['x'], reset_player['y']) != (restarted_player['x'], restarted_player['y']), 'Restart kept the moved player'
-            assert (reset_board['width'], reset_board['height']) == (restarted_board['width'], restarted_board['height'])
-            move_until_saved(classic)
-            moved_board, moved_player = board_and_player()
-            assert UiDriver.center(moved_player) != UiDriver.center(reset_player), 'post-Restart move did not move Shovey'
-            classic_saved = campaign_progress(classic.read_bytes())
-            resize_owned_window(child, 480, 820)
-            resume_board, resume_player = board_and_player()
-            assert not account_progress.exists(), 'Movement wrote an account progress record'
-            assert len(driver.find(label='Back', role='button', visible=True)) == 1, 'Shovey needs one clear Back action'
-            # Continue started the level directly, so Back returns to the title.
-            driver.press(label='Back', role='button')
-            driver.wait(key=49224, role='button')
-            driver.wait(key=49222, role='button')
-            driver.wait_idle(frames=3)
-            subprocess.run(['import', '-window', window, str(output / 'home-continue.png')], check=True)
-            # Public releases hide Island, so Next moves straight from Classic to the Editor.
-            driver.press(label='Next', role='button')
-            driver.press(label='Open', role='button')
-            # The editor opens on its start's choice of edition; Levels lists
-            # the creator's own boards under Classic, and New level returns to
-            # the start, whose Classic card makes a new one.
-            driver.wait(label='New level', role='text')
-            driver.press(label='Levels', role='button')
-            driver.wait(label='Classic', role='text')
-            driver.wait(label='Your levels', role='text')
-            assert not any(260000 <= node.get('key', 0) < 264000 for node in driver.tree()), 'Story levels returned to the editor'
-            driver.press(label='New level', role='button')
-            driver.press(key=110, role='button')
-            driver.wait(key=200000, timeout=20)
-            driver.wait(label='Play', role='button')
-            # Editing follows the device, including portrait screens whose
-            # board area becomes wider after reserving the toolbar/palette.
-            for width, height in ((390, 844), (844, 390), (580, 600), (480, 820)):
-                resize_owned_window(child, width, height)
-                board = driver.find(key=200000, visible=True)[0]
-                aspect = 5 / 3 if width > height else 3 / 5
-                assert abs(board['width'] / board['height'] - aspect) < .01, ('editor paint orientation', width, height, board)
-            driver.press(label='Play', role='button')
-            driver.wait(label='Testing', role='text')
-            for width, height in ((390, 844), (844, 390), (480, 820)):
-                window = resize_owned_window(child, width, height)
-                board, player = board_and_player(200000)
-                aspect = 5 / 3 if width > height else 3 / 5
-                assert abs(board['width'] / board['height'] - aspect) < .01, ('editor play orientation', width, height, board)
-                swipe_in_visible_direction(board_key=200000)
-            # Escape returns from testing to the board, then to the start, then
-            # leaves the editor.
-            driver.key('escape')
-            driver.wait(key=300, role='button')
-            driver.key('escape')
-            driver.wait(key=110, role='button')
-            driver.key('escape')
-            driver.wait(label='Open', role='button')
-        classic_bytes = classic.read_bytes()
-        text = classic_bytes.decode()
-        header, marks = (6, 1000) if text.startswith(('C5', 'C6')) else (4, 175)
-        start = header + marks
-        text = text[:2] + f'{2:0{header - 2}x}' + '1' + '0' * (marks - 1) + text[start:]
-        text = text[:start + 28] + '01' + text[start + 30:]
-        classic.write_text(text)
-        with application(profile, 'replay-controls'):
-            driver.press(key=49224, role='button')
-            start_map_destination(driver, 1)
-            wait_gameplay(driver)
-            first_board = board_layout(driver)
-            deadline = time.monotonic() + 5
-            while campaign_progress(classic.read_bytes())[0][2][10:18] != '00000000':
-                assert time.monotonic() < deadline, 'completed-level replay did not restart'
-                time.sleep(.05)
-            driver.press(label='Back', role='button')
-            start_map_destination(driver, 2)
-            wait_gameplay(driver)
-            assert board_layout(driver) != first_board, 'The map opened level 1 again instead of level 2'
-        classic.write_bytes(classic_bytes)
-        with application(profile, 'restore'):
-            # Public releases hide Island, so Classic's Next reaches the Editor.
-            driver.press(label='Next', role='button')
-            driver.press(label='Open', role='button')
-            driver.wait(label='New level', role='text')
-            # Escape on the start returns to the editor's cover, which stays selected.
-            driver.key('escape')
-            driver.wait(label='Open', role='button')
-            driver.press(label='Previous', role='button')
-            answer_cover_question(driver)
-            driver.press(key=49222, role='button')
-            wait_level_one(driver, classic_levels)
-            resumed_board, resumed_player = board_and_player()
-            before = UiDriver.center(resume_player)
-            after = UiDriver.center(resumed_player)
-            before_cell = ((before[0] - resume_board['x']) / resume_board['width'],
-                           (before[1] - resume_board['y']) / resume_board['height'])
-            after_cell = ((after[0] - resumed_board['x']) / resumed_board['width'],
-                          (after[1] - resumed_board['y']) / resumed_board['height'])
-            assert abs(after_cell[0] - before_cell[0]) < .01 and abs(after_cell[1] - before_cell[1]) < .01, \
-                ('map Play resumed at a different position', before_cell, after_cell)
-            assert campaign_progress(classic.read_bytes()) == classic_saved
-            assert not account_progress.exists(), 'Restart published an unfinished board'
-    print('Standalone Shovey: portrait/landscape boards, swipe directions, the floating movement pad, rotation saves, covers and independent saves passed')
+            if not args.map_resume_only:
+                player.audio()
+                player.click(SETTINGS)
+                player.page('settings')
+                player.click('Not now')
+                player.saved('level-updates', b'off')
+                player.click('close-settings')
+                player.page('play')
+            player.move()
+            if not args.map_resume_only:
+                move_pointer(player, player.frame(), beside=True)
+                layouts = {}
+                for width, height, aspect in SIZES:
+                    save = checkpoint(player.record('local.campaign'))
+                    state = player.size(width, height)
+                    layouts[width] = geometry(state, aspect)
+                    assert checkpoint(player.record('local.campaign')) == save
+                    move_pointer(player, state)
+                choose_controls(player, 'Movement pad', b'on')
+                for width, height, aspect in SIZES:
+                    frame = player.size(width, height)
+                    grid, pad = geometry(frame, aspect), frame['pad']
+                    assert all(abs(grid[field] - layouts[width][field]) <= 1 for field in ('x', 'y', 'w', 'h'))
+                    assert pad['x'] < width / 3 and height * .7 < pad['y'] + pad['size'] <= height
+                    assert pad['x'] < grid['x'] + grid['w'] and pad['x'] + pad['size'] > grid['x']
+                    assert pad['y'] < grid['y'] + grid['h'] and pad['y'] + pad['size'] > grid['y']
+                    move_pointer(player, frame, pad=True)
+                choose_controls(player, 'Swipe and tap', b'off')
+                assert not player.page('play')['pad']
+                assert all(abs(player.frame()['grid'][field] - layouts[480][field]) <= 1 for field in ('x', 'y', 'w', 'h'))
+                return_to_title(player)
+                editor(player)
+                player.click('Level 1')
+                player.page('play')
+            saved = checkpoint(player.record('local.campaign'))
+            moved = player.frame()
+            player.assert_guest()
+            return_to_title(player)
+        with player.run():
+            resumed = select_map(player, 1)
+            assert (resumed['cell'], resumed['moves']) == (moved['cell'], moved['moves'])
+            assert checkpoint(player.record('local.campaign')) == saved
+            player.click(CONTROLS + 'restart.png')
+            restarted = player.wait(lambda frame: frame['moves'] == 0, 'Restart left moves in the board')
+            player.saved('local.campaign', restarted['campaign'].encode())
+            assert checkpoint(restarted['campaign'].encode()) != saved
+            player.assert_guest()
+            if not args.map_resume_only:
+                campaign_result(player)
+    print('Unpacked Linux player: Classic controls, viewport and save, map resume and Restart passed')
 
 
 if __name__ == '__main__':
