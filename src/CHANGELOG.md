@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Publish approved campaigns with the current native signed Mesh client.
+
 - Keep browser game data in verified bounded packages for Pages hosting.
 - Build the production Classic player and editor from the Lua entry using the
   current Ziran compiler and LÖVE implementation.
@@ -12,11 +14,6 @@
   the legacy compiler.
 
 - Explain optional Dew purchases and referral rewards in the F-Droid listing.
-
-- Author the player, game pages, overlays, shop and developer editor in TSX;
-  keep game rules, drawing and persistent state in native Ziran modules.
-- Rebuild Android from the locked mixed-source graph and track TSX imports
-  when regenerating native sources.
 
 - Show the completion coin reward inside the level-complete modal.
 - Steer with the physical WASD keys on every keyboard layout.

@@ -7,7 +7,9 @@ shovey = "main.lua"
 
 [dependencies]
 "ziran/love" = "latest"
+"ziran/embedded-app" = "latest"
 "ziran/math" = "latest"
+"ziran/mesh" = "latest"
 "ziran/i18n" = "latest"
 "ziran/color" = "latest"
 "ziran/mui" = "latest"
@@ -21,4 +23,8 @@ shovey = "main.lua"
 "ziran/storage" = "latest"
 "ziran/theme" = "latest"
 "ziran/time" = "latest"
+"ziran/process" = "latest"
 "waozi/entity" = "latest"
+
+[entries.android]
+alarms = "ziran/host/alarms/service.json"
