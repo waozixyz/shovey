@@ -129,7 +129,8 @@ local function countedWrite(key, text)
   if key == "live-campaign-1" and not writable then return false end
   return write(key, text)
 end
-local update = updates.new(shipped, read, countedWrite, service)
+local function flush() return true end
+local update = updates.new(shipped, read, countedWrite, service, flush)
 assert(not updates.pump(update, 0) and starts == 0)
 assert(updates.set(update, true) and records["level-updates"] == "on")
 assert(not updates.pump(update, 0) and starts == 1)
@@ -146,6 +147,6 @@ writable = true
 local accepted = updates.pump(update, 2006)
 assert(accepted and accepted.count == count + 1 and records["live-campaign-mark"] == live.mark(publication))
 assert(updates.set(update, false) and not updates.pump(update, 2010))
-local restarted = updates.new(shipped, read, countedWrite, service)
+local restarted = updates.new(shipped, read, countedWrite, service, flush)
 assert(restarted.campaign.count == count + 1 and not restarted.enabled and starts == 1 and polls == 1)
 print("Live campaign: publication and cache wire formats, prefix rules, verification budget, retired boards and wide progress passed")
