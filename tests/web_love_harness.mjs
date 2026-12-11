@@ -289,7 +289,8 @@ export async function withGame(
         }
         await delay(125);
       }
-      assert.fail(`Missing visible Entity control ${selector}`);
+      const visible = frame?.profileControls.map(({ id, name }) => id || name);
+      assert.fail(`Missing visible Entity control ${selector}; current controls ${JSON.stringify(visible)}`);
     };
     await test({
       origin,
@@ -312,6 +313,9 @@ export async function withGame(
       onEvent: (handler) => listeners.push(handler)
     });
     assert.deepEqual(failures, []);
+  } catch (error) {
+    if (failures.length) error.message += `; Chromium errors ${JSON.stringify(failures)}`;
+    throw error;
   } finally {
     socket?.close();
     if (browser.exitCode === null && browser.signalCode === null && browser.pid) {

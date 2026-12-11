@@ -1,151 +1,71 @@
-// Exercise the built browser host with real signed accounts and a local node.
-// CDP replaces transport only; the page and signed client keep their canonical
-// origins. Every other network destination is blocked in this private browser.
+// Use the current signed Entity client with the Mesh server's loopback fixture.
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { readFile, writeFile, mkdir, mkdtemp, rm, cp } from "node:fs/promises";
-import { createServer } from "node:http";
-import { resolve, join, extname, sep } from "node:path";
+import { spawn } from "node:child_process";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { driverSetup } from "./web_driver.mjs";
+import { fileURLToPath } from "node:url";
+import { publicAccount, withGame } from "./web_love_harness.mjs";
 
-const project = resolve(new URL("..", import.meta.url).pathname);
-const projects = resolve(project, "../../..");
-const output = join(project, "work/referral-host/web-ui");
-assert.equal(
-  spawnSync("git", ["check-ignore", "-q", output], { cwd: project }).status,
-  0
-);
-await mkdir(output, { recursive: true });
-const privateRoot = await mkdtemp(join(output, "run-"));
-const webRoot = resolve(process.env.WEB_TEST_ROOT || join(project, "build/web"));
-const preloadManifest = JSON.parse(
-  await readFile(join(webRoot, "preload-manifest.json"), "utf8")
-);
-assert(preloadManifest.some((file) => file.path === "/entity.zx"));
-assert(
-  preloadManifest.some((file) => file.path.startsWith("/assets/shovey/world-map/"))
-);
-let verifiedPreloads = false;
+const web = process.env.WEB_PLAYER_PROBE;
+assert(web, "Run sh tests/run_web_player_probe.sh referral_web_test");
+const mesh =
+  process.env.MESH_SERVER_ROOT ||
+  fileURLToPath(new URL("../../../../../mesh-server/", import.meta.url));
 const pageOrigin = "https://shovey.waozi.xyz";
 const nodeOrigin = "https://api.waozi.xyz";
-const environment = { ...process.env, YUE_DESKTOP_RECOVERY: "0" };
-for (const key of [
-  "DISPLAY",
-  "WAYLAND_DISPLAY",
-  "XAUTHORITY",
-  "DBUS_SESSION_BUS_ADDRESS",
-  "SESSION_MANAGER",
-  "GDK_DISPLAY",
-  "HTTP_PROXY",
-  "HTTPS_PROXY",
-  "ALL_PROXY",
-  "http_proxy",
-  "https_proxy"
-]) {
-  delete environment[key];
-}
-environment.NO_PROXY = "*";
-const fixture = spawn(
-  join(projects, "ziranlang/mesh/work/referral-fixture.test"),
-  ["-test.run", "^TestReferralBrowserFixture$", "-test.v", "-test.timeout=30m"],
+const work = await mkdtemp(join(tmpdir(), "shovey-referrals-"));
+const report = join(work, "mesh.json");
+const fixture = process.env.MESH_REFERRAL_FIXTURE;
+const child = spawn(
+  fixture || "make",
+  fixture
+    ? ["-test.run=^TestReferralBrowserFixture$", "-test.timeout=30m", "-test.v"]
+    : ["test", "TEST_FLAGS=-run ^TestReferralBrowserFixture$ -count=1 -v -timeout=30m"],
   {
-    cwd: join(projects, "ziranlang/mesh"),
+    cwd: mesh,
     env: {
-      ...environment,
-      MESH_REFERRAL_FIXTURE_REPORT: join(privateRoot, "fixture.json")
+      ...process.env,
+      GOMAXPROCS: "2",
+      CMAKE_BUILD_PARALLEL_LEVEL: "2",
+      MESH_REFERRAL_FIXTURE_REPORT: report
     },
-    stdio: ["ignore", "ignore", "pipe"]
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"]
   }
 );
-let fixtureErrors = "";
-fixture.stderr.on(
-  "data",
-  (bytes) => (fixtureErrors = (fixtureErrors + bytes).slice(-2000))
-);
-const browsers = new Set();
-const mime = {
-  ".js": "text/javascript",
-  ".wasm": "application/wasm",
-  ".html": "text/html",
-  ".json": "application/json",
-  ".webp": "image/webp",
-  ".png": "image/png",
-  ".css": "text/css",
-  ".svg": "image/svg+xml"
-};
-const server = createServer(async (request, response) => {
-  try {
-    const url = new URL(request.url, "http://localhost");
-    const path = resolve(
-      webRoot,
-      "." + decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname)
-    );
-    assert(path.startsWith(webRoot + sep));
-    const bytes = await readFile(path);
-    response.setHeader(
-      "Content-Type",
-      mime[extname(path)] || "application/octet-stream"
-    );
-    response.end(bytes);
-  } catch {
-    response.writeHead(404).end();
-  }
+let fixtureLog = "",
+  startupError;
+child.on("error", (error) => {
+  startupError = error;
 });
-await new Promise((done) => server.listen(0, "127.0.0.1", done));
-const staticOrigin = `http://127.0.0.1:${server.address().port}`;
+for (const output of [child.stdout, child.stderr])
+  output.on("data", (bytes) => {
+    fixtureLog = (fixtureLog + bytes).slice(-2500);
+  });
 
-async function until(predicate, label, timeout = 60000) {
-  const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    const value = await predicate();
-    if (value) {
-      return value;
-    }
-    await delay(80);
-  }
-  throw Error(label);
-}
-
-async function stop(child) {
-  if (child.exitCode !== null || child.signalCode !== null) {
-    return;
-  }
-  const exited = new Promise((done) => child.once("exit", done));
-  const signal = (value) => {
+async function waitFixture() {
+  for (const deadline = Date.now() + 300000; Date.now() < deadline;) {
+    if (startupError) throw startupError;
+    assert.equal(child.exitCode, null, "Mesh fixture stopped: " + fixtureLog);
     try {
-      if (child.spawnargs.includes("--headless")) {
-        process.kill(-child.pid, value);
-      } else {
-        child.kill(value);
-      }
+      return JSON.parse(await readFile(report, "utf8"));
     } catch (error) {
-      if (error.code !== "ESRCH") {
-        throw error;
-      }
+      if (error.code !== "ENOENT") throw error;
     }
-  };
-  signal("SIGTERM");
-  const timer = setTimeout(() => signal("SIGKILL"), 5000);
-  await exited;
-  clearTimeout(timer);
+    await delay(200);
+  }
+  assert.fail("Mesh fixture did not start: " + fixtureLog);
 }
 
 try {
-  const metadata = await until(async () => {
-    assert.equal(fixture.exitCode, null, "Fixture stopped: " + fixtureErrors);
-    try {
-      return JSON.parse(await readFile(join(privateRoot, "fixture.json"), "utf8"));
-    } catch {
-      return null;
-    }
-  }, "Fixture did not start");
+  const metadata = await waitFixture();
   assert(
     metadata.synthetic && metadata.real_mldsa && metadata.authority === nodeOrigin
   );
-  assert(metadata.url.startsWith("http://127.0.0.1:"));
-
-  async function control(path, body = {}) {
+  assert.match(metadata.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+  async function fixtureControl(path, body = {}) {
     const response = await fetch(metadata.url + "/fixture/" + path, {
       method: "POST",
       headers: {
@@ -154,559 +74,347 @@ try {
       },
       body: JSON.stringify(body)
     });
-    assert(response.ok, "Fixture control failed: " + path + " " + response.status);
+    assert(response.ok, `Fixture ${path} returned ${response.status}`);
     return response.json();
   }
 
-  async function application(name, action) {
-    const profile = join(privateRoot, name);
-    await mkdir(profile, { recursive: true });
-    // These belong to the stopped private browser, not the saved account.
-    // A copied profile needs fresh locks and its new debugging endpoint.
-    for (const file of [
-      "DevToolsActivePort",
-      "SingletonLock",
-      "SingletonCookie",
-      "SingletonSocket"
-    ]) {
-      await rm(join(profile, file), { force: true });
-    }
-    const browser = spawn(
-      process.env.CHROMIUM || "chromium",
-      [
-        "--headless",
-        "--no-sandbox",
-        "--disable-gpu",
-        "--disable-dev-shm-usage",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--remote-debugging-port=0",
-        "--user-data-dir=" + profile,
-        "about:blank"
-      ],
-      { detached: true, env: environment, stdio: ["ignore", "ignore", "pipe"] }
-    );
-    browsers.add(browser);
-    let errors = "";
-    let stage = "starting actual host";
-    let delayedAccepted,
-      claimPosts = 0;
-    browser.stderr.on("data", (bytes) => (errors = (errors + bytes).slice(-2000)));
-    let socket;
-    let debug;
-    try {
-      const port = await until(async () => {
-        assert.equal(browser.exitCode, null, "Private Chromium stopped: " + errors);
-        try {
-          return (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split(
-            "\n"
-          )[0];
-        } catch {
-          return null;
-        }
-      }, "Private Chromium did not start");
-      const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-      socket = new WebSocket(
-        pages.find((page) => page.type === "page").webSocketDebuggerUrl
-      );
-      await new Promise((done) =>
-        socket.addEventListener("open", done, { once: true })
-      );
-      let serial = 0;
-      const pending = new Map(),
-        transportErrors = [];
-      socket.addEventListener("message", (event) => {
-        const message = JSON.parse(event.data);
-        if (pending.has(message.id)) {
-          pending.get(message.id)(message);
-          pending.delete(message.id);
-        }
-        if (message.method === "Fetch.requestPaused") {
-          transport(message.params).catch((error) =>
-            transportErrors.push(String(error))
-          );
-        }
-      });
-      async function call(method, params = {}) {
-        const id = ++serial;
-        const answer = new Promise((done, reject) => {
-          pending.set(id, done);
-          setTimeout(() => {
-            if (pending.delete(id)) {
-              reject(Error("CDP request timed out: " + method + " while " + stage));
-            }
-          }, 90000).unref();
-        });
-        socket.send(JSON.stringify({ id, method, params }));
-        const result = await answer;
-        assert(!result.error, method + ": " + result.error?.message);
-        return result.result;
-      }
-      async function transport({ requestId, request }) {
-        const url = new URL(request.url);
-        let target;
-        if (url.origin === pageOrigin) {
-          target = staticOrigin + url.pathname + url.search;
-        } else if (url.origin === nodeOrigin) {
-          target = metadata.url + url.pathname + url.search;
-        } else {
-          await call("Fetch.failRequest", {
-            requestId,
-            errorReason: "BlockedByClient"
-          });
-          return;
-        }
-        try {
-          if (
-            url.origin === nodeOrigin &&
+  async function application(name, action, search = "") {
+    await withGame(
+      web,
+      async (browser) => {
+        const {
+          origin,
+          command,
+          evaluate,
+          until,
+          page,
+          gameButton,
+          profileNode,
+          profileButton,
+          inspect,
+          onEvent
+        } = browser;
+        const transport = [],
+          errors = [],
+          referralReplies = [];
+        let held,
+          claims = 0;
+        const hidden = new Set([
+          "content-length",
+          "content-encoding",
+          "transfer-encoding",
+          "connection"
+        ]);
+        async function forward({ request, requestId }) {
+          const url = new URL(request.url);
+          const api = url.origin === nodeOrigin;
+          if (!api && url.origin !== pageOrigin) {
+            await command("Fetch.failRequest", {
+              requestId,
+              errorReason: "BlockedByClient"
+            });
+            return;
+          }
+          const claim =
+            api &&
             url.pathname === "/api/v1/referrals/claim" &&
-            request.method === "POST"
-          ) {
-            claimPosts++;
-          }
-          const headers = { ...request.headers };
-          for (const key of Object.keys(headers)) {
-            if (
-              ["host", "connection", "content-length", "accept-encoding"].includes(
-                key.toLowerCase()
-              )
-            ) {
-              delete headers[key];
-            }
-          }
-          const response = await fetch(target, {
+            request.method === "POST";
+          if (claim) claims++;
+          const headers = Object.fromEntries(
+            Object.entries(request.headers).filter(
+              ([key]) =>
+                !["host", "connection", "content-length", "accept-encoding"].includes(
+                  key.toLowerCase()
+                )
+            )
+          );
+          const base = api ? metadata.url : origin;
+          const response = await fetch(new URL(url.pathname + url.search, base), {
             method: request.method,
             headers,
+            redirect: "manual",
             body: ["GET", "HEAD"].includes(request.method)
               ? undefined
               : request.postData
           });
-          const responseHeaders = [...response.headers].filter(
-            ([key]) =>
-              ![
-                "content-length",
-                "content-encoding",
-                "transfer-encoding",
-                "connection"
-              ].includes(key)
-          );
           const bytes = Buffer.from(await response.arrayBuffer());
-          const delayed =
-            delayedAccepted &&
-            !delayedAccepted.observed &&
-            url.origin === nodeOrigin &&
+          if (api && request.method !== "OPTIONS") {
+            const reply = { path: url.pathname, search: url.search, status: response.status };
+            if (url.pathname === "/api/v1/referrals/accepted" && response.status === 200)
+              reply.payload = JSON.parse(bytes.toString());
+            referralReplies.push(reply);
+          }
+          const pending =
+            held &&
+            !held.observed &&
             url.pathname === "/api/v1/referrals/accepted" &&
-            request.method === "GET"
-              ? delayedAccepted
-              : null;
-          if (delayed) {
-            assert.equal(
-              response.status,
-              200,
-              "Delayed response was not an authenticated accepted list"
-            );
+            request.method === "GET";
+          if (pending) {
+            assert.equal(response.status, 200);
             assert(
-              bytes.toString().includes(delayed.person),
-              "Delayed list did not belong to A"
+              bytes.toString().includes(held.person),
+              "Delayed acceptance list did not belong to A"
             );
-            delayed.observed = true;
-            await delayed.gate;
+            held.observed = true;
+            await held.gate;
           }
           try {
-            await call("Fetch.fulfillRequest", {
+            await command("Fetch.fulfillRequest", {
               requestId,
               responseCode: response.status,
-              responseHeaders: responseHeaders.map(([name, value]) => ({
-                name,
-                value
-              })),
+              responseHeaders: [...response.headers]
+                .filter(([key]) => !hidden.has(key))
+                .map(([name, value]) => ({ name, value })),
               body: bytes.toString("base64")
             });
           } catch (error) {
-            // Logout may already have cancelled A's browser request. Both the
-            // cancellation and a delivered late response must leave B clean.
             if (
-              !delayed ||
+              !pending ||
               !/Invalid InterceptionId|Invalid interception|Invalid requestId/i.test(
                 String(error)
               )
-            ) {
+            )
               throw error;
-            }
-            delayed.cancelled = true;
           } finally {
-            if (delayed) {
-              delayed.completed = true;
-            }
+            if (pending) held.completed = true;
           }
-        } catch (error) {
-          await call("Fetch.failRequest", { requestId, errorReason: "Failed" });
-          throw error;
         }
-      }
-      async function evaluate(expression, awaitPromise = false) {
-        const result = await call("Runtime.evaluate", {
-          expression,
-          returnByValue: true,
-          awaitPromise
+        onEvent(({ method, params }) => {
+          if (method === "Fetch.requestPaused")
+            transport.push(forward(params).catch((error) => errors.push(error)));
         });
-        assert(!result.exceptionDetails, "Browser evaluation failed");
-        return result.result.value;
-      }
-      await call("Runtime.enable");
-      await call("Page.enable");
-      await call("Page.addScriptToEvaluateOnNewDocument", { source: driverSetup });
-      await call("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-      await call("Emulation.setDeviceMetricsOverride", {
-        width: 900,
-        height: 1500,
-        deviceScaleFactor: 1,
-        mobile: false
-      });
-      console.log(name + ": loading the actual browser host");
-      await call("Page.navigate", { url: pageOrigin + "/" });
-      await until(
-        () => evaluate("Boolean(globalThis.Module?.profileReady && Module.FS)"),
-        "Actual Profile provider not ready"
-      );
-      if (!verifiedPreloads) {
-        const failures = await evaluate(
-          `(async () => {
-          const failures = [];
-          for (const file of ${JSON.stringify(preloadManifest)}) {
-            try {
-              const bytes = Module.FS.readFile(file.path);
-              const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
-                .map(value => value.toString(16).padStart(2, '0')).join('');
-              if (bytes.length !== file.bytes || hash !== file.sha256) failures.push(file.path);
-            } catch { failures.push(file.path); }
+        await command("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+        await command("Page.navigate", { url: pageOrigin + "/" + search });
+        const find = (id) => until(() => profileNode(id), `Missing ${id}`);
+        const nameLike = (text) => profileNode((node) => node.name.includes(text));
+        const referrals = async () => {
+          if (inspect()?.page !== "profile") {
+            await page("title");
+            await gameButton("profile");
+            await page("profile");
           }
-          return failures;
-        })()`,
-          true
-        );
-        assert.deepEqual(
-          failures,
-          [],
-          "Preloaded resources differ from the original build inputs"
-        );
-        verifiedPreloads = true;
-        console.log(
-          "Actual browser verified every preload: " +
-            preloadManifest.length +
-            " original resources"
-        );
-      }
-      stage = "driving " + name + " signup and referrals";
-      console.log(name + ": actual host ready");
-      let driverSerial = 0;
-      async function send(verb, fields = {}) {
-        const escape = (value) =>
-          String(value)
-            .replaceAll("\\", "\\\\")
-            .replaceAll("\t", "\\t")
-            .replaceAll("\n", "\\n");
-        const text =
-          [
-            ++driverSerial,
-            verb,
-            ...Object.entries(fields).map(([key, value]) => key + "=" + escape(value))
-          ].join("\t") + "\n";
-        await evaluate(
-          `(() => { const fs=Module.FS; if(fs.analyzePath('/tmp/test-driver/reply').exists)fs.unlink('/tmp/test-driver/reply'); fs.writeFile('/tmp/test-driver/command',${JSON.stringify(text)}); })()`
-        );
-        await until(
-          () => evaluate("Module.FS.analyzePath('/tmp/test-driver/reply').exists"),
-          "No committed UI driver reply"
-        );
-        const reply = JSON.parse(
-          await evaluate(
-            "Module.FS.readFile('/tmp/test-driver/reply',{encoding:'utf8'})"
-          )
-        );
-        assert(reply.ok, "UI command failed: " + verb);
-        return reply;
-      }
-      const tree = async () => (await send("tree")).nodes;
-      debug = async () => ({ stage, nodes: await tree(), transportErrors });
-      const key = async (value) => (await tree()).find((node) => node.key === value);
-      async function press(selector) {
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const nodes = await tree();
-          const found = nodes.find(
-            (node) =>
-              node.visible &&
-              Object.entries(selector).every(([name, value]) =>
-                name === "role"
-                  ? node.role === value || node.kind === value
-                  : node[name] === value
-              )
+          if (!nameLike("Who accepted") && !profileNode("entity-referrals-signin"))
+            await profileButton("entity-referrals-tab");
+        };
+        const create = async () => {
+          await referrals();
+          const signin = await find("entity-referrals-signin");
+          await profileButton("entity-referrals-signin");
+          await find("entity-create-account").catch((error) => {
+            error.message += `; clicked ${JSON.stringify(signin)} in ${JSON.stringify(inspect()?.profileFrame)}; controls ${JSON.stringify(inspect()?.profileControls)}`;
+            throw error;
+          });
+          await profileButton("entity-create-account");
+          await profileButton("entity-account-confirm-action");
+          const owner = await until(
+            () => evaluate(publicAccount),
+            "Actual signed account did not commit"
           );
-          // Preserve the selector: arbitrary u64 keys lose precision in JS.
-          if (found) {
-            await send("press", { ...selector, visible: 1 });
-            return;
+          await find("entity-referrals-own-code");
+          return owner;
+        };
+        const confirm = async (code) => {
+          if (code) {
+            await find("entity-referrals-invitation");
+            await profileButton("entity-referrals-invitation");
+            await command("Input.insertText", { text: code });
           }
-          await send("pointer", { x: 450, y: 600, wheel: -6 });
-        }
-        throw Error("Missing visible UI control: " + JSON.stringify(selector));
-      }
-      async function referrals() {
-        if (!(await evaluate("Boolean(Module.profileVisible)"))) {
-          await press({ key: 20400 });
+          await find("entity-referrals-review");
+          await profileButton("entity-referrals-review");
+          assert(
+            !profileNode("entity-referrals-gift"),
+            "Review accepted without confirmation"
+          );
+          assert(
+            profileNode("entity-referrals-accept"),
+            "Review never reached confirmation"
+          );
+          const before = claims;
           await until(
-            () => evaluate("Boolean(Module.profileVisible)"),
-            "Profile did not open"
+            () => profileNode("entity-referrals-accept")?.disabled === false,
+            "Claim never became available"
           );
-        }
-        if (!(await key(78003))) {
-          await press({ key: 78030 });
-        }
-        await until(() => key(78003), "Referrals did not open");
-      }
-      async function create() {
-        await referrals();
-        await press({ key: 78005 });
-        await press({ key: 820 });
-        const account = await until(
-          async () =>
-            evaluate(
-              `(() => { const p='/kryon-apps/profile/account.key'; if(!Module.FS.analyzePath(p).exists)return ''; const text=Module.FS.readFile(p,{encoding:'utf8'}); return text.match(/^public_id=([0-9a-f]{64})$/m)?.[1]||''; })()`
-            ),
-          "Current provider did not save its public account ID"
-        );
-        await until(async () => {
-          if (await key(78003)) {
-            return true;
-          }
-          const nodes = await tree();
-          if (nodes.some((node) => node.key === 78030 && node.visible)) {
-            await press({ key: 78030 });
-          } else if (nodes.some((node) => node.label === "Not now" && node.visible)) {
-            await press({ label: "Not now" });
-          } else if (nodes.some((node) => node.label === "Back" && node.visible)) {
-            await press({ label: "Back" });
-          } else if (nodes.some((node) => node.key === 49001 && node.visible)) {
-            await press({ key: 49001 });
-          }
-          return false;
-        }, "Signup did not return to referral review");
-        await until(
-          () => key(78010),
-          "Signed referral summary did not confirm current account"
-        );
-        return account;
-      }
-      async function logout() {
-        if (await key(78003)) {
-          await press({ key: (await key(78002)) ? 78002 : 49001 });
-        }
-        await press({ key: 830 });
-        await until(
-          async () => (await key(8808)) || (await key(820)),
-          "Sign-out did not reach its confirmation"
-        );
-        if (await key(8808)) {
-          await press({ key: 8808 });
-        }
-        await until(() => key(820), "Actual account provider did not sign out");
-        assert(!(await key(78006)), "A receipt survived logout");
-        assert(
-          !(await tree()).some((node) => node.key >= 78100 && node.key < 78400),
-          "A list survived logout"
-        );
-      }
-      function delayAccepted(person) {
-        assert(!delayedAccepted, "A delayed response was already armed");
-        let resume;
-        delayedAccepted = {
-          person,
-          observed: false,
-          completed: false,
-          gate: new Promise((done) => (resume = done)),
-          resume
+          await profileButton("entity-referrals-accept");
+          const gift = await find("entity-referrals-gift");
+          assert.match(gift.name, /\b20\b/);
+          assert.equal(claims, before + 1);
+          assert(!profileNode("entity-referrals-review"));
         };
-        return {
-          seen: () =>
-            until(
-              () => delayedAccepted.observed,
-              "A did not start an authenticated list refresh"
-            ),
-          release: async () => {
-            delayedAccepted.resume();
-            await until(
-              () => delayedAccepted.completed,
-              "Delayed A response did not complete"
-            );
-          }
+        const logout = async () => {
+          await profileButton(
+            (node) => node.name === "Profile" && node.role === "button"
+          );
+          await profileButton("entity-sign-out");
+          await profileButton("entity-account-confirm-action");
+          await until(
+            async () => (await evaluate(publicAccount)) === "",
+            "Sign-out did not remove the saved account"
+          );
+          await find("entity-create-account");
+          assert(!profileNode("entity-referrals-gift"));
         };
-      }
-      await action({
-        create,
-        referrals,
-        press,
-        key,
-        tree,
-        send,
-        logout,
-        delayAccepted,
-        claims: () => claimPosts
-      });
-      assert(
-        await evaluate(
-          `(async () => {
-        if (Module.__inbeFlushStorageSync) return await Module.__inbeFlushStorageSync(true);
-        return await new Promise(done => Module.FS.syncfs(false,error => done(!error)));
-      })()`,
-          true
-        ),
-        "The actual browser store did not persist its account"
-      );
-      assert.deepEqual(transportErrors, [], "Local test transport failed");
-    } catch (error) {
-      if (debug) {
+        const delayAccepted = (person) => {
+          assert(!held);
+          let release;
+          const gate = new Promise((resolve) => {
+            release = resolve;
+          });
+          held = { gate, release, person, observed: false, completed: false };
+          return {
+            seen: () =>
+              until(() => held.observed, "A did not request an accepted list"),
+            release: async () => {
+              release();
+              await until(() => held.completed, "A’s delayed response did not finish");
+            }
+          };
+        };
         try {
-          await writeFile(
-            join(output, name + "-failure.json"),
-            JSON.stringify(await debug(), null, 2)
+          await action({
+            ...browser,
+            referrals,
+            create,
+            confirm,
+            logout,
+            delayAccepted,
+            find,
+            nameLike,
+            claims: () => claims
+          });
+          assert.deepEqual(
+            browser.missing,
+            [],
+            "The package did not deliver all requested resources"
           );
-        } catch {}
-      }
-      throw error;
-    } finally {
-      delayedAccepted?.resume();
-      socket?.close();
-      await stop(browser);
-      browsers.delete(browser);
-    }
+        } catch (error) {
+          const controls = inspect()?.profileControls?.map(({ id, name, value, disabled }) => ({ id, name, value, disabled }));
+          throw new Error(`${error.message}; referral replies ${JSON.stringify(referralReplies)}; controls ${JSON.stringify(controls)}`, { cause: error });
+        } finally {
+          held?.release();
+          await Promise.all(transport);
+        }
+        assert.deepEqual(errors, [], "Browser fixture transport failed");
+      },
+      { width: 900, height: 1200, profileDirectory: join(work, name) }
+    );
   }
 
-  let inviter, friend, invitation;
-  await application("inviter", async (driver) => {
-    inviter = await driver.create();
-    invitation = (await control("seed", { account_id: inviter, count: 1 })).code;
-  });
-  await application("friend", async (driver) => {
-    friend = await driver.create();
-    assert.notEqual(friend, inviter);
-    await driver.press({ key: 107 });
-    await driver.send("type", { text: invitation });
-    await driver.press({ key: 78024 });
-    assert(!(await driver.key(78006)), "Review accepted without confirmation");
-    await driver.press({ key: 78022 });
-    const gift = await until(
-      () => driver.key(78006),
-      "No immediate no-purchase welcome confirmation"
-    );
-    assert(
-      /\b20\b/.test(gift.label || ""),
-      "The immediate welcome confirmation did not show 20 Dew"
-    );
-    assert(!(await driver.key(78024)), "Successful claim still offered");
-  });
-  await cp(join(privateRoot, "friend"), join(privateRoot, "friend-device"), {
-    recursive: true
+  let inviter, invitation, friend, upstreamCode;
+  await application(
+    "inviter",
+    async (driver) => {
+      const title = await driver.page("title");
+      assert(
+        title.preloads > 0,
+        "The running player did not verify its preloaded asset bytes"
+      );
+      inviter = await driver.create();
+      invitation = (await fixtureControl("seed", { account_id: inviter, count: 1 }))
+        .code;
+    },
+    "?test-preloads"
+  );
+  await application(
+    "friend",
+    async (driver) => {
+      await driver.page("profile");
+      await driver.until(
+        () => driver.nameLike(`Pending invitation ${invitation}`),
+        "Direct invitation link was not handed off"
+      );
+      friend = await driver.create();
+      assert.notEqual(friend, inviter);
+      assert.equal(driver.claims(), 0, "Opening an invite or signing up sent a claim");
+      await driver.confirm();
+    },
+    "?ref=" + encodeURIComponent(invitation)
+  );
+  await cp(join(work, "friend"), join(work, "friend-device"), {
+    recursive: true,
+    filter: (path) => !["SingletonCookie", "SingletonLock", "SingletonSocket"].includes(basename(path))
   });
   await application("friend-device", async (driver) => {
     await driver.referrals();
-    await until(
-      () => driver.key(78018),
-      "Global referrer missing from another private browser"
-    );
+    assert.equal(await driver.evaluate(publicAccount), friend);
+    await driver.find("entity-referrals-bound");
     assert(
-      !(await driver.key(78024)),
-      "Another private browser offered a duplicate claim"
+      !driver.profileNode("entity-referrals-review"),
+      "The second browser offered a duplicate claim"
     );
   });
   await application("inviter", async (driver) => {
     await driver.referrals();
-    const person = await until(
-      async () => (await driver.tree()).find((node) => node.label?.includes(friend)),
-      "Accepted nonpurchaser absent from inviter list"
-    );
-    const date = await driver.key(person.key + 1);
-    assert(/\d{4}-\d{2}-\d{2}/.test(date?.label || ""), "Acceptance date missing");
+    const person = await driver.find("entity-referrals-accepted-" + friend);
+    assert.equal(person.name, friend);
+    const acceptedAt = await driver.find("entity-referrals-accepted-date-" + friend);
+    assert.match(acceptedAt.name, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   });
-  let upstreamCode;
   await application("upstream", async (driver) => {
     await driver.create();
-    upstreamCode = (await driver.key(78010)).label;
+    upstreamCode = (await driver.find("entity-referrals-own-code")).name;
     assert(upstreamCode && upstreamCode !== invitation);
   });
   await application("inviter", async (driver) => {
     await driver.referrals();
-    await until(
-      async () => (await driver.tree()).some((node) => node.label?.includes(friend)),
-      "A lost its accepted friend before the boundary test"
+    await driver.until(
+      () => driver.nameLike(friend),
+      "A lost its accepted friend before the account switch"
     );
-    await driver.press({ key: 107 });
-    await driver.send("type", { text: upstreamCode });
-    await driver.press({ key: 78024 });
-    assert(await driver.key(78022), "A never entered explicit confirmation");
-    await driver.press({ key: 78022 });
-    await until(() => driver.key(78006), "A never received its signed welcome receipt");
-    const claimsBeforeSwitch = driver.claims();
-    const delayed = driver.delayAccepted(friend);
-    await driver.press({ key: 78009 });
-    await delayed.seen();
+    await driver.confirm(upstreamCode);
+    const claims = driver.claims();
+    await driver.until(
+      () => driver.profileNode("entity-referrals-refresh")?.disabled === false,
+      "Refresh stayed busy after the claim"
+    );
+    const pending = driver.delayAccepted(friend);
+    await driver.profileButton("entity-referrals-refresh");
+    await pending.seen();
     await driver.logout();
-    const accountB = await driver.create();
-    assert.notEqual(accountB, inviter, "UI signup did not switch A to a new account B");
-    const codeB = (await driver.key(78010)).label;
-    assert.notEqual(codeB, invitation, "B displayed A’s invite code");
-    const assertB = async () => {
-      const nodes = await driver.tree();
+    const replacement = await driver.create();
+    assert.notEqual(replacement, inviter);
+    assert.notEqual((await driver.find("entity-referrals-own-code")).name, invitation);
+    const assertScope = () => {
+      for (const id of ["gift", "bound", "review", "accept"])
+        assert(!driver.profileNode("entity-referrals-" + id));
+      assert(!driver.nameLike(friend), "A’s accepted list appeared under B");
       assert(
-        !nodes.some((node) => [78006, 78018, 78020, 78021, 78022].includes(node.key)),
-        "A receipt, referrer or prior confirmation appeared under B"
-      );
-      assert(
-        !nodes.some((node) => node.label?.includes(friend)),
-        "A’s accepted list appeared under B"
-      );
-      assert(
-        !nodes.some((node) => node.key === 107 && node.value?.includes(upstreamCode)),
-        "A’s accepted code was replayed into B’s input"
+        !driver.profileNode("entity-referrals-invitation")?.value.includes(upstreamCode)
       );
       assert.equal(
         driver.claims(),
-        claimsBeforeSwitch,
-        "Prior code acceptance was replayed after logout/account switch"
+        claims,
+        "A’s confirmation repeated after account switch"
       );
     };
-    await assertB();
-    await delayed.release();
+    assertScope();
+    await pending.release();
     for (let frame = 0; frame < 20; frame++) {
-      await assertB();
+      assertScope();
       await delay(100);
     }
-    await until(() => driver.key(78026), "B did not show its own empty accepted list");
+    await driver.until(
+      () => driver.nameLike("No accepted invitations yet."),
+      "B’s own empty list did not load"
+    );
   });
-  await control("stop");
-  await writeFile(
-    join(output, "result.json"),
-    JSON.stringify({
-      app: "shovey",
-      canonical_origins: true,
-      real_signed_provider: true,
-      no_purchase_welcome: true,
-      accepted_nonpurchaser_date: true,
-      explicit_confirmation: true,
-      second_browser_binding: true,
-      logout: true,
-      delayed_owner_switch: true,
-      no_confirmation_or_claim_replay: true,
-      preloaded_resources_verified: preloadManifest.length
-    }) + "\n"
-  );
+  await fixtureControl("stop");
   console.log(
-    "Shovey actual browser: signed signup, explicit no-purchase gift, accepted friend/date persistent global binding, logout and delayed-response A→B isolation passed"
+    "Current Chromium Shovey: signed signup, explicit 20 Dew, accepted friend and date, cross-browser binding, logout and delayed account scope passed"
   );
 } finally {
-  for (const browser of browsers) {
-    await stop(browser);
+  if (child.exitCode === null && child.signalCode === null && child.pid) {
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    const stop = (signal) => {
+      try {
+        process.kill(-child.pid, signal);
+      } catch (error) {
+        if (error.code !== "ESRCH") throw error;
+      }
+    };
+    stop("SIGTERM");
+    const timer = setTimeout(() => stop("SIGKILL"), 2000);
+    await exited;
+    clearTimeout(timer);
   }
-  await stop(fixture);
-  await new Promise((done) => server.close(done));
-  await rm(privateRoot, { recursive: true, force: true });
+  await rm(work, { recursive: true, force: true });
 }
