@@ -1,7 +1,43 @@
 local rules = require("../puzzle/rules")
 local estimate = {}
+local floorAllows = rules.ShoveyFloorAllows
 local cellCount, width = rules.SHOVEY_CELLS, rules.SHOVEY_WIDTH
 local far, goalCost = 1000, 32
+
+-- Immutable piece classifications come from the production rules.
+local kindDrop = {}
+local kindSolidDecor = {}
+local kindShooter = {}
+local kindHome = {}
+local kindPitColor = {}
+local kindBallColor = {}
+local kindColorGoal = {}
+local kindColorBlock = {}
+local kindClosedDoor = {}
+local kindGateColor = {}
+local kindMossColor = {}
+local kindCrate = {}
+local kindBallForColor = {}
+local kindLever = {}
+local kindPaintColor = {}
+for kind = 0, 255 do
+  kindDrop[kind] = rules.ShoveyDrop(kind)
+  kindSolidDecor[kind] = rules.ShoveySolidDecor(kind)
+  kindShooter[kind] = rules.ShoveyShooter(kind)
+  kindHome[kind] = rules.ShoveyHome(kind)
+  kindPitColor[kind] = rules.ShoveyPitColor(kind)
+  kindBallColor[kind] = rules.ShoveyBallColor(kind)
+  kindColorGoal[kind] = rules.ShoveyColorGoal(kind)
+  kindColorBlock[kind] = rules.ShoveyColorBlock(kind)
+  kindClosedDoor[kind] = rules.ShoveyClosedDoor(kind)
+  kindGateColor[kind] = rules.ShoveyGateColor(kind)
+  kindMossColor[kind] = rules.ShoveyMossColor(kind)
+  kindCrate[kind] = rules.ShoveyCrate(kind)
+  kindBallForColor[kind] = rules.ShoveyBallForColor(kind)
+  kindLever[kind] = rules.ShoveyLever(kind)
+  kindPaintColor[kind] = rules.ShoveyPaintColor(kind)
+end
+
 
 local function distance(first, second)
   return math.abs(first % width - second % width) +
@@ -18,22 +54,22 @@ end
 
 local function lasting(ground, piece, shut, bridges)
   if ground == 64 and bridges then return false end
-  if ground == 12 or ground == 23 or rules.ShoveyDrop(ground) or
-    rules.ShoveySolidDecor(ground) or rules.ShoveyShooter(ground) then return true end
+  if ground == 12 or ground == 23 or kindDrop[ground] or
+    kindSolidDecor[ground] or kindShooter[ground] then return true end
   if ground == 14 then return shut end
   if piece == 10 then return false end
-  if rules.ShoveyHome(ground) or ground == 8 or ground == 11 or ground == 27 then return true end
-  local pit = rules.ShoveyPitColor(ground)
-  if pit > 0 then return rules.ShoveyBallColor(piece) ~= pit end
-  return rules.ShoveyColorGoal(ground) and not rules.ShoveyColorBlock(piece)
+  if kindHome[ground] or ground == 8 or ground == 11 or ground == 27 then return true end
+  local pit = kindPitColor[ground]
+  if pit > 0 then return kindBallColor[piece] ~= pit end
+  return kindColorGoal[ground] and not kindColorBlock[piece]
 end
 
 local function eventuallyAllows(game, at, piece)
   if at < 0 then return false end
   local kind = game.ground[at]
-  return rules.ShoveyFloorAllows(game, at, piece) or rules.ShoveyClosedDoor(kind) or
-    rules.ShoveyGateColor(kind) >= 0 or rules.ShoveyMossColor(kind) >= 0 or
-    kind == 21 or kind == 56 or kind == 25 or kind == 26 or kind == 33 or kind == 34 or kind == 35
+  return kindClosedDoor[kind] or kindGateColor[kind] >= 0 or kindMossColor[kind] >= 0 or
+    kind == 21 or kind == 56 or kind == 25 or kind == 26 or kind == 33 or kind == 34 or kind == 35 or
+    floorAllows(game, at, piece)
 end
 
 -- Pull backwards from the goals to count pushes. The dynamic field gives
@@ -60,7 +96,7 @@ local function pushField(game, piece, sources, starts, shut, bridges, spare)
         local cost = costs[at] + 1
         local passable
         if starts then
-          local allows = spare and eventuallyAllows or rules.ShoveyFloorAllows
+          local allows = spare and eventuallyAllows or floorAllows
           passable = allows(game, from, piece) and allows(game, behind, 10)
           if game.objects[from] ~= 0 and game.objects[from] ~= piece then cost = cost + 3 end
           if game.objects[behind] ~= 0 then cost = cost + 3 end
@@ -114,7 +150,7 @@ function estimate.prepare(root)
     end
     if ground == 13 then switches[#switches + 1] = at end
     if ground == 14 then doors = true end
-    if rules.ShoveyCrate(root.objects[at]) then crateCount = crateCount + 1 end
+    if kindCrate[root.objects[at]] then crateCount = crateCount + 1 end
   end
   local bridges = crateCount > 0
   terrain.spare = crateCount > plateCount
@@ -130,11 +166,11 @@ function estimate.prepare(root)
       local sources = {}
       for at = 0, cellCount - 1 do
         local ground = root.ground[at]
-        if rules.ShoveyPitColor(ground) == color or rules.ShoveyPaintColor(ground) > 0 then
+        if kindPitColor[ground] == color or kindPaintColor[ground] > 0 then
           sources[#sources + 1] = at
         end
       end
-      terrain.ball[color] = pushField(root, rules.ShoveyBallForColor(color), sources, nil, false, bridges)
+      terrain.ball[color] = pushField(root, kindBallForColor[color], sources, nil, false, bridges)
     end
   end
   return terrain
@@ -151,9 +187,9 @@ local function ballCost(game, terrain, balls, holes, painters, goals, shut, door
       end
       for _, at in ipairs(painters) do
         sources[#sources + 1] = at
-        starts[#starts + 1] = 1 + nearest(at, holes[rules.ShoveyPaintColor(game.ground[at])])
+        starts[#starts + 1] = 1 + nearest(at, holes[kindPaintColor[game.ground[at]]])
       end
-      local field = pushField(game, rules.ShoveyBallForColor(color), sources, starts, nil, nil, terrain.spare)
+      local field = pushField(game, kindBallForColor[color], sources, starts, nil, nil, terrain.spare)
       for _, at in ipairs(balls[color]) do
         local pushes = field[at]
         if not pushes and terrain.doors then
@@ -242,7 +278,7 @@ local function targetCost(game, targets, ammunition, goals)
       for side = 0, 3 do
         local at = rules.ShoveyNeighbor(target, side)
         while at >= 0 and not rules.ShoveyShotStops(game, at) do
-          if not stands[at] and game.objects[at] == 0 and rules.ShoveyFloorAllows(game, at, 10) then
+          if not stands[at] and game.objects[at] == 0 and floorAllows(game, at, 10) then
             stands[at] = true
             ammunition[#ammunition + 1] = at
           end
@@ -268,7 +304,7 @@ local function walkField(game, blockage)
       if eventuallyAllows(game, to, 10) then
         local cost = costs[at] + 1
         if game.objects[to] ~= 0 and game.objects[to] ~= 40 then cost = cost + blockage end
-        if not rules.ShoveyFloorAllows(game, to, 10) then cost = cost + blockage end
+        if not floorAllows(game, to, 10) then cost = cost + blockage end
         if cost < (costs[to] or far) then
           costs[to] = cost
           previous[to] = at
@@ -293,23 +329,26 @@ local function walkNearest(game, goals)
   return best < far and best or 100
 end
 
-local function markWalk(focus, previous, at)
-  while at do
+local function markWalk(focus, walkingCosts, previous, at)
+  if not at or not walkingCosts[at] then return end
+  for _ = 1, cellCount do
     focus[at] = true
     at = previous[at]
+    if not at then return end
   end
 end
 
 local function markPushes(game, focus, walkingCosts, previous, piece, at, sources, starts)
+  if #sources == 0 then return end
   local costs = pushField(game, piece, sources, starts, nil, nil, true)
-  while costs[at] do
-    for _, target in ipairs(sources) do if target == at then return end end
+  for _ = 1, cellCount do
     focus[at] = true
+    for _, target in ipairs(sources) do if target == at then return end end
     local best, support, bestCost, access = nil, nil, far, far
     for direction = 0, 3 do
       local to = rules.ShoveyNeighbor(at, direction)
       local behind = rules.ShoveyNeighbor(at, (direction + 2) % 4)
-      if (costs[to] or far) < costs[at] and eventuallyAllows(game, to, piece) and
+      if (costs[to] or far) < (costs[at] or far) and eventuallyAllows(game, to, piece) and
         eventuallyAllows(game, behind, 10) then
         local pushes = costs[to] + 1
         if game.objects[at] ~= 0 and game.objects[at] ~= piece then pushes = pushes + 3 end
@@ -320,8 +359,9 @@ local function markPushes(game, focus, walkingCosts, previous, piece, at, source
         end
       end
     end
-    if not best then markWalk(focus, previous, at); return end
-    markWalk(focus, previous, support)
+    if not best then markWalk(focus, walkingCosts, previous, at); return end
+    markWalk(focus, walkingCosts, previous, support)
+    focus[support] = true
     at = best
   end
 end
@@ -337,34 +377,34 @@ function estimate.focus(game, terrain)
   local remaining = rules.ShoveyRemaining(game)
   for at = 0, cellCount - 1 do
     local ground, object = game.ground[at], game.objects[at]
-    if ground == 21 or ground == 56 or object == 19 or object == 40 or rules.ShoveyLever(ground) or
-      (remaining == 0 and rules.ShoveyHome(ground)) then markWalk(focus, previous, at) end
-    if rules.ShoveyCrate(object) then crates[#crates + 1] = at end
-    if ground == 18 and not rules.ShoveyCrate(object) then plates[#plates + 1] = at end
+    if ground == 21 or ground == 56 or object == 19 or object == 40 or kindLever[ground] or
+      (remaining == 0 and kindHome[ground]) then markWalk(focus, walkingCosts, previous, at) end
+    if kindCrate[object] then crates[#crates + 1] = at end
+    if ground == 18 and not kindCrate[object] then plates[#plates + 1] = at end
     if ground == 13 and object == 0 then switches[#switches + 1] = at end
     if object == 28 then targets[#targets + 1] = at end
     if ground == 26 and bit.band(game.powers, rules.SHOVEY_AMMO) == 0 then ammunition[#ammunition + 1] = at end
-    if rules.ShoveyColorGoal(ground) then ringRests[#ringRests + 1] = at end
-    if rules.ShoveyPaintColor(ground) > 0 then painters[#painters + 1] = at end
-    local pit = rules.ShoveyPitColor(ground)
+    if kindColorGoal[ground] then ringRests[#ringRests + 1] = at end
+    if kindPaintColor[ground] > 0 then painters[#painters + 1] = at end
+    local pit = kindPitColor[ground]
     if pit > 0 then holes[pit][#holes[pit] + 1] = at end
   end
   for at = 0, cellCount - 1 do
     local object = game.objects[at]
-    local color = rules.ShoveyBallColor(object)
+    local color = kindBallColor[object]
     if color > 0 then
-      local sources, starts = {}, {}
-      for _, pit in ipairs(holes[color]) do sources[#sources + 1], starts[#starts + 1] = pit, 0 end
-      for _, paint in ipairs(painters) do sources[#sources + 1], starts[#starts + 1] = paint, goalCost end
-      markPushes(game, focus, walkingCosts, previous, object, at, sources, starts)
-    elseif rules.ShoveyColorBlock(object) then
+      -- Match the original ordered search: a ball is itself in focus;
+      -- clearing spare crates along its estimated route keeps the full cost.
+      -- Its push distance already contributes to the objective score.
+      focus[at] = true
+    elseif kindColorBlock[object] then
       markPushes(game, focus, walkingCosts, previous, object, at, ringRests, {})
     end
   end
   if #targets > 0 then
     local stands = {}
     targetCost(game, targets, ammunition, stands)
-    for _, at in ipairs(stands) do markWalk(focus, previous, at) end
+    for _, at in ipairs(stands) do markWalk(focus, walkingCosts, previous, at) end
   end
   for _, destinations in ipairs({ plates, switches }) do
     if #destinations > 0 then
@@ -388,18 +428,18 @@ function estimate.score(game, terrain)
   for at = 0, cellCount - 1 do
     local ground, object = game.ground[at], game.objects[at]
     if ground ~= 0 or object ~= 0 then
-      local ball, pit = rules.ShoveyBallColor(object), rules.ShoveyPitColor(ground)
+      local ball, pit = kindBallColor[object], kindPitColor[ground]
       if ball > 0 then balls[ball][#balls[ball] + 1] = at; ballCount = ballCount + 1 end
       if pit > 0 then holes[pit][#holes[pit] + 1] = at end
-      if rules.ShoveyPaintColor(ground) > 0 then painters[#painters + 1] = at end
-      if rules.ShoveyCrate(object) then
+      if kindPaintColor[ground] > 0 then painters[#painters + 1] = at end
+      if kindCrate[object] then
         if ground ~= 18 then crates[#crates + 1] = at end
       elseif terrain.plate[at] and ground == 18 then
         plates[#plates + 1] = at
       end
-      if rules.ShoveyColorBlock(object) and not rules.ShoveyColorGoal(ground) then rings[#rings + 1] = at end
-      if rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object) then rests[#rests + 1] = at end
-      if rules.ShoveyHome(ground) then homes[#homes + 1] = at end
+      if kindColorBlock[object] and not kindColorGoal[ground] then rings[#rings + 1] = at end
+      if kindColorGoal[ground] and not rules.ShoveyGoalDone(ground, object) then rests[#rests + 1] = at end
+      if kindHome[ground] then homes[#homes + 1] = at end
       if object == 19 then stars[#stars + 1] = at end
       if object == 28 then targets[#targets + 1] = at end
       if ground == 26 and bit.band(game.powers, rules.SHOVEY_AMMO) == 0 then ammunition[#ammunition + 1] = at end
@@ -428,6 +468,31 @@ function estimate.score(game, terrain)
   score = score + targetCost(game, targets, ammunition, goals)
   local destinations = #goals > 0 and goals or homes
   return score + (terrain.spare and walkNearest(game, destinations) or nearest(game.player, destinations))
+end
+
+function estimate.useNative(implementation, queries)
+  floorAllows = queries.ShoveyFloorAllows
+  local positional, optimistic = {}, {}
+  for kind = 0, 255 do
+    optimistic[kind] = kindClosedDoor[kind] or kindGateColor[kind] >= 0 or kindMossColor[kind] >= 0 or
+      kind == 21 or kind == 56 or kind == 25 or kind == 26 or kind == 33 or kind == 34 or kind == 35
+    positional[kind] = kindMossColor[kind] >= 0 or kindGateColor[kind] >= 0 or
+      kind == rules.SHOVEY_BEES
+  end
+  local fields = implementation(floorAllows, eventuallyAllows, lasting, positional, {
+    optimistic = optimistic, pit = kindPitColor, ball = kindBallColor, colorGoal = kindColorGoal,
+    colorBlock = kindColorBlock, home = kindHome, crate = kindCrate, paint = kindPaintColor,
+    ballForColor = kindBallForColor, goalDone = rules.ShoveyGoalDone, shotStops = rules.ShoveyShotStops,
+    lever = kindLever, remaining = rules.ShoveyRemaining,
+    floorPermissions = queries.floorPermissions, dynamicFloor = queries.dynamicFloor,
+  })
+  estimate.focus = fields.focus
+  estimate.score = fields.score
+  pushField = fields.pushField
+  walkField = function(game, blockage, bridges)
+    local pair = fields.walkField(game, blockage)
+    return pair[1], pair[2]
+  end
 end
 
 return estimate

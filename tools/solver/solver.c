@@ -1,6 +1,6 @@
 // Shovey's puzzle solver. All rules run in the shipped Ziran engine through a
-// thin wrapper (classic_api.zi); this file only searches. Build it with
-// -DSHOVEY_CLASSIC (see build.sh).
+// Lua adapter (classic_api.lua); this file only searches. Build it with
+// the current compiler (see build.sh).
 //
 //   solve  [options] BOARDHEX          prints the action string or "unsolved"
 //   verify [--level N] BOARDHEX ROUTE   exits 0 only when ROUTE wins
@@ -42,6 +42,7 @@
 #include <sys/resource.h>
 #include <time.h>
 
+#define SHOVEY_CLASSIC 1
 #if defined(SHOVEY_CLASSIC)
 #include "classic_api.h"
 #define API(name) ClassicApi##name
@@ -427,6 +428,7 @@ static uint8_t *region_vector;
 static bool Region(const uint8_t *vector, Edge *winner) {
   memcpy(region_vector, vector, (size_t)state_size);
   API(Decode)(region_vector);
+  int actions = API(Actions)();
   region_epoch++;
   region_count = 0;
   region_edge_count = 0;
@@ -438,6 +440,9 @@ static bool Region(const uint8_t *vector, Edge *winner) {
     SetWalker(region_vector, walker);
     API(SetWalker)(walker);
     for (int action = 0; action < ACTIONS; action++) {
+      if (!(actions & (1 << action))) {
+        continue;
+      }
       // Actions that ignore Shovey's position run from the start only.
       if (at > 0 && API(WalkerFree)(action)) {
         continue;
@@ -1055,7 +1060,7 @@ static int Verify(const char *hex, const char *route, int level, bool analyze,
 
   int event_count = 0, event_total = 0, identity[CELLS];
   bool used_cells[CELLS] = {false};
-  used_cells[classic_game.player] = true;
+  used_cells[API(Player)()] = true;
   for (int at = 0; at < CELLS; at++) {
     identity[at] = at;
   }
@@ -1083,11 +1088,10 @@ static int Verify(const char *hex, const char *route, int level, bool analyze,
 #if defined(SHOVEY_CLASSIC)
     kind = ClassicApiPushKind(action);
     used = ClassicApiActionFeatures(action);
-    int from = classic_game.player, remaining = API(Remaining)();
-    int piece_at = action < 4 ? engine_ShoveyNeighbor(from, action) : -1;
-    int destination =
-        kind && piece_at >= 0 ? engine_ShoveyNeighbor(piece_at, action) : -1;
-    int target = destination >= 0 ? classic_game.ground[destination] : 0;
+    int from = API(Player)(), remaining = API(Remaining)();
+    int piece_at = action < 4 ? API(Neighbor)(from, action) : -1;
+    int destination = kind && piece_at >= 0 ? API(Neighbor)(piece_at, action) : -1;
+    int target = destination >= 0 ? API(Ground)(destination) : 0;
     int object_id = kind && piece_at >= 0 ? identity[piece_at] : -1;
 #endif
     if (API(Act)(action)) {
@@ -1103,7 +1107,7 @@ static int Verify(const char *hex, const char *route, int level, bool analyze,
         ball_pushes++;
       }
 #if defined(SHOVEY_CLASSIC)
-      used_cells[from] = used_cells[classic_game.player] = true;
+      used_cells[from] = used_cells[API(Player)()] = true;
       if (destination >= 0) {
         used_cells[destination] = true;
       }
@@ -1114,10 +1118,9 @@ static int Verify(const char *hex, const char *route, int level, bool analyze,
       if (explain && (kind || used || API(Remaining)() != remaining || API(Won)())) {
         event_total++;
         if (event_count < 160) {
-          events[event_count++] =
-              (struct Event){(int)step + 1, action,   from,        classic_game.player,
-                             kind,          target,   destination, API(Remaining)(),
-                             used,          object_id};
+          events[event_count++] = (struct Event){
+              (int)step + 1, action,           from, API(Player)(), kind, target,
+              destination,   API(Remaining)(), used, object_id};
         }
       }
 #endif
@@ -1182,7 +1185,7 @@ static void Usage(void) {
           EDITION, EDITION, LETTERS);
 }
 
-int main(int argc, char **argv) {
+int shovey_solver_main(int argc, char **argv) {
   Options options = {.level = 1,
                      .max_states = 30000000,
                      .max_bytes = 1000ull << 20,

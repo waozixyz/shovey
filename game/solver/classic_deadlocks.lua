@@ -53,6 +53,10 @@ local function lasting(kind, piece, waterMayBridge)
   return (kind >= 4 and kind <= 8) or kind == rules.SHOVEY_BOAT or rules.ShoveyColorGoal(kind)
 end
 
+function deadlocks.permanentWall(kind, waterMayBridge)
+  return lasting(kind, 10, waterMayBridge)
+end
+
 -- Find cells that can reach a target by pushes on the starting board.
 -- Pieces and doors can move out of the way while searching.
 local function pulls(game, piece, queue, waterMayBridge)
@@ -143,6 +147,25 @@ function deadlocks.blocked(game, map)
     end
   end
   return needed > available
+end
+
+function deadlocks.useNative(implementation)
+  local config = { walls = {}, ball = {}, pit = {}, paint = {}, crate = {}, movable = {}, portal = {} }
+  for water = 0, 1 do
+    local walls = { {}, {}, {} }
+    for kind = 0, 255 do
+      walls[1][kind] = lasting(kind, 10, water == 1)
+      walls[2][kind] = lasting(kind, 9, water == 1)
+      walls[3][kind] = trailWall(kind, water == 1)
+    end
+    config.walls[water] = walls
+  end
+  for kind = 0, 255 do
+    config.ball[kind], config.pit[kind] = rules.ShoveyBallColor(kind), rules.ShoveyPitColor(kind)
+    config.paint[kind], config.crate[kind] = rules.ShoveyPaintColor(kind), rules.ShoveyCrate(kind)
+    config.movable[kind], config.portal[kind] = rules.ShoveyMovable(kind), rules.ShoveyColorPortal(kind)
+  end
+  deadlocks.blocked = implementation(config)
 end
 
 return deadlocks

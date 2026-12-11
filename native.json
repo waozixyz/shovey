@@ -1,0 +1,12 @@
+{
+  "register": "zx_shovey_solver_register",
+  "native": {
+    "sources": [
+      "tools/solver/solver.c",
+      "tools/solver/classic_bridge.c",
+      "tools/solver/distances.c",
+      "tools/solver/board_queries.c",
+      "tools/solver/checks.c"
+    ]
+  }
+}
