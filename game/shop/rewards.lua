@@ -1,32 +1,155 @@
+local json = require("../puzzle/json")
+local shared = require("../profile/shared_progress")
 local rewards = {}
-local index = { chest = 1, campaign = 2 }
-
-local function flag(reward, name)
-  return "reward." .. reward .. "." .. name
+local order, indices = { "chest", "campaign" }, { chest = 1, campaign = 2 }
+local names = { chest = "shovey.secret-chest", campaign = "shovey.campaign-complete" }
+local function flag(reward, suffix) return "reward." .. reward .. "." .. suffix end
+local function decode(text)
+  if type(text) ~= "string" then return nil end
+  local ok, value = pcall(json.decode, text)
+  if ok and type(value) == "table" then return value end
 end
-
-function rewards.load()
-  local value = love.filesystem.read("rewards") or ""
-  local legacy = string.match(value, "^r1:([012][012])$") or "00"
-  local states = {}
-  for reward, at in pairs(index) do
-    local state = tonumber(string.sub(legacy, at, at))
-    if love.filesystem.read(flag(reward, "claimed")) == "1" then
-      state = 2
-    elseif love.filesystem.read(flag(reward, "opened")) == "1" then
-      state = math.max(state, 1)
+local function reload(state)
+  if not state.localAllowed then return end
+  local text = state.host.read("rewards") or ""
+  local legacy = string.match(text, "^r1:([012][012])$")
+  for reward, at in pairs(indices) do
+    local previous = state[reward]
+    if legacy then state[reward] = math.max(state[reward], tonumber(string.sub(legacy, at, at))) end
+    if state.host.read(flag(reward, "opened")) == "1" then state[reward] = math.max(state[reward], 1) end
+    if state.host.read(flag(reward, "claimed")) == "1" then state[reward] = 2 end
+    if state[reward] > 0 then state.host.write(flag(reward, "opened"), "1") end
+    if state[reward] == 2 then state.host.write(flag(reward, "claimed"), "1") end
+    if previous < 2 and state[reward] == 2 and state.modal and state.modal.reward == reward then
+      state.modal.empty, state.modal.signin, state.modal.amount = true, false, nil
     end
-    states[reward] = state
   end
-  return states
 end
-
-function rewards.earn(states, reward)
-  if states[reward] > 0 then return 0 end
-  if not love.filesystem.write(flag(reward, "opened"), "1") then return -1 end
-  states[reward] = 1
-  love.filesystem.write("rewards", "r1:" .. states.chest .. states.campaign)
-  return 1
+function rewards.new(host)
+  local state = { chest = 0, campaign = 0, host = host, localAllowed = true, owner = "", fresh = {}, asked = {}, offered = {}, nextAt = 0, refreshAt = 0 }
+  state.shared = shared.new("shovey.rewards", host)
+  reload(state)
+  return state
 end
-
+function rewards.load(host)
+  return rewards.new(host or require("../profile/local_records").host())
+end
+function rewards.sync(state, now)
+  local session = state.shared
+  local changed = shared.pump(session, now or 0, false, false)
+  if changed == 2 then
+    if state.owner ~= "" then
+      state.chest, state.campaign = 0, 0
+      state.fresh, state.asked, state.offered, state.modal, state.claiming = {}, {}, {}, nil, nil
+      state.localAllowed = false
+    end
+    state.owner = ""
+    return
+  end
+  if not session.available or not session.owner_known or session.owner == "" then return end
+  if state.owner ~= session.owner then
+    local previous = state.host.read("reward.owner") or ""
+    state.localAllowed = previous == "" or previous == session.owner
+    if not state.localAllowed then state.chest, state.campaign = 0, 0
+    elseif previous == "" then state.host.write("reward.owner", session.owner) end
+    state.owner = session.owner
+  end
+  local marks = session.record.completed
+  for reward, at in pairs(indices) do
+    local before, opened = state[reward], at * 2 - 1
+    if string.sub(marks, opened, opened) == "1" then state[reward] = math.max(state[reward], 1) end
+    if string.sub(marks, opened + 1, opened + 1) == "1" then state[reward] = 2 end
+    if before < 2 and state[reward] == 2 and state.modal and state.modal.reward == reward then
+      state.modal.empty, state.modal.signin, state.modal.amount = true, false, nil
+    end
+    for milestone = 1, state[reward] do shared.save(session, (at - 1) * 2 + milestone, true) end
+  end
+  reload(state)
+end
+local function save(state, now)
+  local saved = true
+  if state.localAllowed then
+    saved = state.host.write("rewards", "r1:" .. state.chest .. state.campaign)
+    for _, reward in ipairs(order) do
+      if state[reward] > 0 then saved = state.host.write(flag(reward, "opened"), "1") and saved end
+      if state[reward] == 2 then saved = state.host.write(flag(reward, "claimed"), "1") and saved end
+    end
+  end
+  rewards.sync(state, now or 0)
+  return saved
+end
+function rewards.earn(state, reward, now)
+  assert(indices[reward], "unknown reward")
+  if state[reward] > 0 then return 0 end
+  state[reward], state.fresh[reward], state.nextAt = 1, true, now or 0
+  return save(state, now) and 1 or -1
+end
+function rewards.open(state, reward, now)
+  rewards.earn(state, reward, now)
+  state.modal = { reward = reward, empty = state[reward] == 2 }
+  if state[reward] < 2 then state.fresh[reward], state.nextAt = true, now or 0 end
+end
+function rewards.retry(state, reward, now)
+  if state[reward] == 2 then return end
+  local card = state.modal
+  if card then card.failed, card.ineligible = false, false end
+  state.fresh[reward], state.asked[reward], state.nextAt = true, true, now or 0
+end
+function rewards.offer(state, reward)
+  if reward ~= "campaign" or state.offered[reward] or state.modal or state[reward] ~= 1 then return end
+  state.offered[reward], state.modal = true, { reward = reward }
+end
+function rewards.card(state) return state.modal end
+function rewards.close(state) state.modal = nil end
+local function positiveInteger(value)
+  return type(value) == "number" and value > 0 and value <= 9007199254740991 and value == math.floor(value)
+end
+local function amount(units)
+  local value = string.format("%.6f", units / 1000000)
+  value = string.gsub(value, "0+$", "")
+  return string.gsub(value, "%.$", "")
+end
+function rewards.pump(state, now)
+  if now >= state.refreshAt then reload(state); rewards.sync(state, now); state.refreshAt = now + 1 end
+  if now < state.nextAt then return end
+  if state.claiming then
+    local reward = state.claiming
+    local answer = decode(state.host.dew("claim-status")) or {}
+    if answer.status == "pending" then state.nextAt = now + 0.5; return end
+    state.claiming = nil
+    local card = state.modal and state.modal.reward == reward and state.modal
+    if answer.status ~= "done" or answer.reward ~= names[reward] or
+      (answer.owner ~= nil and answer.owner ~= state.claimOwner) or
+      type(answer.credited) ~= "boolean" or (answer.credited and not positiveInteger(answer.units)) then
+      if card then card.failed, card.ineligible = true, answer.status == "ineligible" end
+      state.nextAt = now + 60
+      return
+    end
+    state[reward] = 2
+    save(state, now)
+    if answer.credited then
+      state.modal = { reward = reward, amount = amount(answer.units) }
+    elseif card then card.empty, card.signin, card.amount, card.failed = true, false, nil, false end
+    state.nextAt = now
+    return
+  end
+  for _, reward in ipairs(order) do
+    if state[reward] == 1 and (reward ~= "campaign" or state.asked[reward]) then
+      local answer = decode(state.host.dew("claim:" .. names[reward])) or {}
+      local card = state.modal and state.modal.reward == reward and state.modal
+      if answer.status == "pending" then
+        state.claiming, state.claimOwner, state.nextAt = reward, state.owner, now + 0.5
+        if card then card.signin, card.failed, card.ineligible = false, false, false end
+      elseif answer.status == "signin" then
+        if state.fresh[reward] then state.modal = { reward = reward, signin = true } end
+        state.fresh[reward], state.nextAt = false, now + 5
+      elseif answer.status == "busy" then state.nextAt = now + 1
+      else
+        if card then card.failed, card.ineligible = true, answer.status == "ineligible" end
+        state.nextAt = now + 60
+      end
+      return
+    end
+  end
+end
 return rewards

@@ -3,10 +3,10 @@ local live = require("../puzzle/live_campaign")
 local updates = {}
 local preference = "level-updates"
 
-function updates.new(shipped, read, write, service)
+function updates.new(shipped, read, write, service, flush)
   local choice = read(preference)
   local state = { live = live.new(shipped), read = read, write = write, service = service,
-    enabled = choice == "on", choice = choice, fetchAt = 0 }
+    enabled = choice == "on", choice = choice, fetchAt = 0, flush = flush }
   live.restore(state.live, read)
   state.campaign = state.live.campaign
   return state
@@ -15,7 +15,7 @@ end
 function updates.set(state, enabled)
   local choice = enabled and "on" or "off"
   if state.choice == choice then return true end
-  if not state.write(preference, choice) then return false end
+  if not state.write(preference, choice) or not state.flush() then return false end
   state.enabled, state.choice, state.fetchAt = enabled, choice, 0
   state.requested, state.done, state.mark, state.compact = nil, nil, nil, nil
   state.live.pending, state.live.campaign = nil, state.campaign
@@ -32,7 +32,7 @@ function updates.pump(state, now)
   if not state.enabled then return end
   if state.compact then
     if now < state.fetchAt then return end
-    if not live.persist(state.live, state.compact, state.mark, state.read, state.write) then
+    if not live.persist(state.live, state.compact, state.mark, state.read, state.write) or not state.flush() then
       state.fetchAt = now + 5
       return
     end

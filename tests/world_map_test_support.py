@@ -7,7 +7,7 @@ import time
 
 def private_environment(profile, extra=None):
     assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-    assert os.environ.get('YUE_DESKTOP_RECOVERY') == '0'
+    assert os.environ.get('HARMONY_DESKTOP_RECOVERY') == '0'
     environment = os.environ.copy()
     for key in ('WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER',
                 'GDK_DISPLAY', 'LISTEN_PID', 'LISTEN_FDS', 'LISTEN_FDNAMES', 'NOTIFY_SOCKET'):
@@ -23,7 +23,7 @@ def private_environment(profile, extra=None):
         path.mkdir(parents=True, exist_ok=True)
         path.chmod(0o700)
         environment[key] = str(path)
-    environment.update(ARCADE_DATA=str(profile), LANG='en_US.UTF-8', YUE_DESKTOP_RECOVERY='0')
+    environment.update(ARCADE_DATA=str(profile), LANG='en_US.UTF-8', HARMONY_DESKTOP_RECOVERY='0', SHOVEY_EDITOR_ROOT=str(profile))
     return environment
 
 

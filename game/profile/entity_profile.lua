@@ -1,5 +1,4 @@
-local entity = require("waozi/entity/hosted")
-local ui = require("ziran/love/ui")
+local entity, ui
 local theme = require("../ui/shovey_theme")
 local shop = require("../shop/shop_state")
 local locales = require("../i18n/locales")
@@ -9,6 +8,9 @@ local text = locales.text
 -- player: the portrait shows the selected skin and opens the shared profile.
 
 local profile = {}
+function profile.install(provider, uiProvider)
+  entity, ui = provider, uiProvider
+end
 local art = "assets/shovey/shop/"
 
 local function hex(rgb)
@@ -22,9 +24,12 @@ function profile.portrait(view, x, y)
   theme.hit(view, x, y, 44, 44, function() view:open("profile") end, 22, "profile")
 end
 
-function profile.open()
+function profile.open(section, edition, invitation)
   local view = entity.profileView({
     app = "shovey",
+    section = section or "profile",
+    invitation = invitation,
+    edition = edition,
     language = locales.code(),
     touch = love.system.getOS() == "Android",
     background = hex(theme.base), surface = hex(0xfffcf3),

@@ -25,7 +25,7 @@ function title.activate(view)
   if view.cover == 1 then
     view:openLatest()
   elseif coverList(view)[view.cover] == "shovey-island" then
-    view:open("island")
+    view.islandApp.activate(view)
   else
     view:open("editor")
   end
@@ -74,12 +74,22 @@ function title.draw(view)
 
   local y = math.max(height / 2, height - 196)
   local classic = view.cover == 1
+  local island = coverList(view)[view.cover] == "shovey-island" and view.islandApp
   local rowWidth = math.min(width - 48, 348)
   local actionWidth = classic and rowWidth - 72 or math.min(width - 64, 280)
   local x = classic and (width - rowWidth) / 2 + 72 or (width - actionWidth) / 2
   local action = classic and text("shovey_level") .. " " .. view:latestLevel() or
-    (coverList(view)[view.cover] == "shovey-island" and text("shovey_play") or text("shovey_open"))
+    (island and island.label() or text("shovey_open"))
+  if classic and view.offerControls and not view.playedLevel then action = text("shovey_play") end
   theme.action(view, x, y, actionWidth, 64, action, function() title.activate(view) end, true)
+  if island then
+    local offer, notice = island.offer(), island.notice(view.now)
+    if offer then
+      theme.box(x + actionWidth - 105, y - 16, 96, 25, 0xffdd84, nil, 8)
+      theme.text(offer, x + actionWidth - 105, y - 16, 96, 25, 13, "center", theme.textColor, true)
+    end
+    if notice ~= "" then theme.text(notice, 16, y - 50, width - 32, 28, 15, "center", 0xffffff) end
+  end
   if classic then
     levelsButton(view, x - 72, y)
   end

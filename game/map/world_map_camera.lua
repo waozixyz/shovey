@@ -36,15 +36,6 @@ local function choose(cursor, node, forward, pointer, wide, count)
   return first
 end
 
-function camera.point(cursor, wide, scale)
-  local sample = cursor.t * 32
-  local left = math.min(32, math.floor(sample))
-  local x, y = layout.rail(cursor.edge, left + 1, wide, scale)
-  if left == 32 or sample == left then return x, y end
-  local nextX, nextY = layout.rail(cursor.edge, left + 2, wide, scale)
-  return x + (nextX - x) * (sample - left), y + (nextY - y) * (sample - left)
-end
-
 local function length(edge, wide, scale)
   local distance = 0
   local x, y = layout.rail(edge, 1, wide, scale)
@@ -54,6 +45,79 @@ local function length(edge, wide, scale)
     x, y = nextX, nextY
   end
   return distance
+end
+
+function camera.point(cursor, wide, scale)
+  local remaining = length(cursor.edge, wide, scale) * cursor.t
+  local x, y = layout.rail(cursor.edge, 1, wide, scale)
+  for sample = 2, 33 do
+    local nextX, nextY = layout.rail(cursor.edge, sample, wide, scale)
+    local span = math.sqrt((nextX - x) ^ 2 + (nextY - y) ^ 2)
+    if remaining <= span and span > 0 then
+      local t = math.max(0, remaining / span)
+      return x + (nextX - x) * t, y + (nextY - y) * t
+    end
+    remaining, x, y = remaining - span, nextX, nextY
+  end
+  return x, y
+end
+
+-- Preserve the authored selector's paired-road and final-boat framing.
+function camera.frame(level, count, wide, scale, width, height, x, y)
+  if level == 175 then
+    if wide then return x, y end
+    local finalX, finalY = layout.position(175, wide, scale)
+    local minX, maxX = finalX - 28, finalX + 412 * scale
+    local minY, maxY = math.min(finalY - 48, finalY - 238 * scale), math.max(finalY + 28, finalY + 82 * scale)
+    if maxX - minX <= width - 32 then x = (minX + maxX) / 2 end
+    if maxY - minY <= height - 32 then y = (minY + maxY) / 2 end
+    return x, y
+  end
+  for _, fork in ipairs(graph.forks) do
+    if fork.left <= count and fork.right <= count then
+      local entryX, entryY = layout.position(fork.entry, wide, scale)
+      local distance = math.sqrt((x - entryX) ^ 2 + (y - entryY) ^ 2)
+      if distance <= 160 then
+        local leftX, leftY = layout.position(fork.left, wide, scale)
+        local rightX, rightY = layout.position(fork.right, wide, scale)
+        local minX, maxX = math.min(entryX, leftX, rightX), math.max(entryX, leftX, rightX)
+        local minY, maxY = math.min(entryY, leftY, rightY), math.max(entryY, leftY, rightY)
+        local weight = 1 - distance / 160
+        if maxX - minX <= width - 64 then x = x + ((minX + maxX) / 2 - entryX) * weight end
+        if maxY - minY <= height - 128 then y = y + ((minY + maxY) / 2 - entryY) * weight end
+        return x, y
+      end
+    end
+  end
+  for _, fork in ipairs(graph.forks) do
+    local branch = arm(fork, level)
+    if branch then
+      local bestX, bestY, bestDistance
+      for edge, link in ipairs(layout.data().graph.edges) do
+        local other = arm(fork, link[1]) or arm(fork, link[2])
+        if other and other ~= branch and link[1] <= count and link[2] <= count then
+          local beforeX, beforeY = layout.rail(edge, 1, wide, scale)
+          for sample = 2, 33 do
+            local nextX, nextY = layout.rail(edge, sample, wide, scale)
+            local from, to, axis = wide and beforeX or beforeY, wide and nextX or nextY, wide and x or y
+            if from ~= to and axis >= math.min(from, to) and axis <= math.max(from, to) then
+              local t = (axis - from) / (to - from)
+              local matchX, matchY = beforeX + (nextX - beforeX) * t, beforeY + (nextY - beforeY) * t
+              local distance = math.sqrt((matchX - x) ^ 2 + (matchY - y) ^ 2)
+              if not bestDistance or distance < bestDistance then bestX, bestY, bestDistance = matchX, matchY, distance end
+            end
+            beforeX, beforeY = nextX, nextY
+          end
+        end
+      end
+      if bestDistance then
+        local shift = math.min(bestDistance / 2, (wide and height - 128 or width - 64) / 2)
+        if wide then y = y + (bestY < y and -shift or shift) else x = x + (bestX < x and -shift or shift) end
+      end
+      break
+    end
+  end
+  return x, y
 end
 
 function camera.move(cursor, level, count, wide, scale, distance, pointer)

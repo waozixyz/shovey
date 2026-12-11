@@ -1,9 +1,18 @@
+local rewardCard = require("./shop/reward_card")
+local shared = require("./profile/shared_progress")
+local localRecords = require("./profile/local_records")
+local levelResults = require("./profile/level_results")
+local account = require("./profile/account")
 local rules = require("./puzzle/rules")
 local engine = require("./puzzle/engine")
 local levels = require("./puzzle/levels")
 local progress = require("./profile/progress")
+local campaignUpdates = require("./profile/campaign_updates")
+local levelUpdatesQuestion = require("./ui/level_updates_question")
 local controls = require("./play/controls")
 local levelChange = require("./play/level_change")
+local completionPath = require("./play/completion_path")
+local levelReplay = require("./play/level_replay")
 local atlas = require("./ui/sprite_atlas")
 local locales = require("./i18n/locales")
 local theme = require("./ui/shovey_theme")
@@ -14,11 +23,12 @@ local profile = require("./profile/entity_profile")
 local play = require("./play/shovey_view")
 local selector = require("./map/level_select")
 local map = require("./map/world_map_view")
-local par = require("./puzzle/level_par")
 local route = require("./map/world_map_progression")
 local collectibles = require("./shop/collectibles")
 local book = require("./shop/collectible_book")
 local shop = require("./shop/shop_view")
+local wallet = require("./shop/shop_state")
+local chestReminder = require("./shop/chest_reminder")
 local hintView = require("./guide/hint_view")
 local editor = require("./editor/editor_view")
 local migration = require("./profile/migration")
@@ -26,7 +36,7 @@ local pip = require("./guide/guide_view")
 local rewards = require("./shop/rewards")
 local secret = require("./map/secret_travel")
 local island
-local ui = require("ziran/love/ui")
+local ui
 
 local pages = {
   title = title, play = play, levels = selector, map = map,
@@ -34,18 +44,26 @@ local pages = {
   editor = { draw = editor.home }, editor_levels = { draw = editor.list },
   editor_edit = { draw = editor.draw }, editor_test = { draw = editor.testDraw },
   editor_export = { draw = editor.exportDraw },
+  editor_collections = { draw = editor.collectionsDraw }, editor_explore = { draw = editor.exploreDraw },
+  editor_import = { draw = editor.importDraw },
   hints = { draw = function(game) play.draw(game); hintView.draw(game) end },
   settings = { draw = function(game) play.draw(game); settings.draw(game) end },
   guide = { draw = function(game) play.draw(game); settings.guide(game) end },
   profile = { draw = function(game) title.draw(game); profile.draw(game) end },
 }
 local view = {
-  now = 0, tickAt = 1, page = "title", cover = 1, coverFrom = 1, coverPosition = 1, coverAt = 0,
+  edition = "direct", now = 0, tickAt = 1, page = "title", cover = 1, coverFrom = 1, coverPosition = 1, coverAt = 0,
   targets = {}, sounds = {}, previews = {}, history = {}, scroll = 0, scrollMax = 0,
 }
 
 -- Private editions attach their separately built Island implementation.
 -- The public player never imports private source, even in a developer checkout.
+function view:installEntity(provider, uiProvider, platform)
+  assert(not self.loaded and provider and uiProvider, "Entity must be attached before loading Shovey")
+  self.entityProvider, self.platform, ui = provider, platform, uiProvider
+  profile.install(provider, uiProvider)
+end
+
 function view:installIsland(app)
   assert(not island, "Island is already attached")
   island, self.islandApp = app, app
@@ -62,10 +80,12 @@ function view:invalidateControls()
   self.targets, self.scrollArea = {}, nil
 end
 
-function view:open(page)
+function view:open(page, section, invitation)
   if not pages[page] or page == self.page then
     return
   end
+  if self.mini and page ~= "play" and page ~= "levels" then return end
+  if page == "island" and not island.open(self) then return end
   self.history[#self.history + 1] = self.page
   self.page = page
   self:invalidateControls()
@@ -84,13 +104,12 @@ function view:open(page)
   elseif page == "editor" then
     editor.open(self)
   elseif page == "profile" then
-    profile.open()
-  elseif page == "island" then
-    island.open(self)
+    profile.open(section, self.edition, invitation)
   end
 end
 
-function view:back()
+function view:back(leaveGuest)
+  if self.hostRoot == self.page and self.leaveHost then self:cancelPointer(); self.leaveHost(); return end
   if self.page == "profile" then
     profile.close()
   end
@@ -98,7 +117,9 @@ function view:back()
     self:invalidateControls()
     return
   end
-  if self.page == "island" and island.back(self) then
+  -- A leaveGuest back skips the guest: its own command already closed it,
+  -- and a second back would reopen its first page.
+  if not leaveGuest and self.page == "island" and island.back(self) then
     self:invalidateControls()
     return
   end
@@ -107,35 +128,71 @@ function view:back()
     self.game, self.secretParent, self.edge, self.secretWonAt = self.secretParent, nil, nil, nil
     self.layers, self.slide, self.effects = nil, nil, nil
     self.enteredAt = self.now
+    local fromMap = self.secretFromMap
+    self.secretFromMap = nil
+    if not fromMap then return end
+  end
+  if self.mini then
+    if self.page == "levels" then
+      self.page, self.history = "play", {}
+      self:invalidateControls()
+      self.scroll, self.scrollMax = 0, 0
+    end
     return
   end
   local previous = table.remove(self.history)
   self.page = previous or "title"
   self:invalidateControls()
   self.scroll, self.scrollMax = 0, 0
+  if self.page == "levels" then
+    self.focusLevel = selector.focus(self.playedLevel,
+      progress.ShoveyHighestUnlocked(self.campaign, self.progress), self.campaign.count)
+  end
 end
 
 function view:play(number, fromLevels)
   if not progress.ShoveyLevelUnlocked(self.campaign, self.progress, number) then
     return
   end
+  local firstCheckpoint = self.flushCheckpoint and not self.playedLevel
   self.playedLevel = number
   if number ~= self.game.level or self.game.won then
     self:invalidateControls()
     local nextGame = {}
     assert(engine.ShoveyLoad(self.campaign, nextGame, number))
     self.game = nextGame
+    self:startCompletionPath()
     self.finale, self.finaleDismissed = nil, nil
-    self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
+    self.secretParent, self.edge, self.secretWonAt, self.secretFromMap = nil, nil, nil, nil
     self.wonAt, self.enteredAt = nil, self.now
     self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
     self.tickAt = self.now + 1
     play.save(self)
+  elseif firstCheckpoint then
+    play.save(self)
   end
-  if fromLevels or self.page == "title" then
+  if self.mini then
+    self.page, self.history = "play", {}
+    self:invalidateControls()
+  elseif fromLevels or self.page == "title" then
     self:open("play")
   elseif self.page ~= "play" then
     self:back()
+  end
+  self:acknowledgeLevel()
+end
+
+function view:startCompletionPath()
+  if self.completionPath and not engine.ShoveySecret(self.game.level) then
+    self.completionPath:start(self.game, levels.ShoveyLevelData(self.campaign, self.game.level), account.owner())
+  end
+end
+
+function view:acknowledgeLevel()
+  local path = self.completionPath
+  if self.levelReplay and path and path.level == self.game.level then
+    self.replayAckFailed = not self.levelReplay:opened(self.game.level, path.map, path.owner,
+      levels.ShoveyLevelData(self.campaign, self.game.level))
   end
 end
 
@@ -149,6 +206,10 @@ function view:latestLevel()
 end
 
 function view:openLatest()
+  if self.pendingCompletionCoin then
+    play.retryRewards(self)
+    if self.pendingCompletionCoin then return end
+  end
   if self.game.won and self.game.level == self.campaign.count and not self.finaleDismissed then
     self:open("play")
     return
@@ -182,6 +243,8 @@ function view:resume()
   elseif self.game.won and self.game.level < self.campaign.count then
     if self.page == "play" then
       if self.slide or not levelChange.continues(levelChange.elapsed(self.now, self.wonAt)) then return end
+      play.retryRewards(self)
+      if self.pendingCompletionCoin then return end
     end
     if route.choice(self.progress, self.game.level, self.campaign.count) then
       self:open("map")
@@ -201,12 +264,14 @@ function view:restart()
   local nextGame = {}
   assert(engine.ShoveyLoad(self.campaign, nextGame, self.game.level))
   self.game = nextGame
+  self:startCompletionPath()
   self.finale, self.finaleDismissed = nil, nil
   self.wonAt, self.enteredAt = nil, nil
   if self.guide then self.guide.level = nil end
   self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
   self.tickAt = self.now + 1
   play.save(self)
+  self:acknowledgeLevel()
 end
 
 function view:leaveFinale()
@@ -216,21 +281,15 @@ function view:leaveFinale()
 end
 
 function view:score()
-  local level, moves = self.game.level, self.game.moves
-  if moves <= 0 then
-    return 0, "☆ ☆ ☆"
-  end
-  local target = par(level, progress.ShoveyBoardMark(self.campaign, level))
-  local score = target > 0 and math.floor(1000 * target / math.max(target, moves)) or 0
-  if target > 0 and moves <= math.floor(target * 11 / 10) then
-    return score, "★ ★ ★"
-  elseif target > 0 and moves <= math.floor((target * 3 + 1) / 2) then
-    return score, "★ ★ ☆"
-  end
-  return score, "★ ☆ ☆"
+  local result = levelResults.classicScore(self)
+  local stars = { "☆ ☆ ☆", "★ ☆ ☆", "★ ★ ☆", "★ ★ ★" }
+  return result.score, stars[result.stars + 1]
 end
 
-function view.load()
+local function loadPlayer()
+  local browser = love.system.getOS() == "Web"
+  view.mini = browser and love.system.getURLParameter("mini") ~= nil
+  view.flushCheckpoint = browser and love.filesystem.flush or nil
   if love.mouse.isCursorSupported() then
     view.handCursor, view.handActive = love.mouse.getSystemCursor("hand"), false
   end
@@ -241,20 +300,156 @@ function view.load()
     love.event.quit()
     return
   end
-  view.saveFailed = not migration.run()
+  view.saveFailed = not (view.platform and view.platform.migrate or migration.run)()
+  view.campaignUpdates = campaignUpdates.new(view.campaign, love.filesystem.read, love.filesystem.write,
+    account.publications, love.filesystem.flush)
+  view.campaign = view.campaignUpdates.campaign
   locales.load()
+  if love.system.getOS() == "Android" then
+    view.chestReminder = chestReminder.new(assert(view.platform and view.platform.alarms, "Android alarm service is required"))
+  end
   view.progress, view.game, view.playedLevel = progress.load(view.campaign, love.filesystem.read)
+  view.progressSession = shared.new("shovey.classic", localRecords.host())
+  view.levelResultsHost = localRecords.host()
+  shared.pump(view.progressSession, view.now, false)
+  shared.restore(view.progress, view.progressSession.record, view.campaign.count)
+  local pathHost = {
+    read = love.filesystem.read, write = love.filesystem.write,
+    checkpoint = function(game) return engine.ShoveySave(view.campaign, game) end,
+    submit = account.completions,
+  }
+  view.completionPath, view.levelReplay = completionPath.new(pathHost), levelReplay.new(pathHost)
+  if not view.completionPath:restore(view.game) then view:startCompletionPath() end
   view.sheet = atlas.load()
   shop.refresh(view)
   collectibles.read()
   settings.load(view)
+  view.offerControls = browser and not view.mini
+  if view.mini then view.pad = false end
   view.rewards = rewards.load()
   local fill = theme.background
   love.graphics.setBackgroundColor(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255)
+  view.loaded = true
+  if view.mini then
+    view:play(view:latestLevel())
+  elseif browser then
+    local invitation = love.system.getURLParameter("ref") or love.system.getURLParameter("referral")
+    if invitation or love.system.getURLParameter("view") == "referrals" then
+      view:open("profile", "referrals", invitation)
+    end
+  end
+end
+
+function view.load()
+  account.install(assert(view.entityProvider, "Entity provider is required"))
+  account.pump()
+  if love.filesystem.isReady() then loadPlayer() end
+end
+
+function view:earnedWin(owner)
+  local session = self.progressSession
+  if not session or owner ~= session.owner then
+    if session then session.poll_at = 0 end
+    return false
+  end
+  return shared.save(session, self.game.level, self.game.won)
+end
+
+local function earnedProgress()
+  local session = view.progressSession
+  if not session or view.page == "island" then return end
+  local game = view.game
+  local playing = secret.key(game.level) or (game.moves > 0 and not game.won)
+  local change = shared.pump(session, view.now, playing)
+  if change == 2 then
+    view.progress = progress.ShoveyProgressNew()
+    view.game = {}
+    assert(engine.ShoveyLoad(view.campaign, view.game, 1))
+    view.playedLevel, view.finale, view.finaleDismissed, view.guide = nil, nil, nil, nil
+    view.layers, view.effects, view.slide, view.reward = nil, nil, nil, nil
+    view.appliedProgress, view.progressOwnerChanged = nil, true
+    view:invalidateControls()
+    return
+  end
+  if session.bound then
+    local text = shared.text(session.record)
+    if view.appliedProgress ~= text then
+      shared.restore(view.progress, session.record, view.campaign.count)
+      view.appliedProgress = text
+      if not playing and not view.playedLevel and game.moves == 0 and not game.won then
+        local latest = progress.ShoveyHighestUnlocked(view.campaign, view.progress)
+        if latest ~= game.level then view:play(latest) end
+      end
+      if view.guide then view.guide.level = nil end
+    end
+  end
 end
 
 function love.update(dt)
+  local game = view.game
+  local playing = game and (secret.key(game.level) or (game.moves > 0 and not game.won))
+  account.pump(playing)
+  if not view.loaded then
+    if love.filesystem.isReady() then loadPlayer() end
+    return
+  end
+  if view.incomingReferral then
+    local invitation = view.incomingReferral
+    view.incomingReferral = nil
+    if not view.mini then
+      if view.page == "profile" then
+        view:invalidateControls()
+        profile.close()
+        profile.open("referrals", view.edition, invitation)
+      else
+        view:open("profile", "referrals", invitation)
+      end
+    end
+  end
   view.now = view.now + dt
+  if view.checkpointFlushAt and view.now >= view.checkpointFlushAt then
+    view.checkpointFlushFailed = not view.flushCheckpoint()
+    view.checkpointFlushAt = view.checkpointFlushFailed and view.now + 1 or nil
+  end
+  if view.chestReminder and chestReminder.active(view.chestReminder, love.window.hasFocus(), view.page) then
+    chestReminder.pump(view.chestReminder, os.time())
+  end
+  if island then island.pump(view) end
+  play.retryRewards(view)
+  earnedProgress()
+  local path = view.completionPath
+  if path and view.progressSession.bound and account.owner() ~= nil and (view.progressOwnerChanged or
+    (path.owner == nil and view.game.moves == 0 and not view.game.won and not view.game.lost)) then
+    view:startCompletionPath()
+    view.levelReplay:reset(account.owner())
+    view.progressOwnerChanged = nil
+  end
+  if view.levelReplay and (view.page == "levels" or view.page == "map") then view.levelReplay:pump(12) end
+  rewards.pump(view.rewards, view.now)
+  if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
+    rewards.offer(view.rewards, "campaign")
+  end
+  if not playing then
+    local walletUpdated = wallet.pump(view.now)
+    if walletUpdated or view.walletOwner ~= account.owner() then
+      view.skin, view.walletOwner = wallet.skin(), account.owner()
+    end
+  end
+  if view.campaignUpdates and (view.page == "title" or view.page == "levels" or view.page == "map") then
+    local updated = campaignUpdates.pump(view.campaignUpdates, view.now)
+    if updated then
+      view.campaign, view.previews = updated, {}
+      if view.levelReplay then view.levelReplay:reset(account.owner()) end
+      if view.game.moves == 0 and not view.game.won and not view.game.lost and not view.secretParent then
+        engine.ShoveyLoad(updated, view.game, view.game.level)
+        view:startCompletionPath()
+        view.layers, view.effects = nil, nil
+        if view.guide then view.guide.level = nil end
+      end
+    end
+  end
+  if view.editor and (view.page ~= "play" or not playing) then editor.accountUpdate(view) end
+  if rewardCard.active(view) then return end
   if view.page == "play" then
     play.update(view)
   elseif view.page == "hints" then
@@ -269,14 +464,40 @@ function love.update(dt)
 end
 
 function love.draw()
+  if not view.loaded then
+    local width, height = love.graphics.getDimensions()
+    love.graphics.printf("…", 0, height / 2, width, "center")
+    return
+  end
   view.width, view.height = love.graphics.getDimensions()
   view.landscape = orientation.BoardLandscape(view.width, view.height)
   view.targets, view.scrollArea, view.padHover = {}, nil, false
   pages[view.page].draw(view)
+  if levelUpdatesQuestion.active(view) then
+    levelUpdatesQuestion.draw(view)
+  elseif view.page == "play" and view.offerControls and not view.controlsChosen then
+    settings.choose(view)
+  end
+  rewardCard.draw(view)
   theme.buttonFeedback(view)
 end
 
+function love.urlopened(url)
+  local code = url:match("^https://dew%.waozi%.xyz/invite/([^?#]+)")
+  if code and #code == 32 and code:match("^[0-9a-fA-F]+$") then
+    view.incomingReferral = code:lower()
+  end
+end
+
 function love.keypressed(key)
+  if not view.loaded then return end
+  if levelUpdatesQuestion.active(view) then return end
+  if view.page == "play" and view.offerControls and not view.controlsChosen then return end
+  if rewardCard.active(view) then
+    if key == "escape" then rewards.close(view.rewards)
+    elseif key == "return" or key == "space" then rewardCard.claim(view) end
+    return
+  end
   if view.page == "profile" then
     profile.key(view, key)
     return
@@ -285,7 +506,12 @@ function love.keypressed(key)
     return
   end
   if view.page == "island" then
-    island.key(view, key)
+    if island.key(view, key) then
+      return
+    end
+    -- The guest answered "leave"; go to the parent page without sending
+    -- another back into the guest.
+    view:back(true)
     return
   end
   if view.page == "play" and view.finale and (view.finale.walk or view.finale.wonAt) then
@@ -335,6 +561,7 @@ function love.keypressed(key)
 end
 
 function love.focus(focused)
+  if not view.loaded then return end
   if not focused then
     view:cancelPointer()
     view.mouseX, view.mouseY = nil, nil
@@ -342,6 +569,7 @@ function love.focus(focused)
 end
 
 function love.mousefocus(inside)
+  if not view.loaded then return end
   if inside then
     view.mouseX, view.mouseY = love.mouse.getPosition()
   else
@@ -350,10 +578,12 @@ function love.mousefocus(inside)
 end
 
 function love.resize()
+  if not view.loaded then return end
   view:invalidateControls()
 end
 
 function love.mousepressed(x, y, button, istouch)
+  if not view.loaded then return end
   view.mouseX, view.mouseY = x, y
   if view.page == "profile" and not view.pointer and not theme.targetAt(view, x, y) then
     if ui.mousepressed(x, y, button, istouch) then
@@ -364,25 +594,35 @@ function love.mousepressed(x, y, button, istouch)
   if button ~= 1 or view.pointer then return end
   local target = theme.targetAt(view, x, y)
   view.pointer = { x = x, y = y, target = target }
-  if target then return end
+  if target then
+    if target.press then target.press(x, y) end
+    return
+  end
+  if levelUpdatesQuestion.active(view) then view.pointer = nil; return end
+  if view.page == "play" and view.offerControls and not view.controlsChosen then return end
   if view.page == "play" and view.grid then
     play.press(view, x, y)
-  elseif view.page == "editor_edit" or view.page == "editor_test" then
+  elseif view.page == "editor_edit" or view.page == "editor_test" or view.page == "editor_export" then
     editor.press(view, x, y)
   elseif view.page == "island" then
     island.press(view, x, y)
   end
 end
 
-function love.mousereleased(x, y, button, istouch)
+function love.mousereleased(x, y, button, istouch, presses)
+  if not view.loaded then return end
   view.mouseX, view.mouseY = x, y
   local pointer = view.pointer
   if pointer and pointer.ui then
     view.pointer = nil
-    if ui.isOpen() then ui.mousereleased(x, y, button, istouch) end
+    if ui.isOpen() then ui.mousereleased(x, y, button, istouch, presses) end
     return
   end
   if button ~= 1 or not pointer then return end
+  if presses == 0 then
+    view:cancelPointer()
+    return
+  end
   view.pointer = nil
   if view.page == "title" and math.abs(pointer.x - x) >= 48 and
       math.abs(pointer.x - x) > math.abs(pointer.y - y) then
@@ -391,11 +631,12 @@ function love.mousereleased(x, y, button, istouch)
   end
   if pointer.scrolled then return end
   if pointer.target then
+    if pointer.target.drag then return end
     local target = theme.targetAt(view, x, y)
     if theme.sameTarget(pointer.target, target) then target.action(x, y) end
   elseif view.page == "play" then
     play.release(view, x, y)
-  elseif view.page == "editor_edit" or view.page == "editor_test" then
+  elseif view.page == "editor_edit" or view.page == "editor_test" or view.page == "editor_export" then
     editor.release(view, x, y)
   elseif view.page == "island" then
     island.release(view, x, y)
@@ -403,6 +644,7 @@ function love.mousereleased(x, y, button, istouch)
 end
 
 function love.mousemoved(x, y, dx, dy, istouch)
+  if not view.loaded then return end
   view.mouseX, view.mouseY = x, y
   local pointer = view.pointer
   if view.page == "profile" and not (pointer and pointer.target) then
@@ -410,9 +652,10 @@ function love.mousemoved(x, y, dx, dy, istouch)
     return
   end
   if not pointer then return end
+  if pointer.target and pointer.target.drag then pointer.target.drag(x, y); return end
   if view.page == "play" and not pointer.target then
     play.move(view, x, y)
-  elseif (view.page == "editor_edit" or view.page == "editor_test") and editor.move(view, x, y) then
+  elseif (view.page == "editor_edit" or view.page == "editor_test" or view.page == "editor_export") and editor.move(view, x, y) then
     return
   elseif view.page == "map" and pointer.y >= 56 and pointer.y < view.height - 112 and
     (pointer.scrolled or math.abs(x - pointer.x) + math.abs(y - pointer.y) > 6) then
@@ -432,6 +675,8 @@ function love.mousemoved(x, y, dx, dy, istouch)
 end
 
 function love.wheelmoved(x, y)
+  if not view.loaded then return end
+  if levelUpdatesQuestion.active(view) then return end
   if y == 0 and x == 0 then return end
   if view.page == "profile" then
     ui.wheelmoved(x, y)
@@ -452,11 +697,17 @@ function love.wheelmoved(x, y)
 end
 
 function love.textinput(value)
+  if not view.loaded then return end
   if view.page == "profile" then
     ui.textinput(value)
     return
   end
+  if view.page == "island" then island.textinput(view, value); return end
   editor.textinput(view, value)
+end
+
+function love.textedited(value)
+  if view.loaded then editor.textedited(view, value) end
 end
 
 return view

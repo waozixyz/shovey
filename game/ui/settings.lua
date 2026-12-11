@@ -5,12 +5,15 @@ local guide = require("../guide/guide")
 local rules = require("../puzzle/rules")
 local board = require("../play/shovey_board")
 local atlas = require("./sprite_atlas")
+local campaignUpdates = require("../profile/campaign_updates")
 local settings = {}
 local art = "assets/shovey/controls/"
 
 function settings.load(view)
   view.muted = love.filesystem.read("sound") == "muted"
-  view.pad = love.filesystem.read("controls") == "on"
+  local choice = love.filesystem.read("controls")
+  view.pad = choice == "on"
+  view.controlsChosen = view.pad or choice == "off"
 end
 
 function settings.setMuted(view, muted)
@@ -22,7 +25,7 @@ end
 
 function settings.setPad(view, enabled)
   if not love.filesystem.write("controls", enabled and "on" or "off") or not love.filesystem.flush() then return false end
-  view.pad = enabled
+  view.pad, view.controlsChosen = enabled, true
   return true
 end
 
@@ -33,6 +36,23 @@ end
 
 local function option(view, x, y, width, caption, selected, action)
   theme.choice(view, x, y, width, 44, caption, action, selected, true)
+end
+
+function settings.choose(view)
+  view.targets = {}
+  local width, height = math.min(view.width - 24, 500), 212
+  local x, y = (view.width - width) / 2, (view.height - height) / 2
+  theme.box(0, 0, view.width, view.height, 0x000000, nil, nil, 0.62)
+  theme.box(x, y, width, height, theme.base, theme.border, 18)
+  theme.text(text("shovey_controls_choose"), x + 12, y + 8, width - 24, 46, 22)
+  local half = (width - 44) / 2
+  for index, mode in ipairs({ "swipe", "pad" }) do
+    local left = x + 16 + (index - 1) * (half + 12)
+    theme.action(view, left, y + 66, half, 56, text("shovey_controls_" .. mode), function()
+      if settings.setPad(view, index == 2) then view:invalidateControls() else view.saveFailed = true end
+    end, index == 1)
+    theme.text(text("shovey_controls_" .. mode .. "_hint"), left + 2, y + 126, half - 4, 64, 14, "center")
+  end
 end
 
 local function panel(view, label)
@@ -71,7 +91,8 @@ function settings.draw(view)
   local width = areaWidth - 16
   local height = math.max(0, bottom - top - 66)
   local friend = view.game.level >= 1 and view.game.level < view.campaign.count
-  view.scroll = math.min(view.scroll, math.max(0, 220 + (friend and 52 or 0) - height))
+  local body = 220 + (friend and 52 or 0) + (view.campaignUpdates and 90 or 0)
+  view.scroll = math.min(view.scroll, math.max(0, body - height))
   local y = top - view.scroll
   local half = (width - 8) / 2
   theme.scrollClip(view, left, top, width, height)
@@ -88,6 +109,17 @@ function settings.draw(view)
     if not settings.setPad(view, true) then view.saveFailed = true end
   end)
   y = y + 90
+  if view.campaignUpdates then
+    local updates = view.campaignUpdates
+    theme.text(text("shovey_updates_setting"), left, y, width, 28, 16, "left")
+    option(view, left, y + 34, half, text("shovey_updates_no"), not updates.enabled, function()
+      if not campaignUpdates.set(updates, false) then view.saveFailed = true end
+    end)
+    option(view, left + half + 8, y + 34, half, text("shovey_updates_yes"), updates.enabled, function()
+      if not campaignUpdates.set(updates, true) then view.saveFailed = true end
+    end)
+    y = y + 90
+  end
   if friend then
     theme.action(view, left, y, width, 44, text("shovey_friend_replay"), function()
       pip.replay(view)
@@ -99,7 +131,7 @@ function settings.draw(view)
     view.guideAll = false
     view:open("guide")
   end)
-  endScroll(view, left, top, areaWidth, height, 220 + (friend and 52 or 0))
+  endScroll(view, left, top, areaWidth, height, body)
   theme.action(view, left, bottom - 52, areaWidth, 48, text("shovey_continue"), function() view:back() end, true)
 end
 

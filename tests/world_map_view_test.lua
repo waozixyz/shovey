@@ -64,6 +64,57 @@ local function new(width, height, landscape, level, unlocked, completed, campaig
   return view
 end
 
+-- Port the original all-destinations UI graph policy, independently deriving
+-- directional controls from the authored coordinates and undirected roads.
+local function navigation(view)
+  local keys = { {"left", -1, 0}, {"up", 0, -1}, {"down", 0, 1}, {"right", 1, 0} }
+  local actions = {}
+  for level = 1, 175 do
+    actions[level] = {}
+    local x, y = layout.position(level, view.landscape, 1)
+    for _, direction in ipairs(keys) do
+      local selected, score = level, 0
+      for _, edge in ipairs(layout.data().graph.edges) do
+        local other = edge[1] == level and edge[2] or edge[2] == level and edge[1]
+        if other and route.available(view.progress, other, 175) then
+          local a, b = layout.position(other, view.landscape, 1)
+          local candidate = ((a - x) * direction[2] + (b - y) * direction[3]) / math.sqrt((a - x) ^ 2 + (b - y) ^ 2)
+          if candidate > score then selected, score = other, candidate end
+        end
+      end
+      actions[level][direction[1]] = selected
+    end
+  end
+  return actions, keys
+end
+
+local function navigate(view, targetLevel, actions, keys)
+  if not actions then actions, keys = navigation(view) end
+  local queue, previous, index = {view.mapLevel}, {[view.mapLevel] = false}, 1
+  while previous[targetLevel] == nil and index <= #queue do
+    local current = queue[index]
+    for _, key in ipairs(keys) do
+      local nextLevel = actions[current][key[1]]
+      if previous[nextLevel] == nil then
+        previous[nextLevel] = {current, key[1]}
+        queue[#queue + 1] = nextLevel
+      end
+    end
+    index = index + 1
+  end
+  assert(previous[targetLevel] ~= nil, "destination unreachable by directional controls")
+  local steps, current = {}, targetLevel
+  while previous[current] do
+    local step = previous[current]
+    steps[#steps + 1] = {step[2], current}
+    current = step[1]
+  end
+  for step = #steps, 1, -1 do
+    map.key(view, steps[step][1])
+    assert(view.mapLevel == steps[step][2], "arrows follow the painted graph")
+  end
+end
+
 for _, width in ipairs({ 280, 320, 360, 390, 430, 480, 540, 600 }) do
   for _, landscape in ipairs({ false, true }) do
     local height = math.floor(width * 1.65)
@@ -84,12 +135,22 @@ for _, width in ipairs({ 280, 320, 360, 390, 430, 480, 540, 600 }) do
     map.key(view, "right")
     assert(view.mapLevel == 1, "keyboard skips locked nodes")
 
+    local minX, maxX = 0, 0
+    if landscape then
+      minX, maxX = math.huge, -math.huge
+      local _, _, _, artHeight = layout.worldBounds(true, 1)
+      local scale = view.height / artHeight
+      for level = 1, 175 do
+        local x = layout.position(level, true, scale) - view.width / 2
+        minX, maxX = math.min(minX, x), math.max(maxX, x)
+      end
+    end
     map.pan(view, 1000000, 1000000)
-    assert(view.mapX == 0 and view.mapY == 0 and view.mapLevel == 1)
+    assert(math.abs(view.mapX - minX) < 0.001 and view.mapY == 0 and view.mapLevel == 1)
     map.pan(view, -1000000, -1000000)
     local _, _, artWidth, artHeight = layout.worldBounds(landscape, 1)
     local scale = landscape and view.height / artHeight or math.max(0.41, view.width / artWidth)
-    assert(math.abs(view.mapX - math.max(0, artWidth * scale - view.width)) < 0.001)
+    assert(math.abs(view.mapX - (landscape and maxX or math.max(0, artWidth * scale - view.width))) < 0.001)
     assert(math.abs(view.mapY - math.max(0, artHeight * scale - (view.height - 112))) < 0.001)
     assert(view.mapLevel == 1, "browsing does not change the selected level")
   end
@@ -99,13 +160,67 @@ for _, fork in ipairs(graph.forks) do
   local view = new(390, 700, false, fork.entry, fork.entry, { [fork.entry] = true })
   assert(view.mapLevel == fork.left and route.choice(view.progress, fork.entry, view.campaign.count))
   assert(route.label(fork.left):match("%-A1$") and route.label(fork.right):match("%-B1$"))
-  map.key(view, "right")
-  assert(view.mapLevel == fork.right, "the alternative unlocked branch is selectable")
+  navigate(view, fork.right)
+  assert(view.mapLevel == fork.right, "the alternative unlocked branch is selectable along its painted road")
   paint(view)
   assert(target(view, fork.right), "keyboard reveal frames the actual branch node")
   map.key(view, "return")
   assert(view.activated == fork.right)
 end
+
+for _, wide in ipairs({ false, true }) do
+  local journey = wide and new(960, 600, true, 1, 175) or new(390, 844, false, 1, 175)
+  local actions, keys = navigation(journey)
+  for destination = 1, 175 do
+    navigate(journey, destination, actions, keys)
+    paint(journey)
+    local node = assert(target(journey, destination), "selected destination must be painted")
+    assert(node.width == 56 and node.height == 56)
+    assert(node.y >= -0.001 and node.y + 56 <= journey.height - 112 + 0.001, tostring(wide) .. " selected " .. destination .. " y " .. node.y .. " height " .. journey.height)
+  end
+  map.key(journey, "home"); assert(journey.mapLevel == 1)
+  map.key(journey, "end"); assert(journey.mapLevel == 175)
+end
+
+-- The original landscape pointer resolver chooses the nearest circle,
+-- including locked boards that overlap the edge of an unlocked one.
+local panned = new(390, 844, false, 63, 175)
+map.pan(panned, 0, 25)
+paint(panned)
+local fixed = assert(target(panned, 63))
+local fixedX, fixedY = panned.mapX, panned.mapY
+select(panned, fixed)
+assert(panned.mapX == fixedX and panned.mapY == fixedY and not panned.activated,
+  "pointer focus preserves the panned camera")
+panned.now = panned.now + .2
+paint(panned)
+local secondTap = assert(target(panned, 63))
+assert(secondTap.x == fixed.x and secondTap.y == fixed.y)
+select(panned, secondTap)
+assert(panned.activated == 63 and panned.mapX == fixedX and panned.mapY == fixedY,
+  "the second tap at fixed screen coordinates activates the panned circle")
+
+local crossing = new(960, 600, true, 19, 19)
+local unlocked = assert(target(crossing, 19))
+local locked
+for _, marker in ipairs(crossing.mapNodes) do
+  if marker.level == 24 then locked = marker end
+end
+assert(locked and not locked.target)
+local ux, uy = unlocked.x + 28, unlocked.y + 28
+local dx, dy = locked.x - ux, locked.y - uy
+local distance = math.sqrt(dx * dx + dy * dy)
+assert(distance > 28 and distance < 56, "the authored crossing overlaps")
+assert(theme.targetAt(crossing, ux + dx * .6, uy + dy * .6) == nil,
+  "a locked nearest circle blocks click-through to its unlocked neighbour")
+assert(theme.targetAt(crossing, ux + dx * .4, uy + dy * .4) == unlocked,
+  "the unlocked side of the crossing remains selectable")
+local both = new(960, 600, true, 19, 175)
+local a, b = assert(target(both, 19)), assert(target(both, 24))
+local x, y = a.x + 28, a.y + 28
+local ex, ey = b.x - a.x, b.y - a.y
+assert(theme.targetAt(both, x + ex * .4, y + ey * .4) == a)
+assert(theme.targetAt(both, x + ex * .6, y + ey * .6) == b)
 
 for _, wide in ipairs({ false, true }) do
   local browsed = wide and new(900, 390, true, 2, 2) or new(390, 700, false, 2, 2)
@@ -117,6 +232,14 @@ for _, wide in ipairs({ false, true }) do
 
   local links = layout.data().graph.edges
   for index, fork in ipairs(graph.forks) do
+    for _, pointer in ipairs({ 20, 370 }) do
+      local selected = wide and new(960, 600, true, fork.entry, 175) or new(390, 844, false, fork.entry, 175)
+      local beforeX, beforeY = selected.mapX, selected.mapY
+      map.wheel(selected, 0, 1, pointer)
+      map.wheel(selected, 0, -1, selected.width - pointer)
+      assert(math.abs(selected.mapX - beforeX) < 0.001 and math.abs(selected.mapY - beforeY) < 0.001,
+        "fork wheel reversal " .. tostring(wide) .. " " .. fork.entry .. " " .. pointer .. " " .. beforeX .. "/" .. beforeY .. " -> " .. selected.mapX .. "/" .. selected.mapY)
+    end
     local left = layout.position(fork.left, wide, 1)
     local right = layout.position(fork.right, wide, 1)
     for _, side in ipairs({ -1, 1 }) do

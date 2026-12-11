@@ -1,470 +1,349 @@
-"""Exercise the actual map camera and selection in a private player/profile."""
-import argparse
-import contextlib
-import json
+"""Exercise real map controls and camera framing on the native player."""
 import math
-import os
 from pathlib import Path
-import subprocess
-import sys
-import tempfile
 import time
 
-from world_map_test_support import private_environment, assert_fullscreen_map, enter_classic_map
-from shovey_standalone_ui_test import answer_cover_question, answer_level_updates
+from native_player_ui import arguments, checkpoint, session, until, xdo
+from world_map_all_destinations_ui_test import actions
+from world_map_journey_ui_test import (
+    SECRETS, VIEWPORTS, assert_boat, capture, footer, geometry_data, inspect,
+    map_open, markers, painting, press, rendered, reveal, selected,
+)
 
 
-def native_scale(width, height):
-    """Screen pixels per authored v5 painting unit, as WorldMapViewNativeScale."""
-    if width < height:
-        return max(.41, width / 1086)
-    return height / 941
+def camera(frame):
+    return frame['mapX'], frame['mapY']
+
+
+def center(hit):
+    return hit['x'] + hit['w'] / 2, hit['y'] + hit['h'] / 2
+
+
+def full_hit(hit, frame):
+    return (hit['w'] == hit['h'] == 56 and
+            0 <= hit['x'] <= frame['w'] - 56 and 0 <= hit['y'] <= footer(frame) - 56)
+
+
+def wheel(player, x, y, direction, count=1):
+    for window in (player.probe, player.game):
+        xdo('windowraise', window.window, 'windowfocus', '--sync', window.window,
+            'mousemove', '--window', window.window, x, y)
+        if window is player.probe:
+            player.wait(lambda frame: (frame['mouse']['x'], frame['mouse']['y']) == (x, y),
+                        f'Probe did not observe the wheel pointer at {x}, {y}')
+        else:
+            time.sleep(.10)
+        if count == 1:
+            xdo('mousedown', direction)
+            time.sleep(.06)
+            xdo('mouseup', direction)
+        else:
+            xdo('click', '--repeat', count, '--delay', 8, direction)
+        time.sleep(.10)
+    return player.page('map')
+
+
+def drag(player, start, end):
+    x, y = map(round, start)
+    end_x, end_y = map(round, end)
+    for window in (player.probe, player.game):
+        xdo('windowraise', window.window, 'windowfocus', '--sync', window.window,
+            'mousemove', '--window', window.window, x, y)
+        if window is player.probe:
+            player.wait(lambda frame: (frame['mouse']['x'], frame['mouse']['y']) == (x, y),
+                        f'Probe did not observe the drag start at {x}, {y}')
+        else:
+            time.sleep(.10)
+        xdo('mousedown', 1)
+        time.sleep(.10)
+        xdo('mousemove', '--window', window.window, end_x, end_y)
+        time.sleep(.10)
+        xdo('mouseup', 1)
+        time.sleep(.10)
+    return player.page('map')
+
+
+def home(player):
+    current = player.page('map')
+    width, height = current['w'], current['h']
+    landscape = width > height
+    orientation = 'landscape' if landscape else 'portrait'
+    geometry = geometry_data()
+    _, _, art_width, art_height = geometry['world_bounds_before_zoom'][orientation]
+    x, y = geometry['nodes'][orientation][0]
+    scale = height / art_height if landscape else max(.41, width / art_width)
+    bottom = footer(current)
+    x, y = x * scale - width / 2, y * scale - bottom / 2
+    if not landscape:
+        x = max(0, min(art_width * scale - width, x))
+    y = max(0, min(art_height * scale - bottom, y))
+    player.key('Home')
+    return player.wait(lambda frame: frame['page'] == 'map' and frame['mapLevel'] == 1 and
+                       math.dist(camera(frame), (x, y)) <= 1,
+                       'Home did not recenter the map at level 1')
+
+
+def scale_from_art(frame, geometry, orientation):
+    bounds = geometry['world_bounds_before_zoom'][orientation]
+    expected = frame['h'] / bounds[3] if orientation == 'landscape' else max(.41, frame['w'] / bounds[2])
+    images = {scene[orientation]['path']: scene[orientation]['size'] for scene in geometry['scenes']}
+    for path, art in painting(frame).items():
+        w, h = images[path]
+        assert abs(art['w'] / w - expected) < .01 and abs(art['h'] / h - expected) < .01, (expected, art)
+    return expected
+
+
+def verify_endpoints(player, geometry, orientation, fresh):
+    initial = home(player)
+    width, height = initial['w'], initial['h']
+    assert initial['mapLevel'] == 1
+    scale = scale_from_art(initial, geometry, orientation)
+    full = geometry['world_bounds_before_zoom'][orientation]
+    last = geometry['nodes'][orientation][-1]
+    if orientation == 'portrait':
+        assert abs(initial['mapY'] + footer(initial) - full[3] * scale) <= 1, camera(initial)
+    else:
+        start = wheel(player, width // 2, height // 3, 5, 30)
+        assert abs(center(markers(start)[1])[0] - width / 2) <= 2, start['mapX']
+        assert math.dist(camera(home(player)), camera(initial)) <= 1
+    picture = player.game.screenshot()
+    end = None
+    for _ in range(100):
+        frame = wheel(player, width // 2, height // 3, 4, 5)
+        assert frame['mapLevel'] == 1, 'Wheel changed selected board'
+        if orientation == 'portrait' and frame['mapY'] <= 1:
+            end = frame
+            break
+        if orientation == 'landscape' and abs(last[0] * scale - frame['mapX'] - width / 2) <= 2:
+            end = frame
+            break
+    assert end, ('Could not wheel to the far end', width, height, camera(frame))
+    player.changed_picture(picture, 'The native product did not scroll to the endpoint')
+    rendered(player, f'the {orientation} endpoint')
+    x, y = last[0] * scale - end['mapX'], last[1] * scale - end['mapY']
+    assert 26 <= x <= width - 26 and 26 <= y <= footer(end) - 26, (x, y, end['mapLevel'])
+    if fresh:
+        assert 175 not in markers(end), 'A locked board became playable'
+        player.point(x, y)
+        assert player.page('map')['mapLevel'] == 1
+    assert not set(markers(end)).intersection(identity for _, identity, _ in SECRETS)
+    if orientation == 'landscape':
+        clamped = wheel(player, width // 2, height // 3, 4, 30)
+        assert math.dist(camera(clamped), camera(end)) <= 2, (camera(clamped), camera(end))
+        wheel(player, width // 2, height // 3, 5)
+        reversed_end = player.wait(lambda frame: frame['mapX'] < clamped['mapX'] - 1,
+                                   'Overscroll delayed the first reverse notch', timeout=5)
+        assert reversed_end['mapLevel'] == 1
+    home(player)
+
+
+def verify_drag(player, geometry, orientation):
+    first = home(player)
+    width = first['w']
+    action = actions(geometry['nodes'][orientation], geometry['graph']['edges'])
+    reveal(player, action, 2)
+    first = home(player)
+    origin, neighbor = geometry['nodes'][orientation][:2]
+    dx, dy = neighbor[0] - origin[0], neighbor[1] - origin[1]
+    length = math.hypot(dx, dy)
+    assert length > 10
+    picture = player.game.screenshot()
+    moved = wheel(player, width // 2, 150, 4, 3)
+    assert moved['mapLevel'] == 1 and math.dist(camera(first), camera(moved)) > 8
+    player.changed_picture(picture, 'Wheel did not change the actual map painting')
+    for drag_x, drag_y in ((-dy * 70 / length, dx * 70 / length), (-dx * 120 / length, -dy * 120 / length)):
+        origin_frame = home(player)
+        point = (width // 2, 180)
+        frame = drag(player, point, (point[0] + drag_x, point[1] + drag_y))
+        assert frame['mapLevel'] == 1
+        for before, after, delta in zip(camera(origin_frame), camera(frame), (drag_x, drag_y)):
+            assert min(0, delta) - 3 <= before - after <= max(0, delta) + 3, (before, after, delta)
+    assert math.dist(camera(origin_frame), camera(frame)) > 8, (
+        'Along-road drag did not move', width, camera(origin_frame), camera(frame), frame['mouse'])
+    if orientation == 'landscape':
+        initial = home(player)
+        point = (width // 2, 180)
+        for direction, bound in ((1, 0), (-1, initial['h'] - footer(initial))):
+            start_y = 330 if direction < 0 else point[1]
+            drag(player, (point[0], start_y), (point[0], start_y + direction * 150))
+            frame = player.wait(lambda f: abs(f['mapY'] - bound) <= 1,
+                                f'Landscape vertical drag did not reach {bound}')
+            assert frame['mapLevel'] == 1 and abs(frame['mapX'] - initial['mapX']) <= 1
+            assert abs(next(iter(painting(frame).values()))['y'] + bound) <= 1
+            rendered(player, 'landscape vertical drag')
+    player.key('End')
+    end = player.wait(lambda f: f['mapLevel'] > 1, 'End did not select an available level')
+    assert end['mapLevel'] in markers(end)
+    home(player)
+
+
+def verify_double_click(player):
+    initial = home(player)
+    anchor = (initial['w'] // 2, 175)
+    drag(player, anchor, (anchor[0], anchor[1] + 96))
+    panned = player.wait(lambda frame: math.dist(camera(frame), camera(initial)) > 55,
+                         'Could not pan the first two boards off center')
+    hit = markers(panned)[2]
+    press(player, 'map-level-2')
+    frame = selected(player, 2)
+    assert math.dist(camera(frame), camera(panned)) <= 1, (
+        'Selecting a panned marker moved it', camera(panned), camera(frame))
+    rendered(player, 'the panned selection')
+    home(player)
+    drag(player, anchor, (anchor[0], anchor[1] + 96))
+    player.wait(lambda frame: math.dist(camera(frame), camera(panned)) <= 1,
+                'Could not restore the same panned marker')
+    x, y = map(round, center(hit))
+    for window in (player.probe, player.game):
+        xdo('windowraise', window.window, 'windowfocus', '--sync', window.window,
+            'mousemove', '--window', window.window, x, y)
+        time.sleep(.10)
+        xdo('click', '--repeat', 2, '--delay', 120, 1)
+    player.wait(lambda f: f['page'] == 'play' and f['level'] == 2,
+                'Double click did not open panned level 2')
+    until(lambda: checkpoint(player.record('local.campaign'))[2][2:4] == b'02',
+          'Double click did not save level 2 on the unpacked player')
+    player.dismiss_guide()
+    player.key('Escape')
+    player.page('map')
+
+
+def verify_forks(player, geometry, orientation, action, output):
+    for entry, left, right, _, _ in geometry['graph']['forks']:
+        home(player)
+        frame = reveal(player, action, entry)
+        for choice in (left, right):
+            assert full_hit(markers(frame)[choice], frame), (entry, choice, markers(frame))
+        capture(player, f'fork-{orientation}-{entry}', output)
+        ends = []
+        for x in (20, frame['w'] - 20):
+            home(player)
+            reveal(player, action, entry)
+            press(player, f'map-level-{entry}')
+            start = selected(player, entry)
+            forward = wheel(player, x, start['h'] // 2, 4)
+            ends.append(camera(forward))
+            assert forward['mapLevel'] == entry
+            capture(player, f'wheel-{orientation}-{entry}-{x}', output)
+            reverse = wheel(player, frame['w'] - x, frame['h'] // 2, 5)
+            assert reverse['mapLevel'] == entry and math.dist(camera(start), camera(reverse)) <= 2, (
+                'Reversal switched arms', orientation, entry, x, camera(start), camera(forward), camera(reverse))
+        assert math.dist(*ends) > 8, ('Cursor halves followed the same arm', orientation, entry, ends)
+
+
+def verify_scale(player, geometry, orientation, action, output, whole_journey):
+    points = geometry['nodes'][orientation]
+    targets = range(1, 176) if whole_journey else (1, 7, 8, 18, 19, 63, 64, 175)
+    for target in targets:
+        frame = reveal(player, action, target)
+        _, controls, _ = inspect(frame)
+        baseline = scale_from_art(frame, geometry, orientation)
+        hit = next(hit for hit in frame['targets'] if hit['id'] == f'map-level-{target}')
+        assert hit['y'] >= 20 and hit['y'] + hit['h'] <= footer(frame), (orientation, target, hit)
+        avatar = next(art for art in frame['artBounds'] if art['path'].endswith('/shovey-avatar.png'))
+        assert 0 <= avatar['y'] <= footer(frame) - avatar['h'], (target, avatar)
+        if len(controls) > 1:
+            a, b = list(controls)[:2]
+            observed = math.dist(center(controls[a]), center(controls[b])) / math.dist(points[a - 1], points[b - 1])
+            assert abs(observed - baseline) < .01, (orientation, target, observed, baseline)
+        if whole_journey:
+            for entry, left, right, merge, _ in geometry['graph']['forks']:
+                if entry < target < merge:
+                    candidates = range(right, merge) if target < right else range(left, right)
+                    axis = 0 if orientation == 'landscape' else 1
+                    peer = min(candidates, key=lambda level: abs(points[level - 1][axis] - points[target - 1][axis]))
+                    assert peer in controls and full_hit(controls[peer], frame), (orientation, target, peer, controls)
+        elif target in (8, 64):
+            time.sleep(.2)
+            settled = selected(player, target)
+            press(player, f'map-level-{target}')
+            revealed = selected(player, target)
+            assert math.dist(camera(settled), camera(revealed)) <= 1, (orientation, target)
+        if target in (10, 20, 29, 49, 77, 81, 97, 113, 118, 141, 146, 175):
+            capture(player, f'scale-{orientation}-{target}', output)
+    if whole_journey:
+        start = reveal(player, action, 20)
+        for _ in range(180):
+            frame = wheel(player, 20, start['h'] // 2, 4)
+            assert frame['mapLevel'] == 20, 'Wheel changed the selected destination'
+            if {97, 98} <= markers(frame).keys():
+                scale_from_art(frame, geometry, orientation)
+                capture(player, f'fixed-selection-{orientation}-97', output)
+                break
+        else:
+            raise AssertionError(f'Wheel did not reach levels 97 and 98 in {orientation}')
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--binary', type=Path, required=True)
-    parser.add_argument('--driver-source', type=Path, required=True)
+    parser = arguments()
+    parser.epilog = 'Use Xvfb with a 5200×1400 screen so the two wide windows do not overlap.'
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--forks-only', action='store_true')
+    modes.add_argument('--journey', action='store_true')
+    modes.add_argument('--zoom-settle', action='store_true')
     parser.add_argument('--frontier', type=int, default=99)
-    parser.add_argument('--forks-only', action='store_true')
-    parser.add_argument('--journey', action='store_true')
-    parser.add_argument('--zoom-settle', action='store_true')
+    parser.add_argument('--output', type=Path, help='Save images in this directory')
     args = parser.parse_args()
-    assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-    assert os.environ.get('YUE_DESKTOP_RECOVERY') == '0'
-    root = Path(__file__).resolve().parents[1]
-    output = root / ('work/map-geometry-private-finish/ui-zoom-settle' if args.zoom_settle else
-                     ('work/map-geometry-private-finish/ui-journey' if args.journey else
-                     ('work/map-fork-refinement/ui' if args.forks_only else 'work/world-map-camera-test-99'))
-                     )
-    subprocess.run(['git', 'check-ignore', '-q', str(output)], cwd=root, check=True)
-    output.mkdir(parents=True, exist_ok=True)
-    sys.path.insert(0, str(args.driver_source.resolve() / 'tests'))
-    from ui_driver import UiDriver
-    driver = UiDriver(output / 'driver')
-    journey_proof = []
-    reach_proof = []
-    settle_proof = []
-
-    @contextlib.contextmanager
-    def app(profile, name):
-        log_path = output / f'{name}.log'
-        with log_path.open('w') as log:
-            child = subprocess.Popen([str(args.binary.resolve())], cwd=args.binary.resolve().parent,
-                env=private_environment(profile, driver.environment()), stdout=log, stderr=subprocess.STDOUT)
-            driver.attach(child, log_path)
-            try:
-                answer_cover_question(driver)
-                driver.press(label='Play', role='button')
-                enter_classic_map(driver)
-                yield child
-            finally:
-                if child.poll() is None:
-                    child.terminate()
-                child.wait(timeout=10)
-
-    def resize(child, width, height):
-        windows = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid', str(child.pid)], text=True).split()
-        assert len(windows) == 1
-        window = windows[0]
-        assert subprocess.check_output(['xdotool', 'getwindowpid', window], text=True).strip() == str(child.pid)
-        subprocess.run(['xdotool', 'windowsize', '--sync', window, str(width), str(height)], check=True)
-        subprocess.run(['xdotool', 'windowmove', window, '0', '0'], check=True)
-        for _ in range(100):
-            screen = driver.tree()[0]
-            if (screen['width'], screen['height']) == (width, height):
-                driver.wait_idle(frames=4)
-                return window
-            time.sleep(.05)
-        raise AssertionError('Private player did not resize')
-
-    def painting():
-        """The map viewport and the union of its visible painting tiles."""
-        view = driver.wait(key=20105, visible=True)
-        tiles = [n for n in driver.tree() if n.get('visible') and 60001 <= n.get('key', 0) <= 60037]
-        assert tiles, 'no painting drawn'
-        return view, (min(n['x'] for n in tiles), min(n['y'] for n in tiles),
-                      max(n['x'] + n['width'] for n in tiles), max(n['y'] + n['height'] for n in tiles))
-
-    def reach_ends(width, height, label):
-        """Portrait retains the painting; desktop stops at the outer targets.
-        Wheel overscroll is absorbed and the first reverse notch moves again.
-        """
-        portrait = width < height
-        driver.key('home')
-        selected(1)
-        driver.wait_idle(frames=5)
-        home = driver.wait(key=33001, role='button', visible=True)
-        view, (left, top, right, bottom) = painting()
-        if portrait:
-            assert bottom <= view['y'] + view['height'] + 1, ('start edge not reached', label, width, bottom, view)
-        else:
-            # Landscape stops with the first target centered, not at distant art.
-            subprocess.run(['xdotool', 'mousemove', str(width // 2), str(height // 3),
-                            'click', '--repeat', '200', '--delay', '8', '5'], check=True)
-            driver.wait_idle(frames=5)
-            first = driver.wait(key=33001, role='button', visible=True)
-            assert abs(driver.center(first)[0] - (view['x'] + view['width'] / 2)) <= 2, first
-            assert driver.wait(label='Level 1', role='text'), 'Browsing changed selection'
-            driver.key('home')
-            selected(1)
-            driver.wait_idle(frames=5)
-            again = driver.wait(key=33001, role='button', visible=True)
-            assert abs(again['x'] - home['x']) <= 1 and abs(again['y'] - home['y']) <= 1
-            reach_proof.append({'progress': label, 'viewport': [width, height], 'start_center': driver.center(first)})
-        reached = False
-        end = []
-        # Small batches cannot jump over the last board before reaching open sea.
-        for batch in range(160):
-            subprocess.run(['xdotool', 'mousemove', str(width // 2), str(height // 3),
-                            'click', '--repeat', '5', '--delay', '8', '4'], check=True)
-            driver.wait_idle(frames=3)
-            view, (left, top, right, bottom) = painting()
-            passing_end = driver.find(key=33175, role='button', visible=True)
-            if passing_end:
-                end = passing_end
-            if (top >= view['y'] - 1) if portrait else (passing_end and driver.center(passing_end[0])[0] <= view['x'] + view['width'] / 2 + 2):
-                reached = True
-                break
-        assert reached, ('far edge of the painting unreachable', label, width, (left, top, right, bottom), view)
-        if not portrait:
-            last = driver.wait(key=33175, role='button', visible=True)
-            assert abs(driver.center(last)[0] - (view['x'] + view['width'] / 2)) <= 2, last
-            subprocess.run(['xdotool', 'click', '--repeat', '100', '--delay', '8', '4'], check=True)
-            driver.wait_idle(frames=5)
-            clamped = driver.wait(key=33175, role='button', visible=True)
-            assert abs(clamped['x'] - last['x']) <= 1, (last, clamped)
-            subprocess.run(['xdotool', 'click', '5'], check=True)
-            driver.wait_idle(frames=5)
-            reversed_end = driver.find(key=33175, role='button', visible=True)
-            assert not reversed_end or reversed_end[0]['x'] > clamped['x'] + 1, ('Overscroll delayed reversal', last, clamped, reversed_end, view)
-        # Browsing never changes the played board or unlocks a locked target.
-        assert driver.wait(label='Level 1', role='text'), 'Browsing changed the selected board'
-        assert end, ('the last board is not drawn while browsing to the map end', label, width)
-        if label == 'fresh':
-            assert not end[0]['enabled'], 'A locked board became playable'
-        assert not driver.find(key=34001) and not driver.find(key=34002) and not driver.find(key=34003), \
-            ('an unfound room was drawn', label, width)
-        reach_proof.append({'progress': label, 'viewport': [width, height], 'batches': batch + 1})
-        driver.key('home')
-        selected(1)
-
-    def selected(level):
-        marker = driver.wait(key=33000 + level, role='button', visible=True)
-        assert marker['selected'], marker
-        if args.journey or args.zoom_settle:
-            # Read the actual public panel origin, including host insets and
-            # localized caption layout. The avatar extends 20px above the hit.
-            panel_top = driver.wait(key=20121, role='text')['y'] - 8
-            assert marker['y'] >= 20 and marker['y'] + marker['height'] <= panel_top, ('selected board or avatar hidden by Play panel', level, marker, panel_top)
-        return marker
-
-    with tempfile.TemporaryDirectory(prefix='profile-', dir=output) as tmp:
-        profile = Path(tmp)
-        with app(profile, 'bootstrap') as child:
-            if not (args.journey or args.zoom_settle or args.forks_only):
-                for width, height in ((390, 844), (960, 600)):
-                    resize(child, width, height)
-                    reach_ends(width, height, 'fresh')
-            selected(1)
-            driver.press(key=20122, role='button')
-            answer_level_updates(driver)
-            driver.wait(contains='Level 1 / ', role='text', timeout=30)
-            if driver.find(label='How do you want to move?', role='text'):
-                driver.press(label='Swipe and tap', role='button')
-                driver.wait(label='Got it', role='button')
-            if driver.find(label='Got it', role='button'):
-                driver.press(label='Got it', role='button')
-        record = profile / 'games/arcade.shovey/records/local.campaign'
-        saved = record.read_text()
-        assert saved.startswith('C6')
-        record.write_text('C6' + f'{args.frontier:04x}' + '1' * (args.frontier - 1) +
-                          '0' * (1001 - args.frontier) + saved[1006:])
-        with app(profile, 'replay') as child:
-            for width, height in ((390, 844), (960, 600)):
-                window = resize(child, width, height)
-                assert_fullscreen_map(driver)
-                if args.zoom_settle:
-                    assert args.frontier == 175
-                    from world_map_all_destinations_ui_test import table, actions, path
-                    layout = (root / 'src/world_map_layout.zi').read_text()
-                    graph = (root / 'src/world_map_progression.zi').read_text()
-                    flat = table(graph, 'world_map_edges', int)
-                    edges = list(zip(flat[::2], flat[1::2]))
-                    values = table(layout, 'world_map_positions' if width < height else 'world_map_landscape_positions', float)
-                    positions = list(zip(values[::2], values[1::2]))
-                    action = actions(positions, edges)
-
-                    def rendered_scale():
-                        buttons = [n for n in driver.tree() if n.get('visible') and 33001 <= n.get('key', 0) <= 33175]
-                        assert len(buttons) >= 2
-                        a, b = buttons[:2]
-                        return math.hypot(a['x'] - b['x'], a['y'] - b['y']) / math.dist(positions[a['key'] - 33001], positions[b['key'] - 33001])
-
-                    # Choose a second genuine zoom transition from the new
-                    # native geometry rather than an old painting's IDs. The
-                    # actual rendered scale must still change and settle.
-                    baseline = native_scale(width, height)
-                    def expected_scale(at):
-                        if at <= 7: return baseline
-                        ax, ay = positions[at - 1]
-                        nearby = [p for p in positions if abs(p[0] - ax) <= (width + 128) / baseline and abs(p[1] - ay) <= (height + 128) / baseline]
-                        gap = min(math.dist(a,b) for i,a in enumerate(nearby) for b in nearby[i+1:])
-                        return min(1.3,max(baseline,80.1/gap))
-                    candidates = [(a,b) for a,b in edges if a >= 8 and abs(expected_scale(a)-expected_scale(b)) > .015]
-                    if not candidates:
-                        # v5 keeps one native scale; nothing may settle to another.
-                        driver.key('home')
-                        selected(1)
-                        driver.wait_idle(frames=5)
-                        assert abs(rendered_scale() - baseline) < .01, ('v5 scale differs from native', width, rendered_scale(), baseline)
-                        settle_proof.append({'viewport': [width, height], 'native_scale': baseline})
-                        continue
-                    paired_transition = max(candidates,key=lambda edge: abs(expected_scale(edge[0])-expected_scale(edge[1])))
-                    for previous, target in ((7, 8), paired_transition):
-                        driver.key('home')
-                        for key, destination in path(action, 1, previous):
-                            driver.key(key)
-                            selected(destination)
-                        driver.wait_idle(frames=8)
-                        old_scale = rendered_scale()
-                        for key, destination in path(action, previous, target):
-                            driver.key(key)
-                            selected(destination)
-                        # No wheel/drag/reveal follows the transition. The next
-                        # idle frames must apply the zoom's final framing.
-                        driver.wait_idle(frames=8)
-                        settled = selected(target)
-                        new_scale = rendered_scale()
-                        assert abs(new_scale - old_scale) > .005, ('scenario did not change zoom', width, previous, target, old_scale, new_scale)
-                        panel_top = driver.wait(key=20121, role='text')['y'] - 8
-                        avatar = driver.wait(key=64999, visible=True)
-                        assert avatar['y'] >= 0 and avatar['y'] + avatar['height'] <= panel_top, ('settled avatar occluded', avatar, panel_top)
-                        # Explicitly selecting that same endpoint is an
-                        # independent camera entry path with identical policy.
-                        driver.press(key=33000 + target, role='button')
-                        driver.wait_idle(frames=8)
-                        revealed = selected(target)
-                        assert abs(settled['x'] - revealed['x']) <= 1 and abs(settled['y'] - revealed['y']) <= 1, ('idle zoom framing differed from reveal', width, target, settled, revealed)
-                        settle_proof.append({'viewport':[width,height], 'from':previous, 'selected':target,
-                            'old_scale':old_scale,'settled_scale':new_scale,
-                            'settled_xy':[settled['x'],settled['y']], 'revealed_xy':[revealed['x'],revealed['y']]})
-                        subprocess.run(['import','-window',window,str(output / f'settled-{width}-{target}.png')],check=True)
-                    driver.key('home')
-                    selected(1)
-                    continue
-                if args.journey:
-                    assert args.frontier == 175
-                    from world_map_all_destinations_ui_test import table, actions, path
-                    from world_map_journey_ui_test import area_covered
-                    layout = (root / 'src/world_map_layout.zi').read_text()
-                    graph = (root / 'src/world_map_progression.zi').read_text()
-                    flat = table(graph, 'world_map_edges', int)
-                    edges = list(zip(flat[::2], flat[1::2]))
-                    values = table(layout, 'world_map_positions' if width < height else 'world_map_landscape_positions', float)
-                    positions = list(zip(values[::2], values[1::2]))
-                    action = actions(positions, edges)
-
-                    def inspect():
-                        nodes = driver.tree()
-                        buttons = [n for n in nodes if n.get('visible') and 33001 <= n.get('key', 0) <= 33175]
-                        minimum = float('inf')
-                        for index, a in enumerate(buttons):
-                            assert a['width'] == a['height'] == 56, a
-                            for b in buttons[index + 1:]:
-                                distance = math.hypot(a['x'] - b['x'], a['y'] - b['y'])
-                                minimum = min(minimum, distance)
-                                assert distance >= 79.0, ('crowded camera region', width, a, b, distance)
-                        images = [n for n in nodes if n.get('visible') and n.get('kind') == 'image' and n.get('detail', '').endswith('.webp')]
-                        rects = [(n['x'], n['y'], n['width'], n['height']) for n in images]
-                        missing = width * height - area_covered(rects, width, height)
-                        assert missing <= max(width, height) * 1.1, ('unpainted map', width, missing)
-                        scale = None
-                        if len(buttons) >= 2:
-                            a, b = buttons[:2]
-                            source_distance = math.dist(positions[a['key'] - 33001], positions[b['key'] - 33001])
-                            scale = math.hypot(a['x'] - b['x'], a['y'] - b['y']) / source_distance
-                        return {'minimum_center_distance': minimum if math.isfinite(minimum) else None,
-                                'screen_per_authored_unit': scale}, buttons
-
-                    driver.key('home')
-                    current = 1
-                    for target in range(2, 176):
-                        for key, destination in path(action, current, target):
-                            driver.key(key)
-                            selected(destination)
-                            current = destination
-                        driver.wait_idle(frames=3)
-                        proof, _ = inspect()
-                        proof.update(viewport=[width, height], selected=current)
-                        journey_proof.append(proof)
-                        forks = table(graph, 'world_map_forks', int)
-                        for entry, left, right, merge in zip(forks[::5], forks[1::5], forks[2::5], forks[3::5]):
-                            if not entry < current < merge: continue
-                            others = range(right, merge) if current < right else range(left, right)
-                            axis = 1 if width < height else 0
-                            counterpart = min(others, key=lambda p: abs(positions[p-1][axis] - positions[current-1][axis]))
-                            partner = driver.wait(key=33000 + counterpart, role='button', visible=True)
-                            assert 0 <= partner['x'] <= width - 56 and 0 <= partner['y'] <= height - 112 - 56, ('opposite arm clipped',width,current,counterpart,partner)
-                        if target == 77:
-                            baseline = native_scale(width, height)
-                            assert abs(proof['screen_per_authored_unit'] - baseline) < .01, proof
-                        if target in (10, 20, 29, 49, 77, 81, 97, 113, 118, 141, 146, 175):
-                            subprocess.run(['import', '-window', window, str(output / f'journey-{width}-{target}.png')], check=True)
-
-                    # Selection stays at a spacious road while wheel browsing
-                    # reaches a denser painting. Framing must track the camera.
-                    driver.key('home')
-                    for key, destination in path(action, 1, 20):
-                        driver.key(key)
-                        selected(destination)
-                    driver.wait_idle(frames=5)
-                    panel = driver.wait(key=20121, role='text')['label']
-                    saw_dense = False
-                    for step in range(180):
-                        subprocess.run(['xdotool', 'mousemove', '20', str(height // 2), 'click', '4'], check=True)
-                        driver.wait_idle(frames=3)
-                        proof, buttons = inspect()
-                        assert driver.wait(key=20121, role='text')['label'] == panel, 'Wheel changed selected board'
-                        ids = {node['key'] - 33000 for node in buttons}
-                        if 97 in ids and 98 in ids:
-                            assert proof['screen_per_authored_unit'] >= native_scale(width, height) - .01, proof
-                            proof.update(viewport=[width, height], selected=20, wheel_region=[97, 98])
-                            journey_proof.append(proof)
-                            subprocess.run(['import', '-window', window, str(output / f'fixed-selection-{width}-97.png')], check=True)
-                            saw_dense = True
-                            break
-                    assert saw_dense, ('Wheel did not reach dense region on the chosen arm', width)
-                    driver.key('home')
-                    selected(1)
-                    continue
+    if not 2 <= args.frontier <= 175:
+        parser.error('--frontier must be between 2 and 175')
+    if (args.journey or args.zoom_settle) and args.frontier != 175:
+        parser.error('Scale and journey checks require --frontier 175')
+    if args.output:
+        args.output.mkdir(parents=True, exist_ok=True)
+    geometry = geometry_data()
+    full = not (args.forks_only or args.journey or args.zoom_settle)
+    with session(args) as player:
+        player.seed(**{'level-updates': b'off'})
+        with player.run():
+            if full:
+                map_open(player)
+                for width, height, orientation in VIEWPORTS:
+                    player.size(width, height)
+                    verify_endpoints(player, geometry, orientation, fresh=True)
+            else:
+                map_open(player)
+            home(player)
+            press(player, 'Play')
+            player.page('play')
+            player.dismiss_guide()
+            player.move()
+            saved = player.record('local.campaign')
+            checkpoint(saved)
+        assert saved.startswith(b'C6')
+        player.seed(**{'local.campaign': b'C6' + f'{args.frontier:04x}'.encode() + b'0' * 1000 + saved[1006:]})
+        with player.run():
+            map_open(player)
+            for width, height, orientation in VIEWPORTS:
+                player.size(width, height)
+                home(player)
+                action = actions(geometry['nodes'][orientation], geometry['graph']['edges'])
                 if args.forks_only:
-                    from world_map_all_destinations_ui_test import table, actions, path
-                    layout = (root / 'src/world_map_layout.zi').read_text()
-                    graph = (root / 'src/world_map_progression.zi').read_text()
-                    flat = table(graph, 'world_map_edges', int)
-                    edges = list(zip(flat[::2], flat[1::2]))
-                    values = table(layout, 'world_map_positions' if width < height else 'world_map_landscape_positions', float)
-                    positions = list(zip(values[::2], values[1::2]))
-                    action = actions(positions, edges)
-                    forks = table(graph, 'world_map_forks', int)
-                    observations = []
-                    for entry, left, right in zip(forks[::5], forks[1::5], forks[2::5]):
-                        driver.key('home')
-                        for key, destination in path(action, 1, entry):
-                            driver.key(key)
-                            selected(destination)
-                        driver.wait_idle(frames=5)
-                        start = selected(entry)
-                        for place in (left, right):
-                            choice = driver.wait(key=33000 + place, role='button', visible=True)
-                            assert choice['width'] == choice['height'] == 56
-                            assert 0 <= choice['x'] <= width - 56 and 0 <= choice['y'] <= height - 112 - 56, ('fork option clipped or behind Play',width,entry,choice)
-                        subprocess.run(['import', '-window', window, str(output / f'fork-{width}-{entry}.png')], check=True)
-                        endpoints = []
-                        for side, px in [('left', 20), ('right', width - 20)]:
-                            # A selection explicitly resets the wheel to the fork.
-                            driver.press(key=33000 + entry, role='button')
-                            driver.wait_idle(frames=5)
-                            before = selected(entry)
-                            driver.release_pointer()
-                            subprocess.run(['xdotool', 'mousemove', str(px), str(height // 2), 'click', '4'], check=True)
-                            driver.wait_idle(frames=5)
-                            after = driver.wait(key=33000 + entry, role='button')
-                            assert after['selected'] and driver.find(key=20105,visible=True), 'Wheel changed selection or opened a board'
-                            endpoints.append((after['x'],after['y']))
-                            subprocess.run(['import', '-window', window, str(output / f'wheel-{width}-{entry}-{side}.png')], check=True)
-                            # Reverse with the cursor on the opposite side: no arm switch.
-                            subprocess.run(['xdotool', 'mousemove', str(width - px), str(height // 2), 'click', '5'], check=True)
-                            driver.wait_idle(frames=5)
-                            restored = selected(entry)
-                            assert abs(restored['x'] - before['x']) <= 2 and abs(restored['y'] - before['y']) <= 2, ('reverse changed road',width,entry,side,before,restored)
-                        assert math.dist(*endpoints) > 8, ('cursor halves followed same arm',width,entry,endpoints)
-                        observations.append({'entry':entry,'endpoints':endpoints})
-                    (output / f'forks-{width}.json').write_text(json.dumps(observations,indent=2)+'\n')
-                    driver.key('home')
-                    continue
-                first = selected(1)
-                assert driver.wait(label='Level 1', role='text')
-                subprocess.run(['import', '-window', window, str(output / f'play-map-{width}.png')], check=True)
-                driver.key('up')
-                selected(2)
-                driver.key('home')
-                first = selected(1)
-                # Move forward along the road. The selected level stays in the panel.
-                wheel = '4'
-                subprocess.run(['xdotool', 'mousemove', str(width // 2), '150', 'click', '--repeat', '3', wheel], check=True)
-                driver.wait_idle(frames=5)
-                assert driver.wait(label='Level 1', role='text')
-                moved = driver.find(key=33001, role='button', visible=True)
-                assert not moved or abs(moved[0]['x'] - first['x']) + abs(moved[0]['y'] - first['y']) > 8, 'Wheel did not move map'
-                driver.key('home')
-                first = selected(1)
-                second = driver.wait(key=33002, role='button', visible=True)
-                dx = second['x'] - first['x']; dy = second['y'] - first['y']
-                length = math.hypot(dx, dy)
-                assert length > 10
-                # Direct manipulation follows the finger on both axes, with
-                # camera bounds absorbing excess travel. It is not rail-locked.
-                x0, y0 = width // 2, 180
-                drag_x, drag_y = -dy * 70 / length, dx * 70 / length
-                driver.drag((x0, y0), (x0 + drag_x, y0 + drag_y))
-                driver.wait_idle(frames=6)
-                stayed = selected(1)
-                for axis, delta in (('x', drag_x), ('y', drag_y)):
-                    moved_axis = stayed[axis] - first[axis]
-                    assert min(0, delta) - 3 <= moved_axis <= max(0, delta) + 3, ('Drag escaped bounds/direction', width, axis, delta, first, stayed)
-                driver.key('home')
-                first = selected(1)
-                driver.drag((x0, y0), (x0 - dx * 120 / length, y0 - dy * 120 / length))
-                driver.wait_idle(frames=6)
-                assert driver.wait(label='Level 1', role='text')
-                moved = driver.find(key=33001, role='button', visible=True)
-                assert not moved or abs(moved[0]['x'] - first['x']) + abs(moved[0]['y'] - first['y']) > 8, ('Along-road drag did not move', width, first, second, moved)
-                driver.key('home')
-                selected(1)
-                driver.key('end')
-                # The completed short arm may expose a merge beyond the old
-                # numeric prefix; End must choose an available destination.
-                active = [node for node in driver.tree() if node.get('selected') and 33001 <= node.get('key', 0) <= 33175]
-                assert len(active) == 1 and active[0]['enabled'], active
-                driver.key('home')
-                selected(1)
-                reach_ends(width, height, f'frontier-{args.frontier}')
-            if args.frontier == 175 and not (args.journey or args.zoom_settle or args.forks_only):
+                    verify_forks(player, geometry, orientation, action, args.output)
+                elif args.journey or args.zoom_settle:
+                    verify_scale(player, geometry, orientation, action, args.output, args.journey)
+                else:
+                    verify_drag(player, geometry, orientation)
+                    verify_endpoints(player, geometry, orientation, fresh=False)
+                    if orientation == 'portrait':
+                        verify_double_click(player)
+            if full and args.frontier == 175:
                 for width, height in ((960, 600), (1560, 390), (2400, 600)):
-                    window = resize(child, width, height)
-                    driver.key('end')
-                    selected(175)
-                    driver.wait_idle(frames=8)
-                    view, (left, top, right, bottom) = painting()
-                    assert left <= view['x'] + 1 and right >= view['x'] + view['width'] - 1, ('blank end-view sea band', width, left, right, view)
-                    assert top <= view['y'] + 1 and bottom >= view['y'] + view['height'] - 1, ('blank end-view cross-axis band', width, top, bottom, view)
-                    subprocess.run(['import', '-window', window, str(output / f'sea-end-{width}.png')], check=True)
-                    reach_proof.append({'last_level': 175, 'viewport': [width, height], 'sea_covers_view': True})
-                driver.key('home')
-                selected(1)
-            driver.press(key=20122, role='button')
-            driver.wait(contains='Level 1 / ', role='text', timeout=30)
-            answer_level_updates(driver)
-            driver.wait(label='Back', role='button')
-            driver.wait_idle(frames=5)
-            driver.press(key=20022, role='button')
-            assert_fullscreen_map(driver)
-            selected(1)
-        with app(profile, 'relaunch'):
-            selected(1)
-        (output / 'result.json').write_text(json.dumps({'viewports': [[390, 844], [960, 600]],
-            'selected': 1, 'earned': args.frontier, 'wheel': not args.zoom_settle, 'drag_rail': not args.forks_only and not args.journey and not args.zoom_settle, 'fork_cursor_halves': args.forks_only,
-            'reopen': True, 'relaunch': True, 'journey': journey_proof, 'zoom_settle': settle_proof, 'whole_map': reach_proof}, indent=2) + '\n')
-    if args.zoom_settle:
-        print('Private zoom-settle local test passed: two zoom transitions in both orientations, idle framing equals reveal, full selected hit and avatar above actual footer')
-    elif args.journey:
-        print('Private map journey local test passed: all 175 destinations in both orientations, rendered zoom, target spacing, painting coverage and fixed selection while browsing denser roads')
-    elif args.forks_only:
-        print('Private map camera local test passed: two orientations, cursor forks and reverse memory, stable selection, reopen and relaunch')
-    else:
-        print('Private map camera local test passed: portrait painting and desktop target bounds at fresh/advanced progress, endpoint overscroll/reverse, bounded direct drag, resize, selection, reopen and relaunch')
+                    player.size(width, height)
+                    player.key('End')
+                    frame = selected(player, 175)
+                    assert_boat(frame, geometry, 'landscape')
+                    capture(player, f'sea-end-{width}', args.output)
+            home(player)
+            press(player, 'Play')
+            player.page('play')
+            until(lambda: checkpoint(player.record('local.campaign'))[2][2:4] == b'01',
+                  'Native game did not reopen level 1')
+            player.key('Escape')
+            selected(player, 1)
+        with player.run():
+            map_open(player)
+            selected(player, 1)
+    print('Native map camera passed keyboard selection, map framing and reopening in both orientations')
 
 
 if __name__ == '__main__':

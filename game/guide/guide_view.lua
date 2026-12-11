@@ -8,7 +8,11 @@ local pip = {}
 local record = "local.guide.seen"
 
 local function save(view)
-  if not love.filesystem.write(record, guide.encode(view.guide.seen)) then view.saveFailed = true end
+  if not love.filesystem.write(record, guide.encode(view.guide.seen)) then
+    view.saveFailed = true
+  elseif view.flushCheckpoint then
+    view.checkpointFlushAt = view.checkpointFlushAt or view.now + 0.5
+  end
 end
 
 local function see(state, topics)

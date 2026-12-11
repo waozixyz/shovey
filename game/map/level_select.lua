@@ -1,6 +1,8 @@
 local theme = require("../ui/shovey_theme")
 local progress = require("../profile/progress")
 local engine = require("../puzzle/engine")
+local levels = require("../puzzle/levels")
+local account = require("../profile/account")
 local board = require("../play/shovey_board")
 local text = require("../i18n/locales").text
 local selector = {}
@@ -29,7 +31,19 @@ function selector.draw(view)
   theme.hit(view, 8, 6, 44, 44, function() view:back() end, 10, "back")
   theme.art("assets/shovey/shop/coins.png", 56, 7, 16, 16)
   theme.text(tostring(view.coins or 0), 78, 4, 38, 22, 13, "left")
-  theme.text(text("shovey_levels"), 128, 6, width - 256, 44, 18)
+  local heading = 128
+  if not view.mini and not view.hostRoot then
+    local x = 112
+    theme.box(x, 6, 44, 44, 0xd6d5bf, nil, 10)
+    theme.color(theme.textColor)
+    love.graphics.polygon("line", x + 11, 20, x + 18, 16, x + 26, 20, x + 33, 16,
+      x + 33, 35, x + 26, 39, x + 18, 35, x + 11, 39)
+    love.graphics.line(x + 18, 16, x + 18, 35)
+    love.graphics.line(x + 26, 20, x + 26, 39)
+    theme.hit(view, x, 6, 44, 44, function() view:open("map") end, 10, "world-map")
+    heading = 160
+  end
+  theme.text(text("shovey_levels"), heading, 6, width - heading - 124, 44, 18)
   theme.box(width - 120, 6, 108, 44, 0xd6d5bf, nil, 10)
   theme.text(text("shovey_continue"), width - 115, 6, 98, 44, 12, "center", nil, true)
   theme.hit(view, width - 120, 6, 108, 44, function() view:resume() end, 10, "continue")
@@ -73,6 +87,11 @@ function selector.draw(view)
       local cx, cy = x + cell - 18, y + previewHeight + 20
       theme.color(theme.selected)
       love.graphics.line(cx - 4, cy, cx - 1, cy + 3, cx + 5, cy - 3)
+    end
+    if unlocked and view.levelReplay and view.levelReplay:dot(number,
+      levels.ShoveyLevelData(view.campaign, number), completed, account.owner()) then
+      theme.color(theme.warning)
+      love.graphics.circle("fill", x + cell - 14, y + 14, 4)
     end
   end
   theme.unclip(view)

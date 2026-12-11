@@ -1,4 +1,3 @@
-local json = require("../puzzle/json")
 local theme = require("../ui/shovey_theme")
 local route = require("./world_map_progression")
 local layout = require("./world_map_layout")
@@ -25,12 +24,13 @@ local function position(level, wide, scale)
 end
 
 local function activate(view, level)
+  if view.mapActivate then view:mapActivate(level); return end
   if roomLabels[level] then
     if view.pendingCompletionCoin then return end
     local parent = view.game
     local room = secret.select(view.campaign, parent, level, love.filesystem.read)
     if not room then return end
-    view.secretParent, view.game = parent, room
+    view.secretParent, view.game, view.secretFromMap = parent, room, true
     view.layers, view.slide, view.effects, view.edge = nil, nil, nil, nil
     view.secretWonAt, view.enteredAt, view.tickAt = nil, view.now, view.now + 1
     view:open("play")
@@ -51,8 +51,24 @@ end
 local function clampCamera(view, scale, cameraHeight)
   local wide = view.landscape
   local _, _, width, height = layout.worldBounds(wide, scale)
-  view.mapX = math.max(0, math.min(math.max(0, width - view.width), view.mapX))
+  local minX, maxX = 0, math.max(0, width - view.width)
+  if wide then
+    minX, maxX = math.huge, -math.huge
+    for level = 1, math.min(view.campaign.count, 175) do
+      local x = position(level, wide, scale)
+      minX, maxX = math.min(minX, x - view.width / 2), math.max(maxX, x - view.width / 2)
+    end
+    for _, level in ipairs(view.mapRooms or {}) do
+      local x = position(level, wide, scale)
+      minX, maxX = math.min(minX, x - view.width / 2), math.max(maxX, x - view.width / 2)
+    end
+  end
+  view.mapX = math.max(minX, math.min(maxX, view.mapX))
   view.mapY = math.max(0, math.min(math.max(0, height - cameraHeight), view.mapY))
+end
+
+local function frame(view, level, scale, cameraHeight, x, y)
+  return camera.frame(level, view.campaign.count, view.landscape, scale, view.width, cameraHeight, x, y)
 end
 
 local function focus(view, level)
@@ -60,6 +76,7 @@ local function focus(view, level)
   view.mapRail = nil
   local scale, cameraHeight = metrics(view)
   local x, y = position(level, view.landscape, scale)
+  x, y = frame(view, level, scale, cameraHeight, x, y)
   view.mapX, view.mapY = x - view.width / 2, y - cameraHeight / 2
   clampCamera(view, scale, cameraHeight)
 end
@@ -114,10 +131,12 @@ function map.wheel(view, horizontal, vertical, pointer)
   view.mapRail = cursor
   local side = not pointer and 0 or (pointer < view.width / 2 and -1 or 1)
   local level = view.mapLevel
-  camera.move(cursor, roomLabels[level] and roomAnchor(level) or level, view.campaign.count, view.landscape, scale, vertical * 90, side)
+  camera.move(cursor, roomLabels[level] and roomAnchor(level) or level, view.campaign.count, view.landscape, scale, vertical * 90 * scale / 0.54, side)
   view.mapClickLevel = nil
   if not cursor.edge then return end
   local x, y = camera.point(cursor, view.landscape, scale)
+  local link = layout.data().graph.edges[cursor.edge]
+  x, y = frame(view, link[2], scale, cameraHeight, x, y)
   view.mapX, view.mapY = x - view.width / 2, y - cameraHeight / 2
   clampCamera(view, scale, cameraHeight)
   local startX, startY = view.mapX, view.mapY
@@ -135,6 +154,7 @@ local function nodes(view, scale, height)
   local centerX, centerY
   local count = math.min(view.campaign.count, 175)
   local owner = account.owner()
+  view.mapNodes, view.mapTargetAt = {}, map.targetAt
   for index = 1, count + #view.mapRooms do
     local level = index <= count and index or view.mapRooms[index - count]
     local isRoom = roomLabels[level] ~= nil
@@ -143,6 +163,8 @@ local function nodes(view, scale, height)
     if x + 31 >= 0 and x - 31 < view.width and y + 31 >= 0 and y - 31 < height then
       local available = isRoom or route.available(view.progress, level, view.campaign.count)
       local complete = not isRoom and view.progress.completed[level]
+      local marker = { x = x, y = y, level = level }
+      view.mapNodes[#view.mapNodes + 1] = marker
       round("fill", x, y, 26, 0x304c2e)
       round("fill", x, y, 23.5, complete and 0xf7df81 or (available and 0x75deaf or 0x4f5b67))
       if isRoom and view.mapLevel ~= level then
@@ -164,15 +186,20 @@ local function nodes(view, scale, height)
         end
       end
       if available then
+        local targetsBefore = #view.targets
         theme.hit(view, x - 28, y - 28, 56, 56, function()
           if view.mapLevel == level and view.mapClickLevel == level and view.now - view.mapClickAt < 0.42 then
             activate(view, level)
           else
-            view.mapLevel = level
-            view.mapRail = nil
+            -- Keep the visible target under the pointer for the second tap.
+            view.mapLevel, view.mapRail = level, nil
             view.mapClickLevel, view.mapClickAt = level, view.now
           end
         end, 28, "map-level-" .. level)
+        if #view.targets > targetsBefore then
+          marker.target = view.targets[#view.targets]
+          marker.target.mapNode = true
+        end
       end
     end
   end
@@ -188,22 +215,51 @@ local function nodes(view, scale, height)
   end
 end
 
+-- The authored landscape roads can place circles close together. Resolve the
+-- nearest centre, including locked markers, before choosing a playable hit.
+function map.targetAt(view, x, y)
+  local _, height = metrics(view)
+  if y < HEADER or y >= height then return end
+  local nearest, distance = nil, 28 * 28
+  for _, marker in ipairs(view.mapNodes) do
+    local candidate = (marker.x - x) ^ 2 + (marker.y - y) ^ 2
+    if candidate < distance then nearest, distance = marker, candidate end
+  end
+  return nearest and nearest.target
+end
+
 function map.key(view, key)
   if key == "return" or key == "space" then
     activate(view, view.mapLevel)
-  elseif key == "left" or key == "up" or key == "a" or key == "w" or key == "right" or key == "down" or key == "d" or key == "s" then
-    local backward = key == "left" or key == "up" or key == "a" or key == "w"
-    local direction = backward and -1 or 1
-    if roomLabels[view.mapLevel] then focus(view, roomAnchor(view.mapLevel)); return end
-    for level = view.mapLevel + direction, backward and 1 or view.campaign.count, direction do
+  elseif key == "home" then
+    focus(view, 1)
+  elseif key == "end" then
+    for level = math.min(view.campaign.count, 175), 1, -1 do
       if route.available(view.progress, level, view.campaign.count) then focus(view, level); return end
     end
+  elseif key == "left" or key == "up" or key == "a" or key == "w" or key == "right" or key == "down" or key == "d" or key == "s" then
+    if roomLabels[view.mapLevel] then focus(view, roomAnchor(view.mapLevel)); return end
+    local dx, dy = 0, 0
+    if key == "left" or key == "a" then dx = -1 elseif key == "right" or key == "d" then dx = 1
+    elseif key == "up" or key == "w" then dy = -1 else dy = 1 end
+    local x, y = position(view.mapLevel, view.landscape, 1)
+    local selected, score = view.mapLevel, 0
+    for _, link in ipairs(layout.data().graph.edges) do
+      local nextLevel = link[1] == view.mapLevel and link[2] or link[2] == view.mapLevel and link[1]
+      if nextLevel and route.available(view.progress, nextLevel, view.campaign.count) then
+        local nextX, nextY = position(nextLevel, view.landscape, 1)
+        local distance = math.sqrt((nextX - x) ^ 2 + (nextY - y) ^ 2)
+        local candidate = distance > 0 and ((nextX - x) * dx + (nextY - y) * dy) / distance or 0
+        if candidate > score then selected, score = nextLevel, candidate end
+      end
+    end
+    if selected ~= view.mapLevel then focus(view, selected) end
   end
 end
 
 function map.draw(view)
   if not scenes then
-    scenes = json.decode(assert(love.filesystem.read(art .. "scenes.json"))).scenes
+    scenes = layout.data().scenes
   end
   local width, height = view.width, view.height
   local scale, cameraHeight = metrics(view)
@@ -229,7 +285,12 @@ function map.draw(view)
   theme.header(view, HEADER, text("shovey_levels"), function() view:back() end)
   theme.icon(view, width - 52, 4, 44, "assets/shovey/controls/levels.png", function() view:open("levels") end, true)
   theme.box(0, panelTop, width, height - panelTop, theme.base, theme.border)
-  theme.text(text("shovey_level") .. " " .. (roomLabels[view.mapLevel] or route.label(view.mapLevel)), 16, panelTop + 4, width - 32, 32, 20)
+  local heading = text("shovey_level") .. " " .. (roomLabels[view.mapLevel] or route.label(view.mapLevel))
+  local best = view.levelResultsHost and results.classicBest(view, account.owner(), view.mapLevel)
+  if best and best.stars > 0 then
+    heading = heading .. "  ·  " .. string.rep("★", best.stars) .. " " .. tostring(best.score)
+  end
+  theme.text(heading, 16, panelTop + 4, width - 32, 32, 20)
   local button = math.min(280, width - 48)
   theme.action(view, (width - button) / 2, panelTop + 43, button, 50, text("shovey_play"), function()
     activate(view, view.mapLevel)

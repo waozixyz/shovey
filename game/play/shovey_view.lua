@@ -4,7 +4,9 @@ local effects = require("./board_effects")
 local replay = require("../puzzle/level_replay")
 local controls = require("./controls")
 local levelChange = require("./level_change")
+local account = require("../profile/account")
 local progress = require("../profile/progress")
+local levelResults = require("../profile/level_results")
 local coins = require("../shop/completion_coins")
 local theme = require("../ui/shovey_theme")
 local text = require("../i18n/locales").text
@@ -24,6 +26,13 @@ local SLIDE_SECONDS = 0.06
 local audio = { "push", "pit", "goal", "pickup", "door", "teleport", "shot", "won", "lost" }
 local art = "assets/shovey/controls/"
 
+local function attemptOwner(view)
+  if view.completionPath and view.completionPath.level == view.game.level then
+    return view.completionPath.owner
+  end
+  return account.owner()
+end
+
 function play.sound(view, event)
   if event > 0 and not view.muted then
     local source = view.sounds[event]
@@ -41,27 +50,66 @@ end
 
 function play.save(view)
   local game = view.game
-  if secret.key(game.level) then return end
-  if game.won and game.level <= view.campaign.count and not view.progress.completed[game.level] then
-    local award = coins.award(game.level)
+  local pending = view.pendingCompletionCoin
+  if not pending and game.won and game.level >= 1 and game.level <= view.campaign.count and game.level % 3 == 0 and
+    not view.progress.completed[game.level] and progress.ShoveyLevelUnlocked(view.campaign, view.progress, game.level) then
+    pending = { game = game, owner = attemptOwner(view) }
+    view.pendingCompletionCoin = pending
+  end
+  if pending then
+    if pending.owner == nil and pending.game == game then pending.owner = attemptOwner(view) end
+    local award
+    if pending.owner ~= nil then award = coins.award(pending.game.level, pending.owner) end
     if award == nil then
       view.saveFailed = true
       return
     end
-    if award > 0 then
-      view.reward = award
-      view.coins = shop.balance()
+    view.pendingCompletionCoin = nil
+    if award > 0 and pending.game == game and pending.owner == account.owner() then
+      view.reward, view.coins = award, shop.balance()
+      play.sound(view, 4)
     end
   end
+  if secret.key(game.level) then return end
   progress.ShoveyRecordWin(view.campaign, view.progress, game)
   if game.won and view.rewards.campaign == 0 then
     local all = true
     for level = 1, view.campaign.count do
       if not view.progress.completed[level] then all = false; break end
     end
-    if all and rewards.earn(view.rewards, "campaign") < 0 then view.saveFailed = true; return end
+    if all and rewards.earn(view.rewards, "campaign", view.now) < 0 then view.saveFailed = true; return end
   end
   view.saveFailed = not love.filesystem.write("local.campaign", progress.ShoveyCampaignSave(view.campaign, view.progress, game))
+  if view.flushCheckpoint and not view.saveFailed then
+    view.checkpointFlushAt = view.checkpointFlushAt or view.now + 0.5
+  end
+  local path = view.completionPath
+  if path and path.level == game.level and not view.saveFailed then
+    if not path:save(game) then view.saveFailed = true; return end
+    if game.won then
+      if not path:keepBest(game) then view.saveFailed = true; return end
+      if view.levelResultsHost and not levelResults.rememberClassic(view) then view.saveFailed = true end
+      if view.earnedWin and not view:earnedWin(path.owner) then view.saveFailed = true end
+      if path:submit(game) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
+      if not path:save(game) then view.saveFailed = true end
+    end
+  end
+end
+
+local function saveCollectible(view)
+  local pending = view.pendingCollectible
+  local result = collectibles.record(pending.index, pending.owner)
+  if result < 0 then return end
+  view.pendingCollectible = nil
+  if result == 1 and pending.owner == account.owner() then
+    view.collectible, view.collectibleAt = pending.index, view.now
+    play.sound(view, 4)
+  end
+end
+
+function play.retryRewards(view)
+  if view.pendingCompletionCoin then play.save(view) end
+  if view.pendingCollectible then saveCollectible(view) end
 end
 
 function play.act(view, direction)
@@ -71,6 +119,7 @@ function play.act(view, direction)
   end
   local crossing = secret.edge(view.campaign, game, view.secretParent, direction)
   if crossing then
+    view.secretFromMap = nil
     local discovery = secret.key(crossing.level)
     if discovery then
       view.secretParent = game
@@ -85,6 +134,9 @@ function play.act(view, direction)
   end
   local before = rules.ShoveyCopy(game)
   local frames, changed = replay.frames(game, direction)
+  if view.completionPath and (changed or frames[#frames].direction ~= before.direction) then
+    view.completionPath:action(before, frames, direction)
+  end
   view.game = frames[1]
   view.layers = nil
   if #frames > 1 then
@@ -103,7 +155,7 @@ function play.updateSecretWin(view)
   if view.game.won and view.secretParent and not view.slide then
     view.secretWonAt = view.secretWonAt or view.now
     if levelChange.continues(levelChange.elapsed(view.now, view.secretWonAt)) then
-      view.game, view.secretParent, view.secretWonAt = view.secretParent, nil, nil
+      view.game, view.secretParent, view.secretWonAt, view.secretFromMap = view.secretParent, nil, nil, nil
       view.layers, view.effects, view.edge = nil, nil, nil
       view.enteredAt = view.now
     end
@@ -129,13 +181,14 @@ function play.resultVisible(view, animating)
 end
 
 function play.update(view)
-  pip.prepare(view)
+  if not view.mini then pip.prepare(view) end
   if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
   if view.game.level == levels.CHEST_LEVEL and view.game.player == secret.CHEST_CELL and
     view.game.tiles[secret.CHEST_CELL] == 78 and view.game.ground[secret.CHEST_CELL] == 0 and view.rewards.chest == 0 then
-    local earned = rewards.earn(view.rewards, "chest")
+    local earned = rewards.earn(view.rewards, "chest", view.now)
     if earned < 0 then view.saveFailed = true end
     if earned > 0 then
+      rewards.open(view.rewards, "chest", view.now)
       if shop.hintReward(levels.CHEST_LEVEL) then view.hintFoundAt = view.now end
       play.sound(view, 3)
     end
@@ -164,10 +217,12 @@ function play.update(view)
     if moved then view.layers = nil end
   end
   if not view.game.lost then
-    local index = collectibles.available(view.game.level)
+    local owner = attemptOwner(view)
+    local index = collectibles.available(view.game.level, owner)
     local item = collectibles.items[index]
-    if item and view.game.player == item.cell then
-      view.pendingCollectible = index
+    if owner ~= nil and item and view.game.player == item.cell and not view.pendingCollectible then
+      view.pendingCollectible = { index = index, owner = owner }
+      saveCollectible(view)
     end
     if view.hintFloorLevel ~= view.game.level then
       view.hintFloorLevel = view.game.level
@@ -175,16 +230,6 @@ function play.update(view)
     end
     if view.hintFloor == view.game.player and not shop.hintFound(view.game.level) and shop.hintReward(view.game.level) then
       view.hintFoundAt = view.now
-    end
-  end
-  if view.pendingCollectible then
-    local result = collectibles.record(view.pendingCollectible)
-    if result == 1 then
-      view.collectible, view.collectibleAt = view.pendingCollectible, view.now
-      play.sound(view, 4)
-    end
-    if result >= 0 then
-      view.pendingCollectible = nil
     end
   end
   local gesture = view.gesture
@@ -295,13 +340,21 @@ function play.draw(view)
     return
   end
   theme.header(view, 52, "")
-  theme.icon(view, 8, 4, 44, art .. "back.png", function() view:back() end, true)
-  theme.icon(view, 56, 4, 44, "assets/shovey/shop/book.png", function() view:open("collectibles") end, true)
-  theme.icon(view, width - 156, 4, 44, art .. "restart.png", function() view:restart() end, true)
-  theme.icon(view, width - 104, 4, 44, art .. "hint.png", function() view:open("hints") end, true)
-  local hintCount = shop.hintFree(game.level) + shop.hintBank()
-  theme.text(tostring(hintCount), width - 81, 29, 19, 15, 12, "right")
-  theme.icon(view, width - 52, 4, 44, "assets/shovey/shop/settings.png", function() view:open("settings") end, true)
+  if view.mini then
+    local button = math.min(92, (width - 24) / 3)
+    theme.action(view, 8, 6, button, 40, text("shovey_levels"), function() view:open("levels") end)
+    theme.text(text("shovey_level") .. " " .. game.level .. " / " .. view.campaign.count,
+      button + 10, 4, width - 2 * (button + 10), 44, 14)
+    theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), function() view:restart() end)
+  else
+    theme.icon(view, 8, 4, 44, art .. "back.png", function() view:back() end, true)
+    theme.icon(view, 56, 4, 44, "assets/shovey/shop/book.png", function() view:open("collectibles") end, true)
+    theme.icon(view, width - 156, 4, 44, art .. "restart.png", function() view:restart() end, true)
+    theme.icon(view, width - 104, 4, 44, art .. "hint.png", function() view:open("hints") end, true)
+    local hintCount = shop.hintFree(game.level) + shop.hintBank()
+    theme.text(tostring(hintCount), width - 81, 29, 19, 15, 12, "right")
+    theme.icon(view, width - 52, 4, 44, "assets/shovey/shop/settings.png", function() view:open("settings") end, true)
+  end
   local phase = math.floor(view.now * 10)
   if not view.layers or phase ~= view.boardPhase or landscape ~= view.boardLandscape then
     view.layers = board.layers(game, view.now, landscape)
@@ -330,8 +383,12 @@ function play.draw(view)
   if game.level == levels.CHEST_LEVEL and not view.edge then
     local left, top = board.cellPosition(view.grid, secret.CHEST_CELL)
     local size = view.grid.cell
-    local image = view.rewards.chest == 0 and "chest-closed.png" or "chest-open.png"
-    theme.art("assets/shovey/shop/" .. image, left, top, size, size)
+    local image = ({ "chest-closed", "chest-open", "chest-empty" })[view.rewards.chest + 1]
+    love.graphics.setColor(1, 1, 1, 1)
+    atlas.draw(view.sheet, image, landscape, left, top, size, size)
+    if view.rewards.chest > 0 then
+      theme.hit(view, left, top, size, size, function() rewards.open(view.rewards, "chest", view.now) end, 0, text("shovey_chest_found"))
+    end
   end
   local hint = view.hint
   if hint and hint.accepted and not hint.departed and hint.target.level == game.level then
@@ -352,9 +409,11 @@ function play.draw(view)
     local size = view.grid.cell
     theme.art(art .. "hint.png", x + size * 0.17, y + size * 0.17, size * 0.66, size * 0.66)
   end
-  local index = collectibles.available(game.level)
+  local owner, pending = attemptOwner(view), view.pendingCollectible
+  local index = collectibles.available(game.level, owner)
   local item = collectibles.items[index]
-  if item and index ~= view.pendingCollectible and item.cell ~= game.player and game.objects[item.cell] == 0 and
+  if item and (not pending or pending.index ~= index or pending.owner ~= owner) and
+    item.cell ~= game.player and game.objects[item.cell] == 0 and
     not rules.ShoveySolidDecor(game.decorations[item.cell]) and rules.ShoveyFloorAllows(game, item.cell, 10) then
     local x, y = board.cellPosition(view.grid, item.cell)
     local size = view.grid.cell
@@ -396,8 +455,8 @@ function play.draw(view)
     love.graphics.line(center - 4, 62, center - 4, 58, center - 2, 56, center + 2, 56, center + 4, 58, center + 4, 62)
     love.graphics.setLineWidth(1)
   end
-  pip.draw(view, ready)
-  if view.saveFailed then
+  if not view.offerControls or view.controlsChosen then pip.draw(view, ready) end
+  if view.saveFailed or view.checkpointFlushFailed then
     theme.text(text("shovey_save_failed"), 16, height - 28, width - 32, 24, 14)
   end
   book.toast(view)
