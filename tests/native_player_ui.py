@@ -149,7 +149,9 @@ class Window:
 
     def point(self, x, y, stop=None):
         xdo('windowraise', self.window, 'windowfocus', '--sync', self.window,
-            'mousemove', '--window', self.window, round(x), round(y), 'mousedown', 1)
+            'mousemove', '--window', self.window, round(x), round(y))
+        time.sleep(.035)
+        xdo('mousedown', 1)
         if stop:
             time.sleep(.05)
             xdo('mousemove', '--window', self.window, round(stop[0]), round(stop[1]))
@@ -223,6 +225,10 @@ class Player:
         self.probe.resize(width, height)
         self.game.resize(width, height)
         return self.wait(lambda frame: (frame['w'], frame['h']) == (width, height), 'Probe did not resize')
+
+    def presented(self):
+        until(lambda: not pixels_differ(self.probe.screenshot(), self.game.screenshot(), 6),
+              'Unpacked player did not present the observed page')
 
     def changed_picture(self, original, description, threshold=4):
         def different():

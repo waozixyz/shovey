@@ -27,21 +27,25 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   };
   const play = (level) => until(() => inspect()?.page === "play" && inspect().level === level && inspect().grid, `Missing level ${level}`);
   const open = async () => {
-    await command("Page.navigate", { url: origin + "/" });
+    await command("Page.navigate", { url: origin + "/?test-preloads=1" });
     await page("title");
+    assert(inspect().preloads > 0, "Current player did not verify its compiled asset inventory");
+    const directory = inspect().saveRoot;
+    assert(directory.endsWith("/love/arcade.shovey"), directory);
+    return directory;
   };
-  await open();
+  const directory = await open();
   if (process.env.WEB_RESULTS_STARTUP_ONLY) {
     assert(inspect().targets.some(({ id }) => id === "Play"));
     console.log("Current browser player initialized and drew its first cover");
     return;
   }
-  const directory = inspect().saveRoot;
   await until(() => evaluate(saveRecord("earned.shovey.classic.guest.v1", directory)),
     "The guest campaign did not bind to durable storage");
   assert.equal(await map(), "Level 1");
   await gameButton("Play");
   await play(1);
+  if (inspect().targets.some(({ id }) => id === "Not now")) await gameButton("Not now");
   await gameButton("Swipe and tap");
   await gameButton("guide-continue");
   let moves = 0;
