@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every board is well formed, has a picture, and its stored solution wins
 through the real game engine (the solver's verify mode runs the shipped
-Ziran rules). Build the solver first: make solver."""
+Lua rules). Prepare the solver and pictures first with make solver previews."""
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
 import json

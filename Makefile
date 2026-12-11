@@ -185,7 +185,8 @@ level-select-test:
 secret-results-test:
 	python3 tests/secret_results_test.py
 
-public-test test: secret-results-test
+# Both suites check generated pictures that are absent from a clean checkout.
+public-test test: secret-results-test previews
 
 .PHONY: collectibles-test
 collectibles-test:
@@ -239,9 +240,7 @@ public-test: hints-loading-test barrels-test solver laws game-maps-test level-se
 laws:
 	sh tests/run_lua_test.sh level_change_laws progress_laws
 
-# Level pictures are ignored generated assets, so a source-only checkout or
-# an earlier custom --cell preview must be regenerated before asset validation.
-test: hints-loading-test barrels-test solver laws game-maps-test shop-test forest-puzzle-test previews
+test: hints-loading-test barrels-test solver laws game-maps-test shop-test forest-puzzle-test
 	python3 tests/play_release_notes_test.py
 	python3 tests/pages_packaging_test.py
 	python3 tests/star_start_test.py
