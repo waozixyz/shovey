@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Exercise local bundle staging alongside external catalog entries."""
-import importlib.util
+"""Exercise portable player data alongside external catalog entries."""
 import hashlib
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -10,70 +10,119 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-spec = importlib.util.spec_from_file_location('build_bundles', ROOT / 'scripts/build-bundles.py')
-builder = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(builder)
 import player
+
+bundle_spec = importlib.util.spec_from_file_location('build_bundles', ROOT / 'scripts/build-bundles.py')
+builder = importlib.util.module_from_spec(bundle_spec)
+bundle_spec.loader.exec_module(builder)
+
 spec = importlib.util.spec_from_file_location('native_payloads', ROOT / 'scripts/native-payloads.py')
 native_payloads = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native_payloads)
 
 
 class PlayerPayloadTest(unittest.TestCase):
-    def test_native_payload_receipt_staging_and_corruption(self):
-        work = ROOT / 'work'
-        subprocess.run(['git', 'check-ignore', '-q', str(work)], cwd=ROOT, check=True)
-        with tempfile.TemporaryDirectory(prefix='player-payload-', dir=work) as folder:
-            root = Path(folder)
-            payload = root / 'games/shovey.zx'
-            payload.parent.mkdir()
-            payload.write_bytes(b'ZX\0\0verified game')
-            (root / 'shovey.zx').write_bytes(b'ZX\0\0small collection')
-            (root / 'entity.zx').write_bytes(b'ZX\0\0profile')
-            receipt = dict(version='test', island_bundled=False,
-                sha256=player.digest(root / 'shovey.zx'),
-                local_bundles={'arcade.shovey': 'games/shovey.zx'},
-                children=[dict(id='arcade.shovey', expected_id='shovey',
-                    bytes=payload.stat().st_size, sha256=hashlib.sha256(payload.read_bytes()).hexdigest())])
-            (root / 'shovey.json').write_text(json.dumps(receipt))
-            with patch.object(player, 'OUT', root), patch.object(player, 'release', return_value={'version': 'test'}):
-                self.assertEqual(player.checked_collection(), receipt)
-                stale = dict(receipt)
-                stale.pop('local_bundles')
-                (root / 'shovey.json').write_text(json.dumps(stale))
-                with self.assertRaisesRegex(SystemExit, 'Native game payloads are missing'):
-                    player.checked_collection()
-                (root / 'shovey.json').write_text(json.dumps(receipt))
-                target = root / 'native'
-                player.stage_collection_data(target, receipt)
-                self.assertEqual((target / 'games/shovey.zx').read_bytes(), payload.read_bytes())
-                self.assertEqual((target / 'shovey.zx').read_bytes(), (root / 'shovey.zx').read_bytes())
-                preload, linked = player.web_preload(target, root / 'web', receipt)
-                self.assertEqual((preload / 'games/shovey.zx').read_bytes(), payload.read_bytes())
-                self.assertEqual((preload / 'shovey.zx').read_bytes(), (root / 'shovey.zx').read_bytes())
-                self.assertEqual(linked, [target / 'games/shovey.zx'])
-                cache = root / 'handoff/portable'
-                native_payloads.save(cache, 'a' * 40)
-                with patch.object(player, 'declared_apps', return_value=({}, [
-                        {'descriptor': {'id': 'arcade.shovey-island'}}])):
-                    with self.assertRaisesRegex(ValueError, 'not this desktop release'):
-                        native_payloads.restore(cache, 'a' * 40)
-                (root / 'entity.zx').unlink()
-                self.assertTrue(native_payloads.restore(cache, 'a' * 40))
-                self.assertEqual((root / 'entity.zx').read_bytes(), b'ZX' + bytes(2) + b'profile')
-                self.assertFalse(native_payloads.restore(root / 'missing', 'a' * 40))
-                with self.assertRaisesRegex(ValueError, 'another source revision'):
-                    native_payloads.restore(cache, 'b' * 40)
-                (cache / 'entity.zx').write_bytes(b'corrupt Profile')
-                with self.assertRaisesRegex(ValueError, 'Portable payload changed'):
-                    native_payloads.restore(cache, 'a' * 40)
-                self.assertEqual((root / 'entity.zx').read_bytes(), b'ZX' + bytes(2) + b'profile')
-                payload.write_bytes(b'corrupt payload')
-                with self.assertRaisesRegex(SystemExit, 'A local game changed'):
-                    player.checked_collection()
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory(prefix='shovey-bundle-test-')
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.out = self.root / 'build'
+        self.out.mkdir()
+        self.paths = ('levels/approved.json', 'assets/player/shovey-editor-portrait.jpg')
+        for name in self.paths:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(name)
+        (self.root / 'version.json').write_text('{"version":"test"}')
+        for key, value in dict(ROOT=self.root, OUT=self.out, ENTRY=self.root / 'main.lua',
+                               public_assets=lambda: map(Path, self.paths)).items():
+            override = patch.object(player, key, value)
+            override.start()
+            self.addCleanup(override.stop)
+        self.image = self.out / 'shovey.zx'
+        self.assets = self.out / 'shovey-assets.zip'
+        self.receipt = self.out / 'shovey.json'
+
+    def build(self):
+        def compile_image(source, path):
+            self.assertEqual(source, self.root / 'main.lua')
+            path.write_bytes(b'ZX02current game')
+            return path
+
+        with patch.object(player, 'build_image', side_effect=compile_image) as compiler:
+            self.assertEqual(player.collection(), self.image)
+            compiler.assert_called_once()
+        return player.checked_collection()
+
+    def test_single_public_entry_leaves_external_package_unread_and_untouched(self):
+        catalog = {'apps': [{'manifest': 'private/missing.json', 'external': True}]}
+        (self.root / 'apps.json').write_text(json.dumps(catalog))
+        private = self.out / 'shovey-island.zx'
+        private.write_bytes(b'private build')
+        receipt = self.build()
+        self.assertEqual(receipt['entry'], 'main.lua')
+        self.assertEqual(receipt['format'], 'ZX02')
+        self.assertEqual(receipt['save_identity'], 'arcade.shovey')
+        self.assertFalse(receipt['island_bundled'])
+        self.assertEqual(private.read_bytes(), b'private build')
+        with ZipFile(self.assets) as archive:
+            self.assertEqual(set(archive.namelist()), set(self.paths))
+            for name in self.paths:
+                self.assertEqual(archive.read(name), (self.root / name).read_bytes())
+
+    def test_portable_payload_verification_staging_and_corruption(self):
+        receipt = self.build()
+        native = self.root / 'native'
+        player.stage_collection_data(native, receipt)
+        for name in ('shovey.zx', 'shovey.json', 'shovey-assets.zip'):
+            self.assertEqual((native / name).read_bytes(), (self.out / name).read_bytes())
+        malformed = dict(receipt, island_bundled=True)
+        self.receipt.write_text(json.dumps(malformed))
+        with self.assertRaisesRegex(ValueError, 'contract differs'):
+            player.checked_collection()
+        self.receipt.write_text(json.dumps(dict(receipt, version='old')))
+        with self.assertRaisesRegex(ValueError, 'not this release'):
+            player.checked_collection()
+        self.receipt.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, 'receipt changed'):
+            player.stage_collection_data(self.root / 'other', malformed)
+
+        cache = self.root / 'portable'
+        native_payloads.save(cache, 'a' * 40)
+        self.assertFalse(native_payloads.restore(self.root / 'missing', 'a' * 40))
+        with self.assertRaisesRegex(ValueError, 'another source revision'):
+            native_payloads.restore(cache, 'b' * 40)
+        self.assets.unlink()
+        self.assertTrue(native_payloads.restore(cache, 'a' * 40))
+        original = self.assets.read_bytes()
+        (cache / self.assets.name).write_bytes(b'corrupt public assets')
+        with self.assertRaisesRegex(ValueError, 'Portable payload changed'):
+            native_payloads.restore(cache, 'a' * 40)
+        self.assertEqual(self.assets.read_bytes(), original)
+        self.image.write_bytes(b'ZX02corrupt game')
+        with self.assertRaisesRegex(ValueError, 'Portable game image changed'):
+            player.checked_collection()
+
+    def test_resealed_assets_cannot_add_external_or_duplicate_resources(self):
+        receipt = self.build()
+        with ZipFile(self.assets, 'a') as archive:
+            archive.writestr('assets/paid/shovey-island.zx', 'external content')
+        receipt['assets_sha256'] = hashlib.sha256(self.assets.read_bytes()).hexdigest()
+        self.receipt.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, 'differ from the public asset set'):
+            player.checked_collection()
+        player.asset_archive()
+        with ZipFile(self.assets, 'a') as archive:
+            with self.assertWarns(UserWarning):
+                archive.writestr(self.paths[0], 'another copy')
+        receipt['assets_sha256'] = hashlib.sha256(self.assets.read_bytes()).hexdigest()
+        self.receipt.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, 'differ from the public asset set'):
+            player.checked_collection()
 
 
 class BundleCatalogTest(unittest.TestCase):
