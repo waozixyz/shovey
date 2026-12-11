@@ -182,6 +182,15 @@ function view:play(number, fromLevels)
   self:acknowledgeLevel()
 end
 
+function view:saveCheckpoint()
+  -- A successful flush only covers writes the host accepted. Retry the board
+  -- and its route together, never an intermediate slide or a secret room.
+  if self.checkpointPending and not self.slide and not self.secretParent then
+    play.save(self)
+  end
+  return love.filesystem.flush() and not self.checkpointPending
+end
+
 function view:startCompletionPath()
   if self.completionPath and not engine.ShoveySecret(self.game.level) then
     self.completionPath:start(self.game, levels.ShoveyLevelData(self.campaign, self.game.level), account.owner())
@@ -366,6 +375,7 @@ local function earnedProgress()
     view.game = {}
     assert(engine.ShoveyLoad(view.campaign, view.game, 1))
     view.playedLevel, view.finale, view.finaleDismissed, view.guide = nil, nil, nil, nil
+    view.checkpointPending = nil
     view.layers, view.effects, view.slide, view.reward = nil, nil, nil, nil
     view.appliedProgress, view.progressOwnerChanged = nil, true
     view:invalidateControls()

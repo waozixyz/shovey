@@ -57,6 +57,7 @@ local function open(editor)
   local flush, writeFile = provider.flush, provider.write
   provider.flush = function() if read("fail-flush") then return false end; return flush() end
   provider.write = function(name, text)
+    if name == "local.campaign" and read("fail-checkpoint") then return false end
     if read("fail-write") and string.sub(name, -6) == ".level" then return false end
     return writeFile(name, text)
   end
@@ -172,7 +173,17 @@ local function scenario()
   assert(provider.read("level-updates") == "off", "Not now must persist its choice")
   for _ = 1, 4 do key("return"); frames(2) end
   local keys = { ["0"] = "left", ["1"] = "up", ["2"] = "right", ["3"] = "down" }
-  for at = 1, #route do key(assert(keys[string.sub(route, at, at)])); frames(5) end
+  write("fail-checkpoint", "yes")
+  key(assert(keys[string.sub(route, 1, 1)])); frames(5)
+  assert(campaign(1) == before, "A failed move save must preserve the first checkpoint")
+  assert(send({ mode = 4 }).reply == "failed", "A flush cannot save a rejected checkpoint")
+  os.remove(control .. "/fail-checkpoint")
+  assert(send({ mode = 4 }).reply == "saved", "Classic must retry the rejected checkpoint")
+  local moved = campaign(1)
+  assert(moved ~= before, "Retry must save the move")
+  close(); open(false); frames(12); key("return"); frames(45)
+  assert(campaign(1) == moved, "Reopening Classic must retain the saved move")
+  for at = 2, #route do key(assert(keys[string.sub(route, at, at)])); frames(5) end
   frames(60); campaign(1, true); scene("classic-won")
   key("return"); frames(60); campaign(2); scene("classic-next")
   local handled = 0

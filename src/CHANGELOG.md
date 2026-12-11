@@ -20,6 +20,8 @@
 - Right-size the cover art and cap oversized decoded pictures to cut resident memory.
 - Use current portable player and editor guests with embedded assets and the
   original save identity inside compatible hosts.
+- Save Classic before the first move and retry failed checkpoint writes when
+  the host asks to save, so play can resume from the last saved move.
 - Build Linux, Windows, browser and Android editions from the same Lua entry;
   retain Play Billing only in the Google Play edition.
 - Keep the authored world map, directional routes, secret discoveries and

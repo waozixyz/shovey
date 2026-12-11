@@ -184,7 +184,7 @@ local function dispatch(text, editor)
   elseif value.op == "back" then
     if player.page == "title" then leaving = true else player:back() end
   elseif value.op == "save" then
-    return done("flush") and "ok" or nil
+    return player:saveCheckpoint() and "ok" or nil
   elseif value.op == "key" and type(value.key) == "string" then
     frame.keys[value.key] = true; love.keypressed(value.key)
   elseif value.op == "key-up" and type(value.key) == "string" then frame.keys[value.key] = nil

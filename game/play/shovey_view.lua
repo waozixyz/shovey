@@ -80,12 +80,13 @@ function play.save(view)
     if all and rewards.earn(view.rewards, "campaign", view.now) < 0 then view.saveFailed = true; return end
   end
   view.saveFailed = not love.filesystem.write("local.campaign", progress.ShoveyCampaignSave(view.campaign, view.progress, game))
+  view.checkpointPending = view.saveFailed
   if view.flushCheckpoint and not view.saveFailed then
     view.checkpointFlushAt = view.checkpointFlushAt or view.now + 0.5
   end
   local path = view.completionPath
   if path and path.level == game.level and not view.saveFailed then
-    if not path:save(game) then view.saveFailed = true; return end
+    if not path:save(game) then view.saveFailed, view.checkpointPending = true, true; return end
     if game.won then
       if not path:keepBest(game) then view.saveFailed = true; return end
       if view.levelResultsHost and not levelResults.rememberClassic(view) then view.saveFailed = true end
