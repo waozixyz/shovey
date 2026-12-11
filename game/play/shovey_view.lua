@@ -98,9 +98,7 @@ function play.act(view, direction)
   end
 end
 
-function play.update(view)
-  pip.prepare(view)
-  if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
+function play.updateSecretWin(view)
   if view.game.won and view.secretParent then
     view.secretWonAt = view.secretWonAt or view.now
     if view.now - view.secretWonAt >= 0.9 then
@@ -155,6 +153,20 @@ function play.update(view)
   end
   if view.pendingCollectible then
     local result = collectibles.record(view.pendingCollectible)
+end
+
+function play.resultVisible(view, animating)
+  if not view.game.won then
+    view.finaleDismissed = nil
+    return false
+  end
+  return not view.finaleDismissed and not view.slide and not view.secretParent and not secret.key(view.game.level) and not animating
+end
+
+function play.update(view)
+  pip.prepare(view)
+  if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
+  play.updateSecretWin(view)
     if result == 1 then
       view.collectible, view.collectibleAt = view.pendingCollectible, view.now
       play.sound(view, 4)
@@ -265,7 +277,7 @@ function play.draw(view)
   view.grid = board.layout(8, 52, width - 16, height - 60, landscape, true)
   local animating = effects.active(view.effects, view.now)
   if game.level == view.campaign.count and finale.draw(view, view.grid) then return end
-  if game.won and not view.finaleDismissed and not view.slide and not view.secretParent and not animating then
+  if play.resultVisible(view, animating) then
     drawResult(view)
     return
   end

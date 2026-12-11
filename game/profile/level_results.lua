@@ -1,6 +1,11 @@
 local json = require("../puzzle/json")
 local shared = require("./shared_progress")
+local levels = require("../puzzle/levels")
+local par = require("../puzzle/level_par")
+local progress = require("./progress")
+local secret = require("../map/secret_travel")
 local results = {}
+local CLASSIC = "shovey.classic"
 
 local function integer(value, minimum, maximum)
   return type(value) == "number" and value >= minimum and value <= maximum and value == math.floor(value)
@@ -53,6 +58,57 @@ function results.record(host, pack, owner, level, board, moves, won)
   end
   return host.write(key, string.format('{"pack":"%s","owner":"%s","level":%d,"board":%.0f,"moves":%d}',
     pack, owner, level, board, moves)) and host.flush()
+end
+
+function results.classicBest(view, owner, level)
+  if level < 1 or level > view.campaign.count or secret.key(level) or owner == nil then
+    return results.score(0, 0)
+  end
+  local cache = view.levelResults
+  if not cache or cache.owner ~= owner or cache.campaign ~= view.campaign then
+    cache = { owner = owner, campaign = view.campaign }
+    view.levelResults = cache
+  end
+  local host = view.levelResultsHost
+  if not cache[level] then
+    if not host.ready() then return results.score(0, 0) end
+    local board = progress.ShoveyBoardMark(view.campaign, level)
+    cache[level] = results.get(host, CLASSIC, owner, level, board, par(level, board))
+  end
+  return cache[level]
+end
+
+local function currentBoard(view)
+  local path = view.completionPath
+  local level = view.game.level
+  return path and path.level == level and path.map == levels.ShoveyLevelData(view.campaign, level)
+end
+
+function results.classicScore(view)
+  local target = 0
+  if currentBoard(view) then
+    local level = view.game.level
+    target = par(level, progress.ShoveyBoardMark(view.campaign, level))
+  end
+  return results.score(view.game.moves, target)
+end
+
+function results.rememberClassic(view)
+  local game, path = view.game, view.completionPath
+  local level, moves = game.level, game.moves
+  if not game.won or game.lost or moves <= 0 or secret.key(level) or not currentBoard(view) or path.owner == nil then return true end
+  local prefix = "local.path.best." .. level
+  local index = path.decode(path.host.read(prefix .. ".index"))
+  for slot = 0, path.number(index.count) - 1 do
+    local text = path.host.read(prefix .. "." .. slot .. ".meta")
+    if not text or text == "" then break end
+    local old = path.decode(text)
+    if old.complete == true and old.owner == path.owner and old.map_hash == path.map_hash and
+      integer(old.moves, 1, moves - 1) then moves = old.moves end
+  end
+  local saved = results.record(view.levelResultsHost, CLASSIC, path.owner, level, progress.ShoveyBoardMark(view.campaign, level), moves, true)
+  if saved and view.levelResults then view.levelResults[level] = nil end
+  return saved
 end
 
 return results
