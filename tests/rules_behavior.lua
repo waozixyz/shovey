@@ -1,0 +1,47 @@
+local fixture = require("./test_support")
+local rules = require("../game/puzzle/rules")
+local replay = require("../game/puzzle/level_replay")
+
+local campaign = fixture.campaign()
+local board, actions = campaign.boards[1], campaign.solutions[1]
+local game = {}
+assert(rules.ShoveyLoadData(game, 1, board))
+local start = game.player
+local trace = { string.format("%02x", start) }
+for index = 1, #actions do
+  local action = string.sub(actions, index, index)
+  local previous = rules.ShoveyCopy(game)
+  local frames
+  if action == "t" or action == "f" then
+    replay.action(game, action)
+    frames = { game }
+  else
+    frames = replay.frames(game, tonumber(action))
+  end
+  for _, frame in ipairs(frames) do
+    local entrance = rules.ShoveyNeighbor(previous.player, frame.direction)
+    if frame.teleports > previous.teleports and entrance >= 0 and
+      (previous.ground[entrance] == 8 or rules.ShoveyColorPortal(previous.ground[entrance])) then
+      trace[#trace + 1] = string.format("%02x", entrance)
+      trace[#trace + 1] = string.format("%02x", frame.player)
+    elseif frame.player ~= previous.player then
+      trace[#trace + 1] = string.format("%02x", frame.player)
+    end
+    previous = frame
+  end
+  game = frames[#frames]
+end
+
+local verify, proof = replay.ShoveyRulesVerify, table.concat(trace)
+assert(game.won and not game.lost, "first-level route wins")
+assert(verify(1, board, actions, proof, game.moves), "canonical proof verifies")
+assert(not verify(1, board, actions, proof, game.moves + 1), "incorrect move count is rejected")
+assert(not verify(1, board, actions, string.sub(proof, 1, -3), game.moves), "truncated proof is rejected")
+assert(#trace >= 3, "first-level route includes a trace to tamper with")
+local altered = string.sub(proof, 1, 2) .. (string.sub(proof, 3, 3) == "0" and "1" or "0") .. string.sub(proof, 4)
+assert(not verify(1, board, actions, altered, game.moves), "incorrect trace is rejected")
+local offset = start * 2 + 1
+altered = string.sub(board, 1, offset - 1) .. (string.sub(board, offset, offset) == "0" and "1" or "0") ..
+  string.sub(board, offset + 1)
+assert(not verify(1, altered, actions, proof, game.moves), "altered starting board is rejected")
+print("Rules: canonical route proof, move count, trace and start-board validation passed")
