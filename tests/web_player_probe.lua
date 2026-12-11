@@ -47,8 +47,10 @@ function love.draw()
   end
   local targets = {}
   for _, target in ipairs(player.targets) do
-    targets[#targets + 1] = ('{"id":%s,"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"visible":%s}'):format(
+    targets[#targets + 1] = ('{"id":%s,"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,' ..
+      '"rawX":%.2f,"rawY":%.2f,"rawW":%.2f,"rawH":%.2f,"visible":%s}'):format(
       quote(target.id), target.left, target.top, target.right - target.left, target.bottom - target.top,
+      target.x, target.y, target.width, target.height,
       tostring(target.left == target.x and target.top == target.y and target.right == target.x + target.width and
         target.bottom == target.y + target.height))
   end
