@@ -1,0 +1,200 @@
+local json = require("../puzzle/json")
+local shared = { LIMIT = 4096, MERGE_WAIT = 30 }
+
+local function decode(text)
+  if type(text) ~= "string" then return nil end
+  local ok, value = pcall(json.decode, text)
+  if ok and type(value) == "table" then return value end
+end
+
+local function integer(value, minimum, maximum)
+  return type(value) == "number" and value >= minimum and value <= maximum and value == math.floor(value)
+end
+
+function shared.gameValid(game)
+  return type(game) == "string" and #game > 0 and #game <= 96 and not string.find(game, "[^%w._-]")
+end
+
+function shared.valid(record, game)
+  return type(record) == "table" and shared.gameValid(record.game) and (not game or record.game == game) and
+    integer(record.unlocked, 1, shared.LIMIT) and type(record.completed) == "string" and
+    #record.completed <= shared.LIMIT and not string.find(record.completed, "[^01]") and
+    (record.updated_at == nil or integer(record.updated_at, 0, 9007199254740991))
+end
+
+function shared.empty(game)
+  assert(shared.gameValid(game), "invalid game progress name")
+  return { game = game, unlocked = 1, completed = "", updated_at = 0 }
+end
+
+function shared.text(record)
+  assert(shared.valid(record), "invalid earned progress")
+  return string.format('{"game":"%s","unlocked":%d,"completed":"%s","updated_at":%.0f}',
+    record.game, record.unlocked, record.completed, record.updated_at or 0)
+end
+
+function shared.same(left, right)
+  return left.game == right.game and left.unlocked == right.unlocked and left.completed == right.completed
+end
+
+function shared.merge(left, right)
+  if not shared.valid(left) or not shared.valid(right, left.game) then return nil end
+  local marks = {}
+  for index = 1, math.max(#left.completed, #right.completed) do
+    marks[index] = (string.sub(left.completed, index, index) == "1" or
+      string.sub(right.completed, index, index) == "1") and "1" or "0"
+  end
+  return { game = left.game, unlocked = math.max(left.unlocked, right.unlocked), completed = table.concat(marks),
+    updated_at = math.max(left.updated_at or 0, right.updated_at or 0) }
+end
+
+function shared.name(owner, game)
+  if not shared.gameValid(game) or type(owner) ~= "string" or #owner > 64 or string.find(owner, "[^%w_-]") then return nil end
+  return "earned." .. game .. "." .. (owner == "" and "guest" or "account." .. owner) .. ".v1"
+end
+
+function shared.new(game, host)
+  return { record = shared.empty(game), host = host, owner = "", owner_known = false, available = false,
+    bound = false, hydrated = false, dirty = false, durable = false, poll_at = 0, read_at = 0, now = 0 }
+end
+
+local function persist(session, pending)
+  local host = session.host
+  if not host.ready() then session.durable = false; return false end
+  local name = shared.name(session.owner, session.record.game)
+  if not name then return false end
+  local text = '{"pending":' .. (pending and "true" or "false") .. ',"earned":' .. shared.text(session.record) .. '}'
+  session.durable = host.write(name, text) and host.flush()
+  return session.durable
+end
+
+local function status(session)
+  local value = decode(session.host.service('{"operation":"status"}'))
+  if not value or value.status ~= "done" or value.game_progress ~= "account-v1" or
+    type(value.account) ~= "string" then return nil end
+  if value.account == "local" then value.account = "" end
+  if not shared.name(value.account, session.record.game) then return nil end
+  return value
+end
+
+local function bind(session)
+  local host = session.host
+  if not host.ready() or not host.flush() then return false end
+  local text = host.read(shared.name(session.owner, session.record.game))
+  if not text or text == "" then
+    if not host.missing() then return false end
+    session.record, session.dirty = shared.empty(session.record.game), false
+    if not persist(session, false) then return false end
+  else
+    local saved = decode(text)
+    if not saved or type(saved.pending) ~= "boolean" or not shared.valid(saved.earned, session.record.game) then return false end
+    session.record, session.dirty, session.durable = saved.earned, saved.pending, true
+  end
+  session.bound = true
+  return true
+end
+
+function shared.merging(session)
+  return session.available and session.owner_known and session.bound and session.owner ~= "" and
+    not session.read_failed and session.merge_since and session.now - session.merge_since < shared.MERGE_WAIT and
+    (not session.hydrated or session.sync_pending or session.settled_read)
+end
+
+function shared.pump(session, now, playing, retireLegacy)
+  session.now = now
+  if playing or now < session.poll_at then return 0 end
+  local remote = status(session)
+  session.available = remote ~= nil
+  if not remote then session.poll_at = now + 15; return 0 end
+  if session.owner_known and session.owner ~= remote.account then
+    local fresh = shared.new(session.record.game, session.host)
+    for key in pairs(session) do session[key] = nil end
+    for key, value in pairs(fresh) do session[key] = value end
+    return 2
+  end
+  session.owner, session.owner_known = remote.account, true
+  session.merge_since = session.merge_since or now
+  if not session.bound and not bind(session) then return 0 end
+  if session.owner == "" then
+    session.poll_at = now + 1
+    if not session.durable then persist(session, session.dirty) end
+    return 0
+  end
+  local before = shared.text(session.record)
+  local syncing = remote.sync == "syncing" or remote.sync == "pending"
+  if session.sync_pending and not syncing then session.read_at, session.settled_read = 0, true end
+  if remote.revision ~= nil and remote.revision ~= session.revision then session.read_at = 0 end
+  session.revision, session.sync_pending = remote.revision, syncing
+  session.poll_at = now + (syncing and 0.1 or 1)
+  if not session.durable and not persist(session, session.dirty) then session.poll_at = now; return 0 end
+
+  if not session.hydrated or now >= session.read_at or session.awaiting_ack then
+    local reply = decode(session.host.service('{"operation":"get","kind":"game-progress","game":"' .. session.record.game .. '"}'))
+    if not reply or reply.status == "pending" then session.poll_at = now; return 0 end
+    local incoming
+    if reply.status == "missing" then incoming = shared.empty(session.record.game)
+    elseif reply.status == "done" and shared.valid(reply.document, session.record.game) then incoming = reply.document end
+    if not incoming then session.read_failed, session.poll_at = true, now + 15; return 0 end
+    session.read_failed = false
+    local merged = shared.merge(session.record, incoming)
+    local needsPut = not shared.same(merged, incoming)
+    session.record, session.hydrated = merged, true
+    session.read_at = now + 15
+    session.dirty = needsPut
+    session.awaiting_ack = false
+    if not persist(session, session.dirty) then session.poll_at = now; return 0 end
+    if not needsPut then session.retiring = true end
+    if session.settled_read and not syncing then session.settled_read = false end
+  end
+
+  if session.dirty and session.hydrated then
+    local identity = status(session)
+    if not identity or identity.account ~= session.owner then session.poll_at = 0; return 0 end
+    local request = '{"operation":"put","kind":"game-progress","schema":"entity.game-progress.v1","document":' .. shared.text(session.record) .. '}'
+    local reply = decode(session.host.service(request))
+    if reply and reply.status == "done" then
+      session.awaiting_ack, session.read_at = true, 0
+      session.poll_at = now
+    elseif reply and reply.status == "pending" then session.poll_at = now
+    else session.poll_at = now + 15 end
+  end
+  if retireLegacy ~= false and session.retiring and not session.dirty and session.durable and
+    remote.sync == "synced" and session.owner ~= "" and session.host.retire then
+    session.retiring = not session.host.retire()
+  end
+  return before ~= shared.text(session.record) and 1 or 0
+end
+
+function shared.save(session, level, won)
+  if not won then return true end
+  if not integer(level, 1, shared.LIMIT - 1) or not session.bound then return false end
+  local marks = session.record.completed
+  if string.sub(marks, level, level) == "1" then return session.durable end
+  local nextRecord = shared.empty(session.record.game)
+  nextRecord.unlocked = session.record.unlocked
+  nextRecord.updated_at = math.floor(session.now * 1000)
+  marks = marks .. string.rep("0", math.max(0, level - #marks))
+  nextRecord.completed = string.sub(marks, 1, level - 1) .. "1" .. string.sub(marks, level + 1)
+  session.record, session.dirty = nextRecord, true
+  local saved = persist(session, true)
+  if session.owner == "" then return saved end
+  local identity = status(session)
+  if not identity or identity.account ~= session.owner then session.poll_at = 0; return false end
+  session.poll_at = 0
+  shared.pump(session, session.now, false)
+  return saved and session.durable
+end
+
+function shared.restore(progress, record, limit)
+  local changed = false
+  local unlocked = math.min(record.unlocked, limit)
+  if unlocked > progress.unlocked then progress.unlocked, changed = unlocked, true end
+  for level = 1, #record.completed do
+    if string.sub(record.completed, level, level) == "1" and not progress.completed[level] then
+      progress.completed[level], changed = true, true
+    end
+  end
+  return changed
+end
+
+return shared
