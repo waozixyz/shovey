@@ -1,8 +1,9 @@
 // Serve the built page alone on another site, the way an app store bundles
 // it, inside a sandboxed iframe, and check that it loads the game, its
-// pictures and its saves from the game's home instead of missing them.
+// bundled game assets from its configured home.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -15,9 +16,14 @@ const profile = await mkdtemp(join(tmpdir(), "shovey-copy-"));
 const types = {
   ".wasm": "application/wasm",
   ".js": "text/javascript",
+  ".mjs": "text/javascript",
   ".png": "image/png",
+  ".jpg": "image/jpeg",
   ".json": "application/json"
 };
+const receipt = JSON.parse(await readFile(join(root, "build.json"), "utf8"));
+const served = new Map();
+const missing = [];
 // The game's home serves its files to every site, as Cloudflare Pages does.
 const home = createServer(async (request, response) => {
   try {
@@ -30,18 +36,22 @@ const home = createServer(async (request, response) => {
       "Content-Type",
       types[path.slice(path.lastIndexOf("."))] || "application/octet-stream"
     );
-    response.end(await readFile(join(root, path)));
+    const bytes = await readFile(join(root, path));
+    served.set(path.slice(1), createHash("sha256").update(bytes).digest("hex"));
+    response.end(bytes);
   } catch {
+    missing.push(request.url);
     response.writeHead(404).end();
   }
 });
 await new Promise((resolve) => home.listen(0, "127.0.0.1", resolve));
 const homeUrl = `http://127.0.0.1:${home.address().port}/`;
 const page = (await readFile(join(root, "index.html"), "utf8")).replace(
-  "'https://shovey.waozi.xyz/'",
-  JSON.stringify(homeUrl)
+  /<base href="(?:\.\/|https:\/\/shovey\.xyz\/)"\s*\/?>/,
+  `<base href="${homeUrl}">`
 );
 assert(page.includes(homeUrl), "The page no longer names its home");
+const storeMissing = [];
 const store = createServer((request, response) => {
   const path = new URL(request.url, "http://localhost").pathname;
   response.setHeader("Content-Type", "text/html");
@@ -52,6 +62,7 @@ const store = createServer((request, response) => {
   } else if (path === "/bundle/app") {
     response.end(page);
   } else {
+    if (path !== "/favicon.ico") storeMissing.push(path);
     response.writeHead(404).end("<h1>Not found</h1>");
   }
 });
@@ -121,6 +132,14 @@ try {
       );
     }
     if (
+      message.method === "Runtime.consoleAPICalled" &&
+      message.params.type === "error"
+    ) {
+      failures.push(
+        message.params.args.map((arg) => arg.value ?? arg.description).join(" ")
+      );
+    }
+    if (
       message.method === "Runtime.executionContextCreated" &&
       message.params.context.auxData?.isDefault
     ) {
@@ -166,22 +185,27 @@ try {
     assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails));
     return result.result.value;
   }
-  const opened = `!!(window.Module?.FS?.analyzePath('/assets/shovey/catalog.json').exists && document.getElementById('loading-screen').classList.contains('is-hidden'))`;
-  for (let end = Date.now() + 60000; Date.now() < end && !(await evaluate(opened));) {
+  const opened = `!!(document.querySelector('#loading.done') && document.querySelector('#ziran-love-canvas')?.width > 0)`;
+  for (
+    let end = Date.now() + 60000;
+    Date.now() < end && !failures.length && !(await evaluate(opened));
+  ) {
     await delay(200);
   }
   assert(
     await evaluate(opened),
     "The bundled page did not open the game: " +
-      (await evaluate(`document.getElementById('status').textContent`)) +
+      (await evaluate(`document.getElementById('loading').className`)) +
       "; " +
-      failures.join("|")
+      failures.join("|") +
+      `; requests ${[...served.keys()]}; missing ${missing}; copy ${storeMissing}`
   );
   const pictures = JSON.parse(
     await evaluate(
-      `JSON.stringify([...document.querySelectorAll('#loading-screen img')].map(image => [image.currentSrc, image.naturalWidth]))`
+      `JSON.stringify([...document.querySelectorAll('#loading img')].map(image => [image.currentSrc, image.naturalWidth]))`
     )
   );
+  assert(pictures.length > 0);
   for (const [source, width] of pictures) {
     assert(
       source.startsWith(homeUrl),
@@ -190,9 +214,31 @@ try {
     assert(width > 0, "A loading picture is missing: " + source);
   }
   assert(
-    await evaluate(`Module.FS.readdir('/assets/shovey').length > 2`),
-    "The game opened without its pictures"
+    (
+      await evaluate(
+        `getComputedStyle(document.getElementById('loading')).backgroundImage`
+      )
+    ).includes(homeUrl)
   );
+  for (const name of [
+    receipt.runtime_entry,
+    receipt.image,
+    ...Object.keys(receipt.files).filter((file) => /\.(wasm|data)$/.test(file))
+  ]) {
+    assert.equal(
+      served.get(name),
+      receipt.files[name].sha256,
+      `Wrong or missing runtime file ${name}`
+    );
+  }
+  assert(
+    [...served.keys()].some((name) => /^title-(portrait|landscape)\.jpg$/.test(name))
+  );
+  assert.deepEqual(
+    missing.filter((name) => name !== "/favicon.ico"),
+    []
+  );
+  assert.deepEqual(storeMissing, [], "assets requested from the store copy");
   assert.equal(failures.length, 0, failures.join("|"));
   console.log(
     "A copy of the page on another site loads the game and its pictures from the game's home; no screenshots."
