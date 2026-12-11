@@ -151,6 +151,7 @@ class Window:
         xdo('windowraise', self.window, 'windowfocus', '--sync', self.window,
             'mousemove', '--window', self.window, round(x), round(y), 'mousedown', 1)
         if stop:
+            time.sleep(.05)
             xdo('mousemove', '--window', self.window, round(stop[0]), round(stop[1]))
         time.sleep(.055)
         xdo('mouseup', 1)
@@ -233,8 +234,12 @@ class Player:
         return read(self.game.records / name)
 
     def saved(self, name, expected):
+        def diagnostic():
+            def sample(data):
+                return checkpoint(data) if name == 'local.campaign' and data else data[:120]
+            return f'{name}: unpacked player wrote {sample(self.record(name))!r}, expected {sample(expected)!r}'
         return until(lambda: self.record(name) == expected and read(self.probe.records / name) == expected,
-                     f'{name}: unpacked player wrote {self.record(name)!r}, expected {expected!r}')
+                     diagnostic)
 
     def seed(self, **records):
         for name, value in records.items():

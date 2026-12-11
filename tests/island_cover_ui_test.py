@@ -1,162 +1,107 @@
-"""Covers run Classic, Island, Editor; Island stays locked; the Editor opens
-its start, its Classic levels page and a new board. Private Xvfb and a disposable profile;
-no account is signed in and nothing is bought."""
-import argparse
-import contextlib
-import os
-from pathlib import Path
+"""Check the unpacked cover carousel and guest Island purchase affordance."""
 import re
-import subprocess
-import sys
-import tempfile
-import time
-from PIL import Image, ImageChops, ImageStat
-from world_map_test_support import start_map_destination
 
-p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--binary', type=Path, required=True)
-p.add_argument('--driver-source', type=Path, required=True)
-a = p.parse_args()
-assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-assert os.environ['YUE_DESKTOP_RECOVERY'] == '0'
-root = Path(__file__).resolve().parents[1]
-out = root / 'build/tests/island-cover-ui-test'
-subprocess.run(['git', 'check-ignore', '-q', str(out)], cwd=root, check=True)
-out.mkdir(parents=True, exist_ok=True)
-sys.path.insert(0, str(a.driver_source.resolve() / 'tests'))
-from ui_driver import UiDriver
+from native_player_ui import arguments, pixels_differ, session
 
-# The public card is present even where Island's source is private.
-island = True
-DURATION = re.compile(r'\b(day|days|week|weeks|month|months|year|years|hour|hours|until|ends?|limited)\b', re.I)
+DURATION = re.compile(r'\b(days?|weeks?|months?|years?|hours?|until|ends?|limited|Tag|Tage|Woche|Wochen|Monate?|Stunden?)\b', re.I)
 
 
-with tempfile.TemporaryDirectory(dir=out, prefix='guest-') as folder:
-    profile = Path(folder)
-    player = profile / 'games/arcade.shovey-player/records'
-    player.mkdir(parents=True)
-    (player / 'level-updates').write_text('off')
-    classic = profile / 'games/arcade.shovey/records/local.campaign'
-    driver = UiDriver(profile / 'driver')
-    log_path = out / 'native.log'
+def classic_is_visible(frame):
+    return any('/shovey-portrait.jpg' in asset or '/shovey-landscape.jpg' in asset for asset in frame['art'])
 
-    @contextlib.contextmanager
-    def application():
-        driver.reset()
-        with log_path.open('a') as log:
-            child = subprocess.Popen([str(a.binary.resolve())], cwd=a.binary.resolve().parent,
-                env=os.environ | driver.environment() | {'ARCADE_DATA': str(profile), 'LANG': 'en_US.UTF-8'},
-                stdout=log, stderr=subprocess.STDOUT)
-            driver.attach(child, log_path)
-            try:
-                yield child
-            finally:
-                if child.poll() is None:
-                    child.terminate()
-                child.wait(timeout=10)
 
-    def cover(child, name):
-        """The whole window of the selected cover, once it has settled."""
-        window = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--pid', str(child.pid)], text=True).split()[0]
-        driver.wait_idle(frames=5, timeout=10)
-        shot = out / (name + '.png')
-        subprocess.run(['import', '-window', window, str(shot)], check=True)
-        with Image.open(shot) as image:
-            return image.convert('RGB').resize((96, 96))
+def editor(player):
+    player.click('Open')
+    player.page('editor')
+    assert 'New level' in player.frame()['labels']
+    player.click('Levels')
+    frame = player.wait(lambda current: current['page'] == 'editor_levels' and
+                        {'Classic', 'Your levels', 'New level'} <= set(current['labels']) and current,
+                        'Editor drafts did not finish loading')
+    assert not any(re.fullmatch(r'(Level )?\d+', label) for label in frame['labels'])
+    player.click('New level')
+    player.page('editor')
+    player.click('Classic')
+    player.wait(lambda frame: frame['page'] == 'editor_edit' and frame['grid'], 'New Classic board missing')
+    player.key('Escape')
+    player.page('editor')
+    player.key('Escape')
+    player.page('editor_levels')
+    player.key('Escape')
+    player.page('editor')
+    player.key('Escape')
+    player.page('title')
 
-    def different(first, second, what):
-        assert max(ImageStat.Stat(ImageChops.difference(first, second)).mean) > 5, what
 
-    with application() as child:
-        driver.wait(label='Play', role='button', timeout=60)
-        classic_cover = cover(child, 'classic')
-        if island:
-            driver.press(label='Next', role='button')
-            driver.wait(contains='40% off', visible=True)
-            island_cover = cover(child, 'island')
-            different(classic_cover, island_cover, 'Island shares the Classic cover')
-            text = driver.text()
-            assert '51' in text, text
-            assert not DURATION.search(text), ('Island must never state a duration', text)
+def covers(args, locale, open_label, unlock):
+    with session(args, locale=locale) as player:
+        player.seed(**{'level-updates': b'off'})
+        with player.run():
+            classic = player.game.screenshot()
+            player.click('next-cover')
+            if args.island:
+                player.wait(lambda frame: any('/shovey-island-' in asset for asset in frame['art']), 'Island cover not drawn')
+                for width, height in ((320, 720), (960, 600)):
+                    player.size(width, height)
+                    frame = player.wait(lambda frame: player.target(unlock, frame), 'Island price missing')
+                    labels = [item for item in frame['text'] if '40' in item['label']]
+                    assert len(labels) == 1, labels
+                    offer, action = labels[0], player.target(unlock, frame)
+                    assert action['y'] - 24 <= offer['y'] < action['y'] < offer['y'] + offer['h']
+                    assert action['x'] <= offer['x'] and offer['x'] + offer['w'] <= action['x'] + action['w']
+                    assert not DURATION.search(' '.join(frame['labels']))
+                    assert not any('85 Dew' in label or '51 Dew · ' in label for label in frame['labels'])
+                player.size(480, 820)
+                island = player.changed_picture(classic, 'Island cover did not draw', 5)
+                player.click(unlock)
+                profile = player.page('profile')
+                assert any(node['id'] == 'entity-create-account' for node in profile['profileControls'])
+                assert all('purchase' not in target['id'] for target in profile['targets'])
+                player.key('Escape')
+                player.page('title')
+                assert player.target(unlock)
+                assert not player.frame()['labels'].count('Level 1')
+                player.click('next-cover')
+            frame = player.wait(lambda frame: player.target(open_label, frame) and any(
+                '/shovey-editor-' in asset for asset in frame['art']), 'Editor cover not drawn')
+            assert not any('Dew' in target['id'] for target in frame['targets'])
+            editor_cover = player.changed_picture(island if args.island else classic, 'Editor cover did not draw', 5)
+            if args.island:
+                assert pixels_differ(classic, editor_cover, 5)
+            player.click('previous-cover')
+            if args.island:
+                player.wait(lambda frame: player.target(unlock, frame), 'Previous did not return to Island')
+                player.click('previous-cover')
+            player.wait(classic_is_visible, 'Previous did not return to Classic')
+            assert not list(player.game.records.glob('island*'))
+            if locale == 'en_US.UTF-8':
+                player.select_classic()
+                player.dismiss_guide()
+                assert not any(label.startswith('Level 1 / ') for label in player.frame()['labels'])
+                player.move()
+                player.key('Escape')
+                player.page('levels')
+                player.key('Escape')
+                player.page('title')
+                player.click('next-cover')
+                if args.island:
+                    player.wait(lambda frame: player.target(unlock, frame), 'Island disappeared')
+                    player.click('next-cover')
+                editor(player)
+            player.assert_guest()
 
-            # A guest who has not bought Island sees the locked offer.
-            # The cover's one action reads Unlock and the price; only the offer stays as its caption.
-            assert not driver.find(contains='51 Dew · ', visible=True), 'The cover kept a separate price'
-            assert '85 Dew' not in text, ('The offer has a separate regular price', text)
-            for key in (49540, 49541, 49542):
-                assert not driver.find(key=key), ('A separate price label remains', key)
-            driver.press(label='Unlock · 51 Dew', role='button')
-            # One press and no panel: a guest is taken to sign in, and nothing is bought.
-            driver.wait(key=701, timeout=30)
-            assert not any(driver.find(key=key) for key in (49510, 49511, 49512, 49520, 49530, 49532, 49534, 49536)), \
-                'The unlock panel is back'
-            assert not list(player.glob('island*')), 'A guest wrote an Island entitlement'
-            driver.key('escape')
-            driver.wait(contains='40% off', visible=True)
-            assert driver.find(label='Unlock · 51 Dew', role='button', visible=True), 'Back left the Island cover'
-            assert not driver.find(contains='Level 1 / ', visible=True), 'Back opened the locked game'
-        driver.press(label='Next', role='button')
-        driver.wait(label='Editor', role='image', visible=True)
-        driver.wait(label='Open', role='button')
-        editor_cover = cover(child, 'editor')
-        different(classic_cover, editor_cover, 'Editor shares the Classic cover')
-        if island:
-            different(island_cover, editor_cover, 'Editor shares the Island cover')
-        # The carousel wraps past Classic, in the same order.
-        driver.press(label='Previous', role='button')
-        if island:
-            driver.wait(contains='40% off', visible=True)
-            driver.press(label='Previous', role='button')
-        driver.wait(label='Play', role='button')
 
-        # Play Classic for one saved move.
-        driver.press(label='Play', role='button')
-        start_map_destination(driver, 1)
-        for key in (20022, 20820, 20016, 20017, 20023):
-            driver.wait(key=key, role='button', timeout=30)
-        driver.wait(label='Wall', role='image')
-        assert not driver.find(contains='Level 1 / ', role='text'), 'The removed heading returned'
-        with contextlib.suppress(AssertionError):
-            driver.press(label='Swipe and tap', timeout=5)
-            driver.press(label='Got it', role='button', timeout=5)
-        deadline = time.monotonic() + 20
-        while not classic.exists() and time.monotonic() < deadline:
-            for key in ('up', 'left', 'down', 'right'):
-                driver.key(key)
-            time.sleep(.1)
-        assert classic.exists(), 'Classic saved no device record'
-        driver.press(label='Back', role='button')
-        driver.wait(label='Play', role='button')
+def main():
+    parser = arguments()
+    edition = parser.add_mutually_exclusive_group()
+    edition.add_argument('--island', action='store_true', help='Use artifacts that carry the actual Island cover')
+    edition.add_argument('--public', action='store_true', help='Verify the public covers omit Island')
+    args = parser.parse_args()
+    for locale, open_label, unlock in (('en_US.UTF-8', 'Open', 'Unlock · 51 Dew'),
+                                      ('de_DE.UTF-8', 'Öffnen', 'Freischalten · 51 Dew')):
+        covers(args, locale, open_label, unlock)
+    print('Unpacked covers: English and German navigation, Classic save and creator-only Editor passed')
 
-    with application() as child:
-        driver.wait(label='Play', role='button', timeout=60)
-        driver.press(label='Next', role='button')
-        if island:
-            driver.wait(contains='40% off', visible=True)
-            driver.press(label='Next', role='button')
-        driver.press(label='Open', role='button')
-        driver.wait(label='New level', role='text', timeout=30)
-        driver.press(label='Levels', role='button')
-        # Levels lists the creator's own boards under Classic; story levels
-        # are no longer editor starting points.
-        driver.wait(label='Classic', role='text')
-        driver.wait(label='Your levels', role='text')
-        assert not any(260000 <= node.get('key', 0) < 264000 for node in driver.tree()), 'Story levels returned to the editor'
-        # New level is the start's choice of edition; Classic opens a new board.
-        driver.press(label='New level', role='button')
-        driver.press(key=110, role='button')
-        driver.wait(key=200000, timeout=20)
-        driver.wait(label='Play', role='button')
-        # Escape saves the board and returns to the start, then leaves.
-        driver.key('escape')
-        driver.wait(key=110, role='button')
-        driver.key('escape')
-        driver.wait(label='Open', role='button')
 
-with log_path.open(errors='replace') as log:
-    for line in log:
-        assert 'host capability' not in line, line[:1000]
-order = 'Classic, Island, Editor'
-offer = 'Island locked for a guest at 51 Dew, 40% off, no duration; ' if island else ''
-print(f'PASS: covers {order}; {offer}'
-      'Editor opened its Classic levels page and a new board with no host capability failure.')
+if __name__ == '__main__':
+    main()

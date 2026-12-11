@@ -8,44 +8,48 @@ output="$work/shovey-crazygames.zip"
 revision=$(git -C "$root" rev-parse HEAD)
 
 mkdir -p "$source"
-cat >"$source/index.html" <<PAGE
-<!doctype html><html><head><title>Shovey</title>
-  <!-- Website metadata --><link rel=canonical href=https://shovey.waozi.xyz/>  <!-- End website metadata -->
-</head><body><script>    <!-- Website-only runtime fallback -->var gameHome='https://shovey.waozi.xyz/';    <!-- End website-only runtime fallback -->
-function gameFile(name) { return fileBase + name + '?v=' + buildRevision; }
-      runtimeScript.onerror = function() {
-        if (loadFromHome()) loadRuntime();
-        else Module.setStatus('Could not download Shovey.');
-      };
-</script></body></html>
-PAGE
-for name in index.js index.wasm index.data title-landscape.jpg title-portrait.jpg logo.png icon-192.png manifest.webmanifest icon.png; do
-  printf '%s' "$name" >"$source/$name"
-done
-printf '{"revision":"%s"}\n' "$revision" >"$source/build.json"
+python3 - "$root" "$source" "$revision" <<'PYTHON'
+import sys,json,hashlib
+from pathlib import Path
+root,source,revision=Path(sys.argv[1]),Path(sys.argv[2]),sys.argv[3]
+page=(root/'site/index.html').read_text().replace('__SHOVEY_RUNTIME_ENTRY__','runtime-fixture-index.js')
+(source/'index.html').write_text(page)
+for name in ('index.js','runtime-fixture-index.js','runtime-fixture-index-native-module.mjs','runtime-fixture-index-native-module.wasm','runtime-fixture-index-native-module.data','runtime-fixture-index-web.zx','title-landscape.jpg','title-portrait.jpg','logo.png','icon-192.png','manifest.webmanifest'):
+ (source/name).write_text(name)
+files={p.name:dict(bytes=p.stat().st_size,sha256=hashlib.sha256(p.read_bytes()).hexdigest()) for p in source.iterdir()}
+(source/'build.json').write_text(json.dumps(dict(id='arcade.shovey-player',entry='main.lua',island_bundled=False,revision=revision,files=files)))
+PYTHON
 
 cd "$root"
 python3 scripts/package_crazygames.py --source "$source" --output "$output"
 listing=$(unzip -Z1 "$output")
-expected='index.html
+expected='icon-192.png
+index.html
 index.js
-index.wasm
-index.data
-title-landscape.jpg
-title-portrait.jpg
 logo.png
-icon-192.png
 manifest.webmanifest
-icon.png'
+runtime-fixture-index-native-module.data
+runtime-fixture-index-native-module.mjs
+runtime-fixture-index-native-module.wasm
+runtime-fixture-index-web.zx
+runtime-fixture-index.js
+title-landscape.jpg
+title-portrait.jpg'
 [ "$listing" = "$expected" ]
 unzip -t "$output" | grep -q 'No errors detected'
 page=$(unzip -p "$output" index.html)
 ! printf '%s' "$page" | grep -q 'https://'
 ! printf '%s' "$page" | grep -q 'gameHome'
 ! printf '%s' "$page" | grep -Eq 'fileBase|loadFromHome'
-printf '%s' "$page" | grep -Fq "function gameFile(name) { return name + '?v=' + buildRevision; }"
+printf '%s' "$page" | grep -Fq "new URL('./runtime-fixture-index.js', runtimeOrigin || document.baseURI)"
+printf '%s' "$page" | grep -Fq 'class="game-mode"'
+! printf '%s' "$page" | grep -Fq 'id="landing"'
 
-printf '{"revision":"0000000000000000000000000000000000000000"}\n' >"$source/build.json"
+python3 - "$source/build.json" <<'PYTHON'
+import sys,json
+from pathlib import Path
+p=Path(sys.argv[1]);r=json.loads(p.read_text());r['revision']='0'*40;p.write_text(json.dumps(r))
+PYTHON
 if python3 scripts/package_crazygames.py --source "$source" --output "$output" >"$work/stale.log" 2>&1; then
   echo 'The stale web build was accepted' >&2
   exit 1
