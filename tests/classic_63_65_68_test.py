@@ -16,7 +16,7 @@ import subprocess
 from classic_difficulty_test import cells
 
 ROOT = Path(__file__).resolve().parents[1]
-SOLVER = ROOT / 'build/solver/shovey-solve-classic'
+SOLVER = ROOT / 'build/shovey-solve-classic'
 
 
 def rows(board):

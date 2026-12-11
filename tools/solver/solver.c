@@ -22,10 +22,10 @@
 // Shovey can reach by free walks. A free walk is a move after which the
 // engine's state vector differs only in Shovey's cell (and facing, when the
 // wrapper keeps one); it is detected by running the engine, never assumed.
-// Every state whose Shovey region has already been expanded is skipped, so
-// rooms full of crates collapse to their crate layouts. A region is keyed by
-// its smallest walker; were free walks ever one-way, two different regions
-// could share that key, so the macro searches prove nothing when they fail.
+// Already expanded walkers are cached by the full non-walker state, so
+// rooms full of crates collapse to their crate layouts without repeatedly
+// exploring their walking paths. Exact walker bits preserve directed paths:
+// reaching one side of an ice corridor never assumes a route back from it.
 // Every route they find is the engine's own sequence of moves, and solve_all
 // replays it with verify.
 //
@@ -259,6 +259,21 @@ static const uint8_t *SetKey(const Set *set, uint64_t entry, int *length) {
   return set->arena + (set->key[entry] >> 16);
 }
 
+// Finds a key without adding another search node.
+static int64_t SetFind(const Set *set, const uint8_t *key, int length) {
+  uint32_t hash = Hash(key, length);
+  uint64_t slot = hash & (set->table_capacity - 1);
+  while (set->table[slot]) {
+    uint64_t entry = set->table[slot] - 1;
+    if (set->hash[entry] == hash && (int)(set->key[entry] & 0xffff) == length &&
+        memcmp(set->arena + (set->key[entry] >> 16), key, (size_t)length) == 0) {
+      return (int64_t)entry;
+    }
+    slot = (slot + 1) & (set->table_capacity - 1);
+  }
+  return -1;
+}
+
 // Adds a key unless present. Returns the new entry, or -1 when present.
 static int64_t SetAdd(Set *set, const uint8_t *key, int length) {
   uint32_t hash = Hash(key, length);
@@ -301,7 +316,10 @@ static int64_t SetAdd(Set *set, const uint8_t *key, int length) {
 // Search nodes: every state found, with how it was reached
 
 static Set states; // node keys, in creation order
-static Set closed; // macro searches: keys of expanded regions
+static Set closed; // macro searches: board keys, excluding the walker
+#define WALKER_BYTES ((WALKERS + 7) / 8)
+static uint8_t *closed_walkers;
+static uint64_t closed_walker_capacity;
 static uint32_t *node_parent;
 static uint8_t *node_action;
 static uint16_t *node_start; // macro searches: walker the action started from
@@ -314,11 +332,15 @@ static uint64_t heap_count, heap_capacity;
 static void ClearSearch(void) {
   SetClear(&states);
   SetClear(&closed);
+  free(closed_walkers);
+  closed_walkers = NULL;
+  closed_walker_capacity = 0;
   heap_count = 0;
 }
 
 static uint64_t MemoryUsed(void) {
-  return SetBytes(&states) + SetBytes(&closed) + states.count * 11 + heap_count * 8;
+  return SetBytes(&states) + SetBytes(&closed) + states.count * 11 + heap_count * 8 +
+         closed_walker_capacity * WALKER_BYTES;
 }
 
 // Adds a state. Returns its node, or -1 when it was already known.
@@ -485,6 +507,46 @@ static bool Region(const uint8_t *vector, Edge *winner) {
     }
   }
   return false;
+}
+
+// A board may have directed walking paths (ice, arrows or facing). Keep
+// the exact walkers already expanded, rather than rebuilding a region merely
+// to find its smallest walker. Every outgoing action from these walkers was
+// processed by the earlier expansion of this identical non-walker state.
+static int BoardKey(uint8_t *vector) {
+  int walker = WalkerOf(vector);
+  SetWalker(vector, WalkerOf(root_vector));
+  int length = Compress(vector, key_buffer);
+  SetWalker(vector, walker);
+  return length;
+}
+
+static bool RegionClosed(uint8_t *vector) {
+  int walker = WalkerOf(vector);
+  int64_t board = SetFind(&closed, key_buffer, BoardKey(vector));
+  return board >= 0 &&
+         (closed_walkers[(uint64_t)board * WALKER_BYTES + walker / 8] &
+          (1u << (walker % 8)));
+}
+
+static void CloseRegion(uint8_t *vector) {
+  int length = BoardKey(vector);
+  int64_t board = SetAdd(&closed, key_buffer, length);
+  if (board < 0) {
+    board = SetFind(&closed, key_buffer, length);
+  }
+  if (closed.capacity > closed_walker_capacity) {
+    uint64_t old = closed_walker_capacity;
+    closed_walker_capacity = closed.capacity;
+    closed_walkers = Resize(closed_walkers, closed_walker_capacity * WALKER_BYTES);
+    memset(closed_walkers + old * WALKER_BYTES, 0,
+           (size_t)((closed_walker_capacity - old) * WALKER_BYTES));
+  }
+  for (int at = 0; at < region_count; at++) {
+    int walker = region_queue[at];
+    closed_walkers[(uint64_t)board * WALKER_BYTES + walker / 8] |=
+        (uint8_t)(1u << (walker % 8));
+  }
 }
 
 // Appends the free walk from the last Region's start to walker.
@@ -690,24 +752,16 @@ static Result MacroSearch(const Options *options, double deadline, bool ordered,
       break;
     }
     LoadNode(node, work_vector);
+    if (RegionClosed(work_vector)) {
+      continue;
+    }
     Edge winner;
     if (Region(work_vector, &winner)) {
       result.stop = STOP_SOLVED;
       MacroRoute(&result.route, node, winner);
       return result;
     }
-    // Skip regions already expanded from another of their walkers.
-    int smallest = region_queue[0];
-    for (int at = 1; at < region_count; at++) {
-      if (region_queue[at] < smallest) {
-        smallest = region_queue[at];
-      }
-    }
-    SetWalker(work_vector, smallest);
-    if (SetAdd(&closed, key_buffer, Compress(work_vector, key_buffer)) < 0) {
-      continue;
-    }
-    SetWalker(work_vector, region_queue[0]);
+    CloseRegion(work_vector);
     result.expanded++;
     API(Decode)(work_vector);
 #if defined(SHOVEY_CLASSIC)
@@ -797,6 +851,9 @@ static int ChainWays(const Options *options, double deadline, int goal, Way *way
     }
     uint64_t node = HeapPop() & 0xffffffffull;
     LoadNode(node, work_vector);
+    if (RegionClosed(work_vector)) {
+      continue;
+    }
     Edge winner;
     if (Region(work_vector, &winner)) {
       ways[found].vector = NULL;
@@ -805,17 +862,7 @@ static int ChainWays(const Options *options, double deadline, int goal, Way *way
       goal_edges[found++] = winner;
       continue;
     }
-    int smallest = region_queue[0];
-    for (int at = 1; at < region_count; at++) {
-      if (region_queue[at] < smallest) {
-        smallest = region_queue[at];
-      }
-    }
-    SetWalker(work_vector, smallest);
-    if (SetAdd(&closed, key_buffer, Compress(work_vector, key_buffer)) < 0) {
-      continue;
-    }
-    SetWalker(work_vector, region_queue[0]);
+    CloseRegion(work_vector);
     limits.expanded++;
     API(Decode)(work_vector);
 #if defined(SHOVEY_CLASSIC)

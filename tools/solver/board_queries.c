@@ -244,9 +244,32 @@ static ZxValue plain_step(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t 
       return zx_number(player * 4 + facing);
     }
   }
-  if (zx_truth(args[2]) || zx_truth(args[3]) || (kind && !data->decor_floor[kind]) ||
-      integer(objects, to) || integer(ground, player) == 71) {
+  if (zx_truth(args[2]) || zx_truth(args[3]) ||
+      (kind && kind != 70 && !data->decor_floor[kind]) || integer(objects, to) ||
+      integer(ground, player) == 71) {
     return zx_number(-1);
+  }
+  /* Crossing empty ice changes only the walker. Predict the complete slide
+     so the region search need not copy and encode all 725 state bytes for
+     every ice square. Any landing with effects or a push uses ShoveyMove. */
+  while (kind == 70) {
+    int next = neighbor(to, direction);
+    if (next < 0) {
+      break;
+    }
+    int next_kind = integer(ground, next);
+    if (integer(objects, next) || data->lever[next_kind]) {
+      return zx_number(-1);
+    }
+    ZxValue next_args[] = {args[0], zx_number(next), zx_number(10)};
+    if (!zx_truth(floor_allows(r, fn, next_args, 3))) {
+      break;
+    }
+    if (next_kind && next_kind != 70 && !data->decor_floor[next_kind]) {
+      return zx_number(-1);
+    }
+    to = next;
+    kind = next_kind;
   }
   return zx_number(to * 4 + facing);
 }

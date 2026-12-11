@@ -12,7 +12,7 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-SOLVER = ROOT / 'build/solver/shovey-solve-classic'
+SOLVER = ROOT / 'build/shovey-solve-classic'
 WIDTH, HEIGHT = 12, 20
 WALLS = {12, 95, 96, 97, 98, 164}
 

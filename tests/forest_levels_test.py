@@ -15,7 +15,7 @@ from classic_63_65_68_test import data, explain, rows
 from classic_difficulty_test import cells, neighbor
 
 ROOT = Path(__file__).resolve().parents[1]
-SOLVER = ROOT / 'build/solver/shovey-solve-classic'
+SOLVER = ROOT / 'build/shovey-solve-classic'
 
 
 def solve(level, method='macro-bfs', impossible=False):
@@ -53,8 +53,10 @@ def enclosed(level, wall):
 
 def main():
     approved = json.loads((ROOT / 'levels/approved.json').read_text())['levels']
-    retired = (ROOT / 'src/official_updates.zi').read_text()
-    old93 = re.search(r'RETIRED_CLASSIC_93 :: "([0-9a-f]+)"', retired)[1]
+    retired = (ROOT / 'game/puzzle/official_updates.lua').read_text()
+    base93 = re.search(r'\[93\] = \{\s*((?:"[0-9a-f]+"\s*(?:\.\.\s*)?)+),', retired)[1]
+    old93 = ''.join(re.findall(r'"([0-9a-f]+)"', base93))
+    assert len(old93) == 1440
     assert data(approved[92]) == old93, 'Older players retain the exact playable base 93'
     assert 'engine_variant' in approved[92]
     assert all(0 <= kind <= 134 or 143 <= kind <= 156

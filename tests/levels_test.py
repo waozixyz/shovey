@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-SOLVER = ROOT / 'build/solver'
+SOLVER = ROOT / 'build'
 
 
 WIDTH, HEIGHT, CELLS = 12, 20, 240

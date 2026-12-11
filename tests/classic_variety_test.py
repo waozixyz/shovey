@@ -8,7 +8,7 @@ from classic_difficulty_test import cells
 from classic_63_65_68_test import data, explain, rows
 
 ROOT = Path(__file__).resolve().parents[1]
-SOLVER = ROOT / 'build/solver/shovey-solve-classic'
+SOLVER = ROOT / 'build/shovey-solve-classic'
 
 
 def search(level, method='bfs', prefix=None, impossible=False):

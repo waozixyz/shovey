@@ -7,7 +7,6 @@ For the pavilion, exact single-block searches on an ice-free relaxation prove
 that colour phases add pushes beyond travel distance. No walking-length score
 is used as evidence of puzzle difficulty.
 """
-import hashlib
 import itertools
 import json
 import math
@@ -18,7 +17,7 @@ from classic_difficulty_test import cells, independent_pushes
 from classic_63_65_68_test import data, explain, rows
 
 ROOT = Path(__file__).resolve().parents[1]
-SOLVER = ROOT / 'build/solver/shovey-solve-classic'
+SOLVER = ROOT / 'build/shovey-solve-classic'
 BLOCKS = {36, 37, 38, 53, 54, 55}
 GOALS = {39, 143, 145, 147}
 
@@ -114,12 +113,15 @@ def pavilion(level):
 
 
 def main():
-    digest = hashlib.sha256()
-    for name in ('tools/solver/solver.c', 'tools/solver/classic_api.zi',
-                 'src/solver/classic_deadlocks.zi', 'src/engine.zi'):
-        digest.update(name.encode())
-        digest.update((ROOT / name).read_bytes())
-    assert (ROOT / 'build/solver/fingerprint').read_text().strip() == digest.hexdigest(), 'Run make solver first'
+    inputs = [ROOT / 'solve.lua', ROOT / 'ziran.lock', ROOT / 'scripts/ziran.sh']
+    inputs += [path for path in (ROOT / 'tools/solver').iterdir()
+               if path.suffix in ('.lua', '.ts', '.c', '.h')]
+    inputs += [ROOT / 'game/puzzle/rules.lua', ROOT / 'game/solver/classic_deadlocks.lua',
+               ROOT / 'game/solver/classic_estimate.lua']
+    assert SOLVER.is_file(), 'Run make solver first'
+    stale = [str(path.relative_to(ROOT)) for path in inputs
+             if path.stat().st_mtime_ns > SOLVER.stat().st_mtime_ns]
+    assert not stale, ('Run make solver after changing its production inputs', stale)
     approved = json.loads((ROOT / 'levels/approved.json').read_text())['levels']
     private = ROOT / 'levels/classic.json'
     classic = json.loads(private.read_text())['levels'] if private.exists() else approved
