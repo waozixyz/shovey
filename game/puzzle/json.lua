@@ -18,7 +18,7 @@ local escapes = {
   b = "\b", f = "\f", n = "\n", r = "\r", t = "\t",
 }
 
-local function parse(text, arrayField)
+local function parse(text, arrayField, rawField)
   local at = 1
   local size = #text
   local chunkSize = 8192
@@ -124,7 +124,7 @@ local function parse(text, arrayField)
     end
   end
 
-  local readValue
+  local readValue, raw
 
   local function readContainer(object, depth)
     local result = {}
@@ -148,7 +148,14 @@ local function parse(text, arrayField)
         end
         at = at + 1
       end
-      result[key] = readValue(depth + 1)
+      if rawField and depth == 0 and object and key == rawField then
+        skipSpace()
+        local start = at
+        result[key] = readValue(depth + 1)
+        raw = string.sub(text, start, at - 1)
+      else
+        result[key] = readValue(depth + 1)
+      end
       skipSpace()
       local nextChar = peek()
       at = at + 1
@@ -259,15 +266,21 @@ local function parse(text, arrayField)
   if at <= size then
     fail("trailing data")
   end
-  return value
+  return value, raw
 end
 
 function json.decode(text)
-  return parse(text)
+  local value = parse(text)
+  return value
 end
 
 function json.arrayItems(text, field)
   return parse(text, field)
+end
+
+function json.fieldText(text, field)
+  local _, raw = parse(text, nil, field)
+  return raw
 end
 
 return json

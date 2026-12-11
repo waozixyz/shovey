@@ -4,6 +4,7 @@ local levels = require("../game/puzzle/levels")
 local live = require("../game/puzzle/live_campaign")
 local official = require("../game/puzzle/official_updates")
 local progress = require("../game/profile/progress")
+local updates = require("../game/profile/campaign_updates")
 local replay = require("../game/puzzle/level_replay")
 
 local document = fixture.read("levels/approved.json")
@@ -108,4 +109,43 @@ local function writeBroken(key, text)
 end
 assert(not live.persist(state, compact, "interrupted", read, writeBroken))
 assert(not live.restore(live.new(shipped), read), "a partial cache write is never stamped as usable")
+
+records = {}
+local publication = prefix .. "," .. extra .. "]}"
+local rawBody = '{"version":1,"document":  ' .. publication .. ' ,"status":"public"}'
+local wire = string.gsub(string.gsub(rawBody, '\\', '\\\\'), '"', '\\"')
+local starts, polls = 0, 0
+local function service(request)
+  if request == live.ID then
+    starts = starts + 1
+    return '{"id":"' .. live.ID .. '","status":"pending"}'
+  end
+  assert(request == "status")
+  polls = polls + 1
+  return '{"id":"' .. live.ID .. '","status":"done","body":"' .. wire .. '"}'
+end
+local writable = true
+local function countedWrite(key, text)
+  if key == "live-campaign-1" and not writable then return false end
+  return write(key, text)
+end
+local update = updates.new(shipped, read, countedWrite, service)
+assert(not updates.pump(update, 0) and starts == 0)
+assert(updates.set(update, true) and records["level-updates"] == "on")
+assert(not updates.pump(update, 0) and starts == 1)
+assert(not updates.pump(update, 0.25) and polls == 0)
+assert(not updates.pump(update, 0.5) and polls == 1)
+for frame = 1, 1000 do
+  updates.pump(update, frame + 1)
+  if update.compact then break end
+end
+assert(update.compact and update.campaign == shipped, "pending write cannot replace the running campaign")
+writable = false
+assert(not updates.pump(update, 2000) and not records["live-campaign-mark"])
+writable = true
+local accepted = updates.pump(update, 2006)
+assert(accepted and accepted.count == count + 1 and records["live-campaign-mark"] == live.mark(publication))
+assert(updates.set(update, false) and not updates.pump(update, 2010))
+local restarted = updates.new(shipped, read, countedWrite, service)
+assert(restarted.campaign.count == count + 1 and not restarted.enabled and starts == 1 and polls == 1)
 print("Live campaign: publication and cache wire formats, prefix rules, verification budget, retired boards and wide progress passed")
