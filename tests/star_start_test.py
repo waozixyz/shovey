@@ -1,4 +1,4 @@
-"""Campaign generation, editor approval and publication reject touching stars."""
+"""Campaign validation, editor approval and publication reject touching stars."""
 import copy
 import importlib.util
 import json
@@ -37,7 +37,7 @@ class StarStarts(unittest.TestCase):
                             self.assertNotEqual(abs(first % 12 - second % 12) + abs(first // 12 - second // 12), 1,
                                                 f'Level {level.get("number", level.get("name"))}: stars start touching')
 
-    def test_bad_start_cannot_be_generated_approved_or_published(self):
+    def test_bad_start_cannot_be_validated_approved_or_published(self):
         for second in (69, 80):
             with self.subTest(second=second):
                 level = copy.deepcopy(self.campaign['levels'][74])
@@ -46,7 +46,7 @@ class StarStarts(unittest.TestCase):
                 board[68] = board[second] = 19
                 level['cells'] = [''.join(f'{kind:02x}' for kind in board[at:at + 12]) for at in range(0, 240, 12)]
                 with self.assertRaisesRegex(ValueError, 'touching star blocks'):
-                    levels_tool.classic_functions([level])
+                    levels_tool.validate_level(level)
                 data = ''.join(level['cells'] + level['tiles'] + level['decorations'])
                 with self.assertRaisesRegex(ValueError, 'touching star blocks'):
                     record(75, data, level['solution'])
@@ -63,7 +63,7 @@ class StarStarts(unittest.TestCase):
         board = [0 if kind == 19 else kind for kind in levels_tool.cells(level['cells'])]
         board[59] = board[60] = 19
         level['cells'] = [''.join(f'{kind:02x}' for kind in board[at:at + 12]) for at in range(0, 240, 12)]
-        levels_tool.classic_functions([level])
+        levels_tool.validate_level(level)
 
 
 if __name__ == '__main__':

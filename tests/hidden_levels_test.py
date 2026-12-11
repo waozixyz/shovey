@@ -16,8 +16,9 @@ with tempfile.TemporaryDirectory() as temporary:
     tool.ROOT = Path(temporary)
     (tool.ROOT / 'levels').mkdir()
     (tool.ROOT / 'levels/approved.json').write_text(json.dumps(approved))
-    generated = tool.secret_functions()
-    assert f'if side == 3 {{ return "{raw}" }}' in generated
-    assert f'if side == 3 {{ return "{chest["solution"]}" }}' in generated
-    assert 'if side == 1' not in generated and 'if side == 2' not in generated
+    available = tool.hidden_levels(approved, tool.ROOT / 'levels')
+    assert [level['name'] for level in available] == ['29a']
+    assert ''.join(available[0]['cells'] + available[0]['tiles'] + available[0]['decorations']) == raw
+    assert available[0]['solution'] == chest['solution']
+    tool.validate(tool.ROOT / 'levels')
 print('Public source: approved 29a board and route remain available without private campaign/secret files')

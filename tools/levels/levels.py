@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Turn the level files into game code and level-select pictures.
+"""Validate authored level files and draw level-select pictures.
 
-levels/classic.json is the source of every board.
+The private editor reads levels/classic.json. The player reads levels/approved.json.
 Each row is 12 cells written as two hexadecimal digits per cell.
 
-    python3 tools/levels/levels.py generate          # write the .zi level code
-    python3 tools/levels/levels.py generate --check  # fail if it is out of date
+    python3 tools/levels/levels.py validate          # check campaign and private authoring data
     python3 tools/levels/levels.py previews          # draw every level picture in both orientations
 """
 import argparse
-import hashlib
 import json
+import re
 from pathlib import Path
 import sys
 
@@ -31,12 +30,13 @@ CLASSIC_WALL_FLOORS = {12: 0, 14: 0, 62: 0, 63: 0, 76: 0,
                        **{127 + i: 99 + i for i in range(4)}, 164: 163}
 
 
-def load(edition):
-    path = ROOT / 'levels' / f'{edition}.json'
+def load(edition, directory=None):
+    directory = directory or ROOT / 'levels'
+    path = directory / f'{edition}.json'
     if not path.exists():
         # The repository carries only the published campaign; the full level
         # files stay private with the developer.
-        return json.loads((ROOT / 'levels/approved.json').read_text())['levels']
+        return json.loads((directory / 'approved.json').read_text())['levels']
     data = json.loads(path.read_text())
     levels = data['levels']
     if not levels or [level['number'] for level in levels] != list(range(1, len(levels) + 1)):
@@ -45,10 +45,9 @@ def load(edition):
 
 
 def cells(rows):
-    if len(rows) != HEIGHT or any(len(row) != WIDTH * 2 for row in rows):
+    if len(rows) != HEIGHT or any(not re.fullmatch(r'[0-9a-fA-F]{24}', row) for row in rows):
         raise SystemExit('Every board has 20 rows of 12 two-digit cells')
     text = ''.join(rows)
-    int(text, 16)
     return [int(text[at:at + 2], 16) for at in range(0, len(text), 2)]
 
 
@@ -58,23 +57,25 @@ def engine_level(level):
     return dict(level, **level.get('engine_variant', {}))
 
 
-def classic_functions(levels):
-    levels = [engine_level(level) for level in levels]
-    lines = ['ShoveyLevelData :: (number: s32) -> string {']
-    for level in levels:
-        validate_star_spacing(cells(level['cells']), f'Classic {level["number"]}')
-        if 'tiles' in level:
-            assert all(kind in {0,4,5,6,12,14,47,48,49,*range(57,79),*range(95,104),*range(127,131),162,163,164,166} for kind in cells(level["tiles"]))
-        if 'decorations' in level:
-            assert 'tiles' in level and all(kind in {0, 57, 58, 59, 84, 106, 122, *range(135, 143), *range(158, 162), 165} for kind in cells(level['decorations']))
-        data = ''.join(level['cells']) + ''.join(level.get('tiles', [])) + ''.join(level.get('decorations', []))
-        lines.append(f'    if number == {level["number"]} {{ return "{data}" }}')
-    lines += ['    return ""', '}', '', 'ShoveyLevelSolution :: (number: s32) -> string {']
-    for level in levels:
-        solution = level.get('solution', '')
-        lines.append(f'    if number == {level["number"]} {{ return "{solution}" }}')
-    lines += ['    return ""', '}', '']
-    return '\n'.join(lines)
+TILES = {0, 4, 5, 6, 12, 14, 47, 48, 49, *range(57, 79), *range(95, 104),
+         *range(127, 131), 162, 163, 164, 166}
+DECORATIONS = {0, 57, 58, 59, 84, 106, 122, *range(135, 143), *range(158, 162), 165}
+
+
+def validate_level(level, label=None):
+    label = label or f'Classic {level["number"]}'
+    validate_star_spacing(cells(level['cells']), label)
+    if 'tiles' in level and not set(cells(level['tiles'])) <= TILES:
+        raise ValueError(f'{label}: invalid floor or wall tile')
+    if 'decorations' in level and ('tiles' not in level or not set(cells(level['decorations'])) <= DECORATIONS):
+        raise ValueError(f'{label}: invalid decoration layer')
+    route = level.get('solution', '')
+    if not isinstance(route, str) or not re.fullmatch('[0123ft]{0,60000}', route):
+        raise ValueError(f'{label}: invalid solution')
+    if 'engine_variant' in level:
+        variant = engine_level(level)
+        del variant['engine_variant']
+        validate_level(variant, f'{label} engine variant')
 
 
 def editor_starter_levels():
@@ -90,63 +91,40 @@ def editor_starter_levels():
     return [level, dict(level, number=2, solution='')]
 
 
-def secret_functions():
-    """The secret levels beside the last one, from the private levels/secret.json:
-    side 1 is 175a, up the beach from it, side 2 is 175b, down the beach.
-    The approved hidden 29a room is side 3, including public builds."""
-    path = ROOT / 'levels/secret.json'
-    secrets = json.loads(path.read_text())['levels'] if path.exists() else []
-    entries = list(enumerate(secrets, 1))
-    approved = json.loads((ROOT / 'levels/approved.json').read_text())
-    chest = [level for level in approved.get('hidden_levels', []) if level.get('name') == '29a']
-    if len(chest) != 1:
+def hidden_levels(approved, directory):
+    """The private 175a/175b beaches and the public 29a chest."""
+    path = directory / 'secret.json'
+    beaches = json.loads(path.read_text())['levels'] if path.exists() else []
+    if beaches and [level.get('name') for level in beaches] != ['175a', '175b']:
+        raise ValueError('The secret beaches must be 175a and 175b in order')
+    chests = [level for level in approved.get('hidden_levels', []) if level.get('name') == '29a']
+    if len(chests) != 1:
         raise ValueError('One approved hidden 29a room is required')
-    entries.append((3, chest[0]))
-    lines = ['ShoveySecretData :: (side: s32) -> string {']
-    for side, level in entries:
-        validate_star_spacing(cells(level['cells']), f'Hidden {level.get("name", side)}')
-        data = ''.join(level['cells']) + ''.join(level.get('tiles', [])) + ''.join(level.get('decorations', []))
-        lines.append(f'    if side == {side} {{ return "{data}" }}')
-    lines += ['    return ""', '}', '', 'ShoveySecretSolution :: (side: s32) -> string {']
-    for side, level in entries:
-        lines.append(f'    if side == {side} {{ return "{level.get("solution", "")}" }}')
-    lines += ['    return ""', '}', '']
-    return '\n'.join(lines)
+    return [*beaches, *chests]
 
 
-def classic_code(levels, approved_levels=None):
-    if approved_levels is None:
-        approved_levels = json.loads((ROOT / 'levels/approved.json').read_text())['levels']
-    approved = len(approved_levels)
-    assert 1 <= approved <= len(levels)
-    assert [level['number'] for level in approved_levels] == list(range(1, approved + 1))
-    boards = ''.join(''.join(level.get(layer, []))
-                     for entry in approved_levels for level in [engine_level(entry)]
-                     for layer in ('cells', 'tiles', 'decorations'))
-    campaign_mark = hashlib.sha256(boards.encode()).hexdigest()
-    return ('// Generated by tools/levels/levels.py from levels/classic.json.\n'
-            f'SHOVEY_APPROVED_CAMPAIGN_MARK :: "{campaign_mark}"\n'
-            '#if #defined(SHOVEY_ADMIN) {\n'
-            'SHOVEY_LEVEL_COUNT :: 2\nSHOVEY_APPROVED_LEVEL_COUNT :: 1\n\n' + classic_functions(editor_starter_levels()) +
-            '} else {\n' +
-            f'SHOVEY_LEVEL_COUNT :: {len(levels)}\nSHOVEY_APPROVED_LEVEL_COUNT :: {approved}\n\n'
-            '#if #defined(SHOVEY_RELEASE) {\n' + classic_functions(approved_levels) +
-            '} else {\n' + classic_functions(levels) + '}\n}\n' + secret_functions())
-
-
-def generate(check, output=None):
-    outputs = {
-        output or ROOT / 'src/levels.zi': classic_code(load('classic')),
-    }
-    stale = [path for path, text in outputs.items() if not path.exists() or path.read_text() != text]
-    if check:
-        for path in stale:
-            print(f'out of date: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}')
-        return 1 if stale else 0
-    for path, text in outputs.items():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-    print(f'wrote {len(outputs)} level files')
+def validate(directory):
+    approved_path = directory / 'approved.json'
+    classic_path = directory / 'classic.json'
+    documents = [path for path in (approved_path, classic_path) if path.is_file()]
+    if not documents:
+        raise ValueError(f'{directory}: no Classic campaign files')
+    count = 0
+    for path in documents:
+        document = json.loads(path.read_text())
+        entries = document['levels']
+        if document.get('edition') != 'classic' or document.get('width', WIDTH) != WIDTH or document.get('height', HEIGHT) != HEIGHT:
+            raise ValueError(f'{path}: expected a {WIDTH} by {HEIGHT} Classic campaign')
+        if [level['number'] for level in entries] != list(range(1, len(entries) + 1)):
+            raise ValueError(f'{path}: levels must be numbered from 1 without gaps')
+        for level in entries:
+            validate_level(level)
+        count += len(entries)
+        if path == approved_path:
+            for level in hidden_levels(document, directory):
+                validate_level(level, f'Hidden {level["name"]}')
+                count += 1
+    print(f'validated {count} Classic boards')
     return 0
 
 
@@ -186,7 +164,7 @@ def save(image, path):
         temporary.unlink(missing_ok=True)
 
 
-def previews(cell, output=None):
+def previews(cell, output=None, directory=None):
     from PIL import Image
     output = output or ROOT / 'assets/shovey'
     for folder in ("levels", "levels-landscape"):
@@ -195,7 +173,8 @@ def previews(cell, output=None):
     turned_size = (HEIGHT * cell, WIDTH * cell)
     sprites = Sprites(ROOT / 'assets/shovey/sprites', cell)
     turned_sprites = Sprites(ROOT / 'assets/shovey-landscape/sprites', cell)
-    for entry in load('classic'):
+    entries = load('classic', directory)
+    for entry in entries:
         level = engine_level(entry)
         board = cells(level['cells'])
         floor_tiles = cells(level['tiles']) if 'tiles' in level else [77 if kind == 7 else 0 for kind in board]
@@ -230,23 +209,24 @@ def previews(cell, output=None):
                 turned.alpha_composite(turned_sprites.get(wall_name(kind, at, walls, True)), (turned_x, turned_y))
         save(image, output / f'levels/{level["number"]}.png')
         save(turned, output / f'levels-landscape/{level["number"]}.png')
-    print(f"drew {len(load('classic'))} level pictures")
+    print(f"drew {len(entries)} level pictures")
     return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest='command', required=True)
-    command = commands.add_parser('generate')
-    command.add_argument('--check', action='store_true')
-    command.add_argument('--output', type=Path)
+    command = commands.add_parser('validate', aliases=('generate',))
+    command.add_argument('--check', action='store_true', help=argparse.SUPPRESS)
+    command.add_argument('--levels', type=Path, default=ROOT / 'levels')
     command = commands.add_parser('previews')
+    command.add_argument('--levels', type=Path, default=ROOT / 'levels')
     command.add_argument('--cell', type=int, default=16)
     command.add_argument('--output', type=Path)
     args = parser.parse_args()
-    if args.command == 'generate':
-        return generate(args.check, args.output)
-    return previews(args.cell, args.output)
+    if args.command == 'previews':
+        return previews(args.cell, args.output, args.levels)
+    return validate(args.levels)
 
 
 if __name__ == '__main__':
