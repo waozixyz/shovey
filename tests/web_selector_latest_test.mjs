@@ -80,6 +80,7 @@ await withGame(
     const initial = await page("title");
     assert(initial.labels.includes("Play"));
     await button("Play");
+    await button("Not now");
     await button("Swipe and tap");
     await until(() => shown("guide-continue"), "Pip introduction did not open");
     assert(inspect().art.includes("assets/shovey/pip.png"), "Pip artwork is missing");

@@ -26,7 +26,7 @@ def workflow_generator():
 
 class PlayReleaseNotesTest(unittest.TestCase):
     def generated_file(self, notes):
-        with tempfile.TemporaryDirectory(dir=ROOT / 'work') as temporary:
+        with tempfile.TemporaryDirectory(prefix='shovey-play-notes-') as temporary:
             root = Path(temporary)
             (root / 'src').mkdir()
             (root / 'src/CHANGELOG.md').write_text(
