@@ -14,6 +14,19 @@ function settings.load(view)
 end
 
 function settings.dismiss(view)
+function settings.setMuted(view, muted)
+  if not love.filesystem.write("sound", muted and "muted" or "on") or not love.filesystem.flush() then return false end
+  view.muted = muted
+  if muted and view.sound then view.sound:stop() end
+  return true
+end
+
+function settings.setPad(view, enabled)
+  if not love.filesystem.write("controls", enabled and "on" or "off") or not love.filesystem.flush() then return false end
+  view.pad = enabled
+  return true
+end
+
   if view.page == "guide" then view:back() end
   view:back()
 end
@@ -64,19 +77,15 @@ function settings.draw(view)
   theme.scrollClip(view, left, top, width, height)
   theme.text(text("shovey_sound"), left, y, width / 2, 44, 18, "left")
   theme.icon(view, left + width - 48, y, 44, art .. (view.muted and "sound-off.png" or "sound-on.png"), function()
-    local muted = not view.muted
-    if love.filesystem.write("sound", muted and "muted" or "on") then
-      view.muted = muted
-      if muted and view.sound then view.sound:stop() end
-    end
+    if not settings.setMuted(view, not view.muted) then view.saveFailed = true end
   end, true)
   y = y + 60
   theme.text(text("shovey_controls_setting"), left, y, width, 28, 16, "left")
   option(view, left, y + 34, half, text("shovey_controls_swipe"), not view.pad, function()
-    if love.filesystem.write("controls", "off") then view.pad = false end
+    if not settings.setPad(view, false) then view.saveFailed = true end
   end)
   option(view, left + half + 8, y + 34, half, text("shovey_controls_pad"), view.pad, function()
-    if love.filesystem.write("controls", "on") then view.pad = true end
+    if not settings.setPad(view, true) then view.saveFailed = true end
   end)
   y = y + 90
   if friend then
