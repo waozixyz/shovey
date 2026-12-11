@@ -7,8 +7,16 @@ local layout = require("../game/map/world_map_layout")
 local route = require("../game/map/world_map_progression")
 local graph = require("../game/map/world_map_graph")
 local engine = require("../game/puzzle/engine")
+local account = require("../game/profile/account")
+local progress = require("../game/profile/progress")
+local results = require("../game/profile/level_results")
 
-local pictures, captions, discoveries = {}, {}, {}
+local pictures, captions, discoveries, stars = {}, {}, {}, {}
+local drawText = theme.text
+function theme.text(text, x, y, width, height, size, align, color, bold)
+  if text == "★" then stars[#stars + 1] = { x = x, y = y, width = width, color = color } end
+  drawText(text, x, y, width, height, size, align, color, bold)
+end
 local function noop() end
 love = { filesystem = { read = function(path)
   if path == "language" then return "en" end
@@ -28,7 +36,7 @@ end }, graphics = {
 locales.load()
 
 local function paint(view)
-  view.targets, pictures, captions = {}, {}, {}
+  view.targets, pictures, captions, stars = {}, {}, {}, {}
   map.draw(view)
 end
 
@@ -148,6 +156,43 @@ local private = io.open("levels/secret.json", "rb")
 local privateCampaign = private and fixture.campaign(private:read("*a"))
 if private then private:close() end
 local publicCampaign = fixture.campaign()
+local owner = string.rep("a", 64)
+account.install({ records = function()
+  return '{"status":"done","game_progress":"account-v1","account":"' .. owner .. '"}'
+end })
+account.pump()
+assert(account.owner() == owner)
+for _, wide in ipairs({ false, true }) do
+  local ranked = wide and new(960, 600, true, 1, 2, { [1] = true }, publicCampaign) or
+    new(320, 720, false, 1, 2, { [1] = true }, publicCampaign)
+  assert(#stars == 1 and stars[1].color == 0xffe048)
+  local records, writes = {}, 0
+  ranked.levelResultsHost = {
+    ready = function() return true end, flush = function() return true end,
+    missing = function(key) return records[key] == nil end,
+    read = function(key) return records[key] end,
+    write = function(key, value) records[key] = value; writes = writes + 1; return true end,
+  }
+  local board = progress.ShoveyBoardMark(publicCampaign, 1)
+  local key = results.key("shovey.classic", owner, 1)
+  assert(results.record(ranked.levelResultsHost, "shovey.classic", owner, 1, board, 51, true))
+  paint(ranked)
+  local first = assert(target(ranked, 1))
+  assert(#stars == 3 and stars[1].x == first.x + 2.5 and stars[1].y == first.y + 52)
+  assert(stars[1].width == 17 and stars[3].x - stars[1].x == 34)
+  for _, star in ipairs(stars) do assert(star.color == 0xffe048) end
+  local saved = assert(records[key])
+  for _, bad in ipairs({ (saved:gsub(owner, string.rep("b", 64))), (saved:gsub('"board":%d+', '"board":0')) }) do
+    ranked.levelResults, records[key] = nil, bad
+    paint(ranked)
+    assert(#stars == 1 and stars[1].color == 0xffe048)
+  end
+  ranked.levelResults, records[key] = nil, nil
+  assert(results.record(ranked.levelResultsHost, "shovey.classic", owner, 1, board, 200, true))
+  paint(ranked)
+  assert(#stars == 3 and stars[1].color == 0xffe048 and stars[2].color == 0x404836 and stars[3].color == 0x404836)
+  assert(writes == 2, "rendering and stale records do not write results")
+end
 local rooms = {
   { 1003, 29, "21-S", "local.secret29a", { -220, 60 }, { -80, -230 }, 119 },
   { 1001, 175, "159-S1", "local.secret175a", { -380, 35 }, { -150, -198 }, 108 },
@@ -197,5 +242,5 @@ for _, room in ipairs(rooms) do
     discoveries[record] = nil
   end
 end
-print("World map view: sixteen viewports, pan bounds, double taps, locks, fork rails, reversal, final focus and discovered detached rooms passed")
+print("World map view: sixteen viewports, pan bounds, double taps, locks, fork rails, reversal, final focus, detached rooms and scoped ratings passed")
 os.exit(0)

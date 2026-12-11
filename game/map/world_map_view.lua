@@ -5,6 +5,8 @@ local layout = require("./world_map_layout")
 local camera = require("./world_map_camera")
 local levels = require("../puzzle/levels")
 local secret = require("./secret_travel")
+local account = require("../profile/account")
+local results = require("../profile/level_results")
 local text = require("../i18n/locales").text
 local map = {}
 local art = "assets/shovey/world-map/"
@@ -132,6 +134,7 @@ end
 local function nodes(view, scale, height)
   local centerX, centerY
   local count = math.min(view.campaign.count, 175)
+  local owner = account.owner()
   for index = 1, count + #view.mapRooms do
     local level = index <= count and index or view.mapRooms[index - count]
     local isRoom = roomLabels[level] ~= nil
@@ -151,8 +154,14 @@ local function nodes(view, scale, height)
         centerX, centerY = x, y
       end
       if complete then
-        theme.box(x - 14, y + 24, 28, 24, 0x183b28, nil, 10, 0.92)
-        theme.text("★", x - 14, y + 24, 28, 24, 16, "center", 0xffe048)
+        local rating = view.levelResultsHost and results.classicBest(view, owner, level).stars or 0
+        local stars = rating > 0 and 3 or 1
+        local width = stars == 1 and 28 or 56
+        theme.box(x - width / 2, y + 24, width, 24, 0x183b28, nil, 10, 0.92)
+        for star = 1, stars do
+          theme.text("★", x + (star - (stars + 1) / 2) * 17 - 8.5, y + 24, 17, 24, 16, "center",
+            (stars == 1 or star <= rating) and 0xffe048 or 0x404836)
+        end
       end
       if available then
         theme.hit(view, x - 28, y - 28, 56, 56, function()
