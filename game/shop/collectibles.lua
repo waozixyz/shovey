@@ -1,5 +1,6 @@
+local account = require("../profile/account")
+local storage = require("./storage")
 local collectibles = {}
-local record = "collectibles.v1.guest"
 local items = {
   { "lucky-pebble", 4, 5 * 12 + 4 },
   { "rusty-key", 15, 14 * 12 + 3 },
@@ -19,7 +20,7 @@ local items = {
   { "brass-compass", 170, 1 * 12 + 2 },
 }
 local onLevel = {}
-local marks
+local marks, markedOwner
 for index, item in ipairs(items) do
   local id = item[1]
   onLevel[item[2]] = index
@@ -29,40 +30,59 @@ for index, item in ipairs(items) do
   item.line = item.name .. "_line"
 end
 
-function collectibles.read()
-  local value = love.filesystem.read(record)
-  if not value and not love.filesystem.getInfo(record) then
-    marks = string.rep("0", 64)
+local function recordName(owner)
+  if owner == "" then return "collectibles.v1.guest" end
+  if type(owner) == "string" and #owner == 64 and not string.find(owner, "[^0-9a-f]") then
+    return "collectibles.v1." .. owner
+  end
+end
+
+local function read(name)
+  local value, missing = storage.read(name)
+  if missing then
+    return string.rep("0", 64)
   elseif value and #value == 64 and not string.find(value, "[^01]") then
-    marks = value
-  else
-    return false
+    return value
   end
-  return true
 end
 
-function collectibles.found(index)
-  return marks and string.sub(marks, index, index) == "1"
+function collectibles.read()
+  markedOwner = account.owner()
+  marks = read(recordName(markedOwner))
+  return marks ~= nil
 end
 
-function collectibles.record(index)
-  if not collectibles.read() then
+function collectibles.found(index, owner)
+  local active = account.owner()
+  if owner == nil then owner = active end
+  if owner ~= active then
+    local saved = read(recordName(owner))
+    return saved ~= nil and string.sub(saved, index, index) == "1"
+  end
+  if markedOwner ~= owner or not marks then collectibles.read() end
+  return marks ~= nil and string.sub(marks, index, index) == "1"
+end
+
+function collectibles.record(index, owner)
+  if not items[index] then return 0 end
+  if owner == nil then owner = account.owner() end
+  local name = recordName(owner)
+  local current = read(name)
+  if not current then return -1 end
+  if string.sub(current, index, index) == "1" then return 0 end
+  local nextMarks = string.sub(current, 1, index - 1) .. "1" .. string.sub(current, index + 1)
+  if not storage.write(name, nextMarks) then
+    if markedOwner == owner then marks = nil end
     return -1
   end
-  if collectibles.found(index) then
-    return 0
-  end
-  local nextMarks = string.sub(marks, 1, index - 1) .. "1" .. string.sub(marks, index + 1)
-  if not love.filesystem.write(record, nextMarks) then
-    return -1
-  end
-  marks = nextMarks
+  if account.owner() == owner then marks, markedOwner = nextMarks, owner end
   return 1
 end
 
-function collectibles.available(level)
+function collectibles.available(level, owner)
+  if owner == nil then owner = account.owner() end
   local index = onLevel[level]
-  if index and not collectibles.found(index) then
+  if index and owner ~= nil and not collectibles.found(index, owner) then
     return index
   end
 end

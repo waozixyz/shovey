@@ -1,5 +1,11 @@
+local account = require("../profile/account")
+local storage = require("./storage")
 local chest = { prizes = { 20, 25, 30, 35, 40, 50, 100 } }
-local record = "earned.shovey.daily-chest.guest.v1"
+
+local function record(owner)
+  if owner == "" then return "earned.shovey.daily-chest.guest.v1" end
+  if owner then return "earned.shovey.daily-chest.account." .. owner .. ".v1" end
+end
 
 local function littleEndian(bytes, offset, length)
   local value = 0
@@ -18,9 +24,9 @@ local function hex(value, length)
   return table.concat(bytes)
 end
 
-function chest.load()
-  local data = love.filesystem.read(record)
-  if not data and not love.filesystem.getInfo(record) then
+local function read(name)
+  local data, missing = storage.read(name)
+  if missing then
     return { days = 0, last = -1, week = 0, coins = 0 }
   end
   if not data or #data ~= 27 or not string.match(data, "^c1:[0-9a-f]+$") then
@@ -43,6 +49,10 @@ function chest.load()
   return { days = days, last = last, week = week, coins = coins }
 end
 
+function chest.load()
+  return read(record(account.owner()))
+end
+
 function chest.today()
   return math.floor(os.time() / 86400)
 end
@@ -63,13 +73,21 @@ function chest.day(plan, today)
 end
 
 function chest.claim(today)
-  local plan = chest.load()
+  local name = record(account.owner())
+  local plan = read(name)
   if not chest.ready(plan, today) then
     return false
   end
   local week = chest.day(plan, today)
   local coins = plan.coins + chest.prizes[week]
-  return love.filesystem.write(record, "c1:01" .. hex(plan.days + 1, 2) .. hex(today, 4) .. hex(week, 1) .. hex(coins, 4))
+  local data = "c1:01" .. hex(plan.days + 1, 2) .. hex(today, 4) .. hex(week, 1) .. hex(coins, 4)
+  local durable = storage.write(name, data)
+  return durable
+end
+
+function chest.availableAfter()
+  local plan = chest.load()
+  return plan and (plan.last + 1) * 86400000 or -1
 end
 
 return chest

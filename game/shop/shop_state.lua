@@ -1,55 +1,125 @@
 local json = require("../puzzle/json")
+local account = require("../profile/account")
 local chest = require("./daily_chest")
 local coins = require("./completion_coins")
+local storage = require("./storage")
 local shop = {}
-local record = "shop.v1.guest"
 local mask = 206
+local paidMask = 24576
 local empty = string.rep("0", 1004)
 local names = { [0] = "default", "ember", "frost", "berry", "night", "crystal", "stone", "gold" }
 local prices = { [0] = 0, 100, 200, 300, 0, 0, 400, 600 }
-local state
+local paid = { [4] = { bit = 8192, units = 10000000, request = "shovey.night" },
+  [5] = { bit = 16384, units = 30000000, request = "shovey.crystal" } }
+local packs = { { coins = 150, units = 10000000 }, { coins = 400, units = 25000000 },
+  { coins = 900, units = 50000000 } }
+local state, owner, reportedSkin
+local verified, bought, ready, pollAt = 0, 0, false, 0
+
+local function record(id)
+  return "shop.v1." .. (id == "" and "guest" or id)
+end
 
 local function validInt(value, maximum)
   return type(value) == "number" and value >= 0 and value <= maximum and value % 1 == 0
 end
 
-function shop.load()
-  local data = love.filesystem.read(record)
-  if not data and not love.filesystem.getInfo(record) then
-    state = { selected = 0, owned = 0, spent = 0, packs = 0, used = 0, free = empty, loot = empty, grants = 0 }
-    return true
+local function decode(data)
+  local ok, value = pcall(json.decode, data)
+  if ok and type(value) == "table" then return value end
+end
+
+local function read(id)
+  local data, missing = storage.read(record(id))
+  if missing then
+    return { selected = 0, owned = 0, spent = 0, packs = 0, used = 0, free = empty, loot = empty, grants = 0 }
   end
-  state = nil
-  if not data then
-    return false
-  end
-  local ok, parsed = pcall(json.decode, data)
-  if not ok or type(parsed) ~= "table" or parsed.version ~= 1 or parsed.owner ~= "" or
+  local parsed = decode(data)
+  if not parsed or parsed.version ~= 1 or parsed.owner ~= id or
     not validInt(parsed.selected, 7) or not validInt(parsed.owned, mask) or bit.band(parsed.owned, mask) ~= parsed.owned or
     not validInt(parsed.spent, 1000000000) then
-    return false
+    return nil
   end
-  local packs, used, free, loot = 0, 0, empty, empty
+  local hintPacks, used, free, loot = 0, 0, empty, empty
   if parsed.hint_packs ~= nil then
-    packs, used, free, loot = parsed.hint_packs, parsed.hint_used, parsed.hint_free, parsed.hint_loot
-    if not validInt(packs, 1000000) or not validInt(used, 1000000000) or type(free) ~= "string" or
+    hintPacks, used, free, loot = parsed.hint_packs, parsed.hint_used, parsed.hint_free, parsed.hint_loot
+    if not validInt(hintPacks, 1000000) or not validInt(used, 1000000000) or type(free) ~= "string" or
       #free ~= 1004 or string.find(free, "[^0-3]") or type(loot) ~= "string" or #loot ~= 1004 or string.find(loot, "[^01]") then
-      return false
+      return nil
     end
   end
-  local cost = packs * 30
+  local cost = hintPacks * 30
   for id = 1, 7 do
     if bit.band(parsed.owned, bit.lshift(1, id)) ~= 0 then
       cost = cost + prices[id]
     end
   end
   if cost ~= parsed.spent then
-    return false
+    return nil
   end
   local _, grants = string.gsub(loot, "1", "")
-  state = { selected = parsed.selected, owned = parsed.owned, spent = cost,
-    packs = packs, used = used, free = free, loot = loot, grants = grants }
+  return { selected = parsed.selected, owned = parsed.owned, spent = cost,
+    packs = hintPacks, used = used, free = free, loot = loot, grants = grants }
+end
+
+local function bind()
+  local current = account.owner()
+  if current ~= owner then
+    owner, reportedSkin = current, nil
+    state = current and read(current)
+    verified, bought, ready, pollAt = 0, 0, false, 0
+  end
+  return owner
+end
+
+function shop.load()
+  local current = bind()
+  state = current and read(current)
+  return state ~= nil
+end
+
+local function status(current)
+  local answer = decode(account.shop("status"))
+  account.pump()
+  if bind() ~= current then return false end
+  ready = answer and answer.owner == current and answer.status == "done" and answer.connected == true and
+    validInt(answer.shovey_owned, paidMask) and bit.band(answer.shovey_owned, paidMask) == answer.shovey_owned and
+    validInt(answer.shovey_coins, 1000000000)
+  verified, bought = ready and answer.shovey_owned or 0, ready and answer.shovey_coins or 0
+  return ready == true
+end
+
+function shop.pump(now)
+  local current = bind()
+  if not current or now < pollAt then return end
+  if not state then state = read(current) end
+  pollAt = now + 5
+  if current ~= "" then status(current) end
   return true
+end
+
+function shop.canPurchase()
+  local current = bind()
+  return current ~= nil and current ~= "" and ready == true
+end
+
+local function purchase(request, entitlement)
+  local current = bind()
+  if not current or current == "" or not status(current) then return false end
+  if entitlement and bit.band(verified, entitlement) ~= 0 then return false end
+  local reply = decode(account.shop(request))
+  account.pump()
+  if bind() ~= current then return false end
+  ready, pollAt = false, 0
+  return reply and reply.owner == current and (reply.status == "pending" or reply.status == "done") or false
+end
+
+function shop.dewBalance()
+  local current = bind()
+  if not current or current == "" then return nil end
+  local reply = decode(account.dew("balance"))
+  account.pump()
+  if bind() == current and reply and validInt(reply.units, 9000000000000000) then return reply.units end
 end
 
 local function change()
@@ -61,10 +131,15 @@ local function change()
 end
 
 local function save(nextState)
-  local data = string.format('{"version":1,"owner":"","selected":%d,"owned":%d,"spent":%d,' ..
+  local data = string.format('{"version":1,"owner":"%s","selected":%d,"owned":%d,"spent":%d,' ..
     '"hint_packs":%d,"hint_used":%d,"hint_free":"%s","hint_loot":"%s"}',
-    nextState.selected, nextState.owned, nextState.spent, nextState.packs, nextState.used, nextState.free, nextState.loot)
-  if not love.filesystem.write(record, data) then
+    owner, nextState.selected, nextState.owned, nextState.spent, nextState.packs, nextState.used, nextState.free, nextState.loot)
+  local name = record(owner)
+  local previous, missing = storage.read(name)
+  if not previous and not missing then return false end
+  local durable, staged = storage.write(name, data)
+  if not durable then
+    if staged and not storage.restore(name, previous) then state = nil end
     return false
   end
   state = nextState
@@ -72,22 +147,36 @@ local function save(nextState)
 end
 
 function shop.owned(id)
-  return id == 0 or (state and bit.band(state.owned, bit.lshift(1, id)) ~= 0)
+  bind()
+  if id == 0 then return true end
+  if not prices[id] then return false end
+  if paid[id] then return bit.band(verified, paid[id].bit) ~= 0 end
+  return state ~= nil and bit.band(state.owned, bit.lshift(1, id)) ~= 0
 end
 
 function shop.skin()
-  return state and shop.owned(state.selected) and state.selected or 0
+  local current = bind()
+  local skin = state and shop.owned(state.selected) and state.selected or 0
+  if current and current ~= "" and skin ~= reportedSkin then
+    local reply = decode(account.leaderboard("skin " .. skin))
+    account.pump()
+    if bind() ~= current then return 0 end
+    if reply and reply.status == "saved" then reportedSkin = skin end
+  end
+  return skin
 end
 
 function shop.balance()
+  local current = bind()
   local plan = chest.load()
-  return state and math.max(0, (plan and plan.coins or 0) + coins.total() - state.spent) or 0
+  return state and math.max(0, (plan and plan.coins or 0) + coins.total(current) + bought - state.spent) or 0
 end
 
 function shop.select(id)
   if not shop.load() or not shop.owned(id) then
     return false
   end
+  if state.selected == id then return true end
   local nextState = change()
   nextState.selected = id
   return save(nextState)
@@ -95,7 +184,9 @@ end
 
 function shop.buy(id)
   local price = prices[id]
-  if not shop.load() or not price or price <= 0 or shop.owned(id) or shop.balance() < price then
+  if not shop.load() or not price or id == 0 or shop.owned(id) then return false end
+  if paid[id] then return purchase(paid[id].request, paid[id].bit) end
+  if shop.balance() < price then
     return false
   end
   local nextState = change()
@@ -105,16 +196,23 @@ function shop.buy(id)
   return save(nextState)
 end
 
+function shop.buyCoins(pack)
+  return packs[pack] ~= nil and purchase("shovey-coins:" .. pack)
+end
+
 function shop.hintBank()
+  bind()
   local plan = chest.load()
   return state and math.max(0, state.packs * 3 + state.grants + math.floor((plan and plan.coins or 0) / 100) - state.used) or 0
 end
 
 function shop.hintFree(level)
+  bind()
   return state and level >= 1 and level < 1004 and 3 - tonumber(string.sub(state.free, level + 1, level + 1)) or 0
 end
 
 function shop.hintFound(level)
+  bind()
   return not state or level < 1 or level >= 1004 or string.sub(state.loot, level + 1, level + 1) == "1"
 end
 
@@ -154,5 +252,5 @@ function shop.buyHints()
   return save(nextState)
 end
 
-shop.names, shop.prices = names, prices
+shop.names, shop.prices, shop.paid, shop.packs = names, prices, paid, packs
 return shop

@@ -1,19 +1,28 @@
+local account = require("../profile/account")
+local storage = require("./storage")
 local coins = { AMOUNT = 15 }
-local name = "completion.coins.v1.guest"
 local slots = 333
 
-local function read()
-  local marks = love.filesystem.read(name)
-  if not marks then
+local function record(owner)
+  if owner == nil then owner = account.owner() end
+  if owner == "" then return "completion.coins.v1.guest" end
+  if type(owner) == "string" and #owner == 64 and not string.find(owner, "[^0-9a-f]") then
+    return "completion.coins.v1." .. owner
+  end
+end
+
+local function read(name)
+  local marks, missing = storage.read(name)
+  if missing then
     return string.rep("0", slots)
   end
-  if #marks == slots and not string.find(marks, "[^01]") then
+  if marks and #marks == slots and not string.find(marks, "[^01]") then
     return marks
   end
 end
 
-function coins.total()
-  local marks = read()
+function coins.total(owner)
+  local marks = read(record(owner))
   if not marks then
     return 0
   end
@@ -21,11 +30,12 @@ function coins.total()
   return count * coins.AMOUNT
 end
 
-function coins.award(level)
+function coins.award(level, owner)
   if level < 1 or level > 999 or level % 3 ~= 0 then
     return 0
   end
-  local marks = read()
+  local name = record(owner)
+  local marks = read(name)
   if not marks then
     return nil
   end
@@ -34,7 +44,7 @@ function coins.award(level)
     return 0
   end
   local updated = string.sub(marks, 1, slot - 1) .. "1" .. string.sub(marks, slot + 1)
-  if love.filesystem.write(name, updated) then
+  if storage.write(name, updated) then
     return coins.AMOUNT
   end
 end

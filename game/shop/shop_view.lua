@@ -1,5 +1,6 @@
 local wallet = require("./shop_state")
 local chest = require("./daily_chest")
+local account = require("../profile/account")
 local theme = require("../ui/shovey_theme")
 local text = require("../i18n/locales").text
 local shop = {}
@@ -13,14 +14,22 @@ local function preview(id)
   return "assets/shovey/sprites/" .. (id > 0 and "skin-" .. id .. "-" or "") .. "player-down.png"
 end
 
-local function amount(value, x, y, width, compact)
+local function dewText(units)
+  if units == nil then return "…" end
+  local whole, fraction = math.floor(units / 1000000), units % 1000000
+  if fraction == 0 then return tostring(whole) end
+  return string.gsub(string.format("%d.%06d", whole, fraction), "0+$", "")
+end
+
+local function amount(value, x, y, width, compact, dew)
   local icon = compact and 18 or 26
-  theme.art(art .. "coins.png", x, y + 2, icon, icon)
+  theme.art(art .. (dew and "dew.png" or "coins.png"), x, y + 2, icon, icon)
   theme.text(tostring(value), x + icon + 4, y, width - icon - 4, icon + 4, compact and 14 or 16, "left")
 end
 
 local function refresh(view)
   wallet.load()
+  wallet.pump(view.now)
   view.coins, view.skin = wallet.balance(), wallet.skin()
   view.chest = chest.load()
 end
@@ -28,6 +37,7 @@ end
 function shop.open(view)
   view.shopConfirm, view.shopNotice = nil, nil
   view.shopTab = view.shopTab or "skins"
+  view.shopOwner, view.shopDewAt = account.owner(), 0
   refresh(view)
 end
 
@@ -41,33 +51,44 @@ end
 
 local function confirm(view, x, y, width)
   local id = view.shopConfirm
+  local pack = view.shopTab == "coins" and wallet.packs[id]
+  local paid = pack or wallet.paid[id]
   local price = id == "hints" and 30 or wallet.prices[id]
-  local name = id == "hints" and text("shovey_hint_pack") or copy("skin_" .. wallet.names[id])
+  local name = id == "hints" and text("shovey_hint_pack") or
+    (pack and tostring(pack.coins) or copy("skin_" .. wallet.names[id]))
   if id == "hints" then
     theme.text(name, x, y + 16, width, 100, 20)
   else
-    theme.art(preview(id), x + (width - 104) / 2, y + 8, 104, 104)
+    theme.art(pack and art .. "coins.png" or preview(id), x + (width - 104) / 2, y + 8, 104, 104)
     theme.text(name, x, y + 116, width, 32, 22)
   end
-  amount(price, x + (width - 88) / 2, y + (id == "hints" and 120 or 156), 88)
+  amount(paid and dewText(paid.units) or price, x + (width - 88) / 2, y + (id == "hints" and 120 or 156), 88,
+    false, paid ~= nil)
   local action
-  if price <= view.coins then
+  if (paid and wallet.canPurchase()) or (not paid and price <= view.coins) then
     action = function()
+      account.pump()
+      if account.owner() ~= view.shopOwner then return end
       local bought
       if id == "hints" then
         bought = wallet.buyHints()
+      elseif pack then
+        bought = wallet.buyCoins(id)
       else
         bought = wallet.buy(id)
       end
-      refresh(view)
+      view.shopDewAt = 0
       if bought then
         view.shopConfirm, view.shopNotice = nil, nil
-        if id ~= "hints" then
+        if paid then
+          view.shopNotice = "purchase_pending"
+        elseif id ~= "hints" then
           view.shopNotice = "wearing"
         end
       else
         view.shopNotice = "purchase_failed"
       end
+      refresh(view)
     end
   end
   theme.choice(view, x, y + 202, width, 44, copy("confirm"), action, true)
@@ -85,6 +106,8 @@ local function daily(view, x, y, width)
   if ready then
     amount(chest.prizes[chest.day(view.chest, today)], x + (width - 88) / 2, y + 128, 88)
     action = function()
+      account.pump()
+      if account.owner() ~= view.shopOwner then return end
       view.shopNotice = chest.claim(chest.today()) and "claimed" or "purchase_failed"
       refresh(view)
     end
@@ -110,17 +133,20 @@ local function skins(view, x, y, width, columns)
     local selected = id == view.skin
     local owned = wallet.owned(id)
     local price = wallet.prices[id]
+    local paid = wallet.paid[id]
     theme.box(left, top, cardWidth, 204, theme.base, selected and theme.selected or theme.border, 16)
     theme.art(preview(id), left + (cardWidth - 76) / 2, top + 8, 76, 76)
     theme.text(copy("skin_" .. wallet.names[id]), left + 4, top + 86, cardWidth - 8, 28, 17)
-    if not owned and price > 0 then
-      amount(price, left + 12, top + 120, cardWidth - 24)
+    if not owned and (price > 0 or paid) then
+      amount(paid and dewText(paid.units) or price, left + 12, top + 120, cardWidth - 24, false, paid ~= nil)
     else
       theme.text(copy(id == 0 and "free" or (owned and "owned" or "locked")), left, top + 120, cardWidth, 28, 14)
     end
     local action
-    if not selected and (owned or price > 0) then
+    if not selected and (owned or price > 0 or paid) then
       action = function()
+        account.pump()
+        if account.owner() ~= view.shopOwner then return end
         if owned then
           view.shopNotice = nil
           if not wallet.select(id) then
@@ -133,21 +159,55 @@ local function skins(view, x, y, width, columns)
       end
     end
     theme.choice(view, left + 8, top + 156, cardWidth - 16, 40,
-      copy(selected and "wearing" or (owned and "wear" or (price > 0 and "buy" or "locked"))), action, selected)
+      copy(selected and "wearing" or (owned and "wear" or "buy")), action, selected)
   end
+end
+
+local function coinPacks(view, x, y, width)
+  for index, pack in ipairs(wallet.packs) do
+    local top = y + (index - 1) * 138
+    theme.box(x, top, width, 126, theme.base, theme.border, 16)
+    amount(pack.coins, x + 16, top + 20, width / 2 - 20)
+    amount(dewText(pack.units), x + width / 2, top + 20, width / 2 - 16, false, true)
+    theme.choice(view, x + 16, top + 66, width - 32, 44, copy("buy"), function()
+      view.shopConfirm, view.scroll, view.shopNotice = index, 0, nil
+    end)
+  end
+end
+
+local function dew(view, x, y, width)
+  theme.text(copy("dew"), x, y + 4, width, 42, 22)
+  amount(view.shopDew, x + (width - 112) / 2, y + 64, 112, false, true)
+  theme.choice(view, x, y + 124, width, 44, copy("buy_dew"), function() view:open("profile", "dew") end)
 end
 
 function shop.draw(view)
   local dailyPage = view.page == "rewards"
+  local owner = account.owner()
+  if owner ~= view.shopOwner then shop.open(view) end
+  wallet.pump(view.now)
+  view.coins, view.skin, view.chest = wallet.balance(), wallet.skin(), chest.load()
+  if view.now >= view.shopDewAt then
+    view.shopDew = dewText(wallet.dewBalance())
+    view.shopDewAt = view.now + 1
+  end
   theme.header(view, 56, copy(dailyPage and "chest" or "shop"), function() view:back() end)
   amount(view.coins, 56, 4, 60, true)
+  amount(view.shopDew, 56, 28, 80, true, true)
+  local signedIn = owner ~= nil and owner ~= ""
+  theme.icon(view, view.width - (signedIn and 92 or 48), 5, 40, art .. "profile.png",
+    function() view:open("profile") end, true)
+  if signedIn then
+    theme.icon(view, view.width - 48, 5, 40, art .. "trophy.png",
+      function() view:open("profile", "leaderboard") end, true)
+  end
   local width = math.min(view.width - 24, 900)
   local x, y = (view.width - width) / 2, 62
   if not dailyPage then
-    local tabWidth = (width - 8) / 2
-    for index, tab in ipairs({ "skins", "hints" }) do
+    local tabWidth = (width - 24) / 4
+    for index, tab in ipairs({ "skins", "coins", "dew", "hints" }) do
       theme.choice(view, x + (index - 1) * (tabWidth + 8), y, tabWidth, 40,
-        tab == "skins" and copy(tab) or text("shovey_hint"), function()
+        tab == "hints" and text("shovey_hint") or copy(tab), function()
           view.shopTab, view.shopConfirm, view.shopNotice, view.scroll = tab, nil, nil, 0
         end, view.shopTab == tab)
     end
@@ -166,6 +226,10 @@ function shop.draw(view)
     content = 232
   elseif view.shopTab == "hints" then
     content = 280
+  elseif view.shopTab == "coins" then
+    content = 414
+  elseif view.shopTab == "dew" then
+    content = 180
   end
   local height = view.height - y - 8
   if height <= 0 then
@@ -181,6 +245,10 @@ function shop.draw(view)
     daily(view, x, y, width)
   elseif view.shopTab == "hints" then
     hints(view, x, y, width)
+  elseif view.shopTab == "coins" then
+    coinPacks(view, x, y, width)
+  elseif view.shopTab == "dew" then
+    dew(view, x, y, width)
   else
     skins(view, x, y, inner, columns)
   end
