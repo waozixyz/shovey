@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { saveRecord, withGame } from "./web_love_harness.mjs";
+
+const root = process.env.WEB_PLAYER_PROBE;
+assert(root, "Run sh tests/run_web_player_probe.sh web_level_results_test");
+const source = new URL("../levels/approved.json", import.meta.url);
+const bytes = await readFile(source);
+const route = JSON.parse(bytes).levels[0].solution;
+assert.equal(route.length, 51);
+const arrows = [["ArrowLeft", 37], ["ArrowUp", 38], ["ArrowRight", 39], ["ArrowDown", 40]];
+
+await withGame(root, async ({ origin, command, evaluate, until, page, gameButton, key, inspect, clear }) => {
+  await command("Network.enable");
+  await command("Network.setBlockedURLs", { urls: ["https://*"] });
+  const map = async () => {
+    await page("title");
+    await gameButton("levels");
+    await page("levels");
+    await gameButton("world-map");
+    await page("map");
+    const first = await until(() => inspect()?.targets.some(({ id, visible }) => id === "map-level-1" && visible), "Missing level 1 map landing");
+    assert(first);
+    await gameButton("map-level-1");
+    return until(() => inspect()?.labels.find((label) => /^Level 1(?:$|  · )/.test(label)), "Level 1 map selection missing");
+  };
+  const play = (level) => until(() => inspect()?.page === "play" && inspect().level === level && inspect().grid, `Missing level ${level}`);
+  const open = async () => {
+    await command("Page.navigate", { url: origin + "/" });
+    await page("title");
+  };
+  await open();
+  if (process.env.WEB_RESULTS_STARTUP_ONLY) {
+    assert(inspect().targets.some(({ id }) => id === "Play"));
+    console.log("Current browser player initialized and drew its first cover");
+    return;
+  }
+  const directory = inspect().saveRoot;
+  await until(() => evaluate(saveRecord("earned.shovey.classic.guest.v1", directory)),
+    "The guest campaign did not bind to durable storage");
+  assert.equal(await map(), "Level 1");
+  await gameButton("Play");
+  await play(1);
+  await gameButton("Swipe and tap");
+  await gameButton("guide-continue");
+  let moves = 0;
+  for (const direction of route) {
+    const grid = inspect().grid;
+    await key(...arrows[(Number(direction) + (grid.wide ? 3 : 0)) % 4]);
+    moves++;
+    const frame = await until(() => inspect()?.moves === moves && inspect(), `Authored route failed at move ${moves}`);
+    const start = frame.campaign.indexOf("P");
+    assert(start > 0 && parseInt(frame.campaign.slice(start + 12, start + 20), 16) === moves);
+  }
+  for (const label of ["Level 1 complete", "★ ★ ★", "Score · 1000 / 1000", "Moves · 51"]) {
+    await until(() => inspect()?.labels.includes(label), `Missing result ${label}`);
+  }
+  await delay(1800);
+  assert(inspect().labels.includes("Level 1 complete"));
+  const keys = `(async () => await new Promise((resolve, reject) => {
+    const request = indexedDB.open('/ziran-save');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const query = db.transaction('FILE_DATA').objectStore('FILE_DATA').getAllKeys();
+      query.onerror = () => { db.close(); reject(query.error); };
+      query.onsuccess = () => {
+        db.close();
+        resolve(query.result.map(String).filter(key => key.startsWith(${JSON.stringify(directory + "/local.result.")}) && key.endsWith('.1')));
+      };
+    };
+  }))()`;
+  const records = await until(async () => {
+    const value = await evaluate(keys);
+    return value.length && value;
+  }, "The scoped result did not reach IndexedDB");
+  assert.equal(records.length, 1);
+  const record = saveRecord(records[0].split("/").at(-1), directory);
+  const saved = await evaluate(record);
+  assert.deepEqual({ ...JSON.parse(saved), board: undefined }, {
+    pack: "shovey.classic", owner: "", level: 1, moves: 51, board: undefined
+  });
+  assert(Number.isInteger(JSON.parse(saved).board));
+  await gameButton("Next");
+  await play(2);
+  assert(!inspect().labels.includes("Level 1 complete"));
+  await gameButton("assets/shovey/controls/back.png");
+  await page("map");
+  await gameButton("map-level-1");
+  const best = "Level 1  ·  ★★★ 1000";
+  await until(() => inspect()?.labels.includes(best), "Map did not show the personal best");
+  clear();
+  await command("Page.reload");
+  await page("title");
+  assert.equal(await evaluate(record), saved);
+  assert.equal(await map(), best);
+  assert.deepEqual(await readFile(source), bytes);
+  console.log("Shovey web results: 51 exact checkpoints, three stars, 1000 points, explicit Next and scoped reload passed");
+}, { width: 400, height: 800 });
