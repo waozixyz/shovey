@@ -203,9 +203,11 @@ assert not missing, f'Not described in art.json: {sorted(missing)[:5]}'
 
 # Every sound the view plays is a short mono 16-bit 22050 Hz WAV, described
 # in its folder's sounds.json.
-views = (ROOT / 'src/shovey_view.zi').read_text()
-played = sorted(set(re.findall(r'assets/shovey/sounds/[a-z]+\.wav', views)))
-assert played, 'No sounds played'
+view = (ROOT / 'game/play/shovey_view.lua').read_text()
+audio = re.search(r'local audio = \{([^}]+)\}', view)
+assert audio and '"assets/shovey/sounds/" .. audio[event] .. ".wav"' in view
+played = sorted(f'assets/shovey/sounds/{name}.wav' for name in re.findall(r'"([a-z]+)"', audio[1]))
+assert len(played) == len(set(played)) == 9, 'Classic must keep all nine event sounds'
 for path in played:
     folder, name = path.split('/sounds/')
     described = {item['file']: item for item in json.loads((ROOT / folder / 'sounds.json').read_text())['files']}
