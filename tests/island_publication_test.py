@@ -6,6 +6,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -19,15 +20,28 @@ spec = importlib.util.spec_from_file_location("publish_island", ROOT / "scripts/
 publish = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publish)
 CANONICAL = Path(os.environ.get("APPS_NODE_RELEASE",
-    str(ROOT.parents[1] / "modules/apps/scripts/node_release.py")))
-release = publish.load_release(CANONICAL)
+    str(ROOT.parents[2] / "tools/apps/scripts/node_release.py")))
 
 
 class IslandPublicationTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.release = publish.load_release(CANONICAL)
+        guest = os.environ.get("SHOVEY_ISLAND_PACKAGE")
+        if guest is None:
+            # Transport validation also runs in public checkouts. Compile an actual
+            # Lua image with the same toolchain and sign it with the test publisher.
+            temporary = tempfile.TemporaryDirectory(prefix="shovey-publication-image-")
+            cls.addClassCleanup(temporary.cleanup)
+            guest = Path(temporary.name) / "shovey.zx"
+            subprocess.run([str(ROOT / "scripts/ziran.sh"), "build", "tests/island_unlock_test.lua", "-o", guest],
+                           cwd=ROOT, check=True)
+        cls.data = Path(guest).read_bytes()
+        if not cls.data.startswith(b"ZX02\x02\x00\x00\x00"):
+            raise ValueError("Island publication requires a current Ziran image")
+
     def setUp(self):
-        work = ROOT / "work/island-publication-tests"
-        work.mkdir(parents=True, exist_ok=True)
-        self.temporary = tempfile.TemporaryDirectory(dir=work)
+        self.temporary = tempfile.TemporaryDirectory(prefix="shovey-island-publication-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.store = self.root / "packages"
@@ -37,13 +51,12 @@ class IslandPublicationTest(unittest.TestCase):
                                                serialization.PublicFormat.Raw).hex()
         self.pins = [dict(key_id=publish.KEY_ID, public_key=public,
                           app_ids=[], node_app_ids=[publish.APP])]
-        self.data = b"ZX\0\0Island compiled fixture"
         self.digest = sha256(self.data).hexdigest()
         self.value = dict(app_id=publish.APP, sequence=1, version="0.4.8",
-            runtime="kryon-app-v1", host_api=41, module_api=2, data_schema=0,
+            runtime="kryon-app-v1", host_api=1, module_api=2, data_schema=0,
             key_id=publish.KEY_ID, artifacts=[dict(variant="module", sha256=self.digest,
             size=len(self.data))], dependencies=[])
-        self.value["signature"] = key.sign(release.signing_message(self.value)).hex()
+        self.value["signature"] = key.sign(self.release.signing_message(self.value)).hex()
         self.entries = self.packet(self.value)
 
     def packet(self, value):
@@ -54,13 +67,13 @@ class IslandPublicationTest(unittest.TestCase):
                 base + payload + ".release-v2.json": encoded, base + "release-1.json": encoded}
 
     def run_import(self, register=lambda value: None):
-        return publish.protected_import(release, self.entries, self.pins,
+        return publish.protected_import(self.release, self.entries, self.pins,
                                         self.store, self.root / "scratch", register)
 
     def test_gate_precedes_registration_and_every_public_write(self):
         gate = self.store / publish.APP / (self.digest + ".zx.product")
         events = []
-        original = release.atomic_write
+        original = self.release.atomic_write
 
         def observed(path, data):
             if path.parent == self.store / publish.APP and path != gate:
@@ -74,7 +87,7 @@ class IslandPublicationTest(unittest.TestCase):
             self.assertFalse((gate.parent / (self.digest + ".zx")).exists())
             events.append("registered")
 
-        with patch.object(release, "atomic_write", observed):
+        with patch.object(self.release, "atomic_write", observed):
             self.assertEqual(self.run_import(register), self.value)
         self.assertIn("latest-v2.json", events)
         self.assertEqual((gate.parent / (self.digest + ".zx")).read_bytes(), self.data)
@@ -119,24 +132,38 @@ class IslandPublicationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_import()
 
+
+class IslandPacketTest(unittest.TestCase):
+    def packet(self, entries, alias=None):
+        directory = tempfile.TemporaryDirectory(prefix="shovey-island-packet-")
+        self.addCleanup(directory.cleanup)
+        packet = Path(directory.name) / "island.tar"
+        with tarfile.open(packet, "w:") as archive:
+            for name, content in entries:
+                member = tarfile.TarInfo(publish.APP + "/" + name)
+                if name == alias:
+                    member.type = tarfile.SYMTYPE
+                    member.linkname = "../outside"
+                member.size = len(content)
+                archive.addfile(member, BytesIO(content))
+        return packet
+
+    def test_archive_reads_compiled_release_members(self):
+        payload = b"ZX02 archive fixture"
+        name = sha256(payload).hexdigest() + ".zx"
+        receipts = [('latest-v2.json', b'{}'), ('release-1.json', b'{}'), (name + '.release-v2.json', b'{}')]
+        contents = [(name, payload), *receipts]
+        assert publish.read_packet(self.packet(contents)) == {publish.APP + '/' + name: data for name, data in contents}
+
     def test_archive_rejects_duplicate_traversal_symlink_and_source(self):
-        for kind in ("duplicate", "traversal", "symlink", "source"):
+        receipt = [('latest-v2.json', b'{}')]
+        for kind, filename in [('duplicate', 'latest-v2.json'), ('traversal', '../secret'),
+                               ('symlink', 'release-1.json'), ('Lua source', 'private.lua'),
+                               ('TSX source', 'guest.tsx')]:
             with self.subTest(kind=kind):
-                packet = self.root / "bad.tar"
-                with tarfile.open(packet, "w:") as archive:
-                    names = [publish.APP + "/latest-v2.json"]
-                    names += {"duplicate": names, "traversal": [publish.APP + "/../secret"],
-                              "symlink": [publish.APP + "/link"],
-                              "source": [publish.APP + "/private.zi"]}[kind]
-                    for name in names:
-                        item = tarfile.TarInfo(name)
-                        if kind == "symlink":
-                            item.type = tarfile.SYMTYPE
-                            item.linkname = "/outside"
-                        archive.addfile(item, BytesIO(b""))
-                with self.assertRaises((ValueError, json.JSONDecodeError)):
-                    entries = publish.read_packet(packet)
-                    publish.validate_entries(release, entries, self.pins, self.root / "scratch")
+                packet = self.packet([*receipt, (filename, b'')], filename if kind == 'symlink' else None)
+                with self.assertRaisesRegex(ValueError, "invalid publication packet member"):
+                    publish.read_packet(packet)
 
 
 if __name__ == "__main__":

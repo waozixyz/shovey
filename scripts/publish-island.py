@@ -11,6 +11,7 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+import re
 import tarfile
 import tempfile
 
@@ -19,10 +20,12 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 APP = "xyz.waozi.shovey-island"
 NAME = "shovey-island"
+NODE_RELEASE = Path(__file__).resolve().parents[3] / "tools/apps/scripts/node_release.py"
 PRODUCT = "shovey.island"
 KEY_ID = "shovey-island-2026-11b"
 ORIGIN = "https://api.waozi.xyz"
 MAX_PACKET = 65 * 1024 * 1024
+PACKET_NAME = re.compile(r'latest-v2\.json|release-[1-9][0-9]*\.json|[0-9a-f]{64}\.zx(?:\.release-v2\.json)?')
 
 
 def load_release(path):
@@ -50,9 +53,9 @@ def read_packet(path):
     with tarfile.open(path, "r:") as archive:
         for member in archive:
             total += member.size
+            namespace, _, name = member.name.partition('/')
             if not member.isfile() or member.name in entries or total > MAX_PACKET or \
-                    not member.name.startswith(APP + "/") or \
-                    len(Path(member.name).parts) != 2 or member.size > 64 * 1024 * 1024:
+                    namespace != APP or not PACKET_NAME.fullmatch(name) or member.size > 64 * 1024 * 1024:
                 raise ValueError("invalid publication packet member")
             entries[member.name] = archive.extractfile(member).read(member.size + 1)
     return entries
@@ -122,7 +125,7 @@ def prepare(root, release, output, key_path):
         raise ValueError("publisher key must be Ed25519")
     value, data = release.node_app_release(NAME, key, KEY_ID,
         ledger_path=root / "packaging/island-versions.json",
-        bundle_directory=root / "build/player/games", publishers=pins)
+        bundle_directory=root / "build", publishers=pins)
     artifact = value["artifacts"][0]
     if descriptor["package_id"] != APP or descriptor["name"] != NAME or \
             descriptor["version"] != value["version"] or \
@@ -153,10 +156,10 @@ def prepare(root, release, output, key_path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--node-release", required=True, type=Path,
+    parser.add_argument("--node-release", default=NODE_RELEASE, type=Path,
                         help="canonical Apps scripts/node_release.py")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument("--output", type=Path, default=Path("work/island-publication"))
+    parser.add_argument("--output", type=Path, default=Path("build/island-publication"))
     parser.add_argument("--key", type=Path, default=Path("backup/island-publisher/key.pem"))
     args = parser.parse_args()
     print(json.dumps(prepare(args.root, load_release(args.node_release), args.output, args.key)))
