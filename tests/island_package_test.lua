@@ -119,4 +119,39 @@ owner, host.included = alice, "ZX\0\0tampered"
 assert(not island.fetch(client, entry), "bundled content still requires exact digest")
 assert(starts == transfersBefore and grants == grantsBefore, "bundled distribution uses no grant or transfer")
 island.close(client)
+
+-- Exercise the production HTTP adapter with the provider's real reply shape.
+local bytes = {}
+for at = 1, 518 do bytes[at] = (at - 1) % 256 end
+local binary = "ZX02"
+for _, byte in ipairs(bytes) do binary = binary .. string.char(byte) end
+local index = 0
+local http = {}
+http.startBytes = function(request)
+  assert(request.url:match("fixture%.shovey%.island") and request.maxBytes == #binary + 1)
+  return { state = "started", id = 12 }
+end
+http.pollBytes = function(id)
+  assert(id == 12)
+  return { state = "bytes", status = 200, length = #binary }
+end
+http.readBytes = function(id)
+  assert(id == 12)
+  index = index + 1
+  if index == 1 then
+    return { state = "chunk", bytes = { string.byte("ZX02", 1, 4) }, last = false }
+  elseif index == 2 then
+    return { state = "pending" }
+  end
+  assert(index == 3)
+  return { state = "chunk", bytes = bytes, last = true }
+end
+http.cancel = function(id) assert(id == 12) end
+local retained
+local delivery = island.new({ shop = host.shop, now = host.now, read = function() end,
+  write = function(_, data) retained = data; return true end, transfer = island.httpTransfer(http) })
+entry.format, entry.sha256, entry.bytes = "ZX02", sha256(binary), #binary
+assert(island.fetch(delivery, entry) and not retained, delivery.stage .. " after " .. index .. " HTTP reads")
+island.pump(delivery)
+assert(island.bundle(delivery, entry) == binary and retained == binary)
 print("Island package: protected grant, expiry, digest, retry, cache and bundled account isolation passed")

@@ -6,55 +6,60 @@ local package = {}
 local budget = 64 * 1024 * 1024
 local downloadLimit = 16777232
 
-local transfer = {}
+function package.httpTransfer(http)
+  local transfer = {}
 
-function transfer.start(method, url, maxBytes, timeout)
-  local request = { url = url, timeout = timeout, maxBytes = maxBytes,
-    headers = { { name = "Accept", value = "application/octet-stream" } } }
-  local started
-  if method == "HEAD" then
-    request.method, request.body, request.maxBytes = "HEAD", "", 1
-    started = http.start(request)
-  else
-    started = http.startBytes(request)
-  end
-  if started.state == "started" then return { id = started.id, head = method == "HEAD", limit = maxBytes } end
-end
-
-function transfer.poll(request)
-  if request.head then
-    local result = http.poll(request.id)
-    if result.state == "pending" then return end
-    if result.state == "done" then return result.status, result.body end
-    return false
-  end
-  if not request.parts then
-    local result = http.pollBytes(request.id)
-    if result.state == "pending" then return end
-    if result.state ~= "bytes" or result.status ~= 200 or result.length ~= request.limit - 1 then return false end
-    request.parts = {}
-    request.length = 0
-  end
-  for _ = 1, 8 do
-    local result = http.readBytes(request.id)
-    if result.state == "pending" then return end
-    if result.state ~= "chunk" then return false end
-    local bytes = result.bytes
-    request.length = request.length + #bytes
-    if request.length >= request.limit then return false end
-    for at = 1, #bytes, 256 do
-      request.parts[#request.parts + 1] = string.char(table.unpack(bytes, at, math.min(at + 255, #bytes)))
+  function transfer.start(method, url, maxBytes, timeout)
+    local request = { url = url, timeout = timeout, maxBytes = maxBytes,
+      headers = { { name = "Accept", value = "application/octet-stream" } } }
+    local started
+    if method == "HEAD" then
+      request.method, request.body, request.maxBytes = "HEAD", "", 1
+      started = http.start(request)
+    else
+      started = http.startBytes(request)
     end
-    if result.last then
-      if request.length ~= request.limit - 1 then return false end
-      return 200, table.concat(request.parts)
+    if started.state == "started" then return { id = started.id, head = method == "HEAD", limit = maxBytes } end
+  end
+
+  function transfer.poll(request)
+    if request.head then
+      local result = http.poll(request.id)
+      if result.state == "pending" then return end
+      if result.state == "done" then return result.status, result.body end
+      return false
+    end
+    if not request.parts then
+      local result = http.pollBytes(request.id)
+      if result.state == "pending" then return end
+      if result.state ~= "bytes" or result.status ~= 200 or result.length ~= request.limit - 1 then return false end
+      request.parts = {}
+      request.length = 0
+    end
+    for _ = 1, 8 do
+      local result = http.readBytes(request.id)
+      if result.state == "pending" then return end
+      if result.state ~= "chunk" then return false end
+      local bytes = result.bytes
+      request.length = request.length + #bytes
+      if request.length >= request.limit then return false end
+      for at = 1, #bytes, 256 do
+        request.parts[#request.parts + 1] = string.char(unpack(bytes, at, math.min(at + 255, #bytes)))
+      end
+      if result.last then
+        if request.length ~= request.limit - 1 then return false end
+        return 200, table.concat(request.parts)
+      end
     end
   end
+
+  function transfer.stop(request)
+    http.cancel(request.id)
+  end
+  return transfer
 end
 
-function transfer.stop(request)
-  http.cancel(request.id)
-end
+local transfer = package.httpTransfer(http)
 
 function package.new(host)
   return { host = host, transfer = host.transfer or transfer, owner = "", authorized = false,
