@@ -72,13 +72,11 @@ class Window:
             subprocess.run(['wineboot', '--init'], env=self.environment, check=True, timeout=180)
             users = prefix / 'drive_c/users'
             user = next(path for path in users.iterdir() if path.name == os.environ['USER'])
-            self.records = user / 'AppData/Roaming' / RECORDS
-            entity = prefix / 'drive_c/shovey-ui-entity'
-            entity.mkdir(exist_ok=True)
-            self.environment['ENTITY_DATA'] = 'C:/shovey-ui-entity'
-            self.entity = entity
+            appdata = user / 'AppData/Roaming'
+            self.records = appdata / RECORDS
+            self.entity = appdata / 'ziran/entity'
         else:
-            self.entity = profile / 'entity'
+            self.entity = profile / 'data/ziran/entity'
         self.records.mkdir(parents=True, exist_ok=True)
 
     def stop_wine(self):
@@ -87,11 +85,11 @@ class Window:
             subprocess.run(['wineserver', '-w'], env=self.environment, check=True, timeout=20)
 
     @contextmanager
-    def run(self):
+    def run(self, *, cwd=None):
         self.frame, self.offset, self.pending = None, 0, ''
         command = ['wine'] if self.windows else ['stdbuf', '-oL']
         with self.log.open('w') as log:
-            self.process = subprocess.Popen([*command, str(self.binary)], cwd=self.binary.parent,
+            self.process = subprocess.Popen([*command, str(self.binary)], cwd=cwd or self.binary.parent,
                                             env=self.environment, stdout=log, stderr=subprocess.STDOUT)
             try:
                 self.window = until(self.find_window, self.diagnostics, 120)
@@ -130,11 +128,13 @@ class Window:
         return None
 
     def resize(self, width, height):
-        xdo('windowmove', self.window, 0, 0)
-        xdo('windowsize', self.window, width, height)
         def sized():
             bounds = xdo('getwindowgeometry', '--shell', self.window)
             return f'WIDTH={width}\nHEIGHT={height}\n' in bounds + '\n'
+        screen_width = int(xdo('getdisplaygeometry').split()[0])
+        xdo('windowmove', self.window, max(0, screen_width - width) if self.output else 0, 0)
+        if not sized():
+            xdo('windowsize', self.window, width, height)
         until(sized, f'Native window did not adopt {width}×{height}')
 
     def screenshot(self, *, full=False):
@@ -177,10 +177,10 @@ class Player:
         assert not self.game.binary.samefile(self.probe.binary), 'Use the unpacked player as --binary or --program'
 
     @contextmanager
-    def run(self):
+    def run(self, *, cwd=None):
         with ExitStack() as children:
             children.enter_context(self.probe.run())
-            children.enter_context(self.game.run())
+            children.enter_context(self.game.run(cwd=cwd))
             self.page('title', timeout=90)
             until(lambda: ImageStat.Stat(self.game.screenshot()).stddev[0] > 12,
                   'Unpacked player never drew its Classic cover')
@@ -236,18 +236,44 @@ class Player:
     def saved(self, name, expected):
         def diagnostic():
             def sample(data):
-                return checkpoint(data) if name == 'local.campaign' and data else data[:120]
-            return f'{name}: unpacked player wrote {sample(self.record(name))!r}, expected {sample(expected)!r}'
+                if name == 'local.campaign' and data:
+                    saved = checkpoint(data)
+                    mismatch = next((index for index, pair in enumerate(zip(data, expected)) if pair[0] != pair[1]), None)
+                    return saved[0], saved[1].count(b'1'), saved[2:], len(data), mismatch
+                return data[:120]
+            return (f'{name}: unpacked {sample(self.record(name))!r}, '
+                    f'probe {sample(read(self.probe.records / name))!r}, expected {sample(expected)!r}')
         return until(lambda: self.record(name) == expected and read(self.probe.records / name) == expected,
                      diagnostic)
+
+    def saved_campaign(self, frame):
+        def position(data):
+            state = checkpoint(data)[2]
+            return int(state[2:4], 16), int(state[4:6], 16), int(state[12:20], 16)
+
+        expected = frame['level'], frame['cell'], frame['moves']
+
+        def matches():
+            product = self.record('local.campaign')
+            probe = read(self.probe.records / 'local.campaign')
+            return (product and probe and position(product) == position(probe) == expected and
+                    checkpoint(product) == checkpoint(probe))
+
+        def diagnostic():
+            product, probe = self.record('local.campaign'), read(self.probe.records / 'local.campaign')
+            return (f'Campaign checkpoint expected {expected}, saved product {position(product) if product else None}, '
+                    f'probe {position(probe) if probe else None}')
+
+        return until(matches, diagnostic)
 
     def seed(self, **records):
         for name, value in records.items():
             for window in (self.probe, self.game):
-                (window.records / name).write_bytes(value)
+                path = window.records / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(value)
 
     def move(self, action=None):
-        before = self.record('local.campaign')
         moves = self.frame()['moves']
         if action is not None:
             action()
@@ -260,9 +286,7 @@ class Player:
                 except AssertionError:
                     pass
         frame = self.wait(lambda view: view['moves'] == moves + 1, 'Expected one saved move')
-        current = until(lambda: self.record('local.campaign') if self.record('local.campaign') != before else None,
-                        'The unpacked game did not save its move')
-        assert checkpoint(current) == checkpoint(frame['campaign'].encode())
+        self.saved_campaign(frame)
         return frame
 
     def select_classic(self, level=1):
@@ -274,7 +298,10 @@ class Player:
     def dismiss_guide(self):
         for _ in range(8):
             frame = self.frame()
-            if self.target('Swipe and tap', frame):
+            if self.target('Not now', frame):
+                self.click('Not now')
+                self.saved('level-updates', b'off')
+            elif self.target('Swipe and tap', frame):
                 self.click('Swipe and tap')
             elif frame['topic'] >= 0:
                 self.click('guide-continue')
