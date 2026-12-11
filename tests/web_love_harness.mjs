@@ -1,0 +1,329 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { extname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+const types = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".wasm": "application/wasm",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".json": "application/json"
+};
+
+export function saveRecord(name, directory = "/ziran-save/love/arcade.shovey") {
+  return `(async () => {
+    if (!(await indexedDB.databases()).some(({name}) => name === '/ziran-save')) return null;
+    return await new Promise((resolve, reject) => {
+      const request = indexedDB.open('/ziran-save');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('FILE_DATA')) { db.close(); resolve(null); return; }
+        const get = db.transaction('FILE_DATA').objectStore('FILE_DATA').get(${JSON.stringify(directory + "/" + name)});
+        get.onerror = () => { db.close(); reject(get.error); };
+        get.onsuccess = () => {
+          db.close();
+          resolve(get.result ? new TextDecoder().decode(get.result.contents) : null);
+        };
+      };
+    });
+  })()`;
+}
+
+export function entityDocuments(projectRows) {
+  return `(async () => {
+    if (!(await indexedDB.databases()).some(({name}) => name === 'ziran-documents')) return null;
+    return await new Promise((resolve, reject) => {
+      const request = indexedDB.open('ziran-documents');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const get = db.transaction('documents').objectStore('documents').getAll();
+        get.onerror = () => { db.close(); reject(get.error); };
+        get.onsuccess = () => { db.close(); resolve((${projectRows})(get.result)); };
+      };
+    });
+  })()`;
+}
+
+export const publicAccount = entityDocuments(
+  (rows) =>
+    rows
+      .find((row) => row.namespace === "entity" && row.name === "account.key")
+      ?.text.match(/^public_id=([0-9a-f]{64})$/m)?.[1] || ""
+);
+
+export async function withGame(
+  root,
+  test,
+  { width = 390, height = 844, asset = null, profileDirectory = null } = {}
+) {
+  root = resolve(root);
+  const missing = [];
+  const server = createServer(async (request, response) => {
+    const path = new URL(request.url, "http://localhost").pathname;
+    if (path === "/favicon.ico") return response.writeHead(204).end();
+    try {
+      if (asset && (await asset(path, response))) return;
+      const file = resolve(root, "." + (path === "/" ? "/index.html" : path));
+      assert(file.startsWith(root + "/"));
+      const body = await readFile(file);
+      response
+        .writeHead(200, {
+          "Content-Type": types[extname(file)] || "application/octet-stream"
+        })
+        .end(body);
+    } catch {
+      missing.push(path);
+      response.writeHead(404).end();
+    }
+  });
+  const profile = profileDirectory || (await mkdtemp(join(tmpdir(), "shovey-web-")));
+  await mkdir(profile, { recursive: true });
+  await rm(join(profile, "DevToolsActivePort"), { force: true });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const env = { ...process.env, HARMONY_DESKTOP_RECOVERY: "0" };
+  for (const key of [
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XAUTHORITY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "SESSION_MANAGER",
+    "GDK_DISPLAY"
+  ])
+    delete env[key];
+  const browser = spawn(
+    process.env.CHROMIUM || "chromium",
+    [
+      "--headless",
+      "--no-sandbox",
+      "--disable-gpu",
+      "--enable-unsafe-swiftshader",
+      "--mute-audio",
+      "--disable-dev-shm-usage",
+      "--no-first-run",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      "about:blank"
+    ],
+    { env, detached: true, stdio: ["ignore", "ignore", "pipe"] }
+  );
+  const failures = [],
+    pending = new Map(),
+    listeners = [];
+  let socket,
+    serial = 0,
+    frame = null,
+    stderr = "";
+  browser.on("error", (error) => failures.push(error.message));
+  browser.stderr.on("data", (data) => {
+    stderr = (stderr + data).slice(-2000);
+  });
+  const until = async (predicate, description, timeout = 30000) => {
+    for (let end = Date.now() + timeout; Date.now() < end && !failures.length;) {
+      const value = await predicate();
+      if (value) return value;
+      await delay(60);
+    }
+    throw Error(
+      `${description}; browser errors ${failures.join(" | ")}; missing ${missing}; last frame ${frame?.page}/${frame?.level}/${frame?.moves} at ${frame?.w}×${frame?.h}`
+    );
+  };
+  try {
+    const port = await until(async () => {
+      try {
+        return (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split(
+          "\n"
+        )[0];
+      } catch {
+        if (browser.exitCode !== null) throw Error(stderr);
+      }
+    }, "Chromium did not start");
+    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+    socket = new WebSocket(
+      targets.find((target) => target.type === "page").webSocketDebuggerUrl
+    );
+    await new Promise((done, reject) => {
+      socket.onopen = done;
+      socket.onerror = reject;
+    });
+    socket.onmessage = (event) => {
+      const message = JSON.parse(event.data);
+      const waiter = pending.get(message.id);
+      if (waiter) {
+        pending.delete(message.id);
+        waiter(message);
+      }
+      if (message.method === "Runtime.exceptionThrown") {
+        failures.push(
+          message.params.exceptionDetails.exception?.description ||
+            message.params.exceptionDetails.text
+        );
+      }
+      if (message.method === "Runtime.consoleAPICalled") {
+        const line = message.params.args
+          .map((argument) => argument.value ?? argument.description)
+          .join(" ");
+        if (line.startsWith("Shovey test frame ")) frame = JSON.parse(line.slice(18));
+        if (
+          message.params.type === "error" &&
+          !line.startsWith("Failed to load resource:")
+        )
+          failures.push(line);
+      }
+      for (const listen of listeners) listen(message);
+    };
+    const command = async (method, params = {}) => {
+      const id = ++serial;
+      const message = await new Promise((done, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(Error(method + " timed out"));
+        }, 20000);
+        pending.set(id, (reply) => {
+          clearTimeout(timer);
+          done(reply);
+        });
+        socket.send(JSON.stringify({ id, method, params }));
+      });
+      assert(!message.error, JSON.stringify(message.error));
+      return message.result;
+    };
+    const evaluate = async (expression) => {
+      const reply = await command("Runtime.evaluate", {
+        expression,
+        returnByValue: true,
+        awaitPromise: true
+      });
+      assert(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
+      return reply.result.value;
+    };
+    const sendPointer = async (type, x, y, buttons) => {
+      if (frame) {
+        [x, y] = await evaluate(`(() => {
+          const canvas = document.querySelector('#ziran-love-canvas');
+          const bounds = canvas.getBoundingClientRect();
+          return [bounds.left + ${x} * bounds.width / canvas.width,
+                  bounds.top + ${y} * bounds.height / canvas.height];
+        })()`);
+      }
+      return command("Input.dispatchMouseEvent", {
+        type, x, y, button: "left", buttons, clickCount: 1
+      });
+    };
+    const click = async (x, y) => {
+      await sendPointer("mousePressed", x, y, 1);
+      await delay(60);
+      await sendPointer("mouseReleased", x, y, 0);
+    };
+    const key = async (name, code) => {
+      for (const type of ["keyDown", "keyUp"])
+        await command("Input.dispatchKeyEvent", {
+          type,
+          key: name,
+          code: name,
+          windowsVirtualKeyCode: code
+        });
+    };
+    const resize = (width, height) =>
+      command("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false
+      });
+    await command("Runtime.enable");
+    await command("Page.enable");
+    await resize(width, height);
+    const page = async (name) => {
+      const first = await until(() => frame?.page === name && frame, `Missing ${name} page`);
+      const [currentWidth, currentHeight] = await evaluate("[innerWidth, innerHeight]");
+      if (first.w === currentWidth && first.h === currentHeight) return first;
+      await resize(currentWidth + 1, currentHeight);
+      await resize(currentWidth, currentHeight);
+      return until(
+        () => frame?.page === name && frame.w === currentWidth && frame.h === currentHeight && frame,
+        `Missing ${name} at ${currentWidth}×${currentHeight}`
+      );
+    };
+    const gameButton = async (id) => {
+      const target = await until(
+        () => frame?.targets.find((item) => item.id === id && item.visible),
+        `Missing ${id} control`
+      );
+      await click(target.x + target.w / 2, target.y + target.h / 2);
+    };
+    const profileNode = (selector) =>
+      frame?.profileControls.find((node) =>
+        typeof selector === "string" ? node.id === selector : selector(node)
+      );
+    const profileButton = async (selector) => {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const node = profileNode(selector);
+        const panel = frame?.profileFrame;
+        if (node && panel && !node.disabled) {
+          const x = panel.x + node.x + node.w / 2;
+          const y = panel.y + node.y + node.h / 2;
+          if (y >= panel.y && y < panel.y + panel.h) {
+            await click(x, y);
+            return;
+          }
+          await command("Input.dispatchMouseEvent", {
+            type: "mouseWheel",
+            x: panel.x + panel.w / 2,
+            y: panel.y + panel.h / 2,
+            deltaX: 0,
+            deltaY: y < panel.y ? -320 : 320
+          });
+        }
+        await delay(125);
+      }
+      assert.fail(`Missing visible Entity control ${selector}`);
+    };
+    await test({
+      origin,
+      command,
+      evaluate,
+      until,
+      click,
+      key,
+      sendPointer,
+      resize,
+      missing,
+      page,
+      gameButton,
+      profileNode,
+      profileButton,
+      inspect: () => frame,
+      clear: () => {
+        frame = null;
+      },
+      onEvent: (handler) => listeners.push(handler)
+    });
+    assert.deepEqual(failures, []);
+  } finally {
+    socket?.close();
+    if (browser.exitCode === null && browser.signalCode === null && browser.pid) {
+      const exited = new Promise((done) => browser.once("exit", done));
+      try {
+        process.kill(-browser.pid, "SIGTERM");
+      } catch {}
+      const kill = setTimeout(() => {
+        try {
+          process.kill(-browser.pid, "SIGKILL");
+        } catch {}
+      }, 2000);
+      await exited;
+      clearTimeout(kill);
+    }
+    await new Promise((done) => server.close(done));
+    if (!profileDirectory) await rm(profile, { recursive: true, force: true });
+  }
+}
