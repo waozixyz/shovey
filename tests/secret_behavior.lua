@@ -5,11 +5,14 @@ local levels = require("../game/puzzle/levels")
 local replay = require("../game/puzzle/level_replay")
 local progress = require("../game/profile/progress")
 local secret = require("../game/map/secret_travel")
+local play = require("../game/play/shovey_view")
 local private = io.open("levels/secret.json", "rb")
 local campaign = fixture.campaign(private and private:read("*a"))
 if private then private:close() end
 local width, room = rules.SHOVEY_WIDTH, levels.CHEST_LEVEL
 local entry, parentLevel, chest = secret.CHEST_ENTRY_CELL, secret.CHEST_PARENT_LEVEL, secret.CHEST_CELL
+local discoveries = {}
+love = { filesystem = { write = function(name, value) discoveries[name] = value; return true end } }
 local function load(level)
   local game = {}
   assert(engine.ShoveyLoad(campaign, game, level), "load level " .. level)
@@ -81,10 +84,27 @@ for side = 1, 2 do
   local direction = side == 1 and 2 or 0
   local beach = secret.edge(campaign, parent, nil, direction)
   if private then
-    assert(beach and beach.level == 1000 + side and secret.key(beach.level) == (side == 1 and "local.secret175a" or "local.secret175b"))
+    local level, record = 1000 + side, side == 1 and "local.secret175a" or "local.secret175b"
+    assert(beach and beach.level == level and secret.key(beach.level) == record)
     assert(secret.edge(campaign, beach, parent, (direction + 2) % 4) == parent)
+    local view = { game = parent, campaign = campaign, now = 0, page = "play" }
+    play.act(view, direction)
+    assert(discoveries[record] == "1" and view.secretParent == parent and view.game.level == level)
+    view.edge = nil
+    play.act(view, (direction + 2) % 4)
+    assert(view.game == parent and not view.secretParent)
+
+    local authored, solution = load(level), campaign.solutions[level]
+    assert(#solution == (side == 1 and 71 or 57))
+    for action in solution:gmatch(".") do assert(replay.action(authored, action)) end
+    assert(authored.won and not authored.lost)
+    local earned = progress.ShoveyProgressNew()
+    progress.ShoveyRecordWin(campaign, earned, authored)
+    assert(earned.unlocked == 1 and not next(earned.completed))
   else
     assert(not beach, "private rooms are absent in the public campaign")
   end
 end
+if private then print("Secret travel: both original private 175 rooms, their route proofs, and discovery records passed") end
 print("Secret travel: real approach, all nine entries, chest route, exact exit, invalid edges and campaign isolation passed")
+os.exit(0)

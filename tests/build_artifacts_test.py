@@ -18,6 +18,7 @@ ANDROID = '{http://schemas.android.com/apk/res/android}'
 PUBLIC = ('levels/approved.json', 'assets/shovey/sprites/atlas.json',
           'assets/player/shovey-editor-portrait.jpg')
 PRIVATE = ('assets/paid/shovey-island.zx', 'assets/shovey-island', 'entity.zx')
+SECRET_LEVELS = 'levels/secret.json'
 PAGES_LIMIT = 25 * 1024 * 1024
 
 
@@ -30,11 +31,16 @@ class PlayerArtifactsTest(unittest.TestCase):
         output.start()
         self.addCleanup(output.stop)
 
-    def assert_public_files(self, staged):
+    def assert_player_files(self, staged, *, private=False):
         for name in PUBLIC:
             self.assertEqual(player.digest(staged / name), player.digest(ROOT / name))
         for name in PRIVATE:
             self.assertFalse((staged / name).exists(), name)
+        original = ROOT / SECRET_LEVELS
+        if private and original.is_file():
+            self.assertEqual(player.digest(staged / SECRET_LEVELS), player.digest(original))
+        else:
+            self.assertFalse((staged / SECRET_LEVELS).exists())
 
     def test_web_uses_current_entry_assets_and_hashed_delivery_receipt(self):
         target = self.root / 'web output'
@@ -43,9 +49,10 @@ class PlayerArtifactsTest(unittest.TestCase):
         (player.OUT / 'web-assets/stale.data').touch()
 
         def build(command, *, env):
-            self.assertEqual(command, [compiler, 'build', ROOT / 'main.lua', '--target', 'web', '-o', target / 'index'])
+            self.assertEqual(command, [compiler, 'build', ROOT / 'main.lua', '--sdk-from', ROOT / 'main.lua',
+                                       '--target', 'web', '-o', target / 'index'])
             staged = Path(env['ZIRAN_WEB_ASSETS'])
-            self.assert_public_files(staged)
+            self.assert_player_files(staged)
             self.assertFalse((staged / 'stale.data').exists())
             for name, content in {'index.html': b'<title>Ziran</title>', 'index.js': b'app',
                                   'index.wasm': b'\0asm', 'index.data': b'assets'}.items():
@@ -95,7 +102,7 @@ class PlayerArtifactsTest(unittest.TestCase):
                     manifest = XML.parse(env['ZIRAN_ANDROID_MANIFEST']).find('application')
                     self.assertEqual(manifest.get(ANDROID + 'debuggable'), 'true' if edition == 'direct' else None)
                     assets = Path(env['ZIRAN_ANDROID_ASSETS'])
-                    self.assert_public_files(assets)
+                    self.assert_player_files(assets, private=edition == 'direct')
                     receipt = json.loads((assets / env['ZIRAN_ANDROID_RECEIPT']).read_text())
                     self.assertEqual(receipt, dict(id='arcade.shovey-player', entry=entry, version=version['version'],
                                                    edition=edition, save_identity='arcade.shovey', island_bundled=False))

@@ -57,8 +57,12 @@ def fuse(executable):
         shutil.copyfile(output, executable)
 
 
-def stage(directory):
-    for path in sorted({APP / path for path in public_assets()}):
+def stage(directory, *, private=False):
+    paths = {APP / path for path in public_assets()}
+    secret = APP / "levels/secret.json"
+    if private and secret.is_file():
+        paths.add(secret)
+    for path in sorted(paths):
         target = directory / path.relative_to(APP)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
