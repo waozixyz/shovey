@@ -441,7 +441,7 @@ function love.wheelmoved(x, y)
     title.select(view, y < 0 and 1 or -1)
   elseif view.page == "map" then
     if view.pointer then view.pointer.scrolled = true end
-    map.pan(view, view.landscape and y * 90 or x * 90, view.landscape and 0 or -y * 90)
+    map.wheel(view, x, y, view.mouseX)
   elseif view.page == "island" and not view.island.book then
     if view.pointer then view.pointer.scrolled = true end
     island.wheel(view, y)

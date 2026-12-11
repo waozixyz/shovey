@@ -2,6 +2,7 @@ local json = require("../puzzle/json")
 local theme = require("../ui/shovey_theme")
 local route = require("./world_map_progression")
 local layout = require("./world_map_layout")
+local camera = require("./world_map_camera")
 local text = require("../i18n/locales").text
 local map = {}
 local art = "assets/shovey/world-map/"
@@ -26,6 +27,7 @@ end
 
 local function focus(view, level)
   view.mapLevel = level
+  view.mapRail = nil
   local scale, cameraHeight = metrics(view)
   local x, y = layout.position(level, view.landscape, scale)
   view.mapX, view.mapY = x - view.width / 2, y - cameraHeight / 2
@@ -56,14 +58,35 @@ end
 function map.open(view)
   view.mapLevel = initialLevel(view)
   view.mapWidth = nil
+  view.mapClickLevel = nil
 end
 
 function map.pan(view, dx, dy)
   if not view.mapX then
     return
   end
+  view.mapRail, view.mapClickLevel = nil, nil
   view.mapX, view.mapY = view.mapX - dx, view.mapY - dy
   clampCamera(view, metrics(view))
+end
+
+function map.wheel(view, horizontal, vertical, pointer)
+  if not view.mapX then return end
+  if vertical == 0 then map.pan(view, horizontal * 90, 0); return end
+  local scale, cameraHeight = metrics(view)
+  local cursor = view.mapRail or { branches = {}, past = 0 }
+  view.mapRail = cursor
+  local side = not pointer and 0 or (pointer < view.width / 2 and -1 or 1)
+  camera.move(cursor, view.mapLevel, view.campaign.count, view.landscape, scale, vertical * 90, side)
+  view.mapClickLevel = nil
+  if not cursor.edge then return end
+  local x, y = camera.point(cursor, view.landscape, scale)
+  view.mapX, view.mapY = x - view.width / 2, y - cameraHeight / 2
+  clampCamera(view, scale, cameraHeight)
+  local startX, startY = view.mapX, view.mapY
+  if view.landscape then view.mapX = view.mapX + cursor.past else view.mapY = view.mapY - cursor.past end
+  clampCamera(view, scale, cameraHeight)
+  cursor.past = view.landscape and view.mapX - startX or startY - view.mapY
 end
 
 local function round(mode, x, y, radius, color, alpha)
@@ -97,6 +120,7 @@ local function nodes(view, scale, height)
             view:play(level, true)
           else
             view.mapLevel = level
+            view.mapRail = nil
             view.mapClickLevel, view.mapClickAt = level, view.now
           end
         end, 28, "map-level-" .. level)
