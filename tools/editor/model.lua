@@ -1,6 +1,7 @@
 local data = require("../levels/authoring")
 local rules = require("../../game/puzzle/rules")
 local replay = require("../../game/puzzle/level_replay")
+local effects = require("../../game/play/board_effects")
 local levelIds = require("../../game/puzzle/levels")
 local host = require("./host")
 local editor = {}
@@ -409,6 +410,7 @@ function editor:pick(at, tab)
 end
 
 function editor:startPlay(resume, watch)
+  self.playEffects = nil
   local moves = resume and self:attempt() or ""
   self.play = data.run(self:hex(), self:engineLevel(), moves)
   if not self.play then self.actionMessage = "The board needs Shovey and valid tiles."; return end
@@ -418,7 +420,7 @@ function editor:startPlay(resume, watch)
 end
 
 function editor:stopPlay()
-  self.play, self.watch = nil, nil
+  self.play, self.watch, self.playEffects = nil, nil, nil
   self.pollAt = 0
   if self.check and self.check.live and not self:proven() then
     self:cancelCheck()
@@ -429,8 +431,10 @@ end
 function editor:playAct(action)
   local game = self.play
   if not game or game.won or game.lost or #self.playRoute >= data.routeLimit then return end
+  local before = rules.ShoveyCopy(game)
   local accepted = replay.action(game, action)
   if action == "t" and not accepted then return end
+  self.playEffects = effects.record(self.playEffects, before, game, self.now)
   self.playRoute = self.playRoute .. action
   if self.watch then return end
   self:writeAttempt()
@@ -705,6 +709,7 @@ function editor:undoPlay()
   self.playRoute = string.gsub(self.playRoute, "[0123f]t*$", "")
   self.playRoute = string.gsub(self.playRoute, "^t+$", "")
   self.play = data.run(self:hex(), self:engineLevel(), self.playRoute)
+  self.playEffects = nil
   self:writeAttempt()
   self.wantCheck, self.editedAt = true, self.now
 end

@@ -5,6 +5,7 @@ local driver = require("./driver")
 local data = require("../levels/authoring")
 local rules = require("../../game/puzzle/rules")
 local board = require("../../game/play/shovey_board")
+local effects = require("../../game/play/board_effects")
 local controls = require("../../game/play/controls")
 local atlas = require("../../game/ui/sprite_atlas")
 local theme = require("../../game/ui/shovey_theme")
@@ -93,7 +94,10 @@ local function drawBoard(view, hex, game, x, y, width, height, highlight)
     game = view.cachedGame
   end
   local layers = game == view.cachedGame and view.cachedLayers or board.layers(game, state.now, view.landscape)
-  board.draw(view.sheet, game, grid, layers, 0, true, state.now)
+  local animation = game == state.play and state.playEffects or nil
+  board.draw(view.sheet, game, grid, layers, 0, true, state.now, nil,
+    effects.playerPose(animation, game.player, state.now), effects.glides(animation, state.now))
+  effects.draw(view.sheet, grid, animation, game, state.now)
   if state.current == 178 then
     local left, top = board.cellPosition(grid, secret.CHEST_CELL)
     atlas.draw(view.sheet, "chest-closed", view.landscape, left, top, grid.cell, grid.cell)

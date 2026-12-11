@@ -9,12 +9,14 @@ import re
 import shutil
 import subprocess
 import tarfile
+from editor import build
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'build/admin-editor'
 
 
 def main():
+    build(admin=True)
     spec = importlib.util.spec_from_file_location('levels', ROOT / 'tools/levels/levels.py')
     levels = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(levels)
@@ -22,12 +24,10 @@ def main():
     payload = OUTPUT / 'package/shovey-level-editor'
     if payload.exists():
         shutil.rmtree(payload)
-    for folder in ('bin', 'build/solver', 'scripts', 'levels', 'backup/redesign', 'backup/editor-drafts'):
+    for folder in ('bin', 'build', 'scripts', 'levels', 'backup/redesign', 'backup/editor-drafts'):
         (payload / folder).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ROOT / 'build/shovey-admin-editor', payload / 'bin/shovey-level-editor')
     shutil.copyfile(ROOT / 'build/shovey-solve-classic', payload / 'build/shovey-solve-classic')
-    with (ROOT / 'build/shovey-solve-classic').open('rb') as stream:
-        (payload / 'build/solver/fingerprint').write_text(hashlib.file_digest(stream, 'sha256').hexdigest())
     for binary in (payload / 'bin/shovey-level-editor', payload / 'build/shovey-solve-classic'):
         binary.chmod(0o755)
         with binary.open('rb') as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:

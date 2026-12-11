@@ -4,6 +4,7 @@
 
 - Run the developer and standalone editors in Lua with the current Ziran engine,
   preserving drafts, route recovery, painting, play, approval and publishing.
+- Show star joins and other board effects while playtesting authored levels.
 
 ## [0.2.150] - 2026-11-14
 
