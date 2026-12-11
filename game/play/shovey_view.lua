@@ -3,6 +3,7 @@ local board = require("./shovey_board")
 local effects = require("./board_effects")
 local replay = require("../puzzle/level_replay")
 local controls = require("./controls")
+local levelChange = require("./level_change")
 local progress = require("../profile/progress")
 local coins = require("../shop/completion_coins")
 local theme = require("../ui/shovey_theme")
@@ -99,12 +100,37 @@ function play.act(view, direction)
 end
 
 function play.updateSecretWin(view)
-  if view.game.won and view.secretParent then
+  if view.game.won and view.secretParent and not view.slide then
     view.secretWonAt = view.secretWonAt or view.now
-    if view.now - view.secretWonAt >= 0.9 then
-      view.game, view.secretParent, view.secretWonAt, view.layers, view.effects = view.secretParent, nil, nil, nil, nil
+    if levelChange.continues(levelChange.elapsed(view.now, view.secretWonAt)) then
+      view.game, view.secretParent, view.secretWonAt = view.secretParent, nil, nil
+      view.layers, view.effects, view.edge = nil, nil, nil
+      view.enteredAt = view.now
     end
   end
+end
+
+function play.updateLevelChange(view)
+  play.updateSecretWin(view)
+  if view.enteredAt and levelChange.elapsed(view.now, view.enteredAt) >= levelChange.FADE_IN then
+    view.enteredAt = nil
+  end
+  if view.secretParent or not view.game.won or view.game.level >= view.campaign.count or view.slide then return end
+  view.wonAt = view.wonAt or view.now
+end
+
+function play.resultVisible(view, animating)
+  if not view.game.won then
+    view.finaleDismissed = nil
+    return false
+  end
+  return not view.finaleDismissed and not view.slide and not view.secretParent and not secret.key(view.game.level) and
+    not animating and (view.game.level == view.campaign.count or levelChange.continues(levelChange.elapsed(view.now, view.wonAt)))
+end
+
+function play.update(view)
+  pip.prepare(view)
+  if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
   if view.game.level == levels.CHEST_LEVEL and view.game.player == secret.CHEST_CELL and
     view.game.tiles[secret.CHEST_CELL] == 78 and view.game.ground[secret.CHEST_CELL] == 0 and view.rewards.chest == 0 then
     local earned = rewards.earn(view.rewards, "chest")
@@ -153,20 +179,6 @@ function play.updateSecretWin(view)
   end
   if view.pendingCollectible then
     local result = collectibles.record(view.pendingCollectible)
-end
-
-function play.resultVisible(view, animating)
-  if not view.game.won then
-    view.finaleDismissed = nil
-    return false
-  end
-  return not view.finaleDismissed and not view.slide and not view.secretParent and not secret.key(view.game.level) and not animating
-end
-
-function play.update(view)
-  pip.prepare(view)
-  if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
-  play.updateSecretWin(view)
     if result == 1 then
       view.collectible, view.collectibleAt = view.pendingCollectible, view.now
       play.sound(view, 4)
@@ -180,6 +192,7 @@ function play.update(view)
     play.act(view, gesture.direction)
     gesture.nextStep = view.now + controls.REPEAT_SECONDS
   end
+  play.updateLevelChange(view)
 end
 
 local function padDirection(view, x, y)
@@ -349,6 +362,9 @@ function play.draw(view)
     local bob = math.sin(view.now * 3) * size * 0.05
     theme.art(item.icon, x + inset, y + inset + bob, size - inset * 2, size - inset * 2)
   end
+  local shade = levelChange.shade(levelChange.elapsed(view.now, view.secretWonAt or view.wonAt),
+    levelChange.elapsed(view.now, view.enteredAt))
+  if shade > 0 then theme.box(8, 52, width - 16, height - 60, theme.background, nil, nil, shade / levelChange.FULL) end
   if game.lost and not animating then
     view.targets = {}
     theme.box(0, 0, width, height, 0x0c1819, nil, nil, 0.52)

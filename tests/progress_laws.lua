@@ -1,0 +1,6 @@
+local shared = require("../game/profile/shared_progress")
+assert(not shared.shouldPublish(false, true), "unfinished puzzles stay offline")
+assert(not shared.shouldPublish(false, false), "movement stays offline")
+assert(not shared.shouldPublish(true, false), "a repeated clear stays offline")
+assert(shared.shouldPublish(true, true), "only a new clear publishes")
+print("Progress laws: all four win/earned combinations passed")

@@ -3,6 +3,7 @@ local engine = require("./puzzle/engine")
 local levels = require("./puzzle/levels")
 local progress = require("./profile/progress")
 local controls = require("./play/controls")
+local levelChange = require("./play/level_change")
 local atlas = require("./ui/sprite_atlas")
 local locales = require("./i18n/locales")
 local theme = require("./ui/shovey_theme")
@@ -105,6 +106,7 @@ function view:back()
     self:invalidateControls()
     self.game, self.secretParent, self.edge, self.secretWonAt = self.secretParent, nil, nil, nil
     self.layers, self.slide, self.effects = nil, nil, nil
+    self.enteredAt = self.now
     return
   end
   local previous = table.remove(self.history)
@@ -117,14 +119,15 @@ function view:play(number, fromLevels)
   if not progress.ShoveyLevelUnlocked(self.campaign, self.progress, number) then
     return
   end
+  self.playedLevel = number
   if number ~= self.game.level or self.game.won then
     self:invalidateControls()
     local nextGame = {}
     assert(engine.ShoveyLoad(self.campaign, nextGame, number))
     self.game = nextGame
-  self.playedLevel = number
     self.finale, self.finaleDismissed = nil, nil
     self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
+    self.wonAt, self.enteredAt = nil, self.now
     self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
     self.tickAt = self.now + 1
     play.save(self)
@@ -136,11 +139,6 @@ function view:play(number, fromLevels)
   end
 end
 
-function view:resume()
-  if self.game.won and self.game.level == self.campaign.count then
-    if self.page == "play" and not self.finaleDismissed then
-      self.finaleDismissed = true
-    elseif self.page == "levels" then
 function view:latestLevel()
   local game = self.game
   local selected = self.playedLevel == game.level and progress.ShoveyLevelUnlocked(self.campaign, self.progress, game.level)
@@ -167,15 +165,24 @@ function view:openLatest()
   self:play(number, self.page == "levels")
 end
 
-      self:play(self.campaign.count, true)
+function view:resume()
+  if self.secretParent then return end
   if self.page == "title" or (self.page == "levels" and self.game.level ~= self.campaign.count) then
     self:openLatest()
     return
   end
+  if self.game.won and self.game.level == self.campaign.count then
+    if self.page == "play" and not self.finaleDismissed then
+      self.finaleDismissed = true
+    elseif self.page == "levels" then
+      self:play(self.campaign.count, true)
     else
       self:open("levels")
     end
   elseif self.game.won and self.game.level < self.campaign.count then
+    if self.page == "play" then
+      if self.slide or not levelChange.continues(levelChange.elapsed(self.now, self.wonAt)) then return end
+    end
     if route.choice(self.progress, self.game.level, self.campaign.count) then
       self:open("map")
       return
@@ -195,6 +202,7 @@ function view:restart()
   assert(engine.ShoveyLoad(self.campaign, nextGame, self.game.level))
   self.game = nextGame
   self.finale, self.finaleDismissed = nil, nil
+  self.wonAt, self.enteredAt = nil, nil
   if self.guide then self.guide.level = nil end
   self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
   self.tickAt = self.now + 1

@@ -165,11 +165,15 @@ function shared.pump(session, now, playing, retireLegacy)
   return before ~= shared.text(session.record) and 1 or 0
 end
 
+function shared.shouldPublish(won, newlyEarned)
+  return won and newlyEarned
+end
+
 function shared.save(session, level, won)
   if not won then return true end
   if not integer(level, 1, shared.LIMIT - 1) or not session.bound then return false end
   local marks = session.record.completed
-  if string.sub(marks, level, level) == "1" then return session.durable end
+  if not shared.shouldPublish(won, string.sub(marks, level, level) ~= "1") then return session.durable end
   local nextRecord = shared.empty(session.record.game)
   nextRecord.unlocked = session.record.unlocked
   nextRecord.updated_at = math.floor(session.now * 1000)

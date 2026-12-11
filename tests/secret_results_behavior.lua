@@ -48,12 +48,12 @@ for level = levels.SHOVEY_SECRET_UP, levels.CHEST_LEVEL do
     view.now = 10
     play.updateSecretWin(view)
     assert(view.game.level == level and view.secretWonAt == 10 and not play.resultVisible(view, false))
-    view.now = 10.5
+    view.now = 10.74
     play.updateSecretWin(view)
     assert(view.game.level == level and not play.resultVisible(view, false))
-    view.now = 11
+    view.now = 10.75
     play.updateSecretWin(view)
-    assert(not view.secretParent and not view.secretWonAt and not play.resultVisible(view, false))
+    assert(not view.secretParent and not view.secretWonAt and view.enteredAt == view.now and not play.resultVisible(view, false))
     assert(view.game == parent and engine.ShoveySave(campaign, view.game) == checkpoint, "exact parent checkpoint")
   end
 end
@@ -61,6 +61,13 @@ end
 local best = results.classicBest(view, "", 1)
 assert(best.best_moves == 51 and best.stars == 3 and best.score == 1000)
 view.game = load(1)
+view.game.won, view.now, view.enteredAt = true, 20, nil
+play.updateLevelChange(view)
+assert(view.wonAt == 20 and not play.resultVisible(view, false))
+view.now = 20.749
+assert(not play.resultVisible(view, false))
+view.now = 20.75
+assert(not play.resultVisible(view, true) and play.resultVisible(view, false))
 view.game.won, view.finaleDismissed = true, true
 assert(not play.resultVisible(view, false) and view.finaleDismissed)
 view.game.won = false
