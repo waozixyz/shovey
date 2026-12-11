@@ -5,6 +5,12 @@ local board = require("../play/shovey_board")
 local text = require("../i18n/locales").text
 local selector = {}
 
+function selector.focus(played, unlocked, count)
+  local level = played or 0
+  if level < 1 or level > count then level = unlocked end
+  return math.min(count, math.max(1, level))
+end
+
 local function lock(x, y)
   love.graphics.setLineWidth(1)
   love.graphics.line(x - 3.5, y - 2, x - 3.5, y + 4, x + 3.5, y + 4,
