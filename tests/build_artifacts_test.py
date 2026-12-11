@@ -92,6 +92,8 @@ class PlayerArtifactsTest(unittest.TestCase):
         build_script = compiler.parent / 'android/build.sh'
         build_script.parent.mkdir(parents=True)
         build_script.touch()
+        prepare_script = compiler.parent / 'modules/audio/prepare-android.sh'
+        deps = self.root / 'cross libraries'
         version = player.release()
         for edition, mode, entry, signing in (
             ('direct', 'direct', 'main.lua', 'debug'),
@@ -106,6 +108,15 @@ class PlayerArtifactsTest(unittest.TestCase):
                                           application_id='xyz.waozi.shovey.fixture')
 
                 def build(command, *, env):
+                    if command == ['sh', prepare_script]:
+                        self.assertEqual(env['ZIRAN_ANDROID_DEPS'], str(deps))
+                        self.assertEqual(env['ZIRAN_ANDROID_ABIS'], 'armeabi-v7a arm64-v8a')
+                        for abi in env['ZIRAN_ANDROID_ABIS'].split():
+                            metadata = deps / abi / 'lib/pkgconfig'
+                            metadata.mkdir(parents=True)
+                            for package in ('opusfile', 'vorbisfile', 'samplerate'):
+                                (metadata / (package + '.pc')).touch()
+                        return
                     self.assertEqual(command, ['sh', build_script, 'build', ROOT / entry])
                     self.assertEqual(env['ZIRAN_ANDROID_EDITION'], 'standard' if edition == 'direct' else edition)
                     self.assertEqual(env['ZIRAN_ANDROID_SIGNING'], signing)
@@ -125,10 +136,11 @@ class PlayerArtifactsTest(unittest.TestCase):
                     self.assertFalse(list(assets.rglob('wrap.sh')))
                     self.assertFalse(list(assets.rglob('*test-driver*')))
 
-                with patch.dict(os.environ, XDG_CACHE_HOME=str(self.root / 'cache'), SHOVEY_TEST_DRIVER='1'), \
+                with patch.dict(os.environ, XDG_CACHE_HOME=str(self.root / 'cache'), SHOVEY_TEST_DRIVER='1',
+                                ZIRAN_ANDROID_DEPS=str(deps)), \
                      patch.object(player, 'compiler', return_value=compiler), patch.object(player, 'run', side_effect=build) as runner:
                     player.android(args)
-                    runner.assert_called_once()
+                    self.assertEqual(runner.call_count, 2 if mode == 'direct' else 1)
 
 
 def providers(ziran):

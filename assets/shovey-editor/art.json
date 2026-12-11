@@ -1,6 +1,6 @@
 {
-  "generator": "tools/pixel/editor_card.zi (make editor-card)",
-  "method": "Composed with Kryon from Shovey Classic's sprites, drawn on a private display and captured as PNG.",
+  "generator": "tools/pixel/editor_card.lua (make editor-card)",
+  "method": "Original preview composed with Kryon from Shovey Classic's sprites, drawn on a private display and captured as PNG.",
   "files": [
     {
       "path": "preview.png",

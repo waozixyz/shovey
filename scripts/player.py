@@ -382,6 +382,15 @@ def android(args):
                    ZIRAN_ANDROID_TARGET_SDK="36",
                    ZIRAN_ANDROID_SIGNING="unsigned" if args.release or args.gplay or args.bundle else "debug")
         env["ZIRAN_ANDROID_BUNDLE" if args.bundle else "ZIRAN_ANDROID_APK"] = str(output)
+        # Android links the cross-compiled audio libraries from the SDK's
+        # dependency root. A newly downloaded SDK has no libraries there yet.
+        deps = tool.parent / (env.get("ZIRAN_ANDROID_DEPS") or "build/android-deps")
+        missing = [abi for abi in env["ZIRAN_ANDROID_ABIS"].split()
+                   if not all((deps / abi / "lib/pkgconfig" / (name + ".pc")).is_file()
+                              for name in ("opusfile", "vorbisfile", "samplerate"))]
+        if missing:
+            run(["sh", tool.parent / "modules/audio/prepare-android.sh"],
+                env=dict(env, ZIRAN_ANDROID_ABIS=" ".join(missing)))
         run(["sh", android_script, "build", source], env=env)
 
 
