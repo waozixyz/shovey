@@ -624,3 +624,11 @@ Shovey Island
 [editor_island_unlock]
 Открыть
 ---
+
+---
+[editor_import]
+Импорт
+---
+[editor_paste_collection]
+Вставить коллекцию
+---

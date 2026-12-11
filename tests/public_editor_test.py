@@ -1,85 +1,38 @@
-"""Build and exercise the real public editor on a private display, offline."""
-import importlib.util
-import json
+"""Build and exercise the current public editor on a private display, offline."""
 import os
+import json
 from pathlib import Path
-import shlex
-import shutil
 import subprocess
 import sys
-import time
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-LOCK = [] if (ROOT / 'ziran.local.toml').exists() else ['--locked']
-WORK = ROOT / 'work/public-editor-create-only'
-subprocess.run(['git', 'check-ignore', '-q', str(WORK)], cwd=ROOT, check=True)
-WORK.mkdir(parents=True, exist_ok=True)
-for name in ('tmp', 'native'):
-    (WORK / name).mkdir(exist_ok=True)
-os.environ['TMPDIR'] = str(WORK / 'tmp')
-os.environ['ZIRAN_NATIVE_DIR'] = str(WORK / 'native')
-
-def package(name):
-    return Path(subprocess.check_output([ROOT / 'scripts/ziran.sh', 'pkg', 'path', name, *LOCK], cwd=ROOT, text=True).strip())
-
-def build():
-    toolchain = package('ziran')
-    modules = ['--module-path', str(WORK / 'generated'), '--module-path', str(ROOT / 'src/editor'),
-               '--module-path', str(ROOT / 'tests')]
-    sys.path.insert(0, str(ROOT / 'scripts'))
-    spec = importlib.util.spec_from_file_location('bundler', ROOT / 'scripts/build-bundles.py')
-    bundler = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bundler)
-    generated = WORK / 'generated'
-    generated.mkdir(exist_ok=True)
-    descriptor = json.loads((ROOT / 'src/editor/catalog.json').read_text())
-    _, translations = bundler.translations(descriptor)
-    (generated / 'translations.zi').write_text(translations)
-    assets = WORK / 'package-assets'
-    assets.mkdir(exist_ok=True)
-    (generated / 'levels.zi').unlink(missing_ok=True)
-    subprocess.run([sys.executable, ROOT / 'scripts/prepare_editor_assets.py', assets, WORK / 'package-generated'], check=True)
-    assert not list(assets.rglob('*.png')), 'Public editor preparation generated campaign previews'
-    shared = json.loads((ROOT / 'src/editor/shared_assets.json').read_text())
-    assert not shared.get('release_copies'), 'Public editor includes a campaign preview inventory'
-    assert all('/levels' not in copy['from'] for copy in shared['copies'])
-    binds = []
-    for name, fake in [('ReadAppUiHost', 'Frame'), ('AppLocaleHost', 'Locale'), ('AppRecordHost', 'Record'),
-                       ('SaveAppRecordHost', 'Save'), ('AppKeyHost', 'Key'), ('AppFieldInputHost', 'Input'),
-                       ('AppSoundHost', 'Sound'), ('SmoothFramesHost', 'Smooth'),
-                       ('AppSupportsHost', 'Supports'), ('AppServiceHost', 'Service')]:
-        binds += ['--bind', f'editor_view:{name}=public_editor_ui_host:Fake{fake}']
-    output = WORK / 'c'
-    shutil.rmtree(output, ignore_errors=True)
-    subprocess.run([toolchain / 'build/bin/ziran', 'build', '--project', *LOCK, '--define', 'KRYON_TEST_DRIVER', '--target=c', '--no-main', '--root', ROOT / 'src',
-                    *modules, *binds, '--entry', 'public_editor_ui_host:RunPublicEditor',
-                    '-o', output, ROOT / 'tests/public_editor_ui_host.zi'], cwd=ROOT, check=True)
-    (output / 'main.c').write_text('#include \"public_editor_ui_host.h\"\nint main(void) { return RunPublicEditor(); }\n')
-    command = [os.environ.get('CC', 'cc'), '-std=c11', '-O1', '-ffunction-sections', '-fdata-sections',
-               '-I' + str(toolchain / 'include')]
-    for folder in sorted({p.parent for p in output.rglob('*.h')}):
-        command += ['-iquote', str(folder)]
-    command += [str(p) for p in output.rglob('*.c')] + [str(ROOT / 'build/ziran/libziran.a'), '-Wl,--gc-sections']
-    command += shlex.split(subprocess.check_output(['pkg-config', '--libs', 'sdl2', 'cairo', 'freetype2', 'fontconfig', 'pangocairo'], text=True))
-    command += ['-lm', '-lpthread', '-o', str(WORK / 'public-editor-ui-test')]
-    subprocess.run(command, cwd=ROOT, check=True)
+BINARY = ROOT / 'build/public-editor-ui-test'
 
 if __name__ == '__main__':
     if '--ui' in sys.argv:
         from public_editor_ui_test import run
         run()
     else:
-        try:
-            build()
-        except subprocess.CalledProcessError as error:
-            raise SystemExit(error.returncode)
+        shared = json.loads((ROOT / 'src/editor/shared_assets.json').read_text())
+        assert not shared.get('release_copies'), 'Public editor includes campaign previews'
+        assert all('/levels' not in copy['from'] for copy in shared['copies'])
+        with tempfile.TemporaryDirectory(prefix='shovey-editor-assets-') as work:
+            assets = Path(work) / 'assets'
+            subprocess.run([sys.executable, str(ROOT / 'scripts/prepare_editor_assets.py'),
+                            str(assets), str(Path(work) / 'generated')], cwd=ROOT, check=True)
+            assert not list(assets.rglob('*.png')), 'Public editor preparation generated campaign previews'
+        entry = 'tests/public_editor_ui_host.lua'
+        image = BINARY.with_suffix('.zx')
+        subprocess.run([str(ROOT / 'scripts/ziran.sh'), 'build', entry, '-o', str(image)], cwd=ROOT, check=True)
+        subprocess.run([str(ROOT / 'scripts/ziran.sh'), 'build', str(image), '--sdk-from', entry,
+                        '--target', 'native', '-o', str(BINARY)], cwd=ROOT, check=True)
         environment = {k: v for k, v in os.environ.items() if k not in
                        ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER', 'GDK_DISPLAY')}
-        environment |= {'HARMONY_DESKTOP_RECOVERY': '0', 'YUE_DESKTOP_RECOVERY': '0', 'SDL_AUDIODRIVER': 'dummy'}
-        subprocess.run(['xvfb-run', '-a', '-n', '400', '-s', '-screen 0 1600x1200x24',
-                        sys.executable, __file__, '--ui'], cwd=ROOT, env=environment, check=True)
-        # The public editor suite also exercises its existing Unicode fields
-        # and real collection client with synthetic services on both targets.
+        environment |= {'HARMONY_DESKTOP_RECOVERY': '0', 'SDL_AUDIODRIVER': 'dummy'}
+        with tempfile.TemporaryDirectory(prefix='shovey-public-editor-') as work:
+            environment['SHOVEY_PUBLIC_EDITOR_TEST_ROOT'] = work
+            subprocess.run(['xvfb-run', '-a', '-n', '480', '-s', '-screen 0 1600x1200x24',
+                            sys.executable, __file__, '--ui'], cwd=ROOT, env=environment, check=True)
         for script in ('editor_field_test.sh', 'editor_sharing_test.sh'):
-            subprocess.run(['sh', str(ROOT / 'tests' / script), str(package('ziran'))],
-                           cwd=ROOT, env=environment, check=True)
+            subprocess.run(['sh', str(ROOT / 'tests' / script)], cwd=ROOT, env=environment, check=True)

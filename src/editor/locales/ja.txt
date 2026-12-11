@@ -624,3 +624,11 @@ Shovey Island
 [editor_island_unlock]
 アンロック
 ---
+
+---
+[editor_import]
+インポート
+---
+[editor_paste_collection]
+コレクションを貼り付け
+---

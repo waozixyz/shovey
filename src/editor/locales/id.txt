@@ -624,3 +624,11 @@ Shovey Island
 [editor_island_unlock]
 Buka
 ---
+
+---
+[editor_import]
+Impor
+---
+[editor_paste_collection]
+Tempel koleksi
+---

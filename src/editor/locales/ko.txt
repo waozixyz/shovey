@@ -624,3 +624,11 @@ Shovey Island
 [editor_island_unlock]
 잠금 해제
 ---
+
+---
+[editor_import]
+가져오기
+---
+[editor_paste_collection]
+컬렉션 붙여넣기
+---

@@ -61,6 +61,13 @@ function locales.load()
   use(1)
 end
 
+function locales.select(code)
+  for index, language in ipairs(codes) do
+    if language == code then use(index); return true end
+  end
+  return false
+end
+
 function locales.code()
   return codes[current]
 end

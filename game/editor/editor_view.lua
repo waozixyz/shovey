@@ -1,9 +1,11 @@
 local edit = require("./edit")
-local drafts = require("./drafts")
+local drafts = require("./account_drafts")
+local field = require("./field")
+local fieldView = require("./field_view")
+local selection = require("./text_selection")
+local public = require("./public_pages")
 local palette = require("./palette")
 local rules = require("../puzzle/rules")
-local levels = require("../puzzle/levels")
-local progress = require("../profile/progress")
 local board = require("../play/shovey_board")
 local effects = require("../play/board_effects")
 local controls = require("../play/controls")
@@ -31,11 +33,11 @@ local function note(view, key)
   view.editor.notice, view.editor.noticeUntil = text(key), view.now + 3
 end
 
-local function button(view, x, y, width, height, label, action, selected)
+local function button(view, x, y, width, height, label, action, selected, id)
   theme.box(x, y, width, height, selected and theme.selected or theme.base, theme.border, 9)
   theme.text(label, x + 6, y, width - 12, height, 16, "center",
     selected and theme.selectedText or (action and theme.textColor or 0x8e8269), true)
-  if action then theme.hit(view, x, y, width, height, action, 9, label) end
+  if action then theme.hit(view, x, y, width, height, action, 9, id or label) end
 end
 
 function editor.open(view)
@@ -67,15 +69,36 @@ function editor.home(view)
   local width, height = view.width, view.height
   theme.header(view, 56, text("editor_new_level"), function() view:back() end)
   local areaWidth, areaHeight = width - 32, height - 136
-  local cardWidth = math.min(640, areaWidth, areaHeight * 1.6)
-  local cardHeight = math.min(areaHeight, cardWidth * 1.5)
-  local x, y = (width - cardWidth) / 2, 64 + (areaHeight - cardHeight) / 2
-  theme.clip(view, x, y, cardWidth, cardHeight)
-  theme.art(coverArt .. (cardHeight > cardWidth and "portrait.jpg" or "landscape.jpg"), x, y, cardWidth, cardHeight, true)
-  local logo = math.min(320, cardWidth * 0.56)
-  theme.art(coverArt .. "logo.png", (width - logo) / 2, y + cardHeight * 0.06, logo, math.min(cardHeight * 0.36, logo * 0.64))
-  if view.editor.catalog then theme.hit(view, x, y, cardWidth, cardHeight, function() create(view) end) end
-  theme.unclip(view)
+  local island = view.islandApp and view.islandApp.available() and view.islandApp
+  local columns, rows = island and width >= 720 and 2 or 1, island and width < 720 and 2 or 1
+  local cardWidth = math.min(640, (areaWidth - (columns - 1) * 12) / columns)
+  local cardHeight = math.min((areaHeight - (rows - 1) * 12) / rows, cardWidth * 1.5)
+  local left = (width - cardWidth * columns - (columns - 1) * 12) / 2
+  local top = 64 + (areaHeight - cardHeight * rows - (rows - 1) * 12) / 2
+  for index = 1, island and 2 or 1 do
+    local x = left + (index - 1) % columns * (cardWidth + 12)
+    local y = top + math.floor((index - 1) / columns) * (cardHeight + 12)
+    local art = index == 1 and coverArt or "assets/player/shovey-island-"
+    local action
+    if index == 1 then
+      if drafts.ready() and view.editor.catalog then action = function() create(view) end end
+    else
+      action = function() island.activateEditor(view) end
+    end
+    theme.clip(view, x, y, cardWidth, cardHeight)
+    theme.art(art .. (cardHeight > cardWidth and "portrait.jpg" or "landscape.jpg"), x, y, cardWidth, cardHeight, true)
+    local logo = math.min(320, cardWidth * 0.56)
+    theme.art(art .. "logo.png", x + (cardWidth - logo) / 2, y + cardHeight * 0.06, logo, math.min(cardHeight * 0.36, logo * 0.64))
+    if action then theme.hit(view, x, y, cardWidth, cardHeight, action) end
+    button(view, x + 12, y + cardHeight - 56, cardWidth - 24, 44,
+      index == 1 and text("editor_classic") or island.label(), action)
+    if index == 2 then
+      local offer, notice = island.offer(), island.notice(view.now)
+      if offer then theme.text(offer, x + 12, y + cardHeight - 92, cardWidth - 24, 28, 15, "center", 0xffffff) end
+      if notice ~= "" then theme.text(notice, x + 12, y + 48, cardWidth - 24, 64, 15, "center", 0xffffff) end
+    end
+    theme.unclip(view)
+  end
   button(view, 16, height - 60, width - 32, 48, text("editor_levels"), function() view:open("editor_levels") end)
   if view.editor.notice and view.now < view.editor.noticeUntil then
     theme.text(view.editor.notice, 16, height - 110, width - 32, 40, 16)
@@ -86,20 +109,25 @@ function editor.list(view)
   local width, height = view.width, view.height
   local state = view.editor
   theme.header(view, 56, text("editor_your_levels"), function() view:back() end)
-  if not state.catalog then
-    theme.text(text("editor_unreadable"), 16, 80, width - 32, 40, 16)
+  if not state.catalog or not drafts.ready() then
+    theme.text(text(drafts.error() or "editor_share_waiting"), 16, 80, width - 32, 40, 16)
     return
   end
   local columns = math.max(2, math.floor((width - 32) / 160))
   local cell = (width - 32 - (columns - 1) * 8) / columns
-  local foot = height - 60
+  local foot = height - 112
   local area = foot - 64
   local count = #state.catalog.levels
-  local story = progress.ShoveyHighestUnlocked(view.campaign, view.progress)
-  view.scrollMax = math.max(0, 100 + math.ceil(count / columns) * 72 + 36 + math.ceil(story / columns) * 72 - area)
+  local island = view.islandApp and view.islandApp.available() and view.islandApp
+  local islandHeight = island and 64 or 0
+  view.scrollMax = math.max(0, 100 + islandHeight + math.ceil(count / columns) * 72 - area)
   local y = 56 - view.scroll
   theme.scrollClip(view, 16, 56, width - 32, area)
-  button(view, 16, y, width - 32, 56, text("editor_new_level"), function() create(view) end, true)
+  button(view, 16, y, width - 32, 56, text("editor_new_level"), function() view:open("editor") end, true)
+  if island then
+    button(view, 16, y + 64, width - 32, 56, text("editor_island") .. " · " .. island.label(), function() island.activateEditor(view, true) end)
+    y = y + islandHeight
+  end
   theme.text(text("editor_classic"), 16, y + 64, width - 32, 36, 18, "left")
   y = y + 100
   for index, draft in ipairs(state.catalog.levels) do
@@ -116,26 +144,17 @@ function editor.list(view)
       end)
     end
   end
-  y = y + math.ceil(count / columns) * 72
-  theme.text(text("editor_story_levels"), 16, y, width - 32, 36, 18, "left")
-  y = y + 36
-  for level = 1, story do
-    local left = 16 + (level - 1) % columns * (cell + 8)
-    local top = y + math.floor((level - 1) / columns) * 72
-    if top + 64 >= 56 and top < foot then
-      local unlocked = progress.ShoveyLevelUnlocked(view.campaign, view.progress, level)
-      button(view, left, top, cell, 64, say("editor_story_level", level), unlocked and function()
-        local source = edit.read(levels.ShoveyLevelData(view.campaign, level))
-        if source then openBoard(view, source, nil, level) else note(view, "editor_unreadable") end
-      end or nil)
-    end
-  end
   theme.unclip(view)
   button(view, 16, foot, width - 32, 48, text("editor_export"), function()
     state.export, state.exportCount = drafts.export(state.catalog, name)
+    state.exportSelection = field.new(state.export, #state.export)
     state.notice = nil
     view:open("editor_export")
   end)
+  local third = (width - 44) / 3
+  button(view, 16, foot + 54, third, 44, text("editor_publish"), function() public.open(view, "collections") end)
+  button(view, 22 + third, foot + 54, third, 44, text("editor_explore"), function() public.open(view, "explore") end)
+  button(view, 28 + third * 2, foot + 54, third, 44, text("editor_import"), function() public.open(view, "import") end)
   if state.notice and view.now < state.noticeUntil then
     theme.text(state.notice, 16, foot - 44, width - 32, 36, 16)
   end
@@ -260,12 +279,18 @@ local function brushLabel(kind)
   return text("editor_object")
 end
 
-local function endName(view)
+local function endName(view, commit)
   local state = view.editor
   if state.nameFocus then
     state.nameFocus = false
     love.keyboard.setTextInput(false)
-    if not drafts.saveIndex(state.catalog) then note(view, "shovey_save_failed") end
+    if commit and state.nameField then
+      local value = require("./sharing").trim(state.nameField.text)
+      if state.draft.name ~= value then
+        state.draft.name = value
+        if not drafts.saveIndex(state.catalog) then note(view, "shovey_save_failed") end
+      end
+    end
   end
 end
 
@@ -317,11 +342,11 @@ function editor.draw(view)
   theme.text(state.picking and text("editor_pick_hint") or brushLabel(state.brush), 148, y, width - 156, 40, 14, "left")
   y = y + 48
   if state.draft then
-    local field = state.draft.name ~= "" and state.draft.name or text("editor_name_hint")
-    button(view, 8, y, areaWidth - 104, 40, field, function()
+    if not state.nameFocus then state.nameField = field.new(state.draft.name, 64) end
+    fieldView.draw(view, state.nameField, 8, y, areaWidth - 104, 40, text("editor_name_hint"), state.nameFocus, function()
       state.nameFocus = true
       love.keyboard.setTextInput(true)
-    end, state.nameFocus)
+    end)
     button(view, width - 104, y, 96, 40, text(state.deleteArmed and "editor_delete_confirm" or "editor_delete"), function()
       endName(view)
       if state.deleteArmed then
@@ -347,7 +372,7 @@ function editor.draw(view)
       local top = y + math.floor(count / columns) * 52 - view.scroll
       if top + 48 > y and top < y + paletteHeight then
         button(view, x, top, 48, 48, "", function() state.brush, state.picking = kind, false end,
-          kind == state.brush and not state.picking)
+          kind == state.brush and not state.picking, brushLabel(kind))
         pieceArt(view, kind, x + 6, top + 6, 36)
       end
       count = count + 1
@@ -480,16 +505,21 @@ function editor.exportDraw(view)
   theme.box(16, 100, width - 32, height - 108, theme.base, theme.border, 10)
   theme.scrollClip(view, 24, 108, width - 48, height - 124)
   local font = theme.font(14)
-  local _, wrapped = font:getWrap(state.export, width - 48)
-  view.scrollMax = math.max(0, #wrapped * font:getHeight() - (height - 124))
-  theme.color(theme.textColor or 0x283b2c)
+  local value = state.exportSelection
+  selection.layout(value, font, width - 48)
+  view.scrollMax = math.max(0, #value.lines * value.lineHeight - (height - 124))
   love.graphics.setFont(font)
-  love.graphics.printf(state.export, 24, 108 - view.scroll, width - 48, "left")
+  selection.draw(value, 24, 108, height - 124, view.scroll, theme)
   theme.unclip(view)
 end
 
 function editor.press(view, x, y)
   local state = view.editor
+  if view.page == "editor_export" and state.exportSelection and x >= 24 and x < view.width - 24 and y >= 108 and y < view.height - 16 then
+    state.selectingExport = true
+    selection.point(state.exportSelection, x - 24, y - 108 + view.scroll, love.keyboard.isDown("lshift", "rshift"))
+    return
+  end
   if not state.grid or board.cellAt(state.grid, x, y) < 0 then return end
   if view.page == "editor_edit" then
     endName(view)
@@ -502,7 +532,11 @@ end
 
 function editor.move(view, x, y)
   local state = view.editor
-  if view.page == "editor_edit" and state.stroke then
+  if view.page == "editor_export" and state.selectingExport then
+    selection.point(state.exportSelection, x - 24, y - 108 + view.scroll, true)
+    view.scroll = math.max(0, math.min(view.scrollMax, selection.scroll(state.exportSelection, view.scroll, view.height - 124)))
+    return true
+  elseif view.page == "editor_edit" and state.stroke then
     paint(view, board.cellAt(state.grid, x, y))
     return true
   elseif view.page == "editor_test" and state.gesture then
@@ -516,12 +550,13 @@ end
 function editor.cancelPointer(view)
   local state = view.editor
   if state.stroke and state.stroke.changed then changed(view) end
-  state.stroke, state.gesture = nil, nil
+  state.stroke, state.gesture, state.selectingExport = nil, nil, nil
 end
 
 function editor.release(view, x, y)
   local state = view.editor
-  if view.page == "editor_edit" and state.stroke then
+  if view.page == "editor_export" then state.selectingExport = nil
+  elseif view.page == "editor_edit" and state.stroke then
     editor.cancelPointer(view)
   elseif view.page == "editor_test" and state.gesture then
     if not state.gesture.swiped then
@@ -534,19 +569,20 @@ end
 
 function editor.key(view, key)
   local state = view.editor
+  if public.key(view, key) then return true end
   if state.nameFocus then
-    if key == "return" or key == "escape" then
-      endName(view)
-    elseif key == "backspace" then
-      state.draft.name = drafts.name(state.draft.name, #state.draft.name - 1)
-    end
+    if (key == "return" or key == "kpenter") and (state.composition or state.committedAt == view.now) then return true end
+    local result = fieldView.key(state.nameField, key)
+    if result == "commit" or result == "blur" then endName(view, result == "commit") end
     return true
   elseif view.page == "editor_edit" and (key == "z" or key == "backspace") then
     undo(view)
     return true
-  elseif view.page == "editor_export" and state.exportCount > 0 and key == "c" and love.keyboard.isDown("lctrl", "rctrl") then
-    copyExport(view)
-    return true
+  elseif view.page == "editor_export" and state.exportCount > 0 then
+    if selection.key(state.exportSelection, key, love.keyboard.isDown("lshift", "rshift"), love.keyboard.isDown("lctrl", "rctrl", "lgui", "rgui"), love.system.setClipboardText) then
+      view.scroll = math.max(0, math.min(view.scrollMax, selection.scroll(state.exportSelection, view.scroll, view.height - 124)))
+      return true
+    end
   elseif view.page == "editor_test" then
     local direction = controls.GameKeyDirection(key, view.landscape)
     if direction >= 0 or key == "space" then
@@ -565,7 +601,47 @@ end
 
 function editor.textinput(view, value)
   local state = view.editor
-  if state and state.nameFocus then state.draft.name = drafts.name(state.draft.name .. value) end
+  if public.textinput(view, value) then return end
+  if state and state.nameFocus then
+    if state.composition then state.committedAt = view.now end
+    state.composition = nil
+    field.insert(state.nameField, value)
+  end
 end
 
+function editor.textedited(view, value)
+  if public.textedited(view, value) then return end
+  if view.editor and view.editor.nameFocus then view.editor.composition = value ~= "" and value or nil end
+end
+function editor.accountUpdate(view)
+  local changed, switched = drafts.pump(view.now)
+  if not view.editor then return end
+  if switched and string.sub(view.page, 1, 7) == "editor_" then
+    view.editor = { catalog = drafts.catalog(), brush = 0, tiles = true }
+    love.keyboard.setTextInput(false)
+    view:open("editor_levels")
+  elseif changed then
+    local state, current = view.editor, drafts.catalog()
+    state.catalog = current
+    if state.draft then
+      local replacement
+      for _, draft in ipairs(current.levels) do if draft.record == state.draft.record then replacement = draft; break end end
+      if not replacement then
+        state.draft, state.board, state.test = nil, nil, nil
+        endName(view)
+        if string.sub(view.page, 1, 7) == "editor_" then view:open("editor_levels") end
+      else
+        state.draft = replacement
+        if not state.stroke and not state.nameFocus and view.page == "editor_edit" then
+          local source, route = drafts.loadLevel(replacement)
+          if source and edit.hex(source) ~= edit.hex(state.board) then
+            state.board, state.route, state.undo, state.preview, state.layers = source, route, {}, nil, nil
+          end
+        end
+      end
+    end
+  end
+  public.pump(view)
+end
+editor.collectionsDraw, editor.exploreDraw, editor.importDraw = public.collections, public.explore, public.import
 return editor

@@ -624,3 +624,11 @@ Shovey Island
 [editor_island_unlock]
 Sblocca
 ---
+
+---
+[editor_import]
+Importa
+---
+[editor_paste_collection]
+Incolla raccolta
+---

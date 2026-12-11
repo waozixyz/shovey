@@ -624,3 +624,11 @@ Shovey Island
 [editor_island_unlock]
 解锁
 ---
+
+---
+[editor_import]
+导入
+---
+[editor_paste_collection]
+粘贴合集
+---

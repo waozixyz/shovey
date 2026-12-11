@@ -11,6 +11,7 @@ local function request(method, value)
   return '{"status":"unavailable"}'
 end
 
+function account.levelRecords(value) return request("levelRecords", value) end
 function account.records(value) return request("records", value) end
 function account.dew(value) return request("dew", value) end
 function account.shop(value) return request("gameShop", value) end
@@ -28,6 +29,14 @@ function account.pump(playing)
   local changed = currentOwner ~= owner
   currentOwner = owner
   return changed
+end
+
+function account.editorOwner()
+  local ok, value = pcall(json.decode, account.levelRecords('{"operation":"status"}'))
+  if not ok or type(value) ~= "table" or value.status ~= "done" then return nil end
+  local owner = value.account == "local" and "" or value.account
+  if type(owner) ~= "string" or (owner ~= "" and (#owner ~= 64 or string.find(owner, "[^0-9a-f]"))) then return nil end
+  return owner
 end
 
 function account.owner() return currentOwner end

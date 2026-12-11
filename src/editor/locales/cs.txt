@@ -624,3 +624,11 @@ Shovey Island
 [editor_island_unlock]
 Odemknout
 ---
+
+---
+[editor_import]
+Importovat
+---
+[editor_paste_collection]
+Vložit kolekci
+---
