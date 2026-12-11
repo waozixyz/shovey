@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run F-Droid's real build of this commit with the submitted recipe.
+"""Run F-Droid's real build of this commit with the current recipe.
 
 Actions checks this commit out at WORKSPACE/build/xyz.waozi.shovey inside
 F-Droid's builder image. F-Droid resets and cleans that checkout, so this
@@ -13,6 +13,37 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'xyz.waozi.shovey'
+NODE_VERSION = '22.23.5'
+NODE_SHA256 = 'cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8'
+
+
+def current_recipe(commit, version, version_code):
+    from fdroidserver import metadata
+
+    # Keep published entries tied to their original build dependencies.
+    app = metadata.parse_metadata(ROOT / 'packaging/fdroid/metadata' / (APP_ID + '.yml'))
+    build = app['Builds'][-1]
+    node_home = f'/opt/shovey-node-v{NODE_VERSION}'
+    node_url = f'https://nodejs.org/dist/v{NODE_VERSION}/node-v{NODE_VERSION}-linux-x64.tar.xz'
+    build.update(versionName=version, versionCode=version_code, commit=commit)
+    build['sudo'] += [
+        'apt-get install -y --no-install-recommends ca-certificates curl openjdk-21-jdk-headless xz-utils',
+        'node_archive=$(mktemp)',
+        'trap \'rm -f "$node_archive"\' EXIT',
+        f'curl --fail --show-error --silent --location --retry 3 {node_url} -o "$node_archive"',
+        f'printf \'%s  %s\\n\' {NODE_SHA256} "$node_archive" | sha256sum --check -',
+        f'install -d -m 0755 {node_home}',
+        f'tar --no-same-owner -xJf "$node_archive" -C {node_home} --strip-components=1',
+    ]
+    build['build'] = [
+        'export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"',
+        f'export PATH="{node_home}/bin:$JAVA_HOME/bin:$PATH"',
+        *build['build'],
+    ]
+    app.update(Builds=[build], CurrentVersion=version, CurrentVersionCode=version_code)
+    for field in ('Binaries', 'AllowedAPKSigningKeys'):
+        app.pop(field, None)
+    return app
 
 
 def main():
@@ -32,16 +63,10 @@ def main():
     release = json.loads((ROOT / 'version.json').read_text())
     if release['version'] != version:
         raise SystemExit(f'version.json names Shovey {release["version"]}, not {version}: run scripts/update_version.sh')
-    release['sequence'] = release['version_code']
     from fdroidserver import metadata
-    # Build exactly the recipe submitted to fdroiddata, at this commit. The
-    # signed release is compared separately, as it may not be published yet.
-    app = metadata.parse_metadata(ROOT / 'packaging/fdroid/metadata' / (APP_ID + '.yml'))
-    build = app['Builds'][-1]
-    build.update(versionName=version, versionCode=release['sequence'], commit=commit)
-    app.update(Builds=[build], CurrentVersion=version, CurrentVersionCode=release['sequence'])
-    for field in ('Binaries', 'AllowedAPKSigningKeys'):
-        app.pop(field, None)
+    version_code = release['version_code']
+    app = current_recipe(commit, version, version_code)
+    build = app['Builds'][0]
     # F-Droid's builder runs the recipe's sudo commands as root; so does this job.
     run('bash', '-e', '-u', '-o', 'pipefail', '-x', '-c', '; '.join(build['sudo']),
         env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
@@ -50,8 +75,8 @@ def main():
     (workspace / 'build' / ('.fdroidvcs-' + APP_ID)).write_text('git https://github.com/waozixyz/shovey.git\n')
     (workspace / 'config.yml').write_text('sdk_path: /opt/android-sdk\n')
     run('fdroid', 'build', '--verbose', '--test', '--no-refresh', '--no-tarball', '--scan-binary',
-        f'{APP_ID}:{release["sequence"]}', cwd=workspace)
-    apk = workspace / 'tmp' / f'{APP_ID}_{release["sequence"]}.apk'
+        f'{APP_ID}:{version_code}', cwd=workspace)
+    apk = workspace / 'tmp' / f'{APP_ID}_{version_code}.apk'
     if not apk.is_file():
         raise SystemExit('F-Droid did not produce the expected unsigned APK')
     print('F-Droid built', apk, 'from', commit, flush=True)
