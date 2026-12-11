@@ -72,7 +72,8 @@ function view:open(page)
   if page == "map" then
     map.open(self)
   elseif page == "levels" then
-    self.focusLevel = math.max(self.game.level, progress.ShoveyHighestUnlocked(self.campaign, self.progress))
+    self.focusLevel = selector.focus(self.playedLevel,
+      progress.ShoveyHighestUnlocked(self.campaign, self.progress), self.campaign.count)
   elseif page == "collectibles" then
     collectibles.read()
   elseif page == "shop" or page == "rewards" then
@@ -121,6 +122,7 @@ function view:play(number, fromLevels)
     local nextGame = {}
     assert(engine.ShoveyLoad(self.campaign, nextGame, number))
     self.game = nextGame
+  self.playedLevel = number
     self.finale, self.finaleDismissed = nil, nil
     self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
     self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
@@ -139,7 +141,37 @@ function view:resume()
     if self.page == "play" and not self.finaleDismissed then
       self.finaleDismissed = true
     elseif self.page == "levels" then
+function view:latestLevel()
+  local game = self.game
+  local selected = self.playedLevel == game.level and progress.ShoveyLevelUnlocked(self.campaign, self.progress, game.level)
+  if not game.won and (selected or (game.moves > 0 and not game.lost)) then
+    return game.level
+  end
+  return progress.ShoveyHighestUnlocked(self.campaign, self.progress)
+end
+
+function view:openLatest()
+  if self.game.won and self.game.level == self.campaign.count and not self.finaleDismissed then
+    self:open("play")
+    return
+  end
+  progress.ShoveyRecordWin(self.campaign, self.progress, self.game)
+  if self.game.won and route.choice(self.progress, self.game.level, self.campaign.count) then
+    self:open("map")
+    return
+  end
+  local number = self:latestLevel()
+  if self.game.level == number and self.game.lost and self.playedLevel ~= number then
+    self:restart()
+  end
+  self:play(number, self.page == "levels")
+end
+
       self:play(self.campaign.count, true)
+  if self.page == "title" or (self.page == "levels" and self.game.level ~= self.campaign.count) then
+    self:openLatest()
+    return
+  end
     else
       self:open("levels")
     end
@@ -203,7 +235,7 @@ function view.load()
   end
   view.saveFailed = not migration.run()
   locales.load()
-  view.progress, view.game = progress.load(view.campaign, love.filesystem.read)
+  view.progress, view.game, view.playedLevel = progress.load(view.campaign, love.filesystem.read)
   view.sheet = atlas.load()
   shop.refresh(view)
   collectibles.read()

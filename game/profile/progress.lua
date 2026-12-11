@@ -121,7 +121,7 @@ function progress.load(campaign, read)
   if data and data ~= "" then
     local state, game = progress.ShoveyCampaignRestore(campaign, data)
     if state then
-      return state, game
+      return state, game, game.level
     end
   end
   local game = {}
@@ -130,9 +130,9 @@ function progress.load(campaign, read)
   if position and engine.ShoveyRestore(campaign, game, position) then
     state.unlocked = game.level
     progress.ShoveyRecordWin(campaign, state, game)
-  else
-    assert(engine.ShoveyLoad(campaign, game, 1))
+    return state, game, game.level
   end
+  assert(engine.ShoveyLoad(campaign, game, 1))
   return state, game
 end
 

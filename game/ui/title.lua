@@ -23,11 +23,7 @@ end
 
 function title.activate(view)
   if view.cover == 1 then
-    if view.finaleDismissed then
-      view:play(view.game.level)
-    else
-      view:open("play")
-    end
+    view:openLatest()
   elseif coverList(view)[view.cover] == "shovey-island" then
     view:open("island")
   else
@@ -81,7 +77,7 @@ function title.draw(view)
   local rowWidth = math.min(width - 48, 348)
   local actionWidth = classic and rowWidth - 72 or math.min(width - 64, 280)
   local x = classic and (width - rowWidth) / 2 + 72 or (width - actionWidth) / 2
-  local action = classic and text("shovey_level") .. " " .. view.game.level or
+  local action = classic and text("shovey_level") .. " " .. view:latestLevel() or
     (coverList(view)[view.cover] == "shovey-island" and text("shovey_play") or text("shovey_open"))
   theme.action(view, x, y, actionWidth, 64, action, function() title.activate(view) end, true)
   if classic then
