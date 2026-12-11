@@ -112,9 +112,9 @@ class PagesPackaging(unittest.TestCase):
     def test_actual_workflow_changed_path_gate(self):
         code = self.workflow_python('- id: scope')
         for paths, expected in (('scripts/prepare-pages.py\nsite/index.html', 'game=false'),
-                                ('src/player.zi', 'game=true'), ('', 'game=true'),
+                                ('game/player.lua', 'game=true'), ('', 'game=true'),
                                 ('packaging/fdroid/metadata/xyz.waozi.shovey.yml\nart/modern/preview.png', 'game=false'),
-                                ('tools/art/master.png\nsrc/player.zi', 'game=true')):
+                                ('tools/art/master.png\ngame/player.lua', 'game=true')):
             output = io.StringIO()
             with mock.patch.dict(os.environ, BEFORE='before'), \
                  mock.patch('subprocess.check_output', side_effect=[paths, 'Shovey-Site-Only: true']), contextlib.redirect_stdout(output):
@@ -132,11 +132,11 @@ class PagesPackaging(unittest.TestCase):
             git.chmod(0o700)
             cases = [('push','false','Shovey-Site-Only: true','scripts/prepare-pages.py','game=false'),
                      ('push','false','Ordinary game change','scripts/prepare-pages.py','game=true'),
-                     ('push','false','Shovey-Site-Only: true','src/player.zi','game=true'),
-                     ('workflow_dispatch','true','Ordinary game change','src/player.zi','game=false'),
+                     ('push','false','Shovey-Site-Only: true','game/player.lua','game=true'),
+                     ('workflow_dispatch','true','Ordinary game change','game/player.lua','game=false'),
                      ('push','false','Update F-Droid','packaging/fdroid/metadata/xyz.waozi.shovey.yml','game=false'),
                      ('push','false','Preview only','art/modern/preview.png','game=false'),
-                     ('push','false','Preview and game','art/modern/preview.png\nsrc/player.zi','game=true')]
+                     ('push','false','Preview and game','art/modern/preview.png\ngame/player.lua','game=true')]
             for event, site_only, message, changed, expected in cases:
                 result = folder/'output'; result.write_text('')
                 env = dict(os.environ, PATH=str(folder)+os.pathsep+os.defpath,
@@ -151,8 +151,7 @@ class PagesPackaging(unittest.TestCase):
         workflow = (ROOT/'.github/workflows/web.yml').read_text()
         section = workflow.split('      - name: Check for a release the site does not have yet',1)[1]
         script = textwrap.dedent(section.split('        run: |\n',1)[1].split('      # The player is built',1)[0])
-        work = ROOT/'work/pages-packaging'; work.mkdir(parents=True,exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=work) as temporary:
+        with tempfile.TemporaryDirectory(prefix='shovey-pages-downloads-') as temporary:
             folder = Path(temporary)
             gh = folder/'gh'
             gh.write_text("""#!/usr/bin/python3
