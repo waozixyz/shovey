@@ -1,0 +1,175 @@
+-- Route evidence is a device record until a win reaches the account host.
+local rules = require("../puzzle/rules")
+local json = require("../puzzle/json")
+local sha256 = require("ziran/crypto/sha256").sha256
+local path = { CHUNK = 49152, ACTIONS = 60000, TRACE_BYTES = 240000 }
+path.__index = path
+
+function path.decode(text)
+  if type(text) ~= "string" then return {} end
+  local ok, value = pcall(json.decode, text)
+  return ok and type(value) == "table" and value or {}
+end
+
+function path.number(value)
+  return type(value) == "number" and value >= 0 and value <= 2147483647 and value == math.floor(value) and value or -1
+end
+
+function path.quote(text)
+  return '"' .. string.gsub(text, '[%z\1-\31\\"]', function(c)
+    if c == '"' or c == '\\' then return '\\' .. c end
+    return string.format("\\u%04x", string.byte(c))
+  end) .. '"'
+end
+
+function path.mapHash(level, map)
+  if path.number(level) < 1 or level > 4096 or type(map) ~= "string" or #map ~= 1440 or string.find(map, "[^0-9a-f]") then return nil end
+  return sha256("shovey.classic.map.v1\n" .. level .. "\n" .. map)
+end
+
+function path.new(host)
+  local state = setmetatable({ host = host }, path)
+  state:clear()
+  return state
+end
+
+function path:clear()
+  self.level, self.owner, self.map_hash, self.map = 0, "", "", ""
+  self.actions, self.trace, self.complete, self.submitted = "", "", false, false
+  self.bank, self.saved_actions, self.saved_trace = 0, 0, 0
+end
+
+function path:cell(cell)
+  if cell < 0 or cell >= rules.SHOVEY_CELLS or #self.trace + 2 > path.TRACE_BYTES then self.complete = false; return end
+  self.trace = self.trace .. string.format("%02x", cell)
+end
+
+function path:start(game, map, owner)
+  local old = path.decode(self.host.read("local.path.meta"))
+  self:clear()
+  self.bank, self.level, self.owner = old.bank == 0 and 1 or 0, game.level, owner
+  self.map_hash = path.mapHash(game.level, map) or ""
+  if self.map_hash == "" then return end
+  self.map = map
+  local initial = {}
+  self.complete = rules.ShoveyLoadData(initial, game.level, map) and
+    self.host.checkpoint(game) == self.host.checkpoint(initial) and not game.won and not game.lost and owner ~= nil
+  self:cell(game.player)
+end
+
+function path.frame(before, after, visit)
+  local entrance = rules.ShoveyNeighbor(before.player, after.direction)
+  if after.teleports > before.teleports and entrance >= 0 and
+    (before.ground[entrance] == 8 or rules.ShoveyColorPortal(before.ground[entrance])) then
+    visit(entrance); visit(after.player)
+  elseif before.player ~= after.player then visit(after.player) end
+end
+
+function path:action(before, frames, action)
+  if #frames == 0 or self.level ~= before.level or self.map_hash == "" then return end
+  if #self.actions >= path.ACTIONS then self.complete = false; return end
+  self.actions = self.actions .. (type(action) == "string" and action or action < 0 and "f" or tostring(action))
+  local previous = before
+  for _, next in ipairs(frames) do
+    path.frame(previous, next, function(cell) self:cell(cell) end)
+    previous = next
+  end
+end
+
+function path.chunksSave(host, prefix, kind, value, saved)
+  saved = saved or 0
+  if saved >= #value then return true end
+  local at = math.floor(saved / path.CHUNK) * path.CHUNK
+  while at < #value do
+    if not host.write(prefix .. "." .. kind .. "." .. math.floor(at / path.CHUNK), string.sub(value, at + 1, at + path.CHUNK)) then return false end
+    at = at + path.CHUNK
+  end
+  return true
+end
+
+function path.chunksRead(host, prefix, kind, count)
+  local chunks, at = {}, 0
+  while at < count do
+    local size = math.min(path.CHUNK, count - at)
+    local value = host.read(prefix .. "." .. kind .. "." .. math.floor(at / path.CHUNK))
+    if type(value) ~= "string" or #value < size then return nil end
+    chunks[#chunks + 1] = string.sub(value, 1, size)
+    at = at + size
+  end
+  return table.concat(chunks)
+end
+
+function path:metadata(game, checkpoint)
+  local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":%s',
+    self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), path.quote(self.map_hash))
+  if checkpoint then text = text .. ',"map":' .. path.quote(self.map) .. ',"checkpoint":' .. path.quote(self.host.checkpoint(game)) end
+  return text .. "}"
+end
+
+function path:save(game)
+  if self.level ~= game.level or self.map_hash == "" then return true end
+  local prefix = "local.path." .. self.bank
+  if not path.chunksSave(self.host, prefix, "a", self.actions, self.saved_actions) or
+    not path.chunksSave(self.host, prefix, "t", self.trace, self.saved_trace) or
+    not self.host.write("local.path.meta", self:metadata(game, true)) then return false end
+  self.saved_actions, self.saved_trace = #self.actions, #self.trace
+  return true
+end
+
+function path:restore(game)
+  local saved = path.decode(self.host.read("local.path.meta"))
+  if saved.format ~= 1 or saved.level ~= game.level or saved.checkpoint ~= self.host.checkpoint(game) then return false end
+  local actions, trace = path.number(saved.actions), path.number(saved.trace)
+  local unknownOwner = saved.owner == json.null
+  if (saved.bank ~= 0 and saved.bank ~= 1) or actions < 0 or actions > path.ACTIONS or trace < 2 or
+    trace > path.TRACE_BYTES or trace % 2 ~= 0 or (not unknownOwner and (type(saved.owner) ~= "string" or #saved.owner > 64)) or
+    type(saved.map_hash) ~= "string" or #saved.map_hash ~= 64 or path.mapHash(game.level, saved.map) ~= saved.map_hash then return false end
+  local prefix = "local.path." .. saved.bank
+  local moves = path.chunksRead(self.host, prefix, "a", actions)
+  local cells = path.chunksRead(self.host, prefix, "t", trace)
+  if not moves or not cells or string.find(moves, "[^0123ft]") or string.find(cells, "[^0-9a-f]") then return false end
+  for cell in string.gmatch(cells, "..") do if tonumber(cell, 16) >= rules.SHOVEY_CELLS then return false end end
+  self:clear()
+  self.level, self.bank, self.owner, self.map, self.map_hash = game.level, saved.bank, saved.owner, saved.map, saved.map_hash
+  if unknownOwner then self.owner = nil end
+  self.actions, self.trace, self.complete, self.submitted = moves, cells, saved.complete == true and not unknownOwner, saved.submitted == true
+  self.saved_actions, self.saved_trace = actions, trace
+  return true
+end
+
+-- A short minimum and a qualifying (ten move) minimum are retained separately.
+function path:keepBest(game)
+  if not game.won or not self.complete or self.map_hash == "" or self.owner == nil then return true end
+  local prefix = "local.path.best." .. game.level
+  local indexKey = prefix .. ".index"
+  local count = math.max(0, path.number(path.decode(self.host.read(indexKey)).count))
+  local best, eligible = 2147483647, 2147483647
+  for slot = 0, count - 1 do
+    local text = self.host.read(prefix .. "." .. slot .. ".meta")
+    if not text or text == "" then count = slot; break end
+    local old = path.decode(text)
+    local moves = path.number(old.moves)
+    if old.complete == true and moves >= 0 and old.owner == self.owner and old.map_hash == self.map_hash then
+      best = math.min(best, moves)
+      if moves >= 10 then eligible = math.min(eligible, moves) end
+    end
+  end
+  if game.moves >= best and (game.moves < 10 or game.moves >= eligible) then return true end
+  local slot = prefix .. "." .. count
+  if not path.chunksSave(self.host, slot, "a", self.actions) or not path.chunksSave(self.host, slot, "t", self.trace) or
+    not self.host.write(slot .. ".meta", self:metadata(game, false)) then return false end
+  return self.host.write(indexKey, '{"count":' .. (count + 1) .. "}")
+end
+
+function path:submit(game)
+  if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
+  self.submitted = true
+  local text = '{"operation":"put","expected_owner":' .. path.quote(self.owner) ..
+    ',"game":"shovey.classic","level":' .. game.level .. ',"map_hash":' .. path.quote(self.map_hash) ..
+    ',"moves":' .. game.moves .. ',"actions":' .. path.quote(self.actions) .. ',"trace":' .. path.quote(self.trace) ..
+    ',"evidence_complete":' .. tostring(self.complete) .. "}"
+  local reply = path.decode(self.host.submit(text))
+  return reply.status == "owner-changed" and 2 or 1
+end
+
+return path

@@ -1,0 +1,102 @@
+local paths = require("../game/play/completion_path")
+local rules = require("../game/puzzle/rules")
+local fixture = require("./completion_path_fixture")
+local host = fixture.new()
+local original = fixture.map()
+local path, game = fixture.start(host, 1, original)
+assert(path.complete and path.trace == "0d")
+for _ = 1, 50 do
+  game = fixture.act(path, game, "3"); game = fixture.act(path, game, "1")
+  assert(path:save(game) and path:submit(game) == 0)
+end
+assert(host.calls == 0 and #path.actions == 100 and game.moves == 100)
+local restored = paths.new(host)
+assert(restored:restore(game) and restored.complete and restored.actions == path.actions and restored.trace == path.trace and restored.owner == "first")
+game = fixture.act(restored, game, "2"); game = fixture.act(restored, game, "2")
+assert(game.won and game.moves == 102 and restored:keepBest(game))
+assert(restored:submit(game) == 1 and host.calls == 1 and host.submitted.moves == 102 and host.submitted.evidence_complete and host.submitted.level == 1)
+assert(restored:submit(game) == 0 and restored:save(game))
+local reopened = paths.new(host)
+assert(reopened:restore(game) and reopened.submitted and reopened:submit(game) == 0)
+game.won = false
+path:start(game, original, "second")
+assert(not path.complete and path.trace == "0f" and not path:restore(game))
+
+path, game = fixture.start(host, 2, fixture.map({ { 1, 14, 70 } }))
+game = fixture.act(path, game, "2")
+assert(game.won and game.moves == 2 and path.actions == "2" and path.trace == "0d0e0f")
+path, game = fixture.start(host, 3, fixture.map({ { 0, 14, 73 }, { 0, 50, 73 } }))
+game = fixture.act(path, game, "2")
+assert(game.player == 50 and path.trace == "0d0e32" and path.actions == "2" and game.moves == 1)
+game.ground[51], game.objects[14] = 73, 9
+game = fixture.act(path, game, "2")
+assert(game.player == 50 and path.trace == "0d0e323332")
+game.powers = bit.bor(game.powers, rules.SHOVEY_AMMO)
+game = fixture.act(path, game, "f")
+assert(path.actions == "22f" and path.trace == "0d0e323332" and game.moves == 3)
+game.powers = bit.bor(game.powers, rules.SHOVEY_REVERSE)
+game = fixture.act(path, game, "2")
+assert(game.player == 49 and path.trace == "0d0e32333231")
+
+local function count(level) return paths.decode(host.read("local.path.best." .. level .. ".index")).count end
+fixture.win(host, 4, original, "22")
+assert(count(4) == 1)
+path, game = fixture.win(host, 4, original, "3131313122")
+assert(game.moves == 10 and count(4) == 2 and path:submit(game) == 1 and host.submitted.moves == 10)
+path, game = fixture.win(host, 4, original, "313131313122")
+assert(count(4) == 2 and path:submit(game) == 1 and host.submitted.moves == 12)
+path, game = fixture.win(host, 4, original, "31313131313122", "second")
+host.status = "owner-changed"
+assert(count(4) == 3 and path:submit(game) == 2 and host.submitted.expected_owner == "second")
+path, game = fixture.start(host, 4, original, "second")
+game = fixture.act(path, game, "2")
+path:start(game, original, "second")
+game = fixture.act(path, game, "2")
+assert(not path.complete and path:keepBest(game) and count(4) == 3)
+host.status = "signin"
+assert(path:submit(game) == 1 and not host.submitted.evidence_complete)
+fixture.win(host, 4, fixture.map({ { 2, 20, 135 } }), "22")
+assert(count(4) == 4)
+
+path, game = fixture.start(host, 5, original)
+path.actions = string.rep("2", paths.ACTIONS)
+path.trace = path.trace .. string.rep("0", paths.TRACE_BYTES - 2)
+assert(path:save(game))
+restored = paths.new(host)
+assert(restored:restore(game) and #restored.actions == paths.ACTIONS and #restored.trace == paths.TRACE_BYTES)
+local writes = host.writes
+assert(path:save(game) and host.writes == writes + 1)
+path:action(game, { game }, "2")
+assert(not path.complete and #path.actions == paths.ACTIONS)
+host.refuse = true
+assert(not path:save(game))
+host.refuse = false
+assert(restored:restore(game) and restored.complete)
+host.records["local.path.0.t.0"], host.records["local.path.1.t.0"] = "ff", "ff"
+assert(not restored:restore(game))
+local anonymousHost = fixture.new()
+path, game = fixture.start(anonymousHost, 6, original)
+path:start(game, original, nil)
+assert(path.owner == nil and not path.complete and path:save(game))
+restored = paths.new(anonymousHost)
+assert(restored:restore(game) and restored.owner == nil and not restored.complete)
+game = fixture.act(restored, game, "2"); game = fixture.act(restored, game, "2")
+assert(game.won and restored:keepBest(game) and restored:submit(game) == 0 and anonymousHost.calls == 0)
+assert(anonymousHost.read("local.path.best.6.index") == "")
+
+local levels = require("../game/puzzle/levels")
+local verify = require("../game/puzzle/level_replay").ShoveyRulesVerify
+local file = assert(io.open("levels/approved.json", "r"))
+local campaign = levels.ReadCampaign(file:read("*a")); file:close()
+local campaignHost = fixture.new()
+for index = 1, campaign.count + 1 do
+  local number = index <= campaign.count and index or levels.CHEST_LEVEL
+  local map, route = campaign.boards[number], campaign.solutions[number]
+  assert(#map == 1440, "campaign needs its full normalized map")
+  path, game = fixture.start(campaignHost, number, map)
+  for at = 1, #route do game = fixture.act(path, game, string.sub(route, at, at)) end
+  assert(game.won and path.complete and verify(number, map, path.actions, path.trace, game.moves), "campaign evidence failed for " .. number)
+end
+assert(campaignHost.calls == 0)
+print("Local tests: all " .. campaign.count .. " campaign routes and chest produce replayable completion evidence without mid-game service calls")
+print("Local tests: completion paths retain checkpoints, slide/portal traces, owner/map bests, qualifying runs, one win submission and bounded chunks")
