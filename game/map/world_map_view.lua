@@ -11,15 +11,15 @@ local scenes
 local function metrics(view)
   local width, height = view.width, view.height
   local landscape = view.landscape
-  local scale = landscape and height / 941 or math.max(0.41, width / 1086)
+  local _, _, artWidth, artHeight = layout.worldBounds(landscape, 1)
+  local scale = landscape and height / artHeight or math.max(0.41, width / artWidth)
   local cameraHeight = height > 168 and height - PANEL or height
   return scale, cameraHeight
 end
 
 local function clampCamera(view, scale, cameraHeight)
   local wide = view.landscape
-  local width = (wide and 30556 or 1086) * scale
-  local height = (wide and 941 or 25310) * scale
+  local _, _, width, height = layout.worldBounds(wide, scale)
   view.mapX = math.max(0, math.min(math.max(0, width - view.width), view.mapX))
   view.mapY = math.max(0, math.min(math.max(0, height - cameraHeight), view.mapY))
 end

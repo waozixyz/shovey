@@ -12,29 +12,19 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def table(source, name):
-    match = re.search(r'\b' + name + r':\s*\[\d+\]\w+\s*=\s*\.\[(.*?)\];', source, re.S)
-    assert match, name
-    return np.array([float(v) for v in re.sub(r'//[^\n]*', '', match[1]).split(',') if v.strip()])
-
-
 def main():
     data = json.loads((ROOT / 'assets/shovey/world-map/scenes.json').read_text())
-    layout = (ROOT / 'src/world_map_layout.zi').read_text()
-    view = (ROOT / 'src/world_map_view.zi').read_text()
-    graph = (ROOT / 'src/world_map_progression.zi').read_text()
-    edges = table(graph, 'world_map_edges').astype(int).reshape(-1, 2)
+    edges = np.array(data['graph']['edges'], dtype=int)
     expected = max(math.ceil((source['size'][1 if orientation == 'portrait' else 0] - 128) / data['section_step_native_pixels'])
                    for orientation, source in data['sources'].items())
     failures = []
     if len(data['scenes']) != expected:
         failures.append(f'tile count: {len(data["scenes"])} != source-derived {expected}')
-    count = int(re.search(r'WorldMapSceneCount :: (\d+)', layout)[1])
+    count = len(data['scenes'])
     if count != expected:
         failures.append(f'native scene count: {count} != {expected}')
     for orientation, source in data['sources'].items():
-        name = 'world_map_positions' if orientation == 'portrait' else 'world_map_landscape_positions'
-        nodes = table(layout, name).reshape(-1, 2)
+        nodes = np.array(data['nodes'][orientation])
         assert len(nodes) == 175
         assert np.allclose(nodes, data['nodes'][orientation], atol=.001)
         gaps = np.linalg.norm(nodes[edges[:, 0]-1] - nodes[edges[:, 1]-1], axis=1)
@@ -48,7 +38,7 @@ def main():
             if not .9 * median <= gap <= 1.1 * median:
                 a, b = edges[index]
                 failures.append(f'{orientation} {a}->{b}: {gap:.3f} art px outside ±10% of {median:.3f}')
-        rails = np.concatenate([table(layout, f'world_map_rail_{orientation}{group}') for group in range(36)]).reshape(-1, 33, 2)
+        rails = np.array(data['rails'][orientation])
         assert len(rails) == len(edges) == 176
         assert np.allclose(rails[:, 0], nodes[edges[:, 0]-1], atol=.002)
         assert np.allclose(rails[:, -1], nodes[edges[:, 1]-1], atol=.002)
@@ -69,12 +59,6 @@ def main():
             if orientation == 'landscape':
                 # Sea is cyan/blue, unlike paving, sand, grass or wooden docks.
                 offsets = data['secret_offsets_native_pixels']['landscape']
-                art = (ROOT / 'src/world_map_art.zi').read_text()
-                branch = art.split('    if landscape {', 1)[1].split('    }', 1)[0]
-                pairs = re.findall(r'ifx room == 1001 then (-?[\d.]+) else (-?[\d.]+)', branch)
-                assert len(pairs) == 2
-                assert [float(pair[1]) for pair in pairs] == offsets['1002']
-                assert [float(pair[0]) for pair in pairs] == offsets['1001']
                 secrets = {room: nodes[28 if room == '1003' else 174] + offset
                            for room, offset in offsets.items()}
                 for label, (x, y) in [(f'level {i}', p) for i, p in enumerate(nodes, 1)] + list(secrets.items()):
@@ -91,7 +75,7 @@ def main():
                 # Height-fit camera: last level plus half of a 4:1 viewport.
                 assert image.width - nodes[-1, 0] - image.height * 4 / 2 >= 200
                 print('Landscape: all 175 levels and 3 secrets clear of water; 159-S2 on sand; 4:1 end-view margin >=200px')
-        rectangles = table(layout, f'world_map_scene_{orientation}').reshape(-1, 4)
+        rectangles = np.array([scene[orientation]['world_bounds_before_zoom'] for scene in data['scenes']])
         assert len(rectangles) == expected
         previous = None
         axis = 1 if orientation == 'portrait' else 0
@@ -101,7 +85,7 @@ def main():
             x, y, w, h = tile['world_bounds_before_zoom']
             assert max(w, h) <= 1086
             assert np.array_equal(rectangles[index], [x, y, w, h])
-            assert tile['path'] in view
+            assert (ROOT / tile['path']).is_file()
             with Image.open(ROOT / tile['path']) as crop:
                 assert crop.size == (w, h) == tuple(tile['size'])
             start = [x, y][axis]

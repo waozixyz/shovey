@@ -1,10 +1,8 @@
 local route = {}
-local forks = {
-  { entry = 18, left = 19, right = 24, merge = 28 },
-  { entry = 63, left = 64, right = 71, merge = 73 },
-}
+local graph = require("./world_map_graph")
+local forks = graph.forks
 local successors, prerequisites, mergeLevels = {}, {}, {}
-for level = 1, 174 do
+for level = 1, graph.count - 1 do
   successors[level] = { level + 1 }
 end
 for _, fork in ipairs(forks) do
@@ -93,7 +91,7 @@ for _, fork in ipairs(forks) do
   end
   main, level = main + 1, fork.merge
 end
-while level <= 175 do
+while level <= graph.count do
   labels[level] = tostring(main)
   main, level = main + 1, level + 1
 end
