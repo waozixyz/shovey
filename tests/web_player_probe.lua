@@ -7,6 +7,17 @@ local pip = require("../game/guide/guide_view")
 local json = require("../game/puzzle/json")
 
 local draw, text, renderArt = love.draw, theme.text, theme.art
+local android = love.system.getOS() == "Android"
+local atlasDraws, drewPlayer = 0, false
+if android then
+  local atlas = require("../game/ui/sprite_atlas")
+  local drawSprite = atlas.draw
+  function atlas.draw(sheet, name, ...)
+    atlasDraws = atlasDraws + 1
+    if name:find("player-", 1, true) or name:find("charged-", 1, true) then drewPlayer = true end
+    return drawSprite(sheet, name, ...)
+  end
+end
 local labels, textBounds, art, artBounds, previous, verifiedPreloads = {}, {}, {}, {}, nil, nil
 local function quote(value)
   return '"' .. tostring(value):gsub('[%z\1-\31\\"]', function(char)
@@ -28,6 +39,7 @@ end
 
 function love.draw()
   labels, textBounds, art, artBounds = {}, {}, {}, {}
+  atlasDraws, drewPlayer = 0, false
   draw()
   if not player.loaded then return end
   if verifiedPreloads == nil then
@@ -81,8 +93,18 @@ function love.draw()
       tostring(not not campaignReady), quote(love.filesystem.getSaveDirectory()), table.concat(art, ","), table.concat(artBounds, ","),
       editor and editor.test and editor.test.game.player or -1, verifiedPreloads, profileFrame,
       player.page == "profile" and accessibility.controls() or "[]")
+  if android then
+    local x, y, w, h = love.window.getSafeArea()
+    local device = ('{"atlas":%d,"drewPlayer":%s,"sliding":%s,"safe":{"x":%d,"y":%d,"w":%d,"h":%d},'):format(
+      atlasDraws, tostring(drewPlayer), tostring(player.slide ~= nil), x, y, w, h)
+    snapshot = device .. snapshot:sub(2)
+  end
   if snapshot ~= previous then
-    print("Shovey test frame " .. snapshot)
+    if android then
+      assert(love.filesystem.write("test-frame.json", snapshot))
+    else
+      print("Shovey test frame " .. snapshot)
+    end
     previous = snapshot
   end
 end
