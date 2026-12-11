@@ -202,13 +202,20 @@ def verify_route(number, board, route):
     return verified.returncode == 0
 
 
+def campaign_levels():
+    directory = ROOT / 'levels'
+    private = directory / 'classic.json'
+    source = private if private.is_file() else directory / 'approved.json'
+    return json.loads(source.read_text())['levels']
+
+
 def existing_route(number, original):
     proof = DRAFTS / f'{number:03}.proof'
     if proof.exists():
         lines = proof.read_text().splitlines()
         if len(lines) == 2 and lines[0] == original and verify_route(number, original, lines[1]):
             return lines[1]
-    for level in json.loads((ROOT / 'levels/classic.json').read_text())['levels']:
+    for level in campaign_levels():
         if level['number'] == number and board_hex(level) == original:
             route = level.get('solution', '')
             if verify_route(number, original, route):
@@ -522,8 +529,8 @@ def redesign_context(number, original, target):
     route = target.get('solution', route)
     source = analyze_route(number, original, route)
     previous, previous_board = None, None
-    levels = json.loads((ROOT / 'levels/classic.json').read_text())['levels']
-    level = next((item for item in levels if item['number'] == number - 1), None)
+    level = next((item for item in campaign_levels() if item['number'] == number - 1),
+                 None) if number > 1 else None
     if level:
         previous_board = board_hex(level)
         previous_route = existing_route(number - 1, previous_board)
