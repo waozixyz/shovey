@@ -22,6 +22,10 @@ function reminder.new(service)
   return { service = service }
 end
 
+function reminder.active(state, focused, page)
+  return state and state.service and focused and page ~= "profile" and page ~= "island"
+end
+
 function reminder.policy(enabled, time)
   local hour, minute
   if time then hour, minute = string.match(time, "^(%d%d):(%d%d)$") end
@@ -31,7 +35,7 @@ function reminder.policy(enabled, time)
 end
 
 function reminder.pump(state, now)
-  if now < 0 or state.checkedAt == now then return end
+  if not state.service or now < 0 or state.checkedAt == now then return end
   state.checkedAt = now
   local read, write = love.filesystem.read, love.filesystem.write
   local enabled, hour, minute = reminder.policy(read("chest.reminder.enabled"), read("chest.reminder.time"))
