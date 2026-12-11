@@ -7,8 +7,8 @@
 - Keep browser game data in verified bounded packages for Pages hosting.
 - Build the production Classic player and editor from the Lua entry using the
   current Ziran compiler and LÖVE implementation.
-- Keep public player assets separate from the private Island conversion, and
-  preserve published Island descriptors and hashes.
+- Load the protected Island guest after ownership verification, keeping private
+  boards out of public assets and preserving published package hashes.
 - Retain the original save identity and Android package when building the new player.
 - Remove superseded Ziran build scripts and package CrazyGames builds without
   the legacy compiler.
@@ -18,14 +18,14 @@
 - Show the completion coin reward inside the level-complete modal.
 - Steer with the physical WASD keys on every keyboard layout.
 - Right-size the cover art and cap oversized decoded pictures to cut resident memory.
-- Build on the shared Apps controller that accepts declared host interface floors.
-- Share Ziran 52aa4063 and Kryon 5a08a314 with the native player, TSX screens
-  and matching Apps and Entity packages.
-
-- Require host interface 50 for portable packages built in Ziran program format 29.
-- Keep the compiled private Island package and its host requirement in sync with the same executable format.
-- Move the title, game controls, results, Settings, guide, shop and Collectible Book to Kryon's typed TSX components.
-- Rebuild the private Island package with TSX map, help, Sticker Book, and editor controls.
+- Use current portable player and editor guests with embedded assets and the
+  original save identity inside compatible hosts.
+- Build Linux, Windows, browser and Android editions from the same Lua entry;
+  retain Play Billing only in the Google Play edition.
+- Keep the authored world map, directional routes, secret discoveries and
+  pointer selection available in portrait and landscape.
+- Port the developer editor, account profile, shop and solver to the current
+  runtime and replace their old-language build and test entry points.
 
 ## [0.6.178] - 2026-11-28
 

@@ -26,22 +26,18 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           path: waozixyz/shovey
-      # The locked compiler comes prebuilt, the package checkouts cached, and
-      # Ubuntu packages from the canonical archive.
       - name: Set up the locked Ziran, its packages and the test tools
-        uses: ziranlang/ziran/.github/actions/setup@120e6d967c7c06594c53ae3dce490f4d64a4ea4c
+        uses: ./waozixyz/shovey/.github/actions/toolchain
         with:
           project: waozixyz/shovey
-          path: ziranlang/ziran
-          fetch: true
           packages: >-
             build-essential pkg-config libsdl2-dev libcairo2-dev libfreetype6-dev libfontconfig-dev
             libpango1.0-dev python3-pil python3-numpy xvfb xauth xdotool imagemagick
       - name: Build the editor without campaign or reference data
-        run: make admin-editor ZIRAN="$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran"
+        run: make admin-editor ZIRAN="$ZIRAN"
       - name: Check the extracted download on a private display
         run: |
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER YUE_DESKTOP_RECOVERY=0 xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/admin_editor_package_test.py
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER HARMONY_DESKTOP_RECOVERY=0 xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/admin_editor_package_test.py
       - name: Publish the checked editor
         if: inputs.publish
         env:

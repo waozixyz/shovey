@@ -4,7 +4,7 @@ set -eu
 unset MAKEFLAGS MFLAGS MAKEOVERRIDES
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
-if [ -n "${ZIRAN:-}" ]; then
+if [ -n "${ZIRAN:-}" ] && [ ! "$ZIRAN" -ef "$root/scripts/ziran.sh" ]; then
     exec "$ZIRAN" "$@"
 fi
 parent=$root
@@ -14,4 +14,8 @@ while [ "$parent" != / ]; do
         exec "$parent/ziran" "$@"
     fi
 done
-exec ziran "$@"
+if [ "$#" -eq 1 ] && [ "$1" = install ]; then
+    exec python3 scripts/toolchain.py --install
+fi
+tool=$(python3 scripts/toolchain.py)
+exec "$tool" "$@"

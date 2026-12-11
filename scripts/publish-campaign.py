@@ -22,7 +22,7 @@ def verify_campaign(config, document, answer, verify_route):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client', type=Path, default=ROOT / 'build/campaign-publisher/publication')
-    parser.add_argument('--solver', type=Path, default=ROOT / 'build/solver/shovey-solve-classic')
+    parser.add_argument('--solver', type=Path, default=ROOT / 'build/shovey-solve-classic')
     parser.add_argument('--key-file', type=Path)
     parser.add_argument('--check', action='store_true', help='Prove the local document without publishing')
     parser.add_argument('--verify-only', action='store_true', help='Read and prove the served campaign')

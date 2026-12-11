@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,67 +12,51 @@ from zipfile import ZIP_STORED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = (
-    "index.html", "index.js", "index.wasm", "index.data",
-    "title-landscape.jpg", "title-portrait.jpg", "logo.png", "icon-192.png",
-    "manifest.webmanifest", "icon.png",
-)
+from web_artifacts import checked_web
 BYTES_LIMIT = 50 * 1024 * 1024
 FILE_LIMIT = 1500
 
 
 def portal_page(page):
-    for start_marker, end_marker in (
-        ("  <!-- Website metadata -->", "  <!-- End website metadata -->"),
-        ("    <!-- Website-only runtime fallback -->",
-         "    <!-- End website-only runtime fallback -->"),
-    ):
-        while start_marker in page:
-            start = page.index(start_marker)
-            end = page.find(end_marker, start)
-            if end < 0:
-                raise ValueError("The web page cannot become relative-only")
-            page = page[:start] + page[end + len(end_marker):]
-    page = page.replace(
-        "function gameFile(name) { return fileBase + name + '?v=' + buildRevision; }",
-        "function gameFile(name) { return name + '?v=' + buildRevision; }",
-    ).replace(
-        "      runtimeScript.onerror = function() {\n"
-        "        if (loadFromHome()) loadRuntime();\n"
-        "        else Module.setStatus('Could not download Shovey.');\n"
-        "      };",
-        "      runtimeScript.onerror = function() { Module.setStatus('Could not download Shovey.'); };",
-    )
-    if any(token in page for token in ("https://", "gameHome", "fileBase", "loadFromHome")):
+    # Keep the actual current loader and loading UI; portals launch directly
+    # into the player and carry no website navigation or absolute asset URLs.
+    styles = re.findall(r"<style[^>]*>.*?</style>", page, re.S)
+    loader = re.search(r'<script type="module" id="shovey-player-loader">.*?</script>', page, re.S)
+    start = page.find('<div id="loading"')
+    if not styles or loader is None or start < 0 or start >= loader.start():
+        raise ValueError("The web page has no current player loader")
+    result = ('<!doctype html><html lang="en" class="game-mode"><head>'
+              '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
+              '<title>Shovey</title>' + styles[-1] + '</head><body>' +
+              page[start:loader.start()] + re.sub(r'const runtimeOrigin = [^;]*;', 'const runtimeOrigin = "";', loader.group()) + '</body></html>')
+    if any(token in result for token in ("https://", "http://", "gameHome", "fileBase", "loadFromHome")):
         raise ValueError("The web page cannot become relative-only")
-    return page
+    return result
 
 
 def package(source, output):
-    if not all((source / name).is_file() for name in FILES):
-        missing = next(name for name in FILES if not (source / name).is_file())
-        raise ValueError(f"The verified web build has no {missing}")
-    if sum((source / name).stat().st_size for name in FILES) > BYTES_LIMIT:
-        raise ValueError("The CrazyGames package exceeds 50 MiB")
-    if len(FILES) > FILE_LIMIT:
-        raise ValueError("The CrazyGames package exceeds 1500 files")
-    receipt = source / "build.json"
-    if not receipt.is_file():
-        raise ValueError("The web build has no receipt")
+    receipt = checked_web(source)
     revision = subprocess.check_output(
         ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True,
     ).strip()
-    if json.loads(receipt.read_text()).get("revision") != revision:
+    if receipt.get("packaging_revision", receipt.get("revision")) != revision:
         raise ValueError("The web build receipt names another revision")
+    files = receipt.get("deployment_files", receipt["files"])
+    if sum(record["bytes"] for record in files.values()) > BYTES_LIMIT:
+        raise ValueError("The CrazyGames package exceeds 50 MiB")
+    if len(files) > FILE_LIMIT:
+        raise ValueError("The CrazyGames package exceeds 1500 files")
     page = portal_page((source / "index.html").read_text())
     output.parent.mkdir(parents=True, exist_ok=True)
     # Replace the final archive only after every source file has been read.
     with tempfile.TemporaryDirectory(prefix="shovey-crazygames-") as directory:
         temporary = Path(directory) / "crazygames.zip"
         with ZipFile(temporary, "w", compression=ZIP_STORED) as archive:
-            for name in FILES:
-                data = page.encode() if name == "index.html" else (source / name).read_bytes()
-                archive.writestr(name, data)
+            for name in sorted(files):
+                if name == "index.html":
+                    archive.writestr(name, page.encode())
+                else:
+                    archive.write(source / name, name)
         shutil.copyfile(temporary, output)
 
 

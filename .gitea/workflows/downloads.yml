@@ -116,7 +116,7 @@ jobs:
       # Only the Google Play edition may name a Google library, in its build
       # files as in its APK.
       - name: Keep Google libraries out of the normal edition
-        run: python3 "$KRYON/scripts/check-google-free.py" --source . build/fdroid/shovey.apk
+        run: python3 "$(dirname "$ZIRAN")/android/check-google-free.py" --source . build/fdroid/shovey.apk
       - name: Sign and check the APK
         env:
           KEYSTORE: ${{ secrets.SHOVEY_ANDROID_KEYSTORE }}
@@ -149,17 +149,6 @@ jobs:
           github-server-url: http://127.0.0.1:3000
           path: waozixyz/shovey
           persist-credentials: false
-      # The UI tests drive the player through Inner Breeze's test driver client.
-      - uses: https://github.com/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          # This runner and Gitea share Build; keep source traffic on loopback.
-          github-server-url: http://127.0.0.1:3000
-          repository: waozi/breeze
-          ref: fa9c8acab237278d81c9929fa97b3f2545842310
-          path: waozixyz/breeze
-          persist-credentials: false
-          sparse-checkout: tests/ui_driver.py
-          sparse-checkout-cone-mode: false
       - name: Build the locked compiler and fetch the locked packages
         run: bash scripts/native-ci.sh desktop
       - name: Build and pack the Linux download
@@ -174,42 +163,38 @@ jobs:
           mkdir -p build/linux-check
           tar -xzf build/downloads/shovey-v*-linux-x86_64.tar.gz -C build/linux-check
           cp build/downloads/shovey-v*-linux-x86_64.tar.gz "$HANDOFF/downloads/"
-          # The shipped tarball omits Kryon's test driver; rebuild only the host
-          # binary with KRYON_TEST_DRIVER=1 so UI tests drive the unpacked files.
-          KRYON_TEST_DRIVER=1 python3 -c "import sys; sys.path.insert(0, 'scripts'); import player; player.linux_host()"
-          install -m 0755 build/player/linux/shovey build/linux-check/shovey/shovey
+          sh tests/build_native_player_probe.sh "$RUNNER_TEMP/shovey-player-probe"
       # Each play-test runs even when an earlier one fails, so one run shows
       # every failure.
       - name: Play the unpacked download on a private display
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            SDL_AUDIODRIVER=dummy timeout 300s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
+            SDL_AUDIODRIVER=dummy timeout 300s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/shovey_standalone_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --inbe-source "$GITHUB_WORKSPACE/waozixyz/breeze"
+            --probe "$RUNNER_TEMP/shovey-player-probe"
       - name: Open local Classic and Profile with downloads off
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           env -u LISTEN_PID -u LISTEN_FDS -u LISTEN_FDNAMES -u NOTIFY_SOCKET -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 1024x900x24' \
+            SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/player_local_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --driver-source "$GITHUB_WORKSPACE/waozixyz/breeze/tests"
+            --probe "$RUNNER_TEMP/shovey-player-probe"
       - name: Verify public covers hide Island in English and German
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           env -u LISTEN_PID -u LISTEN_FDS -u LISTEN_FDNAMES -u NOTIFY_SOCKET -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 1024x900x24' \
-            python3 tests/island_buy_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --driver-source "$GITHUB_WORKSPACE/waozixyz/breeze" --public
+            SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
+            python3 tests/island_cover_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
+            --probe "$RUNNER_TEMP/shovey-player-probe" --public
       - name: Reopen unclaimed and empty chests in the packaged game
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           make chest-fixture
           env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
+            SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/chest_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --fixture build/chest-test/fixture.txt --driver-source "$GITHUB_WORKSPACE/waozixyz/breeze" \
-            --output build/chest-ui-test
+            --fixture build/chest-fixture.txt --probe "$RUNNER_TEMP/shovey-player-probe"
 
   windows:
     name: Windows download, played under Wine on a private display
@@ -217,8 +202,6 @@ jobs:
     if: ${{ !cancelled() && needs.due.outputs.build == 'true' }}
     runs-on: build-native-shovey
     timeout-minutes: 90
-    env:
-      CXX: x86_64-w64-mingw32-g++
     defaults:
       run:
         working-directory: waozixyz/shovey
@@ -229,16 +212,6 @@ jobs:
           github-server-url: http://127.0.0.1:3000
           path: waozixyz/shovey
           persist-credentials: false
-      - uses: https://github.com/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          # This runner and Gitea share Build; keep source traffic on loopback.
-          github-server-url: http://127.0.0.1:3000
-          repository: waozi/breeze
-          ref: fa9c8acab237278d81c9929fa97b3f2545842310
-          path: waozixyz/breeze
-          persist-credentials: false
-          sparse-checkout: tests/ui_driver.py
-          sparse-checkout-cone-mode: false
       - name: Build the locked compiler and fetch the locked packages
         run: bash scripts/native-ci.sh desktop
       - name: Cross-build and pack the Windows download
@@ -260,14 +233,11 @@ jobs:
           rm -rf build/windows-check
           mkdir -p build/windows-check
           unzip -q build/downloads/shovey-v*-windows-x86_64.zip -d build/windows-check
-          # The shipped zip omits Kryon's test driver; rebuild only the host
-          # binary with KRYON_TEST_DRIVER=1 so Wine UI tests drive the unpacked files.
-          KRYON_TEST_DRIVER=1 python3 -c "import sys; sys.path.insert(0, 'scripts'); import player; player.windows_host('x86_64-w64-mingw32-')"
-          install -m 0755 build/player/windows/shovey.exe build/windows-check/Shovey/shovey.exe
+          sh tests/build_native_player_probe.sh "$RUNNER_TEMP/shovey-player-probe"
           env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            WINEPREFIX="$RUNNER_TEMP/wine" timeout 900s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
+            HARMONY_DESKTOP_RECOVERY=0 LIBGL_ALWAYS_SOFTWARE=1 WINEPREFIX="$RUNNER_TEMP/wine" timeout 900s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/shovey_windows_ui_test.py --program "$PWD/build/windows-check/Shovey/shovey.exe" \
-            --inbe-source "$GITHUB_WORKSPACE/waozixyz/breeze"
+            --probe "$RUNNER_TEMP/shovey-player-probe"
 
   release:
     name: Verify every download and publish the release

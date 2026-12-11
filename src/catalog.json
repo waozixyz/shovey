@@ -5,15 +5,24 @@
   "kind": "game",
   "contract_version": 1,
   "module_api": 2,
-  "host_api": 50,
+  "host_api": 1,
   "save_schema": 1,
-  "build_defines": ["SHOVEY_RELEASE"],
-  "prepare_assets": "scripts/prepare_assets.py",
-  "harnesses": ["arcade"],
-  "entry": "shovey:Main",
-  "source": "src/shovey.zi",
+  "harnesses": [
+    "arcade"
+  ],
+  "entry": "hostedView",
+  "source": "src/player/guest.tsx",
   "assets": "assets/shovey",
   "locales": "src/locales",
   "locale_prefix": "shovey_",
-  "preview": "assets/shovey/preview.png"
+  "preview": "assets/shovey/preview.png",
+  "command": "hostedCommand",
+  "runtime": {
+    "format": "ZX02",
+    "contract": "ziran/app/protocol",
+    "minimum_api": 1,
+    "drawing": "love",
+    "broker": "shovey-host",
+    "adapter": "game/player_host.lua"
+  }
 }

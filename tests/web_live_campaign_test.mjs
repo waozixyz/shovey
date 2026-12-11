@@ -21,14 +21,26 @@ older.levels.pop();
 
 await withGame(
   root,
-  async ({ origin, command, evaluate, until, click, inspect, page, clear, onEvent }) => {
+  async ({
+    origin,
+    command,
+    evaluate,
+    until,
+    click,
+    inspect,
+    page,
+    clear,
+    onEvent
+  }) => {
     const publication = "435c51fbedc3c928f54124560b46116a";
     const url = `https://api.waozi.xyz/api/v1/publications/${publication}`;
     let document = longer,
       served = 0;
     const replies = [];
     onEvent(({ method, params }) => {
-      if (method !== "Fetch.requestPaused") return;
+      if (method !== "Fetch.requestPaused") {
+        return;
+      }
       assert.equal(params.request.url, url);
       served++;
       const body = document
@@ -90,6 +102,7 @@ await withGame(
     assert.equal((await page("title")).count, builtIn);
     assert.equal(served, 0, "Campaign updates require a choice");
     await button("Play");
+    await button("Not now");
     await button("Swipe and tap");
     await button("guide-continue");
     await button("assets/shovey/shop/settings.png");

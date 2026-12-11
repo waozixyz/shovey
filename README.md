@@ -43,11 +43,9 @@ analytics SDK. Optional account and node features are separate from local play.
 Shovey also runs inside [Arcade](https://github.com/waozixyz/arcade) and
 [Breeze](https://github.com/waozixyz/breeze).
 
-Shovey Island is an optional paid expansion. Existing released editions verify
-ownership before opening it. Its package history and published hashes are
-preserved while the current player integration is converted. Source builds of
-the new player currently include Classic and the editor; Island needs the
-current entitlement and protected package integration before it can ship.
+Shovey Island is an optional paid expansion. The player verifies ownership
+before loading its separate protected package. Public downloads contain no
+private Island boards; existing published package hashes remain unchanged.
 
 [F-Droid submission](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/53911)
 · [Report a problem](https://github.com/waozixyz/shovey/issues)
@@ -57,12 +55,18 @@ BSD 3-Clause. See [LICENSE](LICENSE).
 ## Building from source
 
 Shovey uses Ziran's Lua frontend and its C implementation of the LÖVE API.
-Use the current compiler with this app's installed dependencies:
+Standalone builds use the compiler and source modules pinned in
+`packaging/toolchain.json`. The install command restores `ziran.lock`, then
+links those exact source revisions for the LÖVE host and Entity integration.
+Use Python 3.11 or newer, Node.js 22.18 or newer, npm, curl, Make and a C compiler.
+The native library list is in `.github/actions/toolchain/action.yml`.
 
 ```sh
 ./scripts/ziran.sh install
 make player
 make player-linux
+make player-windows
+make bundles
 ```
 
 `make player` builds `build/shovey.zx`, `build/shovey-assets.zip` and its
@@ -70,7 +74,11 @@ make player-linux
 `build/shovey` with its public assets embedded, plus the Linux download.
 `tao-linux` remains an alias for `player-linux`. Build intermediates live
 in Ziran's external cache. Set `ZIRAN` to select a current compiler outside
-the Ziran source tree.
+the Ziran source tree. Standalone builds fetch and verify the exact pinned
+compiler source; the Windows build also verifies its compiler and runtime
+archives against the manifests in `packaging/windows/`.
+`make bundles` builds the portable Classic and editor guests and their
+descriptors in `build/games/`.
 
 The top-right portrait opens Entity's profile inside Shovey. Classic progress,
 settings and editor drafts are imported once from Arcade's records; the
@@ -86,22 +94,20 @@ SHOVEY_VERIFY_ROUTES=1 build/shovey
 `python3 scripts/player.py android` builds a development APK; `--release`
 builds an unsigned APK for the existing release signer. Both use the original
 `xyz.waozi.shovey` package and version code, and keep the old launcher aliases.
+`--gplay` builds the Play APK and `--bundle` builds its AAB with Play Billing.
+The normal and F-Droid APKs contain no Google libraries.
 No build command installs or publishes an app.
 
 Island is built separately with `python3 scripts/player.py island-package`
 when its private source is available. The output and candidate descriptor go
 in `build/`; this never changes a published Island hash. The public player
-does not import private Island source. Paid enablement remains gated pending
-the current account entitlement and protected guest integration. The older
-reviewed package and its public descriptor remain immutable during conversion.
-Play Billing, browser and Windows packaging are not yet verified on the new
-player. They must use current providers before those editions can ship.
+loads the protected guest only after entitlement verification.
 
 `game/` contains the Lua rules, engine, play screens, map, guide, shop,
-profile, translations and editor. `levels/approved.json` is the public Classic
-campaign. Legacy authoring tools and reference sources under `src/`, `tools/`
-and `tests/` remain until their replacements have been verified; the
-production player never builds them.
+profile, translations and editor. Entity provides the shared account UI in
+TypeScript; the native solver calls the same Lua puzzle rules from C.
+`levels/approved.json` is the public Classic campaign. Portable player and
+editor guests use the same compiled Lua screens and embed their public assets.
 
 ## World map development
 
@@ -120,7 +126,7 @@ Run spacing validation, the map suite and the Linux player build:
 
 ```sh
 python3 tests/world_map_spacing_test.py
-build-queue -- make world-map-test player-linux
+make world-map-test player-linux
 ```
 
 On a published release, GitHub verifies and reuses Gitea's signed normal APK
@@ -134,16 +140,16 @@ after building the player:
 sh tests/world_map_selection_ui_test.sh
 ```
 
-The UI runner defaults to the sibling `waozixyz/apps/breeze` checkout for its
-test driver. Set `UI_DRIVER_SOURCE` or pass `--driver-source` to use another
-location; `--binary` selects another built player. Generated logs, screenshots,
-temporary files and private profiles remain under ignored `work/` directories.
+UI tests launch the unpacked production executable alongside a separate
+observational probe built from the same source. Set `--binary` and `--probe`
+to select a matching pair. `tests/build_native_player_probe.sh` builds the
+probe; temporary profiles and captures stay outside the checkout.
 
 ## CrazyGames submission build
 
 Run `make web-crazygames` to build the guest browser edition and write
-`work/crazygames.zip`. The ZIP uses relative asset paths and keeps local saves;
-it does not include the website's external loading fallback. Run
+`build/crazygames.zip`. The ZIP uses relative asset paths and keeps local saves;
+it contains the complete compiled game and its public assets. Run
 `make package-crazygames-test` to verify the packaging rules. This prepares a
 local Basic Launch candidate; uploading and submitting it through the
 [CrazyGames Developer Portal](https://developer.crazygames.com/) is a separate step.

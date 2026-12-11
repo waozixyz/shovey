@@ -2,11 +2,11 @@
 
 ## [Unreleased]
 
-- Compose the developer editor's pages, controls and reusable theme in TSX,
-  preserving painting, selection, scrolling, undo and save behavior.
-
-- Require host interface 50 for portable packages built in Ziran program format 29.
-- Move edition selection, the level browser, editing, test play and sharing controls to Kryon's typed TSX components.
+- Run Classic authoring in Lua with the current Ziran engine, including named
+  private levels, collections, Explore, clipboard import and verified winning routes.
+- Keep private levels with the selected Entity account and retain old device drafts.
+- Support Unicode names, text selection, clipboard editing and input composition.
+- Provide a portable ZX02 module with its own public assets and explicit host services.
 - Use the modern Classic tiles and characters in board previews and editing.
 
 ## [0.2.150] - 2026-11-14

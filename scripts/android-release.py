@@ -23,6 +23,22 @@ def build_tools():
     return next(p for p in reversed(folders) if all((p / name).is_file() for name in ('aapt', 'apksigner', 'zipalign')))
 
 
+def embedded_runtime(archive, prefix, version, edition=None):
+    metadata = json.loads(archive.read(prefix + 'assets/shovey.json'))
+    assert metadata['id'] == 'arcade.shovey-player' and metadata['version'] == version
+    assert metadata['save_identity'] == 'arcade.shovey' and metadata['island_bundled'] is False
+    assert metadata['edition'] in ('direct', 'fdroid', 'gplay')
+    if edition is not None:
+        assert (metadata['edition'] == 'gplay') == (edition == 'gplay')
+    receipt = metadata['runtime']
+    assert receipt['file'] == 'app.zx', 'Unexpected native runtime image path'
+    payload = archive.read(prefix + 'assets/app.zx')
+    assert payload[:4] == b'ZX02', 'The packaged image needs the current format'
+    assert receipt['bytes'] == len(payload), 'Embedded runtime size differs from its receipt'
+    assert receipt['sha256'] == hashlib.sha256(payload).hexdigest(), 'Embedded runtime differs from its receipt'
+    return metadata
+
+
 def verify(apk, version, tools, edition='direct', device_abi=None):
     assert re.fullmatch(r'\d+\.\d+\.\d+', version), 'A numeric release version is required'
     changelog = (ROOT / 'src/CHANGELOG.md').read_text()
@@ -41,19 +57,16 @@ def verify(apk, version, tools, edition='direct', device_abi=None):
     assert 'Number of signers: 1' in signature and set(actual) == {expected}, 'APK signer differs from the preserved Shovey release certificate'
     subprocess.run([str(tools / 'zipalign'), '-c', '-P', '16', '4', str(apk)], check=True, capture_output=True)
     with zipfile.ZipFile(apk) as archive:
-        abis = sorted(p.split('/')[1] for p in archive.namelist() if re.fullmatch(r'lib/[^/]+/libmain\.so', p))
+        abis = sorted(p.split('/')[1] for p in archive.namelist() if re.fullmatch(r'lib/[^/]+/libziran\.so', p))
         expected_abis = [device_abi] if device_abi else ['arm64-v8a', 'armeabi-v7a']
         assert abis == expected_abis, 'APK architectures differ from the requested build'
-        metadata = json.loads(archive.read('assets/shovey.json'))
-        payload = archive.read('assets/shovey.zx')
-        assert metadata['id'] == 'arcade.shovey-player' and metadata['version'] == version
-        assert metadata['sha256'] == hashlib.sha256(payload).hexdigest(), 'Embedded game collection differs from its receipt'
+        metadata = embedded_runtime(archive, '', version, edition)
         dex = b''.join(archive.read(name) for name in archive.namelist() if re.fullmatch(r'classes\d*\.dex', name))
-        for marker in (b'Lorg/kryonlabs/play/PlayBilling;', b'Lcom/android/billingclient/'):
+        for marker in (b'Lcom/ziran/modules/PlayBilling;', b'Lcom/android/billingclient/'):
             assert (marker in dex) == google_play, 'Only the Google Play edition may include Play Billing'
     return dict(version=version, version_code=int(package[2]), package=package[1], abis=abis, edition=edition,
                 sha256=hashlib.sha256(apk.read_bytes()).hexdigest(), certificate_sha256=expected,
-                payload_sha256=metadata['sha256'], bytes=apk.stat().st_size)
+                payload_sha256=metadata['runtime']['sha256'], bytes=apk.stat().st_size)
 
 
 def verify_bundle(bundle, version, bundletool):
@@ -76,16 +89,12 @@ def verify_bundle(bundle, version, bundletool):
     found = re.findall(r'SHA256:\s*([A-Fa-f0-9:]+)', certificates)
     assert found and {item.replace(':', '').lower() for item in found} == {expected}, 'Play bundle signer differs from Shovey release key'
     with zipfile.ZipFile(bundle) as archive:
-        metadata = json.loads(archive.read('base/assets/shovey.json'))
-        assert metadata['version'] == version and metadata['id'] == 'arcade.shovey-player'
-        assert metadata['sha256'] == hashlib.sha256(archive.read('base/assets/shovey.zx')).hexdigest()
+        metadata = embedded_runtime(archive, 'base/', version, 'gplay')
         abis = {name.split('/')[2] for name in archive.namelist() if name.startswith('base/lib/') and name.endswith('.so')}
         assert abis == {'arm64-v8a', 'armeabi-v7a'}
         dex = b''.join(archive.read(name) for name in archive.namelist() if name.startswith('base/dex/'))
-        assert b'Lorg/kryonlabs/play/PlayBilling;' in dex, 'The Google Play edition must include Play Billing'
-        verify_root = ROOT / 'build/play-verify'
-        verify_root.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=verify_root) as directory:
+        assert b'Lcom/ziran/modules/PlayBilling;' in dex, 'The Google Play edition must include Play Billing'
+        with tempfile.TemporaryDirectory(prefix='shovey-play-verify-') as directory:
             for name in archive.namelist():
                 if not name.startswith('base/lib/arm64-v8a/') or not name.endswith('.so'): continue
                 library = Path(directory) / Path(name).name
@@ -173,9 +182,6 @@ def main():
                             '-storepass:file', str(args.password_file.resolve(strict=True)),
                             '-signedjar', str(output), str(apk), args.alias], check=True)
         result = verify_bundle(output, args.version, args.bundletool.resolve(strict=True))
-        records = ROOT / 'backup/android-release'
-        records.mkdir(parents=True, exist_ok=True)
-        (records / 'play-verification.json').write_text(json.dumps(result, indent=2) + '\n')
         print(f'Shovey {args.version}: signed Play bundle, package, native alignment and embedded games verified')
         return
     if args.action == 'sign':
@@ -204,10 +210,6 @@ def main():
         result = verify(temporary, args.version, tools, args.edition, args.device_abi)
         temporary.replace(output)
         result['apk'] = str(output)
-        records = ROOT / 'backup/android-release'
-        records.mkdir(parents=True, exist_ok=True)
-        name = 'gplay-verification.json' if args.edition == 'gplay' else 'verification.json'
-        (records / name).write_text(json.dumps(result, indent=2) + '\n')
     else:
         verify(apk, args.version, tools, args.edition, args.device_abi)
     print(f'Shovey {args.version}: release APK identity, signer, alignment and embedded games verified')

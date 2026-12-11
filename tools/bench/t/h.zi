@@ -1,2 +1,0 @@
-#program_export
-Main :: () -> s64 { return 1 }

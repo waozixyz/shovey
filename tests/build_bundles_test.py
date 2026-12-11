@@ -53,7 +53,8 @@ class PlayerPayloadTest(unittest.TestCase):
             path.write_bytes(b'ZX02current game')
             return path
 
-        with patch.object(player, 'build_image', side_effect=compile_image) as compiler:
+        with patch.object(player, 'build_image', side_effect=compile_image) as compiler, \
+             patch.object(player.subprocess, 'check_output', return_value='a' * 40):
             self.assertEqual(player.collection(), self.image)
             compiler.assert_called_once()
         return player.checked_collection()
@@ -127,10 +128,7 @@ class PlayerPayloadTest(unittest.TestCase):
 
 class BundleCatalogTest(unittest.TestCase):
     def setUp(self):
-        work = ROOT / 'work'
-        work.mkdir(exist_ok=True)
-        subprocess.run(['git', 'check-ignore', '-q', str(work)], cwd=ROOT, check=True)
-        self.temp = tempfile.TemporaryDirectory(prefix='bundle-catalog-', dir=work)
+        self.temp = tempfile.TemporaryDirectory(prefix='bundle-catalog-')
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.addCleanup(patch.stopall)
@@ -146,26 +144,35 @@ class BundleCatalogTest(unittest.TestCase):
         return path
 
     def compile(self, command, **kwargs):
+        if command[0] == 'python3':
+            self.assertEqual(Path(command[1]).name, 'prepare-guest-resources.py')
+            return
         self.commands.append(command)
-        Path(command[command.index('-o') + 1]).write_bytes(b'ZX\0\0fixture')
+        Path(command[command.index('-o') + 1]).write_bytes(b'ZX02fixture')
 
     def build(self):
-        builder.build(*[self.root / name for name in ('toolchain', 'kryon', 'apps', 'mingcute')])
+        builder.build(self.root / 'ziran')
 
     def test_external_descriptor_is_not_read_or_embedded(self):
-        # ZX29 packages must reject older executable-format hosts before entry.
-        minimum_host = json.loads((ROOT / 'src/catalog.json').read_text())['host_api']
-        self.assertEqual(minimum_host, 50)
-        # The standalone player must run the host the catalogs require, or it
-        # refuses its own games as an unverifiable child.
-        host = re.search(r'^PLAYER_HOST_API :: (\d+)$', (ROOT / 'src/player_host.zi').read_text(), re.M)
-        self.assertEqual(int(host[1]), minimum_host)
-        descriptor = dict(name='public', assets='art', locales='locales', locale_prefix='game.',
-                          entry='game:Entry', source='game.zi', preview='preview.png', host_api=minimum_host)
+        # A current command-driven guest declares its drawing and storage host;
+        # the geometry-only hostedView entry is not a standalone game renderer.
+        catalog = json.loads((ROOT / 'src/catalog.json').read_text())
+        minimum_host = catalog['host_api']
+        self.assertEqual(minimum_host, 1)
+        self.assertEqual(catalog['runtime']['contract'], 'ziran/app/protocol')
+        self.assertEqual(catalog['runtime']['drawing'], 'love')
+        adapter = ROOT / catalog['runtime']['adapter']
+        self.assertTrue(adapter.is_file())
+        self.assertIn('function host.create', adapter.read_text())
+        protocol = (ROOT / 'src/player/protocol.ts').read_text()
+        for mode in (2, 3, 4, 5):
+            self.assertIn(f'v.mode === {mode}', protocol)
+        descriptor = dict(catalog, name='public', assets='art', locales='locales',
+                          locale_prefix='game.', source='game.tsx', preview='preview.png')
         self.write('public/catalog.json', json.dumps(descriptor))
         self.write('art/marker.txt', 'public art')
         self.write('locales/en.txt', '[game.title]\nPublic game\n---\n')
-        self.write('game.zi', 'fixture source')
+        self.write('game.tsx', 'fixture source')
         preview = self.root / 'preview.png'
         preview.write_bytes(b'\x89PNG\r\n\x1a\nfixture preview')
         # A public external entry need not even have a local descriptor/source.
@@ -178,12 +185,15 @@ class BundleCatalogTest(unittest.TestCase):
         self.build()
         self.assertEqual(len(self.commands), 1)
         command = self.commands[0]
-        self.assertIn(str(self.root / 'game.zi'), command)
+        self.assertIn(str(self.root / 'game.tsx'), command)
         self.assertNotIn('--retain', command)
-        self.assertEqual((self.root / 'build/game-assets/public/assets/public/marker.txt').read_text(), 'public art')
-        packed = json.loads((self.root / 'build/game-assets/public/assets/public/catalog.json').read_text())
+        packed = json.loads((self.root / 'build/games/public.json').read_text())
         self.assertEqual(packed['host_api'], minimum_host)
-        self.assertIn('Public game', (self.root / 'build/game-generated/public/translations.zi').read_text())
+        self.assertEqual(packed['source'], 'game.tsx')
+        self.assertEqual(packed['sha256'], hashlib.sha256(b'ZX02fixture').hexdigest())
+        self.assertEqual(packed['runtime'], catalog['runtime'])
+        blocks, values = builder.translations(descriptor)
+        self.assertEqual(json.loads(values)['en']['game.title'], 'Public game')
         self.assertEqual((self.root / 'build/games/public-preview.png').read_bytes(), preview.read_bytes())
         self.assertEqual(private.read_text(), 'preserved private output')
         self.assertFalse((self.root / 'build/game-assets/private').exists())

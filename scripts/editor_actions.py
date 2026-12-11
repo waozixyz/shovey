@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from publication_queue import Queue
 from level_rules import validate_star_spacing
 DRAFTS = ROOT / 'backup/editor-drafts'
-SOLVER = ROOT / 'build/solver/shovey-solve-classic'
+SOLVER = ROOT / 'build/shovey-solve-classic'
 LAYERS = ('cells', 'tiles', 'decorations')
 COSMETIC = {0, 57, 58, 59, 60, 61, 77, 78, *range(99, 104)}
 WALLS = {12, 62, 63, 76, 95, 96, 97, 98, 164}
@@ -394,7 +394,8 @@ def difficulty(number, board, known_route=''):
         cache = json.loads(path.read_text())
     except (OSError, ValueError):
         cache = {}
-    fingerprint = SOLVER.with_name('fingerprint').read_text() if SOLVER.with_name('fingerprint').exists() else str(SOLVER.stat().st_mtime_ns)
+    with SOLVER.open('rb') as stream:
+        fingerprint = hashlib.file_digest(stream, 'sha256').hexdigest()
     key = hashlib.sha256(('push-effort-v3\n' + fingerprint + '\n' + board).encode()).hexdigest()
     if key in cache:
         measured = cache[key]

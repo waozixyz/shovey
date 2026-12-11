@@ -38,6 +38,8 @@ def current_recipe(commit, version, version_code):
     build['build'] = [
         'export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"',
         f'export PATH="{node_home}/bin:$JAVA_HOME/bin:$PATH"',
+        'export ZIRAN="$(python3 scripts/toolchain.py --install)"',
+        'test -x "$ZIRAN"',
         *build['build'],
     ]
     app.update(Builds=[build], CurrentVersion=version, CurrentVersionCode=version_code)

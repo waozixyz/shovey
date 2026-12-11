@@ -1,29 +1,11 @@
 .DEFAULT_GOAL := all
 ZIRAN ?= ./scripts/ziran.sh
-LOCK_FLAGS := $(if $(wildcard ziran.local.toml),,--locked)
-TOOLCHAIN = $(shell $(ZIRAN) pkg path ziran $(LOCK_FLAGS))
-KRYON = $(shell $(ZIRAN) pkg path kryon $(LOCK_FLAGS))
-MINGCUTE = $(shell $(ZIRAN) pkg path mingcute $(LOCK_FLAGS))
-APPS = $(shell $(ZIRAN) pkg path apps $(LOCK_FLAGS))
-ENTITY = $(shell $(ZIRAN) pkg path entity $(LOCK_FLAGS))
-MESH_CLIENT = $(shell $(ZIRAN) pkg path mesh_client $(LOCK_FLAGS))
-CRYPTO = $(shell $(ZIRAN) pkg path crypto $(LOCK_FLAGS))
-COMPLETION_MODULES = --module-path 'mesh_client=$(MESH_CLIENT)' --module-path 'crypto=$(CRYPTO)/src'
-EDITOR_OUT ?= build/private-editor
-EDITOR_DEFINES ?= $(if $(KRYON_TEST_DRIVER),--define KRYON_TEST_DRIVER)
+EDITOR_BINARY ?= build/shovey-level-editor
+JS_RUNTIME ?= node
 
-# Ziran test programs: $(call ziran_test,NAME,ARGUMENTS) builds tests/NAME.zi
-# into build/tests/NAME and runs it from the repository root, without the
-# desktop's display or session.
-ZIRAN_TEST_MODULES = --module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-	--module-path '$(KRYON)/src/ui' --module-path '$(KRYON)/src/backend' \
-	--module-path 'kryon=$(KRYON)/src/ui' --module-path 'kryon=$(KRYON)/src/backend' \
-	--module-path 'mingcute=$(MINGCUTE)/src'
+# Exercise every behavior fixture in the VM and the current native provider.
 define ziran_test
-rm -rf build/tests/$(1)
-'$(TOOLCHAIN)/build/bin/ziran' build --project --target=c --exe --root src --module-path tests --module-path src/solver --module-path tools/solver $(3) --entry $(1):main -o build/tests/$(1) tests/$(1).zi
-env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 \
-	build/tests/$(1)/$(1) $(2)
+sh tests/run_lua_test.sh $(1)
 endef
 
 .PHONY: all levels bundles landscape previews solver bench test play import-tool scenery-tool routes-tool public-test scenery-pictures editor-card web web-test web-itch web-zx web-zx-test package-crazygames-test web-crazygames
@@ -40,70 +22,59 @@ editor-glm-test: solver
 	$(call ziran_test,solver_test)
 
 .PHONY: public-editor-test
-public-editor-test: build/ziran/libziran.a
+public-editor-test:
 	python3 tests/public_editor_test.py
 
 editor-save-test: editor solver
-	ZIRAN_TOOLCHAIN='$(TOOLCHAIN)' python3 tests/developer_editor_save_test.py
-	ZIRAN_TOOLCHAIN='$(TOOLCHAIN)' python3 tests/editor_file_test.py
+	python3 tests/developer_editor_save_test.py
+	python3 tests/editor_file_test.py
 
 star-merge-test: editor
 	$(call ziran_test,board_effects_test)
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
-		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/star_merge_ui_test.py --binary '$(EDITOR_OUT)/shovey-level-editor'
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
+		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/star_merge_ui_test.py --binary '$(EDITOR_BINARY)'
 
 .PHONY: editor-map-test
 editor-map-test: editor
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1200x24' python3 tests/developer_editor_map_ui_test.py
 
 editor-ui-test star-merge-test editor-map-test: export KRYON_TEST_DRIVER=1
 
 editor-ui-test: public-editor-test star-merge-test editor-server-test editor-map-test
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS YUE_DESKTOP_RECOVERY=0 \
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/developer_editor_ui_test.py
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 \
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/developer_editor_launch_ui_test.py
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 \
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/developer_editor_designs_ui_test.py
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 \
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/editor_chest_ui_test.py
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS YUE_DESKTOP_RECOVERY=0 \
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/developer_editor_approval_ui_test.py
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS YUE_DESKTOP_RECOVERY=0 \
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/editor_any_route_ui_test.py
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS YUE_DESKTOP_RECOVERY=0 \
-		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/editor_memory_test.py --binary $(EDITOR_OUT)/shovey-level-editor
+	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 \
+		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/editor_memory_test.py --binary $(EDITOR_BINARY)
 
-editor: levels build/ziran/libziran.a
-	'$(TOOLCHAIN)/build/bin/ziran' build --project $(LOCK_FLAGS) --target=c --root src --module-path tools/editor \
-		$(EDITOR_DEFINES) --entry editor:main -o $(EDITOR_OUT)/c tools/editor/editor.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find $(EDITOR_OUT)/c -type d -printf ' -iquote %p') $$(find $(EDITOR_OUT)/c -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections \
-		$$(pkg-config --libs sdl2 cairo freetype2 fontconfig pangocairo) -lm -lpthread \
-		-o $(EDITOR_OUT)/shovey-level-editor.new
-	mv $(EDITOR_OUT)/shovey-level-editor.new $(EDITOR_OUT)/shovey-level-editor
+editor: levels
+	python3 scripts/editor.py build
 
 .PHONY: admin-editor
-admin-editor:
-	$(MAKE) editor EDITOR_OUT=build/admin-editor EDITOR_DEFINES='--define SHOVEY_ADMIN'
-	ZIRAN_TOOLCHAIN='$(TOOLCHAIN)' SOLVER_OUT='$(abspath build/admin-editor/solver)' SHOVEY_ADMIN=1 sh tools/solver/build.sh
+admin-editor: solver
 	python3 scripts/package-editor.py
 
+# Portable Classic/editor integration in an actual Love host.
 .PHONY: inbe-ui-test
-inbe-ui-test:
-	@test -n "$(INBE_BINARY)" || { echo 'Set INBE_BINARY to the intended Inbe host'; exit 2; }
-	@test -n "$(INBE_SOURCE)" || { echo 'Set INBE_SOURCE to the Inbe source'; exit 2; }
-	@test -n "$(ARCADE_BUNDLE)" || { echo 'Set ARCADE_BUNDLE to the Arcade collection'; exit 2; }
+inbe-ui-test: bundles
+	$(ZIRAN) build tests/hosted_player_check.lua -o build/shovey-hosted-check.zx
+	$(ZIRAN) build build/shovey-hosted-check.zx --sdk-from tests/hosted_player_check.lua --target native -o build/shovey-hosted-check
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS \
-		-u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy APP_NO_TRAY=1 \
-		timeout 240s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
-		python3 tests/inbe_navigation_ui_test.py --binary '$(INBE_BINARY)' --inbe-source '$(INBE_SOURCE)' --bundle '$(ARCADE_BUNDLE)'
+		-u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
+		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/inbe_navigation_ui_test.py --vm
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS \
-		-u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy APP_NO_TRAY=1 \
-		timeout 240s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
-		python3 tests/level_change_ui_test.py --binary '$(INBE_BINARY)' --inbe-source '$(INBE_SOURCE)' --bundle '$(ARCADE_BUNDLE)'
+		-u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
+		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/inbe_navigation_ui_test.py
 
 all: player
 
@@ -136,26 +107,23 @@ install: player-linux
 	install -m 0644 assets/branding/shovey-icon.png '$(DATA_DIR)/icons/hicolor/256x256/apps/xyz.waozi.shovey.png'
 	install -m 0644 packaging/linux/xyz.waozi.shovey.desktop '$(DATA_DIR)/applications/'
 
-# The JSON level files are the source; the game reads the generated code.
-levels: src/levels.zi
-
-# levels/classic.json is private; without it the published campaign in
-# levels/approved.json is built.
-src/levels.zi: $(wildcard levels/classic.json levels/secret.json) levels/approved.json tools/levels/levels.py
-	python3 tools/levels/levels.py generate
-	python3 tools/levels/levels.py previews
+# The player and tools read the canonical JSON directly.
+.PHONY: levels
+levels:
+	python3 tools/levels/levels.py validate
 
 landscape:
 	python3 tools/levels/landscape.py --check
 
-bundles: player
+bundles: levels
+	python3 scripts/build-bundles.py --ziran '$(ZIRAN)'
 
 # All platform routes select the current Lua entry.
 .PHONY: desktop web-zx web
 desktop: player-linux
-web-zx: player
+web-zx: web
 web:
-	$(ZIRAN) build main.lua --target web -o build/shovey-web
+	python3 scripts/player.py web
 
 web-itch: web
 
@@ -168,59 +136,34 @@ web-crazygames: web
 package-crazygames-test:
 	sh tests/package_crazygames_test.sh
 
-web-test referral-web-test: KRYON_TEST_DRIVER := 1
-
 web-test: web
-	$(JS_RUNTIME) tests/web_mini_test.mjs
-	$(JS_RUNTIME) tests/web_tap_beside_board_test.mjs
+	sh tests/run_web_player_probe.sh web_mini_test web_tap_beside_board_test web_live_campaign_test
 	$(JS_RUNTIME) tests/web_copy_test.mjs
-	$(JS_RUNTIME) tests/web_live_campaign_test.mjs
 
 # Requires Mesh's signed referral-fixture.test; all state and traffic stay local.
 .PHONY: referral-web-test
-referral-web-test: web
-	$(JS_RUNTIME) tests/referral_web_test.mjs
+referral-web-test:
+	sh tests/run_web_player_probe.sh referral_web_test
 
 # The profile and the live campaign run on the ZX player's web edition.
-JS_RUNTIME ?= node
-web-zx-test: web-zx
-	$(JS_RUNTIME) tests/web_profile_test.mjs
-	$(JS_RUNTIME) tests/web_live_campaign_test.mjs
+web-zx-test:
+	sh tests/run_web_player_probe.sh web_profile_test web_live_campaign_test web_selector_latest_test web_level_results_test
 
 previews:
 	python3 tools/levels/levels.py previews
 
-build/ziran/libziran.a:
-	$(MAKE) -C '$(TOOLCHAIN)' BUILD_DIR='$(abspath build/ziran)' '$(abspath $@)'
 
-solver: levels build/ziran/libziran.a
-	ZIRAN_TOOLCHAIN='$(TOOLCHAIN)' sh tools/solver/build.sh
 
-# The Ziran solver run natively over the story levels:
-#   build/solver/shovey-bench [FIRST [LAST [BUDGET]]]
-bench: levels build/ziran/libziran.a
-	rm -rf build/solver/bench
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry bench:main -o build/solver/bench tools/solver/bench.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find build/solver/bench -type d -printf ' -iquote %p') $$(find build/solver/bench -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections -lm -lpthread -o build/solver/shovey-bench
+solver:
+	sh tools/solver/build.sh
 
-# The checks the public repository can run with only the published campaign.
-# A prepared locked compiler already contains its native runtime. Reuse it
-# rather than building a second compiler/runtime tree just for this fixture.
-CHEST_RUNTIME = $(if $(wildcard $(TOOLCHAIN)/build/libziran.a),$(TOOLCHAIN)/build/libziran.a,build/ziran/libziran.a)
+# Benchmark the current solver against the authored campaign.
+bench: levels solver
+	$(ZIRAN) build tools/bench/bench.lua --target native -o build/shovey-bench
+
 .PHONY: chest-fixture
-.SECONDEXPANSION:
-chest-fixture: $$(CHEST_RUNTIME)
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry chest_fixture:main -o build/chest-test/c tests/chest_fixture.zi
-	$${CC:-cc} -std=c11 -O1 -I'$(TOOLCHAIN)/include' \
-		$$(find build/chest-test/c -type d -printf ' -iquote %p') \
-		$$(find build/chest-test/c -name '*.c') '$(CHEST_RUNTIME)' -lm -lpthread -o build/chest-test/fixture
-	build/chest-test/fixture build/chest-test/fixture.txt
+chest-fixture:
+	$(ZIRAN) run tests/chest_fixture.lua
 
 .PHONY: artifact-test artifact-provider-test
 artifact-test:
@@ -259,7 +202,7 @@ shop-test: collectibles-test levels
 	python3 tests/island_catalog_test.py
 	python3 tests/island_campaign_config_test.py
 	python3 tests/island_live_delivery_test.py
-	APPS_NODE_RELEASE='$(APPS)/scripts/node_release.py' python3 tests/island_publication_test.py
+	python3 tests/island_publication_test.py
 
 .PHONY: forest-puzzle-test
 forest-puzzle-test: solver
@@ -275,14 +218,14 @@ public-test: hints-loading-test barrels-test solver laws game-maps-test level-se
 	python3 tests/campaign_publication_test.py
 	$(call ziran_test,board_effects_test)
 	$(call ziran_test,shooter_puzzle_test)
-	sh tests/guide_test.sh '$(TOOLCHAIN)'
+	sh tests/guide_test.sh
 	python3 tests/hidden_levels_test.py
-	sh tests/secret_travel_test.sh '$(TOOLCHAIN)'
+	sh tests/secret_travel_test.sh
 	sh tests/rewards_test.sh
 	sh tests/shared_progress_test.sh
-	sh tests/completion_path_test.sh '$(TOOLCHAIN)'
-	sh tests/level_replay_test.sh '$(TOOLCHAIN)'
-	python3 tools/levels/levels.py generate --check
+	sh tests/completion_path_test.sh
+	sh tests/level_replay_test.sh
+	python3 tools/levels/levels.py validate
 	python3 tools/levels/landscape.py --check
 	python3 tests/levels_test.py
 	python3 tests/classic_difficulty_test.py
@@ -291,15 +234,10 @@ public-test: hints-loading-test barrels-test solver laws game-maps-test level-se
 	python3 tests/classic_variety_test.py
 	python3 tests/assets_test.py
 
-# Laws state policy independently of its implementation; `ziran check`
-# proves each over its whole listed domain.
-LAW_MODULES := $(wildcard src/*_laws.zi)
+# Preserve the original law domains as independent exhaustive Lua checks.
 .PHONY: laws
 laws:
-	@for module in $(LAW_MODULES); do \
-		'$(TOOLCHAIN)/build/bin/ziran' check --root src --module-path '$(TOOLCHAIN)/std' $$module > /dev/null || exit 1; \
-	done
-	@echo "Shovey laws proved: $(words $(LAW_MODULES)) modules"
+	sh tests/run_lua_test.sh level_change_laws progress_laws
 
 # Level pictures are ignored generated assets, so a source-only checkout or
 # an earlier custom --cell preview must be regenerated before asset validation.
@@ -312,114 +250,48 @@ test: hints-loading-test barrels-test solver laws game-maps-test shop-test fores
 	python3 tests/build_artifacts_test.py
 	$(call ziran_test,board_effects_test)
 	$(call ziran_test,shooter_puzzle_test)
-	sh tests/guide_test.sh '$(TOOLCHAIN)'
+	sh tests/guide_test.sh
 	python3 tests/hidden_levels_test.py
-	sh tests/secret_travel_test.sh '$(TOOLCHAIN)'
+	sh tests/secret_travel_test.sh
 	sh tests/rewards_test.sh
-	python3 tools/levels/levels.py generate --check
+	python3 tools/levels/levels.py validate
 	python3 tests/levels_test.py
 	python3 tests/classic_difficulty_test.py
 	python3 tests/classic_63_65_68_test.py
 	python3 tests/classic_73_74_test.py
 	python3 tests/classic_variety_test.py
 	python3 tests/assets_test.py
-	sh tests/editor_field_test.sh '$(TOOLCHAIN)'
-	sh tests/editor_sharing_test.sh '$(TOOLCHAIN)'
-	sh tests/engine_test.sh '$(TOOLCHAIN)' '$(ENTITY)'
+	sh tests/editor_field_test.sh
+	sh tests/editor_sharing_test.sh
+	sh tests/engine_test.sh
 	$(call ziran_test,solver_test)
-	sh tests/controls_test.sh '$(TOOLCHAIN)'
-	sh tests/shared_progress_test.sh '$(TOOLCHAIN)'
-	sh tests/completion_path_test.sh '$(TOOLCHAIN)'
-	sh tests/level_replay_test.sh '$(TOOLCHAIN)'
+	sh tests/controls_test.sh
+	sh tests/shared_progress_test.sh
+	sh tests/completion_path_test.sh
+	sh tests/level_replay_test.sh
 	$(MAKE) bundles
 
-# A desktop player that records a winning route for each board it is given:
-#   build/play/shovey-play LIST ROUTES [LEVELS]
-play: levels build/ziran/libziran.a
-	rm -rf build/play/c
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root tools/play \
-		--module-path '$(KRYON)/src/ui' --module-path '$(KRYON)/src/backend' \
-		--module-path 'mingcute=$(MINGCUTE)/src' \
-		--module-path 'kryon=$(KRYON)/src/ui' --module-path 'kryon=$(KRYON)/src/backend' \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry play:main -o build/play/c tools/play/play.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find build/play/c -type d -printf ' -iquote %p') $$(find build/play/c -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections \
-		$$(pkg-config --libs sdl2 cairo freetype2 fontconfig pangocairo) -lm -lpthread -o build/play/shovey-play
+# Authoring tools use the same Lua engine as the player.
+play: levels
+	$(ZIRAN) build tools/play/play.lua --target native -o build/shovey-play
 
-# Brings levels made in the Shovey Editor into the level files, when the
-# developer decides to; every route is replayed to a win first:
-#   build/levels/import-edits [--append] [--no-generate] [--levels DIR] [EXPORT]
-import-tool: levels build/ziran/libziran.a
-	rm -rf build/levels/c
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry import_edits:main -o build/levels/c tools/levels/import_edits.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find build/levels/c -type d -printf ' -iquote %p') $$(find build/levels/c -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections -lm -lpthread -o build/levels/import-edits
+import-tool: levels
+	$(ZIRAN) build tools/levels/import_edits.lua --target native -o build/shovey-import-edits
 
-# Dresses Classic levels with scenery that keeps every stored route winning:
-#   build/levels/scenery [--levels DIR] [--no-generate] LEVEL...
-scenery-tool: levels build/ziran/libziran.a
-	rm -rf build/levels/scenery-c
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry scenery_tool:main -o build/levels/scenery-c tools/levels/scenery_tool.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find build/levels/scenery-c -type d -printf ' -iquote %p') $$(find build/levels/scenery-c -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections -lm -lpthread -o build/levels/scenery
+scenery-tool: levels
+	$(ZIRAN) build tools/levels/scenery_tool.lua --target native -o build/shovey-scenery
 
-# Keeps the shortest winning route found for each Classic level:
-#   build/levels/shorten [--levels DIR] [--no-generate] [LEVEL...]
-routes-tool: levels build/ziran/libziran.a
-	rm -rf build/levels/routes-c
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry routes_tool:main -o build/levels/routes-c tools/levels/routes_tool.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find build/levels/routes-c -type d -printf ' -iquote %p') $$(find build/levels/routes-c -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections -lm -lpthread -o build/levels/shorten
+routes-tool: levels
+	$(ZIRAN) build tools/levels/routes_tool.lua --target native -o build/shovey-shorten
 
-# Before and after pictures of scenery, with the cells each route uses, drawn
-# on a private display: make scenery-pictures SCENERY_LEVELS='1 2' writes
-# build/scenery/level-NN.png.
 SCENERY_LEVELS ?= 1
-scenery-pictures: levels build/ziran/libziran.a
-	rm -rf build/scenery/c
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
-		--module-path '$(KRYON)/src/ui' --module-path '$(KRYON)/src/backend' \
-		--module-path 'mingcute=$(MINGCUTE)/src' \
-		--module-path 'kryon=$(KRYON)/src/ui' --module-path 'kryon=$(KRYON)/src/backend' \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry scenery_picture:main -o build/scenery/c tools/levels/scenery_picture.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find build/scenery/c -type d -printf ' -iquote %p') $$(find build/scenery/c -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections \
-		$$(pkg-config --libs sdl2 cairo freetype2 fontconfig pangocairo) -lm -lpthread -o build/scenery/scenery-picture
-	for level in $(SCENERY_LEVELS); do \
-		env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS YUE_DESKTOP_RECOVERY=0 \
-			KRYON_CAPTURE_PATH="$(abspath build/scenery)/level-$$(printf %02d $$level).png" \
-			xvfb-run -a -n 400 -s '-screen 0 1800x1100x24' build/scenery/scenery-picture $$level || exit 1; \
+scenery-pictures: levels
+	@for level in $(SCENERY_LEVELS); do \
+		sh tools/pixel/capture.sh tools/levels/scenery_picture.lua build/scenery-level-$$(printf %02d $$level).png $$level || exit 1; \
 	done
 
-# The Shovey Editor's card, drawn from both editions' pictures on a private
-# display and written to assets/shovey-editor/preview.png.
-editor-card: levels build/ziran/libziran.a
-	rm -rf build/card/c
-	'$(TOOLCHAIN)/build/bin/ziran' build --target=c --root . \
-		--module-path '$(KRYON)/src/ui' --module-path '$(KRYON)/src/backend' \
-		--module-path 'mingcute=$(MINGCUTE)/src' \
-		--module-path 'kryon=$(KRYON)/src/ui' --module-path 'kryon=$(KRYON)/src/backend' \
-		--module-path 'std=$(TOOLCHAIN)/std' --module-path '$(TOOLCHAIN)/std' \
-		--entry editor_card:main -o build/card/c tools/pixel/editor_card.zi
-	$${CC:-cc} -std=c11 -O2 -ffunction-sections -fdata-sections -I'$(TOOLCHAIN)/include' \
-		$$(find build/card/c -type d -printf ' -iquote %p') $$(find build/card/c -name '*.c') \
-		build/ziran/libziran.a -Wl,--gc-sections \
-		$$(pkg-config --libs sdl2 cairo freetype2 fontconfig pangocairo) -lm -lpthread -o build/card/editor-card
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS YUE_DESKTOP_RECOVERY=0 \
-		KRYON_CAPTURE_PATH='$(abspath assets/shovey-editor/preview.png)' xvfb-run -a -n 400 build/card/editor-card
+editor-card: levels
+	sh tools/pixel/capture.sh tools/pixel/editor_card.lua assets/shovey-editor/preview.png
 
 .PHONY: barrels-test
 barrels-test: solver
@@ -438,23 +310,29 @@ world-map-test:
 
 .PHONY: hints-loading-test
 hints-loading-test: levels
-	$(call ziran_test,hints_loading_test,,--define SHOVEY_RELEASE)
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --root tests $(ZIRAN_TEST_MODULES) --define SHOVEY_RELEASE --entry hints_loading_test:main -o build/tests/hints_loading_test.zx tests/hints_loading_test.zi
-	test "$$('$(TOOLCHAIN)/build/bin/ziran' run build/tests/hints_loading_test.zx | tail -n 1)" = 0
+	$(call ziran_test,hints_loading_test)
 
 .PHONY: island-collectible-book-test
 island-collectible-book-test:
-	@if test -f src/island/keepsake_book.zi; then $(MAKE) island-collectible-book-test-private; else echo "Private Island source unavailable; book test skipped"; fi
+	@if test -f src/island/lua/island_keepsakes.lua; then $(MAKE) island-collectible-book-test-private; else echo "Private Island source unavailable; book test skipped"; fi
 
 island-collectible-book-test-private:
-	$(call ziran_test,island_collectible_book_test,,--module-path src/island --bind-host island_collectible_book_test)
-	'$(TOOLCHAIN)/build/bin/ziran' bundle --project $(LOCK_FLAGS) --root src --module-path src/island --module-path tests --bind-host island_collectible_book_test --entry island_collectible_book_test:main -o build/tests/island_collectible_book_test.zx tests/island_collectible_book_test.zi
-	test "$$('$(TOOLCHAIN)/build/bin/ziran' run build/tests/island_collectible_book_test.zx | tail -n 1)" = 0
+	$(call ziran_test,island_collectible_book_test)
 
 .PHONY: island-gameplay-test
 island-gameplay-test:
-	@if test -f src/island/island_engine.zi; then $(MAKE) island-gameplay-test-private; else echo "Private Island source unavailable; gameplay test skipped"; fi
+	@if test -f src/island/lua/island_engine.lua; then $(MAKE) island-gameplay-test-private; else echo "Private Island source unavailable; gameplay test skipped"; fi
 
 island-gameplay-test-private:
 	python3 scripts/island_campaign.py
-	$(call ziran_test,island_gameplay_test,,--module-path src/island)
+	$(call ziran_test,island_gameplay_test)
+
+.PHONY: publication
+publication: solver
+	mkdir -p build/campaign-publisher
+	$(ZIRAN) build tools/publication.ts --target native -o build/campaign-publisher/publication
+	cp build/shovey-solve-classic build/campaign-publisher/shovey-solve-classic
+
+.PHONY: player-windows
+player-windows:
+	python3 scripts/player.py windows

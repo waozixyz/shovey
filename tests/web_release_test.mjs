@@ -10,9 +10,18 @@ const deployed = process.env.SHOVEY_TEST_URL;
 const root =
   process.argv[2] || fileURLToPath(new URL("../build/web-site/", import.meta.url));
 const poisoned = [];
+let damage;
+
 const settings = { width: 720, height: 1280 };
 if (!deployed) {
   settings.asset = async (path, response) => {
+    if (damage && path === damage.path) {
+      damage.requests++;
+      response
+        .writeHead(damage.status, { "Content-Type": damage.type })
+        .end(damage.body);
+      return true;
+    }
     if (path === "/index.js" || path === "/runtime.js") {
       poisoned.push(path);
       response.writeHead(200, {
@@ -87,7 +96,10 @@ await withGame(
     assert(runtime.some((name) => name.endsWith(".wasm")));
     for (const name of runtime) {
       assert(name.startsWith(prefix));
-      assert.match(receipt.files[name].sha256, /^[0-9a-f]{64}$/);
+      assert.match(
+        (receipt.deployment_files ?? receipt.files)[name].sha256,
+        /^[0-9a-f]{64}$/
+      );
     }
     const signature = await evaluate(
       `fetch(${JSON.stringify(receipt.image)}).then(response => response.arrayBuffer()).then(bytes => new TextDecoder().decode(bytes.slice(0, 4)))`
@@ -114,12 +126,19 @@ await withGame(
       return canvas.getBoundingClientRect().toJSON();
     })()`);
     const clickCanvas = (x, y) => click(canvas.left + x, canvas.top + y);
-    await until(() => evaluate(saveRecord("earned.shovey.classic.guest.v1")),
-      "The released game did not bind its guest save");
-    await clickCanvas(canvas.width / 2 + 36, Math.max(canvas.height / 2, canvas.height - 196) + 32);
+    await until(
+      () => evaluate(saveRecord("earned.shovey.classic.guest.v1")),
+      "The released game did not bind its guest save"
+    );
+    await clickCanvas(
+      canvas.width / 2 + 36,
+      Math.max(canvas.height / 2, canvas.height - 196) + 32
+    );
     const checkpoint = async () => {
       const value = await evaluate(saveRecord("local.campaign"));
-      if (!value || !/^C[56]/.test(value)) return null;
+      if (!value || !/^C[56]/.test(value)) {
+        return null;
+      }
       const state = value.slice(1006);
       return {
         level: parseInt(state.slice(2, 4), 16),
@@ -133,9 +152,21 @@ await withGame(
       return value?.level === 1 && value;
     }, "Level 1 did not start");
     assert.equal(initial.moves, 0);
+    // First launch asks about campaign updates before movement controls.
+    const updatesWidth = Math.min(canvas.width - 24, 480);
+    await clickCanvas(
+      (canvas.width - updatesWidth) / 2 + 16 + (updatesWidth - 44) / 4,
+      canvas.height / 2 + 48
+    );
+    await until(
+      async () => (await evaluate(saveRecord("level-updates"))) === "off",
+      "Not now was not saved"
+    );
     const choiceWidth = Math.min(canvas.width - 24, 500);
-    await clickCanvas((canvas.width - choiceWidth) / 2 + 16 + (choiceWidth - 44) / 4,
-      canvas.height / 2 - 12);
+    await clickCanvas(
+      (canvas.width - choiceWidth) / 2 + 16 + (choiceWidth - 44) / 4,
+      canvas.height / 2 - 12
+    );
     await until(
       async () => (await evaluate(saveRecord("controls"))) === "off",
       "Swipe and tap was not saved"
@@ -148,8 +179,9 @@ await withGame(
       return value?.moves === 1 && value;
     }, "Left did not move Shovey");
     assert.equal(after.level, 1);
-    for (const { state } of [initial, after])
+    for (const { state } of [initial, after]) {
       assert.match(state, /^P[123]01[0-9a-f]{2}/);
+    }
     assert.equal(after.cell, initial.cell - 1);
     const frames = evaluate(
       `new Promise(done => { let count = 0, start = performance.now(); function frame(now) { if (++count && now - start < 3000) requestAnimationFrame(frame); else done(count); } requestAnimationFrame(frame); })`
@@ -160,7 +192,63 @@ await withGame(
       await key(index % 2 ? "ArrowLeft" : "ArrowRight", index % 2 ? 37 : 39);
       await delay(155);
     }
-    assert((await frames) > 30, "The board stopped drawing during movement");
+    const frameCount = await frames;
+    if (!deployed && receipt.data_package) {
+      // Exercise the actual Pages loader with a fresh module instance for each
+      // failure. Its package promise must reject before the native factory runs.
+      const manifest = JSON.parse(
+        await readFile(join(root, receipt.data_package), "utf8")
+      );
+      const part = manifest.chunks[0];
+      const loader = receipt.data_package.replace(/\.data\.json$/, ".mjs");
+      const corrupt = await readFile(join(root, part.name));
+      corrupt[0] ^= 1;
+      const changed = structuredClone(manifest);
+      changed.chunks[0].name = "../private";
+      for (const [mode, path, status, type, body, expected] of [
+        ["missing", part.name, 404, "text/plain", "", "Missing game data"],
+        ["html", part.name, 200, "text/html", "<html></html>", "Missing game data"],
+        [
+          "truncated",
+          part.name,
+          200,
+          "application/octet-stream",
+          corrupt.subarray(0, 8),
+          "Damaged game data chunk"
+        ],
+        [
+          "corrupt",
+          part.name,
+          200,
+          "application/octet-stream",
+          corrupt,
+          "Damaged game data chunk"
+        ],
+        [
+          "path",
+          receipt.data_package,
+          200,
+          "application/json",
+          JSON.stringify(changed),
+          "Damaged game data manifest"
+        ]
+      ]) {
+        damage = { path: "/" + path, status, type, body, requests: 0 };
+        const message = await evaluate(
+          `import(${JSON.stringify("./" + loader + "?case=" + mode)}).then(module => module.default()).then(() => "", error => error.message)`
+        );
+        assert.equal(damage.requests, 1, mode);
+        assert(message.startsWith(expected), `${mode}: ${message}`);
+      }
+      damage = undefined;
+      console.log(
+        "Pages loader rejected missing, HTML, truncated, corrupt and redirected game data"
+      );
+    }
+    assert(
+      frameCount > 30,
+      `The board drew only ${frameCount} frames in three seconds during movement`
+    );
     console.log(
       `Release page loaded its immutable runtime and real ZX02; played level 1 from cell ${initial.cell} to ${after.cell}`
     );

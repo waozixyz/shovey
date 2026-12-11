@@ -1,6 +1,6 @@
 """Exercise actual native map selection, painting fit, pan and activation."""
 import time
-from native_player_ui import arguments, checkpoint, pixels_differ, session, until, xdo
+from native_player_ui import arguments, checkpoint, pixels_differ, session, until
 from shovey_standalone_ui_test import map_open
 from world_map_all_destinations_ui_test import unlocked_profile
 
@@ -40,8 +40,9 @@ def main():
             player.click('map-level-1')
             assert player.frame()['page'] == 'map', 'Single selection opened the board'
             time.sleep(.45)
+            node = player.target('map-level-1')
             for window in (player.probe, player.game):
-                xdo('windowraise', window.window, 'windowfocus', '--sync', window.window, 'mousemove', '--window', window.window, round(node['x'] + 28), round(node['y'] + 28), 'click', '--repeat', 2, '--delay', 120, 1)
+                window.double_click(node['x'] + 28, node['y'] + 28)
             player.wait(lambda f: f['page'] == 'play' and f['level'] == 1, 'Double activation did not open level1')
             player.dismiss_guide()
             until(lambda: not pixels_differ(player.game.screenshot(), player.probe.screenshot(), 4), 'Actual product did not draw the same ready board as the observational probe')

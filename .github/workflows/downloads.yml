@@ -259,29 +259,14 @@ jobs:
         with:
           ref: ${{ needs.due.outputs.revision }}
           path: waozixyz/shovey
-      # The locked compiler comes prebuilt, the package checkouts cached, and
-      # Ubuntu packages from the canonical archive.
       - name: Set up the locked Ziran, its packages and the build tools
-        uses: ziranlang/ziran/.github/actions/setup@120e6d967c7c06594c53ae3dce490f4d64a4ea4c
+        uses: ./waozixyz/shovey/.github/actions/toolchain
         with:
           project: waozixyz/shovey
-          path: ziranlang/ziran
-          fetch: true
           packages: >-
             build-essential cmake meson ninja-build pkg-config python3-pil python3-numpy libsdl2-dev libcairo2-dev
             libfreetype-dev libfontconfig-dev libpango1.0-dev libgtk-3-dev libcurl4-openssl-dev
             libx11-dev nasm xvfb xauth xdotool imagemagick
-      # The UI tests drive the player through Inner Breeze's test driver client.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: waozixyz/breeze
-          ref: fa9c8acab237278d81c9929fa97b3f2545842310
-          path: waozixyz/breeze
-          sparse-checkout: tests/ui_driver.py
-          sparse-checkout-cone-mode: false
-      # Ziran addresses built native libraries (codecs, SDL, Cairo, curl, liboqs)
-      # by everything they are built from, so a run with the same lock and
-      # runner image reuses them and any change rebuilds them.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         id: native-cache
         with:
@@ -304,42 +289,38 @@ jobs:
           rm -rf build/linux-check
           mkdir -p build/linux-check
           tar -xzf build/downloads/shovey-v*-linux-x86_64.tar.gz -C build/linux-check
-          # The shipped tarball omits Kryon's test driver; rebuild only the host
-          # binary with KRYON_TEST_DRIVER=1 so UI tests drive the unpacked files.
-          KRYON_TEST_DRIVER=1 python3 -c "import sys; sys.path.insert(0, 'scripts'); import player; player.linux_host()"
-          install -m 0755 build/player/linux/shovey build/linux-check/shovey/shovey
+          sh tests/build_native_player_probe.sh "$RUNNER_TEMP/shovey-player-probe"
       # Each play-test runs even when an earlier one fails, so one run shows
       # every failure.
       - name: Play the unpacked download on a private display
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 300s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
+            HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 300s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/shovey_standalone_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --inbe-source "$GITHUB_WORKSPACE/waozixyz/breeze"
+            --probe "$RUNNER_TEMP/shovey-player-probe"
       - name: Open local Classic and Profile with downloads off
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           env -u LISTEN_PID -u LISTEN_FDS -u LISTEN_FDNAMES -u NOTIFY_SOCKET -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 1024x900x24' \
+            HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/player_local_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --driver-source "$GITHUB_WORKSPACE/waozixyz/breeze/tests"
+            --probe "$RUNNER_TEMP/shovey-player-probe"
       - name: Verify public covers hide Island in English and German
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           env -u LISTEN_PID -u LISTEN_FDS -u LISTEN_FDNAMES -u NOTIFY_SOCKET -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 1024x900x24' \
-            python3 tests/island_buy_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --driver-source "$GITHUB_WORKSPACE/waozixyz/breeze" --public
+            HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
+            python3 tests/island_cover_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
+            --probe "$RUNNER_TEMP/shovey-player-probe" --public
       - name: Reopen unclaimed and empty chests in the packaged game
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           make chest-fixture
           env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            YUE_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
+            HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 180s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/chest_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
-            --fixture build/chest-test/fixture.txt --driver-source "$GITHUB_WORKSPACE/waozixyz/breeze" \
-            --output build/chest-ui-test
+            --fixture build/chest-fixture.txt --probe "$RUNNER_TEMP/shovey-player-probe"
       - uses: actions/upload-artifact@v4
         with:
           name: shovey-linux
@@ -351,44 +332,33 @@ jobs:
     needs: due
     if: github.event_name == 'workflow_dispatch' && needs.due.outputs.build_due == 'true'
     runs-on: ubuntu-24.04
+    container: debian:trixie-slim
     timeout-minutes: 60
     defaults:
       run:
         working-directory: waozixyz/shovey
     steps:
+      - name: Prepare the Debian cross-build environment
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.due.outputs.revision }}
           path: waozixyz/shovey
       - name: Set up the locked Ziran, its packages and the build tools
-        uses: ziranlang/ziran/.github/actions/setup@120e6d967c7c06594c53ae3dce490f4d64a4ea4c
+        uses: ./waozixyz/shovey/.github/actions/toolchain
         with:
           project: waozixyz/shovey
-          path: ziranlang/ziran
-          fetch: true
           packages: >-
-            build-essential cmake meson ninja-build pkg-config python3-pil python3-numpy gcc-mingw-w64-x86-64-win32
-            g++-mingw-w64-x86-64-win32
-            binutils-mingw-w64-x86-64 libz-mingw-w64-dev nasm wine wine64 xvfb xauth unzip
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: waozixyz/breeze
-          ref: fa9c8acab237278d81c9929fa97b3f2545842310
-          path: waozixyz/breeze
-          sparse-checkout: tests/ui_driver.py
-          sparse-checkout-cone-mode: false
-      # Ziran addresses built native libraries (codecs, SDL, Cairo, curl, liboqs)
-      # by everything they are built from, so a run with the same lock and
-      # runner image reuses them and any change rebuilds them.
+            build-essential cmake meson ninja-build pkg-config python3-pil python3-numpy libisl23 libmpc3 libmpfr6 libgmp10 libzstd1 zstd
+            nasm wine wine64 xvfb xauth unzip xdotool imagemagick fonts-dejavu-core xfwm4 dbus x11-utils
+            libgl1 libglx-mesa0 libgl1-mesa-dri
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
         id: native-cache
         with:
           path: ~/.cache/ziran/artifacts
-          key: shovey-native-windows-ubuntu-24.04-${{ hashFiles('waozixyz/shovey/ziran.lock') }}
-          restore-keys: shovey-native-windows-ubuntu-24.04-
+          key: shovey-native-windows-debian-trixie-${{ hashFiles('waozixyz/shovey/ziran.lock') }}
+          restore-keys: shovey-native-windows-debian-trixie-
       - name: Cross-build and pack the Windows download
-        env:
-          CXX: x86_64-w64-mingw32-g++
         run: make player-windows
       - name: Save the Windows native build cache
         if: steps.native-cache.outputs.cache-hit != 'true'
@@ -407,19 +377,8 @@ jobs:
           rm -rf build/windows-check
           mkdir -p build/windows-check
           unzip -q build/downloads/shovey-v*-windows-x86_64.zip -d build/windows-check
-          # The shipped zip omits Kryon's test driver; rebuild only the host
-          # binary with KRYON_TEST_DRIVER=1 so Wine UI tests drive the unpacked files.
-          KRYON_TEST_DRIVER=1 CXX=x86_64-w64-mingw32-g++ python3 -c "import sys; sys.path.insert(0, 'scripts'); import player; player.windows_host('x86_64-w64-mingw32-')"
-          install -m 0755 build/player/windows/shovey.exe build/windows-check/Shovey/shovey.exe
+          sh tests/build_native_player_probe.sh "$RUNNER_TEMP/shovey-player-probe"
           env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            WINEPREFIX="$RUNNER_TEMP/wine" timeout 900s xvfb-run -a -n 400 -s '-screen 0 1280x1000x24' \
+            HARMONY_DESKTOP_RECOVERY=0 LIBGL_ALWAYS_SOFTWARE=1 WINEPREFIX="$RUNNER_TEMP/wine" timeout 900s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/shovey_windows_ui_test.py --program "$PWD/build/windows-check/Shovey/shovey.exe" \
-            --inbe-source "$GITHUB_WORKSPACE/waozixyz/breeze"
-      - name: Preserve private Windows test diagnostics on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-ui-diagnostics
-          path: waozixyz/shovey/build/shovey-windows-ui-test/
-          if-no-files-found: ignore
-          retention-days: 7
+            --probe "$RUNNER_TEMP/shovey-player-probe"

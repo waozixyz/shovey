@@ -1,0 +1,33 @@
+name: Current Shovey compiler
+description: Build the exact source-pinned compiler and install the locked packages.
+inputs:
+  project:
+    description: Shovey checkout path relative to GITHUB_WORKSPACE
+    default: .
+  packages:
+    description: Additional Ubuntu build packages
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    - name: Install native build libraries
+      shell: bash
+      env:
+        EXTRA_PACKAGES: ${{ inputs.packages }}
+      run: |
+        elevate=
+        if [ "$(id -u)" != 0 ]; then elevate=sudo; fi
+        $elevate apt-get update
+        $elevate apt-get install -y --no-install-recommends build-essential pkg-config python3 \
+          libx11-dev libxft-dev libxrender-dev libxrandr-dev libfontconfig1-dev \
+          libpango1.0-dev libcairo2-dev libsqlite3-dev libegl1-mesa-dev libgles2-mesa-dev \
+          libwebp-dev libvorbis-dev libopusfile-dev libogg-dev libsndfile1-dev libssl-dev libcurl4-openssl-dev $EXTRA_PACKAGES
+    - name: Build the pinned compiler and restore exact dependencies
+      shell: bash
+      working-directory: ${{ github.workspace }}/${{ inputs.project }}
+      run: |
+        ziran=$(python3 scripts/toolchain.py --install --cache "$RUNNER_TEMP/shovey-toolchain-cache")
+        echo "ZIRAN=$ziran" >> "$GITHUB_ENV"

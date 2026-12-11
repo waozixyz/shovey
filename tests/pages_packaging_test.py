@@ -150,7 +150,7 @@ class PagesPackaging(unittest.TestCase):
     def test_downloads_event_requires_actual_released_source(self):
         workflow = (ROOT/'.github/workflows/web.yml').read_text()
         section = workflow.split('      - name: Check for a release the site does not have yet',1)[1]
-        script = textwrap.dedent(section.split('        run: |\n',1)[1].split('      # The player is built',1)[0])
+        script = textwrap.dedent(section.split('        run: |\n',1)[1].split('\n      - name:',1)[0])
         with tempfile.TemporaryDirectory(prefix='shovey-pages-downloads-') as temporary:
             folder = Path(temporary)
             gh = folder/'gh'

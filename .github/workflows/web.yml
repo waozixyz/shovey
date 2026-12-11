@@ -1,8 +1,8 @@
 name: Play online
 
 # shovey.xyz is the released game: the newest published release's own
-# shovey.zx, shovey.json and entity.zx, in Shovey's player compiled for the
-# browser, with their programs compiled into the page (scripts/build-site.py).
+# compiled player, descriptor and public assets, running in the browser
+# with the current Love host (scripts/build-site.py).
 # Pushes rebuild it, and so does each finished Downloads run that published a
 # new version.
 on:
@@ -51,6 +51,7 @@ jobs:
             .github/workflows/web.yml
             .github/workflows/play-bundle.yml
             scripts/prepare-pages.py
+            scripts/web_artifacts.py
             tests/pages_packaging_test.py
             tests/play_release_notes_test.py
             site/index.html
@@ -76,7 +77,7 @@ jobs:
           import subprocess
           import os
           changed = subprocess.check_output(['git', 'diff', '--name-only', os.environ['BEFORE'], 'HEAD'], text=True).splitlines()
-          packaging = {'.github/workflows/web.yml', 'AGENTS.md', 'README.md', 'scripts/prepare-pages.py', 'scripts/player.py',
+          packaging = {'.github/workflows/web.yml', 'AGENTS.md', 'README.md', 'scripts/prepare-pages.py', 'scripts/player.py', 'scripts/web_artifacts.py',
                        'site/index.html', 'tests/pages_packaging_test.py', 'tests/pages_browser_test.py', 'tests/web_release_test.mjs',
                        'Makefile', '.github/workflows/play-bundle.yml', 'tests/play_release_notes_test.py'}
           message = subprocess.check_output(['git', 'log', '-1', '--format=%B'], text=True)
@@ -113,14 +114,10 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SHOVEY_REQUESTED_REVISION"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then git merge-base --is-ancestor HEAD origin/master; fi
           echo "revision=$SHOVEY_REQUESTED_REVISION" >> "$GITHUB_OUTPUT"
-      # The locked compiler comes prebuilt, the package checkouts cached, and
-      # Ubuntu packages from the canonical archive.
       - name: Set up the locked Ziran, its packages and the build tools
-        uses: ziranlang/ziran/.github/actions/setup@120e6d967c7c06594c53ae3dce490f4d64a4ea4c
+        uses: ./waozixyz/shovey/.github/actions/toolchain
         with:
           project: waozixyz/shovey
-          path: ziranlang/ziran
-          fetch: true
           packages: >-
             build-essential cmake meson ninja-build ripgrep pkg-config libcurl4-openssl-dev libssl-dev
             libsdl2-dev libpango1.0-dev libcairo2-dev libfontconfig1-dev
@@ -134,26 +131,20 @@ jobs:
           actions-cache-folder: emsdk-cache
       - name: Check the game and build its ZX web edition
         run: |
-          make public-test ZIRAN="$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran"
-          KRYON_TEST_DRIVER=1 make web-zx ZIRAN="$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran"
+          make public-test ZIRAN="$ZIRAN"
+          make web-zx ZIRAN="$ZIRAN"
       # The profile and the live campaign still need the ZX player.
       - name: Play the ZX edition in a private browser
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 node tests/web_profile_test.mjs
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 WEB_FAIL_STORAGE=1 node tests/web_profile_test.mjs
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 node tests/web_live_campaign_test.mjs
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 node tests/web_selector_latest_test.mjs
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 \
+            sh tests/run_web_player_probe.sh web_profile_test web_profile_storage_failure web_live_campaign_test web_selector_latest_test
       - name: Build the campaign publication client
         run: |
           # Emscripten adds its tools to PATH; use the runner's native build tools.
           export PATH="/usr/bin:/bin:$PATH"
           cmake --version
-          entity=$("$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran" pkg path entity --locked)
-          make -j1 -C "$entity" publication ZIRAN="$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran"
-          mkdir -p build/campaign-publisher
-          cp "$entity/build/publication" build/campaign-publisher/publication
-          cp build/solver/shovey-solve-classic build/campaign-publisher/shovey-solve-classic
+          make publication ZIRAN="$ZIRAN"
           python3 scripts/publish-campaign.py --check
       - uses: actions/upload-artifact@v4
         with:
@@ -238,15 +229,11 @@ jobs:
           else
             echo 'publish=true' >> "$GITHUB_OUTPUT"
           fi
-      # The player is built from this checkout's lock; the locked compiler
-      # comes prebuilt and Ubuntu packages from the canonical archive.
       - name: Set up the locked Ziran, its packages and the build tools
         if: steps.due.outputs.publish == 'true' && !inputs.released_site_run
-        uses: ziranlang/ziran/.github/actions/setup@120e6d967c7c06594c53ae3dce490f4d64a4ea4c
+        uses: ./waozixyz/shovey/.github/actions/toolchain
         with:
           project: waozixyz/shovey
-          path: ziranlang/ziran
-          fetch: true
           packages: build-essential cmake pkg-config python3-pil
       - uses: actions/setup-node@v4
         if: steps.due.outputs.publish == 'true' && !inputs.released_site_run
@@ -266,7 +253,6 @@ jobs:
         if: steps.due.outputs.publish == 'true' && !inputs.released_site_run
         env:
           GH_TOKEN: ${{ github.token }}
-          KRYON_TEST_DRIVER: '1'
         run: python3 scripts/build-site.py --tag "v${{ steps.due.outputs.version }}" --output build/web-site-check
       - name: Download the existing released site
         if: steps.due.outputs.publish == 'true' && inputs.site_only && inputs.released_site_run
@@ -309,12 +295,17 @@ jobs:
           assert build['version'] == os.environ['VERSION'] and build['source_revision'] == source
           PYCODE
           python3 scripts/prepare-pages.py build/web-site
+      - name: Package current release data for Pages
+        if: steps.due.outputs.publish == 'true' && !inputs.released_site_run
+        run: |
+          python3 scripts/prepare-pages.py build/web-site
+          python3 scripts/prepare-pages.py build/web-site-check
       - name: Play the release in a private browser
         if: steps.due.outputs.publish == 'true'
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 SHOVEY_PUBLIC_HOST=1 node tests/web_release_test.mjs build/web-site
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 node tests/web_release_test.mjs build/web-site-check
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 python3 tests/pages_browser_test.py build/web-site
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 node tests/web_release_test.mjs build/web-site-check
       - uses: actions/upload-artifact@v4
         if: steps.due.outputs.publish == 'true'
         with:
@@ -415,7 +406,7 @@ jobs:
       - name: Play the deployed release at shovey.xyz
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY YUE_DESKTOP_RECOVERY=0 SHOVEY_TEST_URL=https://shovey.xyz/ node tests/web_release_test.mjs
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SHOVEY_TEST_URL=https://shovey.xyz/ node tests/web_release_test.mjs
 
   itch:
     name: Publish itch.io
@@ -427,6 +418,11 @@ jobs:
       name: itch-io
       url: https://waozi.itch.io/shovey
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          sparse-checkout: scripts/web_artifacts.py
+          sparse-checkout-cone-mode: false
       - name: Check itch.io credential
         env:
           BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
@@ -454,18 +450,10 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.ITCH_API_KEY }}
         run: |
           python3 - <<'PY'
-          import hashlib, json, os
-          from pathlib import Path
-          root = Path('build/web-site')
-          build = json.loads((root / 'build.json').read_text())
-          assert build['version'] == os.environ['SHOVEY_VERSION'], 'The site artifact belongs to another release'
-          for name in ('index.html', 'arcade.json', 'runtime.js', 'runtime.wasm', 'runtime.data.json'):
-              assert (root / name).is_file(), f'Missing web asset: {name}'
-          # The game data ships in chunks (scripts/prepare-pages.py).
-          manifest = root / 'runtime.data.json'
-          assert hashlib.sha256(manifest.read_bytes()).hexdigest() == build['data_manifest_sha256'], 'Game data manifest does not match build.json'
-          for chunk in json.loads(manifest.read_text())['chunks']:
-              data = (root / chunk['name']).read_bytes()
-              assert len(data) == chunk['size'] and hashlib.sha256(data).hexdigest() == chunk['sha256'], f'Bad game data chunk: {chunk["name"]}'
+          import os, sys
+          sys.path.insert(0, 'scripts')
+          from web_artifacts import checked_web
+          build = checked_web('build/web-site', version=os.environ['SHOVEY_VERSION'])
+          assert 'data_package' in build, 'Release has not been packaged for Pages'
           PY
           butler push build/web-site waozi/shovey:html5 --userversion "$SHOVEY_VERSION"

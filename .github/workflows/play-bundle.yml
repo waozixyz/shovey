@@ -84,14 +84,11 @@ jobs:
             exit 1
           fi
           python3 -c 'import os,re; assert re.fullmatch("[0-9a-f]{40}", os.environ["REVISION"]), "Use a full Shovey commit"'
-      # The locked compiler comes prebuilt, the package checkouts cached, and
-      # Ubuntu packages from the canonical archive.
       - name: Set up the locked Ziran, its packages and the build tools
-        uses: ziranlang/ziran/.github/actions/setup@120e6d967c7c06594c53ae3dce490f4d64a4ea4c
+        if: ${{ !inputs.products_only }}
+        uses: ./.github/actions/toolchain
         with:
           project: .
-          path: ziranlang/ziran
-          fetch: true
           packages: build-essential cmake meson ninja-build pkg-config python3-pil python3-numpy
       - uses: actions/setup-java@v4
         if: ${{ !inputs.products_only }}
@@ -129,8 +126,8 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/shovey-release.p12" "$RUNNER_TEMP/password"' EXIT
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/shovey-release.p12"
           printf '%s\n' "$PASSWORD" > "$RUNNER_TEMP/password"
-          version=$(python3 -c 'import json; print(json.load(open("build/player/shovey.json"))["version"])')
-          python3 scripts/android-release.py sign build/player/android/shovey-unsigned.aab \
+          version=$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')
+          python3 scripts/android-release.py sign build/fdroid/shovey-gplay.aab \
             --version "$version" --output "build/android/shovey-v$version-gplay.aab" \
             --keystore "$RUNNER_TEMP/shovey-release.p12" --password-file "$RUNNER_TEMP/password" \
             --bundletool "$RUNNER_TEMP/bundletool.jar"
@@ -184,7 +181,6 @@ jobs:
           umask 077
           trap 'rm -f "$RUNNER_TEMP/play-account.json"' EXIT
           printf '%s' "$ACCOUNT" > "$RUNNER_TEMP/play-account.json"
-          entity=$("$GITHUB_WORKSPACE/ziranlang/ziran/build/bin/ziran" pkg path entity --locked)
           mkdir -p build
           # Saving a fixed product ID and activating its buy option can be
           # repeated after a temporary Play API failure. Never repeat the upload.
@@ -196,7 +192,7 @@ jobs:
           esac
           for attempt in 1 2 3; do
             # The provisioner reads every active buy option back from Play.
-            if python3 "$entity/tools/play_dew_products.py" "$RUNNER_TEMP/play-account.json" xyz.waozi.shovey "${products[@]}" | tee build/play-dew.log; then
+            if python3 tools/play_dew_products.py "$RUNNER_TEMP/play-account.json" xyz.waozi.shovey "${products[@]}" | tee build/play-dew.log; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then

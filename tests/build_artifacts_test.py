@@ -49,25 +49,41 @@ class PlayerArtifactsTest(unittest.TestCase):
         (player.OUT / 'web-assets/stale.data').touch()
 
         def build(command, *, env):
-            self.assertEqual(command, [compiler, 'build', ROOT / 'main.lua', '--sdk-from', ROOT / 'main.lua',
-                                       '--target', 'web', '-o', target / 'index'])
+            self.assertEqual(command[:-1], [compiler, 'build', ROOT / 'main.lua', '--sdk-from', ROOT / 'main.lua',
+                                            '--target', 'web', '-o'])
+            compiled = Path(command[-1]).parent
+            self.assertEqual(Path(command[-1]).name, 'index')
+            self.assertNotEqual(compiled, target, 'finish the build before replacing the live output')
             staged = Path(env['ZIRAN_WEB_ASSETS'])
             self.assert_player_files(staged)
             self.assertFalse((staged / 'stale.data').exists())
-            for name, content in {'index.html': b'<title>Ziran</title>', 'index.js': b'app',
-                                  'index.wasm': b'\0asm', 'index.data': b'assets'}.items():
-                (target / name).write_bytes(content)
+            for name, content in {'index.html': b'<title>Ziran</title>',
+                                  'index.js': b"fetch('index-web.zx'); fetch('index.wasm'); fetch('index.data');",
+                                  'index.wasm': bytes((0, 97, 115, 109)), 'index.data': b'assets',
+                                  'index-web.zx': b'ZX02fixture'}.items():
+                (compiled / name).write_bytes(content)
 
         with patch.object(player, 'compiler', return_value=compiler), patch.object(player, 'run', side_effect=build):
             self.assertEqual(player.web(target), target)
-        self.assertEqual((target / 'index.html').read_text(), '<title>Shovey</title>')
+        page = (target / 'index.html').read_text()
+        self.assertIn('<title>Shovey', page)
         receipt = json.loads((target / 'build.json').read_text())
         self.assertEqual(receipt['entry'], 'main.lua')
         self.assertEqual(receipt['id'], 'arcade.shovey-player')
         self.assertEqual(receipt['version'], player.release()['version'])
         self.assertEqual(receipt['revision'], subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip())
         self.assertFalse(receipt['island_bundled'])
-        self.assertEqual(set(receipt['files']), {'index.html', 'index.js', 'index.wasm', 'index.data'})
+        prefix = 'runtime-' + receipt['runtime_sha256'][:24] + '-'
+        self.assertEqual(receipt['runtime_entry'], prefix + 'index.js')
+        self.assertEqual(receipt['image'], prefix + 'index-web.zx')
+        self.assertIn(receipt['runtime_entry'], page)
+        self.assertEqual(set(receipt['files']), {
+            'index.html', 'index.js', '_headers', 'icon-192.png', 'logo.png', 'manifest.webmanifest',
+            'privacy.html', 'title-landscape.jpg', 'title-portrait.jpg',
+            *(prefix + name for name in ('index.js', 'index.wasm', 'index.data', 'index-web.zx'))})
+        rewritten = (target / receipt['runtime_entry']).read_text()
+        for name in ('index-web.zx', 'index.wasm', 'index.data'):
+            self.assertIn(prefix + name, rewritten)
         for name, info in receipt['files'].items():
             self.assertEqual(info, dict(bytes=(target / name).stat().st_size, sha256=player.digest(target / name)))
 
@@ -118,6 +134,8 @@ class PlayerArtifactsTest(unittest.TestCase):
 def providers(ziran):
     """Compile the current locked provider graph and inspect the real delivery artifacts."""
     compiler = Path(ziran).resolve(strict=True)
+    if compiler == ROOT / 'scripts/ziran.sh':
+        compiler = player.compiler()
     env = dict(os.environ, ZIRAN=str(compiler), EMCC_CORES='1', HARMONY_DESKTOP_RECOVERY='0')
     for key in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER', 'GDK_DISPLAY'):
         env.pop(key, None)
@@ -133,12 +151,16 @@ def providers(ziran):
         with patch.dict(os.environ, env, clear=True), patch.object(player, 'OUT', root):
             player.web(browser)
         receipt = json.loads((browser / 'build.json').read_text())
-        assert 'index.html' in receipt['files'] and 'index.wasm' in receipt['files']
+        assert 'index.html' in receipt['files'] and receipt['image'] in receipt['files']
         for name, info in receipt['files'].items():
             assert info['bytes'] == (browser / name).stat().st_size and info['sha256'] == player.digest(browser / name), name
             assert info['bytes'] <= PAGES_LIMIT, name
-        with (browser / 'index.wasm').open('rb') as wasm:
-            assert wasm.read(4) == b'\0asm'
+        wasm_files = list(browser.glob('*.wasm'))
+        assert wasm_files, 'The actual browser player has a WebAssembly runtime'
+        for path in wasm_files:
+            with path.open('rb') as wasm:
+                assert wasm.read(4) == bytes((0, 97, 115, 109))
+        player.check_image(browser / receipt['image'])
         print('Current Shovey ZX02 and WebAssembly provider builds, asset sizes and receipt hashes passed')
 
 

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <base href="__SHOVEY_ASSET_BASE__">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Shovey — Push. Solve. Come home.</title>
   <meta name="description" content="Push. Solve. Come home. Play Shovey's Classic puzzles in your browser with touch or arrow keys, saved progress and a level editor.">
@@ -17,18 +18,7 @@
     if (window.self !== window.top || location.search || /\/index\.html$/.test(location.pathname) ||
         matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) {
       document.documentElement.classList.add('game-mode');
-      // Only preload the runtime when the game is requested.
-      [['runtime.js', 'script'], ['runtime.wasm', 'fetch']].forEach(function (asset) {
-        var preload = document.createElement('link');
-        preload.rel = 'preload';
-        preload.href = asset[0] + '?v=__ARCADE_ASSET_REVISION__';
-        preload.as = asset[1];
-        if (asset[1] === 'fetch') {
-          preload.type = 'application/wasm';
-          preload.crossOrigin = 'anonymous';
-        }
-        document.head.appendChild(preload);
-      });
+
     }
   </script>
   <style id="landing-style">
@@ -619,9 +609,9 @@
   <style>
     html, body { margin: 0; background: #10231d; color: #edf7f0; }
     html.game-mode, .game-mode body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
-    .game-mode #landing, html:not(.game-mode) :is(#canvas, #loading) { display: none; }
-    #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-    #canvas:focus-visible { outline: 3px solid #f9ce75; outline-offset: -3px; }
+    .game-mode #landing, html:not(.game-mode) :is(#ziran-love-canvas, #loading) { display: none; }
+    #ziran-love-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #ziran-love-canvas:focus-visible { outline: 3px solid #f9ce75; outline-offset: -3px; }
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: max(12vh, env(safe-area-inset-bottom)); background: #173226 center / cover no-repeat url(title-landscape.jpg); font: 600 16px/1.4 system-ui, sans-serif; transition: opacity .3s ease, visibility .3s; }
     @media (max-aspect-ratio: 1/1) { .game-mode #loading { background-image: url(title-portrait.jpg); } }
     #loading.done { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -739,111 +729,37 @@
       </div>
     </footer>
   </div>
-  <canvas id="canvas" tabindex="0" aria-label="Shovey game">Shovey needs a browser with canvas support.</canvas>
   <div id="loading" role="status" aria-live="polite" aria-label="Loading Shovey">
     <img src="logo.png" alt="Shovey" width="720" height="246">
     <div class="track"><div class="bar"></div></div>
     <p class="failed">Shovey could not start. Reload the page to try again.</p>
   </div>
-  <script>
-    // The released Shovey player, the same shovey.zx and shovey.json as the
-    // downloads, runs in Arcade's browser host.
-    (function () {
-      if (!document.documentElement.classList.contains('game-mode')) return;
-      var loading = document.getElementById('loading');
-      var bar = loading.querySelector('.bar');
-      function failed() { loading.classList.remove('done'); loading.classList.add('error'); }
-      // The Profile reports ready once the game is about to draw.
-      function watch() {
-        if (loading.classList.contains('error')) return;
-        if (window.Module && Module.profileReady) { loading.classList.add('done'); return; }
-        requestAnimationFrame(watch);
-      }
-      // Browsers keep scripts for hours: every runtime file is asked for
-      // under the build's one revision, so an update never meets an older
-      // cached half.
-      var assetRevision = '__ARCADE_ASSET_REVISION__';
-      function assetUrl(name) {
-        var url = new URL(name, document.baseURI);
-        url.searchParams.set('v', assetRevision);
-        return url.href;
-      }
-      window.Module = {
-        canvas: document.getElementById('canvas'),
-        locateFile: assetUrl,
-        setStatus: function (text) {
-          var match = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(text || '');
-          if (match) bar.style.width = Math.min(100, 100 * match[1] / match[2]) + '%';
-        },
-        onAbort: failed,
-        onExit: function (code) { if (code !== 0) failed(); }
+  <script type="module" id="shovey-player-loader">
+    if (document.documentElement.classList.contains('game-mode')) {
+      const loading = document.getElementById('loading');
+      const bar = loading.querySelector('.bar');
+      const failed = error => { console.error('Shovey could not start', error); loading.classList.remove('done'); loading.classList.add('error'); };
+      addEventListener('error', failed);
+      addEventListener('unhandledrejection', failed);
+      addEventListener('shovey-load-progress', event => {
+        bar.style.width = Math.min(100, Math.max(0, event.detail * 100)) + '%';
+      });
+      const ready = () => {
+        const canvas = document.getElementById('ziran-love-canvas');
+        if (!canvas) return;
+        observer.disconnect();
+        canvas.tabIndex = 0;
+        canvas.setAttribute('aria-label', 'Shovey game');
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!loading.classList.contains('error')) loading.classList.add('done');
+          canvas.focus();
+        }));
       };
-      // The game travels in bounded files for Cloudflare Pages. Emscripten
-      // receives the original, verified package through getPreloadedPackage.
-      async function bundle(name) {
-        async function fetchFile(path) {
-          var response = await fetch(assetUrl(path));
-          if (!response.ok || /text\/html/.test(response.headers.get('Content-Type') || ''))
-            throw new Error('Missing game data: ' + path);
-          return response;
-        }
-        async function hash(bytes) {
-          return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
-            .map(function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
-        }
-        var manifest = await (await fetchFile(name + '.json')).json();
-        if (manifest.format !== 1 || !Number.isSafeInteger(manifest.size) || manifest.size <= 0 ||
-            !/^[a-f0-9]{64}$/.test(manifest.sha256) || !Array.isArray(manifest.chunks) || !manifest.chunks.length)
-          throw new Error('Invalid game data manifest');
-        var data = new Uint8Array(manifest.size), offset = 0;
-        for (var i = 0; i < manifest.chunks.length; i++) {
-          var chunk = manifest.chunks[i];
-          if (chunk.name !== name + '.part-' + String(i).padStart(4, '0') ||
-              !Number.isSafeInteger(chunk.size) || chunk.size <= 0 || chunk.size > 16 * 1024 * 1024 ||
-              offset + chunk.size > data.length || !/^[a-f0-9]{64}$/.test(chunk.sha256))
-            throw new Error('Invalid game data chunk');
-          var bytes = await (await fetchFile(chunk.name)).arrayBuffer();
-          if (bytes.byteLength !== chunk.size || await hash(bytes) !== chunk.sha256)
-            throw new Error('Damaged game data chunk');
-          data.set(new Uint8Array(bytes), offset);
-          offset += bytes.byteLength;
-          bar.style.width = (100 * offset / data.length) + '%';
-        }
-        if (offset !== data.length || await hash(data) !== manifest.sha256)
-          throw new Error('Damaged game data');
-        return data.buffer;
-      }
-      Promise.all([
-        fetch(assetUrl('arcade.json'), { cache: 'no-cache' }).then(function (response) {
-          if (!response.ok) throw new Error(response.status);
-          return response.text();
-        }),
-        bundle('runtime.data')
-      ]).then(function (loaded) {
-        Module.arcadeReceipt = loaded[0];
-        // The game's file package, already here, is not fetched again.
-        if (loaded[1]) {
-          Module.getPreloadedPackage = function () { return loaded[1]; };
-        }
-        function start() {
-          var script = document.createElement('script');
-          script.src = assetUrl('runtime.js');
-          script.onerror = failed;
-          document.body.appendChild(script);
-          watch();
-        }
-        // One sign-in for every waozi.xyz site: account.waozi.xyz hands over
-        // the shared profile before Shovey starts, or Shovey starts without it.
-        var started = false;
-        function go() { if (!started) { started = true; start(); } }
-        var shared = document.createElement('script');
-        shared.src = 'https://account.waozi.xyz/share.js';
-        shared.onload = function () { WaoziAccount.attach(Module, 2500).then(go, go); };
-        shared.onerror = go;
-        setTimeout(go, 4000);
-        document.head.appendChild(shared);
-      }).catch(failed);
-    })();
+      const observer = new MutationObserver(ready);
+      observer.observe(document.body, {childList:true, subtree:true});
+      const runtimeOrigin = __SHOVEY_RUNTIME_ORIGIN__;
+      import(new URL('./__SHOVEY_RUNTIME_ENTRY__', runtimeOrigin || document.baseURI)).then(ready).catch(failed);
+    }
   </script>
 </body>
 </html>

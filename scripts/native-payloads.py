@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reuse portable release payloads between native jobs of one exact-source run."""
+"""Reuse current ZX images and the exact public assets between jobs of one source run."""
 import argparse
 import json
 import os
@@ -12,7 +12,7 @@ import player
 
 
 def names(receipt):
-    return ['shovey.zx', 'shovey.json', 'entity.zx', *receipt['local_bundles'].values()]
+    return ['shovey.zx', 'shovey.json', 'shovey-assets.zip']
 
 
 def save(cache, revision):
@@ -36,11 +36,6 @@ def restore(cache, revision):
         raise ValueError('Portable payloads belong to another source revision')
     # Read only the fixed receipt path before validating all payload paths.
     receipt = json.loads((cache / 'shovey.json').read_text())
-    player.verify_local_bundles(cache, receipt)
-    island_enabled = any(app['descriptor']['id'] == 'arcade.shovey-island'
-                         for app in player.declared_apps()[1])
-    if (island_enabled and not receipt.get('island_bundled')) or receipt['version'] != player.release()['version']:
-        raise ValueError('Portable payloads are not this desktop release')
     expected = names(receipt)
     if set(manifest['files']) != set(expected):
         raise ValueError('Portable payload manifest has unexpected files')
@@ -49,8 +44,7 @@ def restore(cache, revision):
         info = manifest['files'][name]
         if path.stat().st_size != info['bytes'] or player.digest(path) != info['sha256']:
             raise ValueError('Portable payload changed: ' + name)
-    if player.digest(cache / 'shovey.zx') != receipt['sha256']:
-        raise ValueError('Portable collection does not match its receipt')
+    player.checked_collection(cache)
     # Validate everything before replacing build outputs. No native binaries or
     # platform libraries travel between jobs; those are compiled by each host.
     for name in expected:
@@ -72,7 +66,7 @@ def main():
     handoff = Path(os.environ['HANDOFF'])
     if revision != os.environ['GITHUB_SHA'] or (handoff / 'revision').read_text().strip() != revision:
         raise ValueError('Portable payload handoff is not this checkout')
-    if os.environ.get('KRYON_TEST_DRIVER') == '1' or os.environ.get('SHOVEY_DEBUG'):
+    if os.environ.get('SHOVEY_TEST_DRIVER') or os.environ.get('SHOVEY_DEBUG'):
         raise ValueError('Only production payloads can be handed off')
     cache = handoff / 'portable'
     if args.mode == 'save':

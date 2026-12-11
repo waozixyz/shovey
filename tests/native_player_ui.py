@@ -145,12 +145,24 @@ class Window:
         image = Image.open(BytesIO(data)).convert('RGB')
         return image if full else image.resize((144, 144))
 
+    def focus(self):
+        xdo('windowraise', self.window, 'windowfocus', '--sync', self.window)
+        if self.windows:
+            # Wine translates the completed X focus change to Win32 activation.
+            time.sleep(.15)
+
     def key(self, name):
-        xdo('windowraise', self.window, 'windowfocus', '--sync', self.window, 'key', name)
+        self.focus()
+        xdo('key', name)
+
+    def double_click(self, x, y):
+        self.focus()
+        xdo('mousemove', '--window', self.window, round(x), round(y),
+            'click', '--repeat', 2, '--delay', 120, 1)
 
     def point(self, x, y, stop=None):
-        xdo('windowraise', self.window, 'windowfocus', '--sync', self.window,
-            'mousemove', '--window', self.window, round(x), round(y))
+        self.focus()
+        xdo('mousemove', '--window', self.window, round(x), round(y))
         time.sleep(.035)
         xdo('mousedown', 1)
         if stop:

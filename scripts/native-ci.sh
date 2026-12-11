@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepare one job on Gitea's own build host: no installs and no root. The
-# locked compiler and packages live in the lane's cache (XDG_CACHE_HOME),
+# source-pinned compiler and locked packages use the lane's cache (XDG_CACHE_HOME),
 # which the Downloads workflow empties whenever ziran.lock changes.
 set -euo pipefail
 mode=${1:-}
@@ -12,11 +12,9 @@ handoff="$HOME/handoff/$GITHUB_RUN_ID"
 test "$(cat "$handoff/revision")" = "$GITHUB_SHA"
 echo "HANDOFF=$handoff" >> "$GITHUB_ENV"
 
-scripts/ziran.sh fetch --locked
-toolchain=$(scripts/ziran.sh pkg path ziran --locked)
-if [ ! -x "$toolchain/build/bin/ziran" ] || [ ! -x "$toolchain/build/bin/zi2c" ]; then
-    env -u DISPLAY -u WAYLAND_DISPLAY make -s -j2 -C "$toolchain" all
-fi
+ziran=$(python3 scripts/toolchain.py --install --cache "$XDG_CACHE_HOME")
+export ZIRAN="$ziran"
+echo "ZIRAN=$ziran" >> "$GITHUB_ENV"
 
 if [ "$mode" = android ]; then
     sdk=${ANDROID_SDK_ROOT:?}
@@ -31,5 +29,4 @@ if [ "$mode" = android ]; then
     # The release build keeps its packages in the lane's cache between runs;
     # F-Droid's rebuild of the same commit starts without one.
     echo "SHOVEY_ANDROID_CACHE=$XDG_CACHE_HOME" >> "$GITHUB_ENV"
-    echo "KRYON=$(scripts/ziran.sh pkg path kryon --locked)" >> "$GITHUB_ENV"
 fi

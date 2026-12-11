@@ -1,0 +1,222 @@
+[
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-brotli-1.2.1-1-any.pkg.tar.zst",
+    "sha256": "e3257d4303fc0aca4c64f702d4c8cd766a321351c5e61927631c30bfdf2e7536"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-bzip2-1.0.8-4-any.pkg.tar.zst",
+    "sha256": "f03a2174034ddd2d96cecd34f617c5f8e2ef86c812b8d2bb3b8875257f2c8bfa"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-ca-certificates-20261123-2-any.pkg.tar.zst",
+    "sha256": "115709532a5db44918bba5c9d02fe12773963d7a9ec86051c3b34f1e2cd3ec74"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-cc-libs-16.2.0-7-any.pkg.tar.zst",
+    "sha256": "bf7dea230d49527d4634cb959a9e500b0f15f44e8ccfc690b99cba2299f17797"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-curl-8.24.0-1-any.pkg.tar.zst",
+    "sha256": "e0d2d2a3b89cc3b61e7fd19199ba22fd0754279058fc35fb20ac5a73c515f653"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-expat-2.11.0-1-any.pkg.tar.zst",
+    "sha256": "7bdbb4069fa5540252e03dd91e4914278d1f3735514da7adf45396fba071e7a7"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-flac-1.5.0-3-any.pkg.tar.zst",
+    "sha256": "32b4366f6596a86f64528c5fbb019e40824c6260c1d928b48f565296e4ede1c9"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-fontconfig-2.18.4-1-any.pkg.tar.zst",
+    "sha256": "27e97626d0c9198f4967a8256c98f3ed4f46ec82956dc671cbc2c1de631e45de"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-freetype-2.15.0-1-any.pkg.tar.zst",
+    "sha256": "a9a691f71d1a553099c54ca666e611abfb2b4ff08dae24f2a5af72e22a7e5feb"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-gettext-runtime-1.0-1-any.pkg.tar.zst",
+    "sha256": "ba693dda4ac375af76ce481ff3a6e7481286546cc7dc6d56c7021dae34084157"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-giflib-6.1.3-2-any.pkg.tar.zst",
+    "sha256": "13454826342505ddff8f38e2646bb1ce70ad3356778a8a0142815e6e4ac2ec4e"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-glib2-2.90.2-2-any.pkg.tar.zst",
+    "sha256": "a14bb884f790219db1210b2d259b96c354327ce2b9ac0794f179e23885237629"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-gmp-6.3.0-3-any.pkg.tar.zst",
+    "sha256": "c9b9a57e997e450ce420adc8878aac8a5625b918f40eba399a38b0d2cbc5aa91"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-gnutls-3.8.14-1-any.pkg.tar.zst",
+    "sha256": "830c3dad6434b2a68a13178474761df8e417f53c43e0101fe110057246240460"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-graphite2-1.3.15-1-any.pkg.tar.zst",
+    "sha256": "34ca1f88bff10ef182a6b1c8e5622d5029f13b05748e361af13b552b422ea849"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-harfbuzz-15.2.0-1-any.pkg.tar.zst",
+    "sha256": "29ca84c7445d2a485fe46b3c1bae0b1d26edbcb989da637ed5584b757bc6ab01"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-jbigkit-2.2-1-any.pkg.tar.zst",
+    "sha256": "19cca297cc393036972d6cef1c42e63271241a3334df4e573c980f05b2a825ad"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-lame-4.1-1-any.pkg.tar.zst",
+    "sha256": "62680c16fdcc8f1498551c9fca8996852de020af3e6294ee291781214a9520c0"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-lerc-4.3.0-1-any.pkg.tar.zst",
+    "sha256": "c2b795319a42186e407410a7d4b78d9a7435c0a2c770d515477587814093becd"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libdeflate-1.27-1-any.pkg.tar.zst",
+    "sha256": "eb22af2c0fa5c4873073fbc5f3741cc153a494d9e39fbadf33f0d8983f69bbe4"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libffi-3.8.3-1-any.pkg.tar.zst",
+    "sha256": "b34142533d04a900377450afd19f634a520cb2bd22d44ab42bdd6de4c35191f5"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libgcc-16.2.0-7-any.pkg.tar.zst",
+    "sha256": "bc0ae31c582e0847964b4c8c4b55bb2404a9b7ddce7ebf0b176b6693b76e0c62"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libiconv-1.19.1-1-any.pkg.tar.zst",
+    "sha256": "8a45dc317a285a036bddd79e01505d67b79e44ff49fc3f6e7177a5ea98d098cf"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libidn2-2.3.8-5-any.pkg.tar.zst",
+    "sha256": "64d0be239a20c841919f5f3d085c77cb9c631e4ecbfcfb14ba7ca668b5026ebc"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libjpeg-turbo-3.2.1-1-any.pkg.tar.zst",
+    "sha256": "8eed77c1e0d6de7f8822687f7b1dfa32cda09394806ef67b23399e63de1a92a6"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libogg-1.3.6-1-any.pkg.tar.zst",
+    "sha256": "110a34239e8f122da15e041b2601e2f3c6d4c909d738bdf978700601e0f64449"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libpng-1.6.59-2-any.pkg.tar.zst",
+    "sha256": "6cc296f5029220e1a226c4bc50294212b20ab8fcabeb00b5a002667f4a882edc"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libpsl-0.23.3-1-any.pkg.tar.zst",
+    "sha256": "3e7ff095afb0443626e3b8496d78431429675c6af683c3610268a92600ad5b22"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libsamplerate-0.2.2-1-any.pkg.tar.zst",
+    "sha256": "05a678fb77cc8787e4073907b36357dd985fe06788adc8cc3216a851ee243bf8"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libsndfile-1.2.2-1-any.pkg.tar.zst",
+    "sha256": "a882301af8cb1f645c45b1dcbf9634a9bf5a92af47f0cef95a88e83d3a3f444b"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libssh2-1.11.1-4-any.pkg.tar.zst",
+    "sha256": "ee2cff90a12579e42cc3fd1362097f46b32b1f61b19a9137c70d4afe0251f3a9"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libstdc++-16.2.0-7-any.pkg.tar.zst",
+    "sha256": "4dd4b216b0e92ffa160127dd50620372609e98cb219ff1c5dcb9b3fbfe153253"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libtasn1-4.21.0-2-any.pkg.tar.zst",
+    "sha256": "3aebc3458de49f6c8bc22aabcc9f8eddec643d8d01bd56f683aa1074b0998f6f"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libtiff-4.7.2-2-any.pkg.tar.zst",
+    "sha256": "258e08a91e6b1703d41730ffe6080c2a40968fe90896b45716c1b41042775076"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libunistring-1.5-1-any.pkg.tar.zst",
+    "sha256": "4e95c884bba699a77973645ea39a106708c68011e40d793088a72e58ebbc25f5"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libvorbis-1.3.7-3-any.pkg.tar.zst",
+    "sha256": "d013d2c7489b175299f9ea8bd9b70cf456337943b0f13e6eb470beb6c3fc251f"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libwebp-1.6.0-1-any.pkg.tar.zst",
+    "sha256": "34ff8396c403d484c8777ad49ad0fc06dfb94fadf6f14bcf84d50c45bc6fd17e"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-libwinpthread-14.0.0.r777.g38da246f8-2-any.pkg.tar.zst",
+    "sha256": "521ff237e112e56378d0a29457e88dabdccc1d8d1718d26cd813ab22e25ea875"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-mpg123-1.34.1-1-any.pkg.tar.zst",
+    "sha256": "1525d88d026995ca728e402e44077ed44617cc67d3234f56e81993ccd0401571"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-nettle-4.0-1-any.pkg.tar.zst",
+    "sha256": "47b49f1723ef2c75ff3042b6e463910c47cdffa3342e175b6409fb9d630e64ed"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-nghttp2-1.71.0-1-any.pkg.tar.zst",
+    "sha256": "ce394855ca96785b75ec9b8bf03de29cded23770228131c1dc459f96a2ff087e"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-nghttp3-1.19.0-1-any.pkg.tar.zst",
+    "sha256": "d2917a08bea179c0de58023d57fe8572f905b90f5d2f8d8798789bedfbbe5634"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-ngtcp2-1.26.0-3-any.pkg.tar.zst",
+    "sha256": "76e9803547b986f386d61b4dd2d6efd25ab51801a23e159b1f80d41f4157f9fc"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-openssl-4.1.1-2-any.pkg.tar.zst",
+    "sha256": "13573870b96706a91d1670f641aaf9828d471105a272f14ef01eba9c9d66dfaf"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-opus-1.6.1-2-any.pkg.tar.zst",
+    "sha256": "bb114bcf26225f50f874497ebfd6b8224fff2a20bda3f8ee45cd07ce5f02657b"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-opusfile-0.12-5-any.pkg.tar.zst",
+    "sha256": "ced6c704fbae71db31921134c444154dfffc9522a007cbdc4a729efe61e85f7e"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-p11-kit-0.26.6-1-any.pkg.tar.zst",
+    "sha256": "837ec9421987bc663bcac1bdc6bb4d3250e1449bc5cc406cdb769d2a89d6df6f"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-pcre2-10.49-2-any.pkg.tar.zst",
+    "sha256": "44ca7a873b71f1e6ce2b7b671d60bc067249009bd6c732733caa822153ebc4f9"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-sqlite-3.55.0-1-any.pkg.tar.zst",
+    "sha256": "ac1a654ae3960c515bde4d9c474422847436dd13f09710e521bffb39bae27423"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-tcl-8.6.18-1-any.pkg.tar.zst",
+    "sha256": "0c3a50ea5be8c5190e58a1fdc46c09f8113ad1b855745875646b7a78a02215df"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-tzdata-2026f-1-any.pkg.tar.zst",
+    "sha256": "dd8af2f770b3241d8c299343c12cd4d7e3b94c47195608158d28788a01575323"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-wineditline-2.208-1-any.pkg.tar.zst",
+    "sha256": "b07b34de1669e16cfd6743691914f5a66ad4013500bbf0e4c7a7644046ae7b1c"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-xz-5.8.5-1-any.pkg.tar.zst",
+    "sha256": "7e4c5483916e2e8419c0804a570ddc1cf1e437f4ec88e245d8c4ebad8e30102d"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-zlib-1.4-3-any.pkg.tar.zst",
+    "sha256": "6fdf77245cf360cb487e5494178092fc6108fdc6271f8c058af84cf679be9356"
+  },
+  {
+    "url": "https://ftp.nluug.nl/os/windows/msys2/builds/mingw/ucrt64/mingw-w64-ucrt-x86_64-zstd-1.6.0-1-any.pkg.tar.zst",
+    "sha256": "d3595d9ea9f2f8dc40c497c7386a4a666479833d9b46cc3a4ea8b70cf524e0e5"
+  }
+]

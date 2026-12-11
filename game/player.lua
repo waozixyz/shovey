@@ -154,7 +154,7 @@ function view:play(number, fromLevels)
   if not progress.ShoveyLevelUnlocked(self.campaign, self.progress, number) then
     return
   end
-  local firstCheckpoint = self.flushCheckpoint and not self.playedLevel
+  local firstCheckpoint = not self.playedLevel
   self.playedLevel = number
   if number ~= self.game.level or self.game.won then
     self:invalidateControls()
@@ -376,7 +376,9 @@ local function earnedProgress()
     if view.appliedProgress ~= text then
       shared.restore(view.progress, session.record, view.campaign.count)
       view.appliedProgress = text
-      if not playing and not view.playedLevel and game.moves == 0 and not game.won then
+      -- Applying synced progress must not navigate away from the editor or
+      -- another open screen. Play selects the latest level when entered.
+      if view.page == "play" and not playing and not view.playedLevel and game.moves == 0 and not game.won then
         local latest = progress.ShoveyHighestUnlocked(view.campaign, view.progress)
         if latest ~= game.level then view:play(latest) end
       end

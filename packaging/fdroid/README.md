@@ -1,6 +1,6 @@
 # F-Droid
 
-The recipe builds Shovey from source with `make android-fdroid`: Shovey's player (`scripts/player.py`) on Kryon's Android host, from this repository's own `ziran.lock`.
+The recipe builds Shovey from source with `make android-fdroid`: Shovey's player (`scripts/player.py`) on the current Ziran Android runtime, from this repository's exact compiler pin in `packaging/toolchain.json` and package graph in `ziran.lock`. The generated current recipe provisions SHA-256-pinned Node.js 22 and OpenJDK 21, and selects those tools explicitly for the source build.
 
 Every release publishes that build, signed, as `shovey-VERSION-fdroid.apk`, on
 the GitHub release, once F-Droid's own builder (`.github/workflows/fdroid.yml`)

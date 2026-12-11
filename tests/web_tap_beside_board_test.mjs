@@ -62,7 +62,9 @@ await withGame(
       for (const action of actions) {
         await action();
         for (let i = 0; i < 7; i++) {
-          if (inspect().cell !== before) return;
+          if (inspect().cell !== before) {
+            return;
+          }
           await delay(85);
         }
       }
@@ -96,6 +98,7 @@ await withGame(
       );
     }
     await button("Play");
+    await button("Not now");
     await until(
       () => inspect()?.labels.includes("How do you want to move?"),
       "Initial controls question missing"

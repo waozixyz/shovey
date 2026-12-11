@@ -14,7 +14,7 @@ Shovey is a local puzzle game: push colored balls into matching pits, move crate
 
 ### Please elaborate why you wrote this app. Please highlight the unique functions it provides over other similar apps in F-Droid.
 
-The author is building a free puzzle adventure with interacting terrain, objects, animals and an editor that tests boards with the game’s own rules. It uses the open-source Ziran compiler and Kryon UI, sharing portable game bundles across standalone and hosted versions.
+The author is building a free puzzle adventure with interacting terrain, objects, animals and an editor that tests boards with the game’s own rules. It uses Lua and the open-source Ziran compiler’s LÖVE implementation, sharing portable game bundles across standalone and hosted versions.
 
 ## Optional paid currency and referrals
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build shovey.waozi.xyz from a published Shovey release.
+"""Build shovey.xyz from a published Shovey release.
 
-The page runs that release's own shovey.zx, shovey.json and entity.zx from its
+The page runs that release's own shovey.zx, shovey.json and shovey-assets.zip from its
 Linux download, unchanged, in Shovey's player compiled for the browser
 (scripts/player.py site). It is the game players download, with the same
 covers. Without --download the newest published release is fetched with gh.
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import player
 
-RELEASE_FILES = ('shovey.zx', 'shovey.json', 'entity.zx')
+RELEASE_FILES = ('shovey.zx', 'shovey.json', 'shovey-assets.zip', 'shovey-icon.png')
 
 
 def newest_release():
@@ -58,19 +58,13 @@ def unpack(archive, work):
                 shutil.copyfileobj(contents, output)
         for name in RELEASE_FILES:
             extract(name)
-        # The games the collection ships beside it; player.site checks each digest.
-        receipt = json.loads((folder / 'shovey.json').read_text())
-        for name in receipt.get('local_bundles', {}).values():
-            if not re.fullmatch(r'games/[a-z0-9-]+\.zx', name):
-                raise SystemExit(f'{archive} names an invalid local bundle {name}')
-            extract(name)
     return folder
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--download', type=Path, help='an unpacked release folder (shovey.zx, shovey.json, entity.zx)')
+    source.add_argument('--download', type=Path, help='an unpacked release folder (shovey.zx, shovey.json, shovey-assets.zip)')
     source.add_argument('--archive', type=Path, help='the downloaded Linux release archive')
     parser.add_argument('--tag', help='the release to fetch, by default the newest published one')
     parser.add_argument('--output', type=Path, default=ROOT / 'build/web-site')
@@ -81,7 +75,7 @@ def main():
         player.page_pictures(args.pictures)
         return
     (ROOT / 'build').mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / 'build') as temporary:
+    with tempfile.TemporaryDirectory(prefix="shovey-site-download-") as temporary:
         work = Path(temporary)
         tag = args.tag
         if args.download:
@@ -94,9 +88,6 @@ def main():
         version = json.loads((release / 'shovey.json').read_text())['version']
         if tag and tag != 'v' + version:
             raise SystemExit(f'{tag} carries Shovey {version}')
-        # The page's own code reads the generated levels, which a fresh
-        # checkout does not have yet.
-        subprocess.run(['make', '-s', '-C', str(ROOT), 'levels'], check=True)
         player.site(release, args.output)
 
 

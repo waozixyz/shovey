@@ -5,15 +5,14 @@
 Each catalog.json names its entry, source, assets and locales. Hosts such as
 Arcade read the same apps.json and build the same bundles from this package.
 
-    python3 scripts/build-bundles.py --toolchain DIR --kryon DIR --apps DIR --mingcute DIR
+    python3 scripts/build-bundles.py [--ziran /path/to/ziran]
 """
 import argparse
 import json
 from pathlib import Path
 import shutil
 import subprocess
-from release_assets import prepare_release_assets, pack_sprite_atlases
-from locale_code import translation_code
+from player import compiler, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 # A bundle may hold only its own assets/<name>/ folder. A game that draws
@@ -55,7 +54,7 @@ def bundle_assets(manifest, name, staged, release):
 
 def translations(descriptor):
     """Every translated string of one edition, as staged locale files and
-    as Ziran code: older hosts only know their own locale files."""
+    as JSON for current resource consumers."""
     blocks_by_language, values_by_language = {}, {}
     for locale in sorted((ROOT / descriptor['locales']).glob('*.txt')):
         blocks, values = [], {}
@@ -68,78 +67,50 @@ def translations(descriptor):
                 values[lines[0][1:-1]] = '\n'.join(lines[1:]).rstrip()
         blocks_by_language[locale.name] = ''.join(blocks)
         values_by_language[locale.stem] = values
-    return blocks_by_language, translation_code(values_by_language)
+    return blocks_by_language, json.dumps(values_by_language, ensure_ascii=False)
 
 
-def build(toolchain, kryon, apps, mingcute):
-    lock_flags = [] if (ROOT / 'ziran.local.toml').exists() else ['--locked']
+def build(ziran=None):
+    executable = str(ziran or compiler())
+    local = []
     for app in json.loads((ROOT / 'apps.json').read_text())['apps']:
-        # External entries are downloaded through the host's protected package
-        # path; their public descriptors have no local source or asset tree.
+        # An external descriptor may be absent: its private source and output
+        # belong exclusively to the separately published package.
         if app.get('external'):
             continue
-        manifest = app['manifest']
-        descriptor = json.loads((ROOT / manifest).read_text())
-        name = descriptor['name']
-        staged = ROOT / 'build/game-assets' / name
-        resources = staged / 'assets' / name
-        if staged.exists():
-            shutil.rmtree(staged)
-        shutil.copytree(ROOT / descriptor['assets'], resources)
-        shared = (ROOT / manifest).with_name('shared_assets.json')
-        for copy in json.loads(shared.read_text())['copies'] if shared.exists() else []:
-            source, target = ROOT / copy['from'], resources / copy['to']
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if source.is_dir():
-                shutil.copytree(source, target)
-            else:
-                shutil.copyfile(source, target)
-        (resources / 'catalog.json').write_text(json.dumps(
-            {key: value for key, value in descriptor.items() if key not in ('build_defines', 'prepare_assets')}, indent=2) + '\n')
-        if 'SHOVEY_RELEASE' in descriptor.get('build_defines', []):
-            prepare_release_assets(ROOT, resources)
-        pack_sprite_atlases(resources)
-        blocks, code = translations(descriptor)
-        (resources / 'locales').mkdir()
-        for file_name, text in blocks.items():
-            (resources / 'locales' / file_name).write_text(text)
-        generated = ROOT / 'build/game-generated' / name
-        generated.mkdir(parents=True, exist_ok=True)
-        if descriptor.get('prepare_assets'):
-            subprocess.run(['python3', str(ROOT / descriptor['prepare_assets']), str(resources), str(generated)],
-                           cwd=ROOT, check=True)
-        prepared_levels = generated / 'levels.zi'
-        if prepared_levels.exists() and prepared_levels.read_bytes() != (ROOT / 'src/levels.zi').read_bytes():
-            raise ValueError(f'{prepared_levels}: generated campaign differs from src/levels.zi')
-        compiler_generated = generated / 'modules'
-        shutil.rmtree(compiler_generated, ignore_errors=True)
-        compiler_generated.mkdir()
-        (generated / 'translations.zi').write_text(code)
-        (compiler_generated / 'translations.zi').write_text(code)
-        bundle = ROOT / 'build/games' / f'{name}.zx'
-        bundle.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = json.loads((ROOT / app['manifest']).read_text())
+        for key in ('assets', 'name', 'id', 'source', 'entry', 'command', 'preview', 'runtime'):
+            descriptor[key]
+        runtime = descriptor['runtime']
+        if (runtime.get('format') != 'ZX02' or runtime.get('contract') != 'ziran/app/protocol'
+                or runtime.get('minimum_api') != 1 or runtime.get('drawing') != 'love'
+                or runtime.get('broker') != 'shovey-host'):
+            raise ValueError('Hosted Shovey requires its current command drawing adapter')
         source = ROOT / descriptor['source']
-        subprocess.run([
-            str(toolchain / 'build/bin/ziran'), 'bundle', '--project', *lock_flags,
-            '--root', str(ROOT / 'src'),
-            '--module-path', str(compiler_generated),
-            '--module-path', str(ROOT / 'src/editor'),
-            '--module-path', str(ROOT / 'src/solver'),
-            *(['--module-path', str(source.parent)] if app.get('private') else []),
-            *[flag for name in descriptor.get('build_defines', []) for flag in ('--define', name)],
-            '--define', 'KRYON_HOSTED_UI', '--asset-dir',
-            'assets=' + str(bundle_assets(manifest, name, staged, 'SHOVEY_RELEASE' in descriptor.get('build_defines', []))),
-            '--entry', descriptor['entry'], '-o', str(bundle), str(source)],
-            cwd=ROOT, check=True)
-        shutil.copyfile(ROOT / descriptor['preview'], bundle.with_name(f'{name}-preview.png'))
-        print(f'built {bundle.relative_to(ROOT)} ({bundle.stat().st_size // 1024} KiB)')
+        if not source.is_file() or source.suffix != '.tsx':
+            raise ValueError(f'Current hosted source missing: {source}')
+        local.append((app, descriptor))
+    if not local:
+        return
+    subprocess.run(['python3', str(ROOT / 'scripts/prepare-guest-resources.py')], cwd=ROOT, check=True)
+    output = ROOT / 'build/games'
+    output.mkdir(parents=True, exist_ok=True)
+    for app, descriptor in local:
+        name = descriptor['name']
+        image = output / f'{name}.zx'
+        subprocess.run([executable, 'build', str(ROOT / descriptor['source']), '-o', str(image)], cwd=ROOT, check=True)
+        with image.open('rb') as stream:
+            magic = stream.read(4)
+        if magic != b'ZX02':
+            raise ValueError(f'Compiler did not produce a current ZX02 image: {image}')
+        shutil.copyfile(ROOT / descriptor['preview'], output / f'{name}-preview.png')
+        receipt = dict(descriptor, image=image.name, bytes=image.stat().st_size, sha256=digest(image))
+        (output / f'{name}.json').write_text(json.dumps(receipt, indent=2) + '\n')
+        print(f'built {image.relative_to(ROOT)} ({image.stat().st_size // 1024} KiB)')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--toolchain', type=Path, required=True)
-    parser.add_argument('--kryon', type=Path, required=True)
-    parser.add_argument('--apps', type=Path, required=True)
-    parser.add_argument('--mingcute', type=Path, required=True)
+    parser.add_argument('--ziran', type=Path)
     args = parser.parse_args()
-    build(args.toolchain.resolve(), args.kryon.resolve(), args.apps.resolve(), args.mingcute.resolve())
+    build(args.ziran)

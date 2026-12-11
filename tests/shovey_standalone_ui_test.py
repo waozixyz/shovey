@@ -60,7 +60,7 @@ def map_open(player):
     card = player.target('level-1', levels)
     assert card['w'] >= 48 and card['h'] >= 48
     save = levels['campaign'].encode()
-    if not save or b'1' not in checkpoint(save)[1]:
+    if not save or (checkpoint(save)[0] <= 1 and b'1' not in checkpoint(save)[1]):
         assert not any(re.fullmatch(r'level-(?!1$)\d+', target['id']) for target in levels['targets'])
     player.click('world-map')
     frame = player.page('map')

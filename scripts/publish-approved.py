@@ -2,7 +2,6 @@
 """Publish the exact approved campaign: live at once, then as a checked Shovey
 release that Shovey's Downloads workflow publishes and Arcade follows."""
 import argparse
-import contextlib
 import fcntl
 import hashlib
 import json
@@ -12,6 +11,7 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from publication_queue import Queue
@@ -44,21 +44,6 @@ def status(message, phase=None):
 def fingerprint():
     value = json.loads((ROOT / 'levels/approved.json').read_text())
     return hashlib.sha256(json.dumps(value['levels'], sort_keys=True).encode()).hexdigest()
-
-
-def project(value):
-    """A repository the publisher config names. Projects moved into org
-    folders (games/, apps/), so a path that no longer exists falls back to
-    the same folder one level down."""
-    path = Path(value)
-    if path.exists():
-        return path.resolve()
-    org = ROOT.parents[1]
-    if path.is_relative_to(org):
-        relative = path.relative_to(org)
-        for candidate in sorted(org.glob('*/' + str(relative))):
-            return candidate.resolve()
-    raise FileNotFoundError(f'{value} is missing; update backup/editor-publish.json')
 
 
 def publication_status():
@@ -99,15 +84,14 @@ def publish_live(output, campaign_path=None):
     if not record.is_file() or not key.is_file():
         return False
     publication = json.loads(record.read_text())
-    entity = Path(subprocess.check_output(['ziran', 'pkg', 'path', 'entity'], cwd=ROOT, text=True).strip())
     # The node keeps documents of up to 256 KiB, so the published copy leaves
     # out approved.json's indentation; the games read either form.
     campaign = ROOT / 'backup/campaign-publisher/campaign.json'
     source = Path(campaign_path) if campaign_path is not None else ROOT / 'levels/approved.json'
     atomic(campaign, json.dumps(json.loads(source.read_text()), separators=(',', ':'),
                                 ensure_ascii=False))
-    subprocess.run(['make', 'publication'], cwd=entity, stdout=output, stderr=subprocess.STDOUT, check=True)
-    answer = subprocess.run([str(entity / 'build/publication'), 'publish', str(key), publication['server'], publication['format'],
+    subprocess.run(['make', 'publication'], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT, check=True)
+    answer = subprocess.run([str(ROOT / 'build/campaign-publisher/publication'), 'publish', str(key), publication['server'], publication['format'],
                              publication['title'], str(campaign), publication['id']],
                             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     output.write(answer.stdout)
@@ -149,28 +133,16 @@ def publish_live_now():
 
 
 def commit_paths(repository, paths, message, output):
-    """Commit these paths alone and push them. A private index keeps other
-    work in the shared checkout out of the commit."""
-    head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repository, text=True).strip()
-    changed = [path for path in paths if subprocess.run(['git', 'show', head + ':' + path], cwd=repository,
-               capture_output=True, text=True).stdout != (repository / path).read_text()]
-    if not changed:
-        return head
-    index = STATE / 'website.index'
-    environment = {**os.environ, 'GIT_INDEX_FILE': str(index)}
-    git = lambda *arguments: subprocess.check_output(['git', *arguments], cwd=repository, env=environment, text=True).strip()
-    try:
-        git('read-tree', head)
-        for path in changed:
-            git('update-index', '--add', '--cacheinfo', '100644,' + git('hash-object', '-w', path) + ',' + path)
-        commit = git('commit-tree', git('write-tree'), '-p', head, '-m', message)
-    finally:
-        index.unlink(missing_ok=True)
-    subprocess.run(['git', 'update-ref', 'refs/heads/master', commit, head], cwd=repository, check=True)
-    # Keep the shared index in step with the new commit for these paths.
-    subprocess.run(['git', 'reset', '-q', '--', *changed], cwd=repository, check=True)
-    subprocess.run(['git', 'push', 'origin', 'master'], cwd=repository, stdout=output, stderr=subprocess.STDOUT, check=True)
-    return commit
+    """Commit only this campaign's paths while preserving unrelated staged files."""
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=repository, text=True).strip()
+
+    if git('diff', '--name-only', 'HEAD', '--', *paths):
+        git('add', '--', *paths)
+        git('commit', '-m', message, '--', *paths)
+        subprocess.run(['git', 'push', 'origin', 'master'], cwd=repository,
+                       stdout=output, stderr=subprocess.STDOUT, check=True)
+    return git('rev-parse', 'HEAD')
 
 
 def push_release(receipt, output):
@@ -238,7 +210,7 @@ def complete_release(config, receipt, output):
 def finish_release(config, receipt, output):
     """After GitHub publishes the release: receipts and the local install."""
     if config.get('install_local') and not receipt.get('local_installed'):
-        built = ROOT / 'build/player/shovey.zx'
+        built = ROOT / 'build/shovey.zx'
         if hashlib.sha256(built.read_bytes()).hexdigest() != receipt['sha256']:
             raise ValueError('The local build changed after checking; the published release was preserved')
         # The checked player, installed as it was checked.
@@ -254,9 +226,6 @@ def finish_release(config, receipt, output):
 def publish_campaign():
     global ACTIVE_IDS
     config = json.loads((ROOT / 'backup/editor-publish.json').read_text())
-    # Inner Breeze's checkout supplies the UI tests' driver.
-    inbe = project(config['inbe_source'])
-    toolchain = Path(subprocess.check_output(['ziran', 'pkg', 'path', 'ziran'], cwd=ROOT, text=True).strip())
     log = ROOT / 'backup/approved-publication.log'
     receipt_path = ROOT / 'backup/approved-publication.json'
     with log.open('a') as output:
@@ -316,26 +285,31 @@ def publish_campaign():
             # not replayed again; only new or changed levels are.
             proven_path = ROOT / 'backup/editor-drafts/proven-routes.json'
             proven = set(json.loads(proven_path.read_text())) if proven_path.exists() else set()
-            solver = (ROOT / 'build/solver/fingerprint').read_text().strip() if (ROOT / 'build/solver/fingerprint').exists() else ''
+            with (ROOT / 'build/shovey-solve-classic').open('rb') as stream:
+                solver = hashlib.file_digest(stream, 'sha256').hexdigest()
             for level in approved:
                 board = ''.join(level['cells']) + ''.join(level['tiles']) + ''.join(level['decorations'])
                 proof = hashlib.sha256(f"{solver}:{level['number']}:{board}:{level['solution']}".encode()).hexdigest()
                 if proof in proven: continue
-                run([ROOT / 'build/solver/shovey-solve-classic', 'verify', '--level', level['number'], board, level['solution']])
+                run([ROOT / 'build/shovey-solve-classic', 'verify', '--level', level['number'], board, level['solution']])
                 proven.add(proof)
             atomic(proven_path, json.dumps(sorted(proven)) + '\n')
             status('Building Shovey release', 'checking')
-            run(['sh', 'tests/release_test.sh', toolchain])
+            run(['sh', 'tests/release_test.sh'])
             run(['python3', 'tests/assets_test.py'])
             run(['make', 'player-linux'])
             status('Checking game screens', 'checking')
             private = [
                 'env', '-u', 'DISPLAY', '-u', 'WAYLAND_DISPLAY', '-u', 'XAUTHORITY', '-u', 'DBUS_SESSION_BUS_ADDRESS',
-                '-u', 'SESSION_MANAGER', 'YUE_DESKTOP_RECOVERY=0', 'SDL_AUDIODRIVER=dummy',
-                'xvfb-run', '-a', '-n', '400', '-s', '-screen 0 1600x1100x24']
+                '-u', 'SESSION_MANAGER', '-u', 'GDK_DISPLAY', 'HARMONY_DESKTOP_RECOVERY=0', 'SDL_AUDIODRIVER=dummy',
+                'xvfb-run', '-a', '-n', '400', '-s', '-screen 0 2560x1400x24']
             try:
-                run([*private, 'python3', ROOT / 'tests/shovey_standalone_ui_test.py',
-                     '--binary', ROOT / 'build/player/linux/shovey', '--inbe-source', inbe])
+                with tempfile.TemporaryDirectory(prefix='shovey-release-') as work:
+                    probe = Path(work) / 'probe'
+                    run(['sh', 'tests/build_native_player_probe.sh', probe])
+                    run([*private, 'python3', ROOT / 'tests/shovey_standalone_ui_test.py',
+                         '--binary', ROOT / 'build/shovey', '--probe', probe,
+                         '--classic-levels', len(approved)])
             except subprocess.CalledProcessError:
                 # The screen check reads the level count from approved.json;
                 # an approval during this build makes it expect the next
@@ -346,7 +320,7 @@ def publish_campaign():
                 # Requests for this snapshot join the next campaign build.
                 Queue(ROOT).advance(ACTIVE_IDS, 'building', 'Campaign changed; rebuilding')
                 continue
-            bundle = ROOT / 'build/player/shovey.zx'
+            bundle = ROOT / 'build/shovey.zx'
             receipt.update(phase='checked', sha256=hashlib.sha256(bundle.read_bytes()).hexdigest(),
                            checks=['approved routes', 'release boundary and saves', 'assets', 'Shovey UI'])
             atomic(receipt_path, json.dumps(receipt, indent=2) + '\n')
