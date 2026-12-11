@@ -4,6 +4,7 @@ from contextlib import ExitStack, contextmanager
 from io import BytesIO
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -214,10 +215,14 @@ class Player:
         self.point(box['x'] + box['w'] / 2, box['y'] + box['h'] / 2)
 
     def point(self, x, y, stop=None):
+        if self.game.windows:
+            self.presented()
         self.probe.point(x, y, stop)
         self.game.point(x, y, stop)
 
     def key(self, key):
+        if self.game.windows:
+            self.presented()
         self.probe.key(key)
         self.game.key(key)
 
@@ -332,6 +337,34 @@ class Player:
 
 
 @contextmanager
+def private_window_manager(profile):
+    """Wine needs a window manager to keep its pointer coordinates after moves."""
+    environment = private_environment(profile, {'NO_AT_BRIDGE': '1', 'GIO_USE_VFS': 'local'})
+    with (profile / 'manager.out').open('wb') as log:
+        manager = subprocess.Popen(['dbus-run-session', '--', 'xfwm4', '--compositor=off',
+                                    '--sm-client-disable'], env=environment,
+                                   stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            def ready():
+                assert manager.poll() is None, 'Private window manager exited'
+                output = subprocess.check_output(['xprop', '-root', '_NET_SUPPORTING_WM_CHECK'], text=True)
+                return 'window id #' in output
+            until(ready, 'Private window manager did not start')
+            yield
+        finally:
+            if manager.poll() is None:
+                os.killpg(manager.pid, signal.SIGTERM)
+                try:
+                    manager.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(manager.pid, signal.SIGKILL)
+                    manager.wait(timeout=5)
+
+
+@contextmanager
 def session(args, *, windows=False, locale="en_US.UTF-8"):
-    with TemporaryDirectory(prefix='shovey-native-ui-') as scratch:
-        yield Player(args.program if windows else args.binary, args.probe, Path(scratch), windows=windows, locale=locale)
+    with TemporaryDirectory(prefix='shovey-native-ui-') as scratch, ExitStack() as resources:
+        directory = Path(scratch)
+        if windows:
+            resources.enter_context(private_window_manager(directory / 'window-manager'))
+        yield Player(args.program if windows else args.binary, args.probe, directory, windows=windows, locale=locale)
