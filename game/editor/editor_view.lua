@@ -119,13 +119,17 @@ function editor.list(view)
   local area = foot - 64
   local count = #state.catalog.levels
   local island = view.islandApp and view.islandApp.available() and view.islandApp
-  local islandHeight = island and 64 or 0
+  local islandNotice = island and island.notice(view.now) or ""
+  local islandHeight = (island and 64 or 0) + (islandNotice ~= "" and 44 or 0)
   view.scrollMax = math.max(0, 100 + islandHeight + math.ceil(count / columns) * 72 - area)
   local y = 56 - view.scroll
   theme.scrollClip(view, 16, 56, width - 32, area)
   button(view, 16, y, width - 32, 56, text("editor_new_level"), function() view:open("editor") end, true)
   if island then
     button(view, 16, y + 64, width - 32, 56, text("editor_island") .. " · " .. island.label(), function() island.activateEditor(view, true) end)
+    if islandNotice ~= "" then
+      theme.text(islandNotice, 16, y + 124, width - 32, 40, 15, "center")
+    end
     y = y + islandHeight
   end
   theme.text(text("editor_classic"), 16, y + 64, width - 32, 36, 18, "left")
