@@ -214,7 +214,7 @@ try:
 
     setup = (ROOT / 'tests/web_driver.mjs').read_text()
     setup = setup[setup.index('`')+1:setup.rindex('`')]
-    fixture = subprocess.check_output([str(ROOT / 'build/guide-test/native'), '74'], text=True)
+    fixture = subprocess.check_output(['sh', str(ROOT / 'tests/guide_test.sh'), '--fixture', '74'], text=True).rstrip('\n')
     stationary = test[test.index('function stationaryCampaign'):test.index('const profile =')]
     prelude = """const assert=(ok,message)=>{if(!ok)throw Error(message)};
 assert.equal=(a,b,m)=>assert(a===b,m||'equality failed');

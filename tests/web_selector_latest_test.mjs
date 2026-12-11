@@ -11,11 +11,10 @@ import { driverSetup } from "./web_driver.mjs";
 
 const root =
   process.env.WEB_TEST_ROOT || new URL("../build/web/", import.meta.url).pathname;
-const fixture = execFileSync(
-  new URL("../build/guide-test/native", import.meta.url).pathname,
-  ["74"],
+const fixture = execFileSync("sh",
+  [new URL("./guide_test.sh", import.meta.url).pathname, "--fixture", "74"],
   { encoding: "utf8" }
-);
+).trimEnd();
 const campaign = JSON.parse(
   await readFile(new URL("../levels/approved.json", import.meta.url), "utf8")
 );
