@@ -7,25 +7,27 @@ local pip = require("../game/guide/guide_view")
 local json = require("../game/puzzle/json")
 
 local draw, text, renderArt = love.draw, theme.text, theme.art
-local labels, art, previous, verifiedPreloads = {}, {}, nil, nil
+local labels, textBounds, art, artBounds, previous, verifiedPreloads = {}, {}, {}, {}, nil, nil
 local function quote(value)
   return '"' .. tostring(value):gsub('[%z\1-\31\\"]', function(char)
     return string.format("\\u%04x", string.byte(char))
   end) .. '"'
 end
 
-function theme.text(label, ...)
+function theme.text(label, x, y, w, h, ...)
   labels[#labels + 1] = quote(label)
-  return text(label, ...)
+  textBounds[#textBounds + 1] = ('{"label":%s,"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}'):format(quote(label), x, y, w, h)
+  return text(label, x, y, w, h, ...)
 end
 
-function theme.art(path, ...)
+function theme.art(path, x, y, w, h, ...)
   art[#art + 1] = quote(path)
-  return renderArt(path, ...)
+  artBounds[#artBounds + 1] = ('{"path":%s,"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}'):format(quote(path), x, y, w, h)
+  return renderArt(path, x, y, w, h, ...)
 end
 
 function love.draw()
-  labels, art = {}, {}
+  labels, textBounds, art, artBounds = {}, {}, {}, {}
   draw()
   if not player.loaded then return end
   if verifiedPreloads == nil then
@@ -50,7 +52,8 @@ function love.draw()
       tostring(target.left == target.x and target.top == target.y and target.right == target.x + target.width and
         target.bottom == target.y + target.height))
   end
-  local grid = player.grid
+  local editor = player.editor
+  local grid = (player.page == "editor_edit" or player.page == "editor_test") and editor and editor.grid or player.grid
   local bounds = grid and ('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f,"wide":%s}'):format(
     grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell, tostring(grid.landscape)) or "null"
   local pad = player.pad and player.padBounds
@@ -64,13 +67,17 @@ function love.draw()
     profileFrame = ('{"x":%d,"y":%d,"w":%d,"h":%d}'):format(
       x + math.floor((w - panelW) / 2) + 1, y + math.floor((h - panelH) / 2) + 52, panelW - 2, panelH - 66)
   end
-  local snapshot = ('{"page":%s,"level":%d,"count":%d,"moves":%d,"cell":%d,"topic":%d,"w":%d,"h":%d,'):format(
+  local pointer = player.pointer and player.pointer.target
+  local mouse = ('{"x":%s,"y":%s,"target":%s}'):format(tostring(player.mouseX or -1), tostring(player.mouseY or -1), quote(pointer and pointer.id or ""))
+  local selected = player.page == "map" and player.mapLevel or 0
+  local snapshot = ('{"page":%s,"level":%d,"count":%d,"moves":%d,"cell":%d,"topic":%d,"w":%d,"h":%d,"mapLevel":%d,"mapX":%s,"mapY":%s,"mouse":%s,'):format(
     quote(player.page), player.game.level, player.campaign.count, player.game.moves, player.game.player,
-    pip.active(player) and player.guide.next or -1, player.width, player.height) ..
-    ('"grid":%s,"pad":%s,"labels":[%s],"targets":[%s],"campaign":%s,"guide":%s,"campaignReady":%s,"saveRoot":%s,"art":[%s],"preloads":%d,"profileFrame":%s,"profileControls":%s}'):format(
-      bounds, padBounds, table.concat(labels, ","), table.concat(targets, ","),
+    pip.active(player) and player.guide.next or -1, player.width, player.height, selected, tostring(player.mapX or 0), tostring(player.mapY or 0), mouse) ..
+    ('"grid":%s,"pad":%s,"labels":[%s],"text":[%s],"targets":[%s],"campaign":%s,"guide":%s,"campaignReady":%s,"saveRoot":%s,"art":[%s],"artBounds":[%s],"editorCell":%d,"preloads":%d,"profileFrame":%s,"profileControls":%s}'):format(
+      bounds, padBounds, table.concat(labels, ","), table.concat(textBounds, ","), table.concat(targets, ","),
       quote(love.filesystem.read("local.campaign") or ""), quote(love.filesystem.read("local.guide.seen") or ""),
-      tostring(not not campaignReady), quote(love.filesystem.getSaveDirectory()), table.concat(art, ","), verifiedPreloads, profileFrame,
+      tostring(not not campaignReady), quote(love.filesystem.getSaveDirectory()), table.concat(art, ","), table.concat(artBounds, ","),
+      editor and editor.test and editor.test.game.player or -1, verifiedPreloads, profileFrame,
       player.page == "profile" and accessibility.controls() or "[]")
   if snapshot ~= previous then
     print("Shovey test frame " .. snapshot)

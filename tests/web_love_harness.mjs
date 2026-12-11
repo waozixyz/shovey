@@ -133,7 +133,7 @@ export async function withGame(
       await delay(60);
     }
     throw Error(
-      `${description}; browser errors ${failures.join(" | ")}; missing ${missing}; last frame ${frame?.page}/${frame?.level}/${frame?.moves} at ${frame?.w}×${frame?.h}`
+      `${description}; browser errors ${failures.join(" | ")}; missing ${missing}; last frame ${frame?.page}/${frame?.level}/${frame?.moves} at ${frame?.w}×${frame?.h}, pointer ${JSON.stringify(frame?.mouse)}`
     );
   };
   try {
@@ -201,6 +201,8 @@ export async function withGame(
         expression,
         returnByValue: true,
         awaitPromise: true
+      }).catch((error) => {
+        throw Error(`Browser evaluation failed for ${expression.trim().slice(0, 240)}`, { cause: error });
       });
       assert(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
       return reply.result.value;
@@ -219,6 +221,7 @@ export async function withGame(
       });
     };
     const click = async (x, y) => {
+      await sendPointer("mouseMoved", x, y, 0);
       await sendPointer("mousePressed", x, y, 1);
       await delay(60);
       await sendPointer("mouseReleased", x, y, 0);
@@ -232,13 +235,15 @@ export async function withGame(
           windowsVirtualKeyCode: code
         });
     };
-    const resize = (width, height) =>
-      command("Emulation.setDeviceMetricsOverride", {
+    const resize = async (width, height) => {
+      await command("Emulation.setDeviceMetricsOverride", {
         width,
         height,
         deviceScaleFactor: 1,
         mobile: false
       });
+      if (frame) await evaluate("window.dispatchEvent(new Event('resize'))");
+    };
     await command("Runtime.enable");
     await command("Page.enable");
     await resize(width, height);
@@ -246,7 +251,6 @@ export async function withGame(
       const first = await until(() => frame?.page === name && frame, `Missing ${name} page`);
       const [currentWidth, currentHeight] = await evaluate("[innerWidth, innerHeight]");
       if (first.w === currentWidth && first.h === currentHeight) return first;
-      await resize(currentWidth + 1, currentHeight);
       await resize(currentWidth, currentHeight);
       return until(
         () => frame?.page === name && frame.w === currentWidth && frame.h === currentHeight && frame,
