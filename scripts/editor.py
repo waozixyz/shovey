@@ -14,7 +14,10 @@ def build(admin=False, output=None):
     binary = output or ROOT / 'build' / ('shovey-admin-editor' if admin else 'shovey-level-editor')
     binary.parent.mkdir(parents=True, exist_ok=True)
     entry = ROOT / 'tools/editor' / ('admin.lua' if admin else 'editor.lua')
-    subprocess.run([str(compiler()), 'build', str(entry), '--target', 'native', '-o', str(binary)], cwd=ROOT, check=True)
+    image = binary.with_suffix('.zx')
+    subprocess.run([str(compiler()), 'build', str(entry), '-o', str(image)], cwd=ROOT, check=True)
+    subprocess.run([str(compiler()), 'build', str(image), '--sdk-from', str(entry),
+                    '--target', 'native', '-o', str(binary)], cwd=ROOT, check=True)
     print(f'Built {binary} from {entry.relative_to(ROOT)}')
     return binary
 

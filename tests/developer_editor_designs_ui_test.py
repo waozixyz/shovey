@@ -13,12 +13,14 @@ import time
 
 from PIL import Image, ImageChops, ImageStat
 
+from editor_ui_driver import prepare_editor_profile
+
 ROOT = Path(__file__).resolve().parents[1]
 assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-BINARY = Path(os.environ.get('SHOVEY_EDITOR', ROOT / 'build/private-editor/shovey-level-editor'))
-OUTPUT = ROOT / 'build/editor-designs-test'
+BINARY = Path(os.environ.get('SHOVEY_EDITOR', ROOT / 'build/shovey-level-editor'))
+OUTPUT = Path(tempfile.mkdtemp(prefix='shovey-editor-designs-'))
 OUTPUT.mkdir(parents=True, exist_ok=True)
-levels = json.loads((ROOT / 'levels/classic.json').read_text())['levels']
+levels = json.loads((ROOT / 'levels/approved.json').read_text())['levels']
 chest = next(level for level in json.loads((ROOT / 'levels/approved.json').read_text())['hidden_levels'] if level['name'] == '29a')
 
 
@@ -40,7 +42,12 @@ def capture_board(window, path):
     while time.monotonic() < deadline:
         subprocess.run(['import', '-window', window, str(path)], check=True)
         with Image.open(path).convert('RGB') as picture:
-            current = picture.crop((8, 110, 1124, 992))
+            current = picture.crop((8, 130, 1120, 994))
+        if max(high - low for low, high in current.getextrema()) <= 32:
+            previous = None
+            unchanged_since = time.monotonic()
+            time.sleep(.1)
+            continue
         if previous is None or ImageChops.difference(previous, current).getbbox() is not None:
             unchanged_since = time.monotonic()
         elif time.monotonic() - unchanged_since >= .5:
@@ -68,14 +75,16 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
     drafts = profile / 'backup/editor-drafts'
     drafts.mkdir(parents=True)
     (profile / 'levels').mkdir()
-    shutil.copy2(ROOT / 'levels/classic.json', profile / 'levels/classic.json')
+    shutil.copy2(ROOT / 'levels/approved.json', profile / 'levels/classic.json')
     shutil.copy2(ROOT / 'levels/approved.json', profile / 'levels/approved.json')
     for artwork in ('shovey', 'shovey-landscape'):
         shutil.copytree(ROOT / 'assets' / artwork / 'sprites', profile / 'assets' / artwork / 'sprites')
     (drafts / 'orientation').write_text('portrait')
+    prepare_editor_profile(ROOT, profile)
     environment = {key: value for key, value in os.environ.items()
                    if key not in ('WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER', 'GDK_DISPLAY')}
-    environment.update(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', YUE_DESKTOP_RECOVERY='0')
+    environment['SHOVEY_EDITOR_ROOT'] = str(profile)
+    environment.update(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', HARMONY_DESKTOP_RECOVERY='0')
     for number in (55, 56, 64, 65, 68, '29a'):
         place = 178 if number == '29a' else number
         expected = normalized(chest if number == '29a' else levels[number - 1])
@@ -88,14 +97,15 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                     return subprocess.run(['xdotool', 'search', '--onlyvisible', '--pid', str(child.pid)],
                                           capture_output=True, text=True).stdout.split()
                 window = wait(window_ready, 'No private editor window')[0]
-                wait(lambda: (drafts / 'place').read_text().strip() == str(place), 'Wrong level selected')
+                wait(lambda: (drafts / 'place').exists() and
+                     (drafts / 'place').read_text().strip() == str(place), 'Wrong level selected')
                 subprocess.run(['xdotool', 'windowsize', window, '1500', '1000', 'windowfocus', window], check=True)
                 time.sleep(.4)
                 before = OUTPUT / f'{number}.png'
                 capture_board(window, before)
-                cell = 44  # floor((1000 - 118) / 20)
-                x = 8 + (1500 - 384 - cell * 12) / 2 + cell / 2
-                y = 110 + (1000 - 118 - cell * 20) / 2 + cell / 2
+                cell = 43  # floor((1000 - 136) / 20)
+                x = 8 + (1500 - 388 - cell * 12) / 2 + cell / 2
+                y = 130 + (1000 - 136 - cell * 20) / 2 + cell / 2
                 palette = 1500 - 368
                 def click(x, y):
                     subprocess.run(['xdotool', 'mousemove', '--window', window, str(int(x)), str(int(y)),
@@ -103,7 +113,7 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                     time.sleep(.08)
                     subprocess.run(['xdotool', 'mouseup', '1'], check=True)
                     time.sleep(.12)
-                click(palette + 178, 106)
+                click(palette + 178, 128)
                 click(palette + 56, 274)
                 click(x, y)
                 subprocess.run(['xdotool', 'key', '--window', window, 'z'], check=True)
@@ -115,12 +125,12 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                     wait(lambda: (drafts / 'place').read_text().strip() == str(target), 'Wrong navigation result')
                 # Compare the same palette state too. Switching to Objects
                 # changes which smooth sprite copies share the renderer cache.
-                click(palette + 56, 106)
+                click(palette + 56, 128)
                 time.sleep(.2)
                 after = OUTPUT / f'{number}-revisited.png'
                 capture_board(window, after)
                 with Image.open(before).convert('RGB') as first, Image.open(after).convert('RGB') as second:
-                    bounds = (8, 110, 1124, 992)
+                    bounds = (8, 130, 1120, 994)
                     difference = ImageChops.difference(first.crop(bounds), second.crop(bounds))
                     # Many joined variants share a bounded smooth-image cache.
                     # A warmed Lanczos copy can replace its bilinear fallback;

@@ -8,10 +8,9 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-EDITOR = Path(os.environ.get('SHOVEY_EDITOR', ROOT / 'build/private-editor/shovey-level-editor'))
+EDITOR = Path(os.environ.get('SHOVEY_EDITOR', ROOT / 'build/shovey-level-editor'))
 assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-output = ROOT / 'build/editor-any-route-test'
-output.mkdir(parents=True, exist_ok=True)
+output = Path(tempfile.mkdtemp(prefix='shovey-editor-any-route-'))
 
 
 def wait(predicate, message, seconds=20):
@@ -55,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix='profile-', dir=output) as temporary:
     drafts = profile / 'backup/editor-drafts'
     for path in (drafts, profile / 'backup/redesign', profile / 'levels', profile / 'scripts', profile / 'build/solver'):
         path.mkdir(parents=True, exist_ok=True)
-    (profile / 'assets').symlink_to(ROOT / 'assets', target_is_directory=True)
+    shutil.copytree(ROOT / 'assets', profile / 'assets')
     (profile / 'backup/redesign/stuck.txt').write_text(''.join(f'classic {n}\n' for n in range(3, 176)))
     (drafts / 'orientation').write_text('portrait')
     # A corridor with the ball, its pit and home, and an open row below it
@@ -70,20 +69,22 @@ with tempfile.TemporaryDirectory(prefix='profile-', dir=output) as temporary:
     (profile / 'levels/classic.json').write_text(json.dumps(dict(edition='classic', width=12, height=20,
         levels=[level, dict(level, number=2)]), indent=1) + '\n')
     (profile / 'levels/approved.json').write_text('{"levels":[]}')
-    shutil.copyfile(ROOT / 'scripts/editor_check.py', profile / 'scripts/editor_check.py')
-    shutil.copyfile(ROOT / 'build/solver/fingerprint', profile / 'build/solver/fingerprint')
+    for script in ('editor_check.py', 'editor_store.py', 'editor_actions.py', 'level_rules.py', 'publication_queue.py'):
+        shutil.copyfile(ROOT / 'scripts' / script, profile / 'scripts' / script)
     # The board's own search finds the route; every search that continues
     # from played moves finds nothing, as after a crate pushed into a corner.
-    real = ROOT / 'build/solver/shovey-solve-classic'
-    solver = profile / 'build/solver/shovey-solve-classic'
+    real = ROOT / 'build/shovey-solve-classic'
+    solver = profile / 'build/shovey-solve-classic'
     solver.write_text('#!/usr/bin/env python3\nimport os,sys\n'
         'args=sys.argv[1:]\n'
-        'if "--prefix" in args:print(\'stats {"solved":false,"stop":"time-limit"}\');sys.exit(0)\n'
+        'if "--prefix" in args:\n'
+        ' open("continuation-seen","w").write(args[args.index("--prefix")+1])\n'
+        ' print(\'stats {"solved":false,"stop":"time-limit"}\');sys.exit(0)\n'
         f'os.execv({str(real)!r},[{str(real)!r}]+args)\n')
     solver.chmod(0o755)
     driver_folder = profile / 'driver'
     driver_folder.mkdir()
-    environment = os.environ | dict(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', YUE_DESKTOP_RECOVERY='0',
+    environment = os.environ | dict(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', HARMONY_DESKTOP_RECOVERY='0', SHOVEY_EDITOR_ROOT=str(profile),
                                     KRYON_TEST_DRIVER=str(driver_folder))
     with (output / 'app.log').open('w') as log:
         child = subprocess.Popen([str(EDITOR), '1'], cwd=profile, env=environment, stdout=log, stderr=subprocess.STDOUT)
@@ -105,8 +106,8 @@ with tempfile.TemporaryDirectory(prefix='profile-', dir=output) as temporary:
             key('Down')
             # The continuation from the stray move fails; the board still wins.
             def continued():
-                return any((folder / 'finished').exists() and (folder / 'request').read_text().split('\n')[1] == '3'
-                           for folder in (profile / 'build/editor').glob('check-*'))
+                seen = profile / 'continuation-seen'
+                return seen.exists() and seen.read_text() == '3'
             wait(continued, 'No continuation search ran from the stray move')
             time.sleep(.6)
             labels = driver.labels()
@@ -125,4 +126,5 @@ with tempfile.TemporaryDirectory(prefix='profile-', dir=output) as temporary:
             if child.poll() is None:
                 child.terminate()
             child.wait(timeout=10)
+shutil.rmtree(output)
 print('Any route counts: a failed continuation after a stray move keeps the board winnable, in play and in Edit')

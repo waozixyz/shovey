@@ -10,7 +10,20 @@ local atlas = require("../../game/ui/sprite_atlas")
 local theme = require("../../game/ui/shovey_theme")
 local locales = require("../../game/i18n/locales")
 local map = require("../../game/map/world_map_view")
+local secret = require("../../game/map/secret_travel")
 local app = {}
+local function mapPlace(level)
+  if level == 1003 then return 178 end
+  if level == 1001 then return 176 end
+  if level == 1002 then return 177 end
+  return level
+end
+local function mapLevel(place)
+  if place == 178 then return 1003 end
+  if place == 176 then return 1001 end
+  if place == 177 then return 1002 end
+  return place
+end
 
 local function rootDirectory()
   local function usable(root)
@@ -39,17 +52,19 @@ local function button(view, label, x, y, width, action, selected, height)
   theme.box(x, y, width, height, selected and theme.selected or theme.base, theme.border, 6)
   theme.text(label, x + 4, y, width - 8, height, 14, "center",
     selected and theme.selectedText or (action and theme.textColor or 0x918979), true)
+  driver.control(view, label, x, y, width, height, action ~= nil, selected)
   if action then theme.hit(view, x, y, width, height, action, 6, label) end
 end
 
 local function color(state, place)
   local hex = state.boards[place]
-  if state.serverConfigured and not state.serverVerified then return 0xd6d5bf end
-  if state.published[place] == hex then return 0xc9b5e6 end
-  if state.published[place] then return 0xeeb6cf end
-  if state.approved[place] == hex then return 0xa9d9b8 end
-  if not state:inGame(place) then return 0xf0d5a2 end
-  return 0xe7e3d5
+  if state.approved[place] or state.published[place] then
+    if not state.serverConfigured then return 0x9f6fd1 end
+    if not state.serverVerified then return 0x909494 end
+    if state.published[place] == hex then return 0x9f6fd1 end
+    return 0xda84a7
+  end
+  return 0x48504e
 end
 
 local function preview(hex)
@@ -79,6 +94,10 @@ local function drawBoard(view, hex, game, x, y, width, height, highlight)
   end
   local layers = game == view.cachedGame and view.cachedLayers or board.layers(game, state.now, view.landscape)
   board.draw(view.sheet, game, grid, layers, 0, true, state.now)
+  if state.current == 178 then
+    local left, top = board.cellPosition(grid, secret.CHEST_CELL)
+    atlas.draw(view.sheet, "chest-closed", view.landscape, left, top, grid.cell, grid.cell)
+  end
   if highlight then
     local other = data.readBoard(highlight)
     local own = data.readBoard(hex)
@@ -94,7 +113,7 @@ local function drawBoard(view, hex, game, x, y, width, height, highlight)
 end
 
 local function open(view, place)
-  view.state:open(place)
+  if not view.state.resetHex or place ~= view.state.current or view.state.pending then view.state:open(place) end
   view.selector, view.grid, view.cachedHex = false, nil, nil
 end
 
@@ -105,14 +124,16 @@ local function selector(view)
     view.progress = view.progress or { unlocked = 175, completed = {}, route = {}, choices = {} }
     for number = 1, 175 do view.progress.completed[number] = true end
     view.mapLevel = view.mapLevel or math.min(175, state.current)
+    view.mapRooms = state.admin and {} or { 1003, 1001, 1002 }
     map.draw(view)
+    driver.region(view, "map-viewport", 0, 56, view.width, view.height - 168)
     theme.box(0, 0, view.width, 56, theme.base, theme.border)
     button(view, "Back", 8, 8, 72, function() view.selector = false end)
     button(view, "Levels", view.width - 88, 8, 80, function() view.selectorMap = false end)
     local top = view.height - 112
     theme.box(0, top, view.width, 112, theme.base, theme.border)
-    theme.text("Classic " .. view.mapLevel, 16, top + 2, view.width - 32, 32, 20)
-    button(view, "Edit", (view.width - 160) / 2, top + 42, 160, function() open(view, view.mapLevel) end, true, 50)
+    theme.text("Classic " .. state:placeName(mapPlace(view.mapLevel)), 16, top + 2, view.width - 32, 32, 20)
+    button(view, "Edit", (view.width - 160) / 2, top + 42, 160, function() open(view, mapPlace(view.mapLevel)) end, true, 50)
     return
   end
   theme.text("Classic", 16, 4, 200, 40, 22, "left")
@@ -138,6 +159,7 @@ local function selector(view)
     end
     theme.box(x, y, width - 4, height - 4, color(state, place), place == state.current and theme.selected or theme.border, 6)
     theme.text(label, x + 2, y, width - 8, height - 4, 14)
+    driver.control(view, label, x, y, width - 4, height - 4, true, place == state.current, "level-" .. place)
     theme.hit(view, x, y, width - 4, height - 4, function() open(view, place) end, 6, "level-" .. place)
   end
 end
@@ -166,6 +188,7 @@ local function drawPalette(view, x, y, width, height)
         theme.art("assets/shovey/sprites/" .. name .. ".png", left + (cellWidth - size) / 2, top + 4, size, size)
       end
       theme.text(entry.name, left + 2, top + 56, cellWidth - 8, 28, 12, "center", chosen and theme.selectedText or theme.textColor, true)
+      driver.control(view, entry.name, left, top, cellWidth - 4, cellHeight - 4, true, chosen, "palette-" .. entry.brush)
       theme.hit(view, left, top, cellWidth - 4, cellHeight - 4, function() view.brush = entry.brush end, 6, "palette-" .. entry.brush)
     end
   end
@@ -176,7 +199,8 @@ local function toolbar(view)
   local state = view.state
   button(view, "Classic " .. state:placeName(state.current), 8, 6, 136, function()
     state:stopPlay()
-    view.selector = true
+    view.selector, view.selectorMap = true, true
+    view.mapLevel, view.mapWidth = mapLevel(state.current), nil
     state:loadApprovals()
     if state.serverConfigured then state:action("server") end
   end)
@@ -207,11 +231,16 @@ local function toolbar(view)
   end
   review("Redo", not state.play and function() state:historyStep(true) end or nil, 64)
   review("Reset", not state.play and function() state:reset() end or nil, 64)
-  review("GLM", not state.play and not state.actionJob and function() view.glmMenu = not view.glmMenu end or nil, 64)
-  review("Fix it", not state.play and not state:proven() and not state.actionJob and function() state:action("fix") end or nil, 64)
-  local approved = state.approved[state.current] == state:hex()
-  review(approved and "Update" or "Approve", not state.play and state.current <= 175 and function()
-    state:action(approved and "update" or "approve")
+  review("GLM", not state.play and not state:actionBusy() and function() view.glmMenu = not view.glmMenu end or nil, 64)
+  local repair = state.check and (state.check.state == "none" or state.check.state == "invalid") and not state:proven()
+  if not state.play and repair then
+    review("Fix it", not state:actionBusy() and function() state:action("fix") end or nil, 64)
+  else
+    x = x + 69
+  end
+  local update = state:needsUpdate()
+  review(update and "Update" or "Approve", (update and state:updateAvailable() or not update and state:approvalAvailable()) and function()
+    state:action(update and "update" or "approve")
   end or nil)
   review("Cancel approval", not state.play and state.current <= 175 and state.approved[state.current] and
     state.published[state.current] ~= state.approved[state.current] and function() state:action("cancel") end or nil, 126)
@@ -228,7 +257,10 @@ local function status(view)
   local check = state.check
   local proof = state:proven() and "Winnable · " .. #state.route .. " actions" or
     check and ({ running = "Checking…", invalid = "Add one Shovey", none = "No route found", error = "Check failed" })[check.state] or "Waiting to check"
-  if state.play then proof = (state.play.won and "Won" or state.play.lost and "Restart to try again" or "Playing") .. " · " .. #state.playRoute .. " actions" end
+  if state.play then
+    local playing = (state.play.won and "Won" or state.play.lost and "Restart to try again" or "Playing") .. " · " .. #state.playRoute .. " actions"
+    proof = state:proven() and not state.play.won and playing .. " · " .. proof or playing
+  end
   if state.pending then proof = "New version ready · Edit to view" end
   local publication = state.publication[state.current]
   local message = state.actionMessage or (publication and (publication.step or publication.state)) or
@@ -242,6 +274,7 @@ function app.install(admin)
   function view:back() self.selector = false end
   function view:open() self.selectorMap = false end
   function view:play(number) open(self, number) end
+  function view:mapActivate(number) open(self, mapPlace(number)) end
   local args = arguments()
   local checkFile, export, start, auto = nil, nil, nil, true
   for at, word in ipairs(args) do
@@ -285,13 +318,13 @@ function app.install(admin)
     local state = view.state
     state:update(dt)
     view.now = state.now
-    driver.pump(view)
   end
   love.draw = function()
     view.width, view.height = love.graphics.getDimensions()
     view.targets = {}
+    driver.begin(view)
     love.graphics.clear(0.96, 0.93, 0.86, 1)
-    if view.selector then selector(view); return end
+    if view.selector then selector(view); driver.pump(view); return end
     local state = view.state
     toolbar(view)
     status(view)
@@ -299,19 +332,21 @@ function app.install(admin)
     local width, height = view.width - paletteWidth - 28, view.height - 136
     local top = 130
     if state.diff and state.published[state.current] then
-      theme.text("Server version", 8, 102, width, 24, 14)
-      drawBoard(view, state.published[state.current], preview(state.published[state.current]), 8, top, width, height / 2 - 18)
+      theme.text("Server version · Diff " .. state:differenceCount(), 8, 102, width, 24, 14)
+      drawBoard(view, state.published[state.current], preview(state.published[state.current]), 8, top, width, height / 2 - 18, state:hex())
       top, height = top + height / 2 + 10, height / 2 - 10
     end
     theme.text(state.play and "New level: playing" or "New level: editing", 8, top - 26, width, 24, 14)
     view.grid = drawBoard(view, state:hex(), state.play, 8, top, width, height,
       state.diff and state.published[state.current] or nil)
+    driver.region(view, "editor-board", view.grid.x, view.grid.y, view.grid.columns * view.grid.cell, view.grid.rows * view.grid.cell)
     drawPalette(view, view.width - paletteWidth - 8, 112, paletteWidth, view.height - 120)
     if view.glmMenu then
       for index, item in ipairs({ { "Modify", "glm" }, { "Redesign", "glm-redesign" }, { "Prettify", "glm-prettify" } }) do
         button(view, item[1], 146, 78 + index * 34, 122, function() view.glmMenu = false; state:action(item[2]) end)
       end
     end
+    driver.pump(view)
   end
   local function paint(x, y)
     local state = view.state
@@ -348,14 +383,20 @@ function app.install(admin)
     if pressed and theme.sameTarget(pressed, target) then pressed.action() end
   end
   love.wheelmoved = function(_, dy)
-    if view.selector and view.selectorMap then map.pan(view, 0, dy * 100)
+    if view.selector and view.selectorMap then map.wheel(view, 0, dy, love.mouse.getX())
     else view.paletteScroll = math.max(0, math.min(view.paletteMax or 0, view.paletteScroll - dy * 80)) end
   end
   love.keypressed = function(key)
     local state = view.state
     if key == "escape" then view.selector, view.glmMenu = false, false; if state.play then state:stopPlay() end; return end
     if view.selector then
-      if view.selectorMap then map.key(view, key)
+      if view.selectorMap then
+        if key == "home" then view.mapLevel, view.mapWidth = 1, nil
+        elseif key == "end" then view.mapLevel, view.mapWidth = 175, nil
+        elseif key == "n" or key == "p" then
+          local slot = state:slot(mapPlace(view.mapLevel)) + (key == "n" and 1 or -1)
+          view.mapLevel, view.mapWidth = mapLevel(state:place(slot)), nil
+        else map.key(view, key) end
       elseif key == "return" then view.selector = false end
       return
     end

@@ -9,17 +9,19 @@ from pathlib import Path
 import shutil
 import subprocess
 import time
+import tempfile
 
 from world_map_test_support import private_environment
 
 
+from editor_ui_driver import prepare_editor_profile
+
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / 'work/editor-map-test'
+OUTPUT = Path(tempfile.mkdtemp(prefix='shovey-editor-map-'))
 assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-assert os.environ.get('YUE_DESKTOP_RECOVERY') == '0'
-subprocess.run(['git', 'check-ignore', '-q', str(OUTPUT)], cwd=ROOT, check=True)
+assert os.environ.get('HARMONY_DESKTOP_RECOVERY') == '0'
 OUTPUT.mkdir(parents=True, exist_ok=True)
-BINARY = ROOT / 'build/private-editor/shovey-level-editor'
+BINARY = ROOT / 'build/shovey-level-editor'
 
 
 def wait(predicate, message):
@@ -49,6 +51,7 @@ for width, height, orientation in ((1500, 1000, 'landscape'), (780, 1100, 'portr
         for number in range(1, 176)
     ])
     (profile / 'levels/classic.json').write_text(json.dumps(campaign, indent=1) + '\n')
+    prepare_editor_profile(ROOT, profile)
     environment = private_environment(profile, {'SDL_VIDEODRIVER': 'x11',
         'SDL_AUDIODRIVER': 'dummy', 'KRYON_TEST_DRIVER': str(driver_folder)})
     serial = 0
@@ -82,12 +85,12 @@ for width, height, orientation in ((1500, 1000, 'landscape'), (780, 1100, 'portr
         return any(node.get('label') == label and node.get('visible') for node in nodes())
 
     def find(predicate):
-        return next(node for node in nodes() if predicate(node) and node.get('visible'))
+        return next((node for node in nodes() if predicate(node) and node.get('visible')), None)
 
     def painted_map():
         return {node['key']: (node['x'], node['y']) for node in nodes()
                 if node.get('kind') == 'image' and node.get('visible') and
-                60001 <= node.get('key', 0) <= 60037}
+                'assets/shovey/world-map/' in node.get('detail', '') and not node.get('detail', '').endswith('shovey-avatar.png')}
 
     def movement(before, after):
         shared = before.keys() & after.keys()
@@ -99,8 +102,9 @@ for width, height, orientation in ((1500, 1000, 'landscape'), (780, 1100, 'portr
         subprocess.run(['xdotool', 'mousemove', '--window', window,
                         str(int(x)), str(int(y))], check=True)
         if click:
-            subprocess.run(['xdotool', 'click', '--window', window, '--repeat', '5',
-                            '--delay', '50', str(button)], check=True)
+            subprocess.run(['xdotool', 'mousedown', str(button)], check=True)
+            time.sleep(.12)
+            subprocess.run(['xdotool', 'mouseup', str(button)], check=True)
             time.sleep(.15)
 
     def press(label):
@@ -123,45 +127,47 @@ for width, height, orientation in ((1500, 1000, 'landscape'), (780, 1100, 'portr
         child = subprocess.Popen([str(BINARY), '1', '--no-auto-publish'], cwd=profile,
                                  env=environment, stdout=log, stderr=subprocess.STDOUT)
         try:
-            window = wait(lambda: subprocess.run(['xdotool', 'search', '--onlyvisible',
-                '--pid', str(child.pid)], capture_output=True, text=True).stdout.split(),
-                'No private test window')[0]
+            def window_ready():
+                assert child.poll() is None, (profile / 'app.log').read_text(errors='replace')[-2400:]
+                return subprocess.run(['xdotool', 'search', '--onlyvisible', '--pid', str(child.pid)],
+                                      capture_output=True, text=True).stdout.split()
+            window = wait(window_ready, 'No private test window')[0]
             assert subprocess.check_output(['xdotool', 'getwindowpid', window],
                                            text=True).strip() == str(child.pid)
+            wait(lambda: showing('Classic 1'), 'Editor did not start on level 1')
             subprocess.run(['xdotool', 'windowmove', window, '0', '0'], check=True)
             subprocess.run(['xdotool', 'windowsize', '--sync', window,
                             str(width), str(height)], check=True)
-            wait(lambda: showing('Level 1 of 175'), 'Editor did not start on level 1')
-            press('Level 1 of 175')
+            press('Classic 1')
             map_node = wait(lambda: next((node for node in nodes()
-                if node.get('key') == 20105 and node.get('visible')), None), 'Map did not open')
-            expected = (8, 116, width - 16, height - 124)
+                if node.get('key') == "map-viewport" and node.get('visible')), None), 'Map did not open')
+            expected = (0, 56, width, height - 168)
             actual = tuple(round(map_node[name]) for name in
                            ('visible_x', 'visible_y', 'visible_width', 'visible_height'))
             assert actual == expected, (orientation, map_node, expected)
-            assert not any(node.get('key') == 76000 for node in nodes()), 'Board preview rendered'
+            assert not any(node.get('key') == "editor-board" for node in nodes()), 'Board preview rendered'
             assert not showing('Level preview'), 'Preview title rendered'
-            assert showing('Map') and showing('Levels'), 'Selector controls were lost'
+            assert showing('Back') and showing('Levels'), 'Selector controls were lost'
             edit = find(lambda item: item.get('label') == 'Edit' and
                         item.get('kind') == 'button')
             assert edit['visible_x'] >= map_node['visible_x'], edit
             assert edit['visible_x'] + edit['visible_width'] <= (
                 map_node['visible_x'] + map_node['visible_width']), edit
 
-            marker = find(lambda item: item.get('key') == 33002 and
+            marker = find(lambda item: item.get('key') == "map-level-2" and
                           item.get('kind') == 'button')
             pointer(marker['visible_x'] + marker['visible_width'] / 2,
                     marker['visible_y'] + marker['visible_height'] / 2, click=True)
-            wait(lambda: find(lambda item: item.get('key') == 33002 and
+            wait(lambda: find(lambda item: item.get('key') == "map-level-2" and
                               item.get('selected')), 'Selected dot did not receive focus')
             assert (drafts / 'place').read_text().strip() == '1', 'Browsing opened the board'
             key('Return')
-            wait(lambda: showing('Level 2 of 175'), 'Keyboard Edit did not open focused board')
-            assert not any(node.get('key') == 20105 for node in nodes()), 'Map stayed open'
+            wait(lambda: showing('Classic 2'), 'Keyboard Edit did not open focused board')
+            assert not any(node.get('key') == "map-viewport" for node in nodes()), 'Map stayed open'
 
-            press('Level 2 of 175')
+            press('Classic 2')
             map_node = wait(lambda: next((node for node in nodes()
-                if node.get('key') == 20105 and node.get('visible')), None),
+                if node.get('key') == "map-viewport" and node.get('visible')), None),
                 'Map did not reopen')
             before = painted_map()
             old_area_x = map_node['visible_x'] + map_node['visible_width'] * (
@@ -203,12 +209,13 @@ for width, height, orientation in ((1500, 1000, 'landscape'), (780, 1100, 'portr
             time.sleep(.2)
             vertical = painted_map()
             dx, dy = movement(dragged, vertical)
-            # The landscape painting fills the height, so a vertical drag
-            # cannot pan up or down there; portrait scrolls vertically.
+            # Landscape retains the original 112px pan beneath the Play
+            # panel. Both orientations follow the drag without sideways drift.
+            assert abs(dx) <= 1, (dragged, vertical)
             if orientation == 'landscape':
-                assert abs(dy) <= 1, (dragged, vertical)
+                assert 0 <= dy <= min(vertical_drag, 112) + 1, (dragged, vertical)
             else:
-                assert dy >= 24, (dragged, vertical)
+                assert 24 <= dy <= vertical_drag + 1, (dragged, vertical)
             assert (drafts / 'place').read_text().strip() == '2', 'Panning changed selection'
             pointer(old_area_x, old_area_y)
             subprocess.run(['xdotool', 'click', '4'], check=True)

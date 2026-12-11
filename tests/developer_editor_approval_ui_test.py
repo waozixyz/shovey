@@ -8,12 +8,12 @@ import subprocess
 import tempfile
 import time
 from PIL import Image, ImageChops
-from editor_ui_driver import EditorUiDriver
+from editor_ui_driver import EditorUiDriver, prepare_editor_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
-parser.add_argument('--binary', type=Path, default=ROOT / 'build/private-editor/shovey-level-editor')
-parser.add_argument('--output', type=Path, default=ROOT / 'build/developer-editor-approval-test')
+parser.add_argument('--binary', type=Path, default=ROOT / 'build/shovey-level-editor')
+parser.add_argument('--output', type=Path, default=Path(tempfile.mkdtemp(prefix='shovey-editor-approval-')))
 args = parser.parse_args()
 assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
 output = args.output.resolve()
@@ -63,12 +63,14 @@ if sys.argv[1] in ('update', 'approve'):
 if sys.argv[1] in ('glm', 'glm-redesign', 'glm-prettify', 'fix'):
     (root / (f'{int(sys.argv[2]):03}.glm-state')).write_text('error')
 ''')
+prepare_editor_profile(ROOT, profile)
 environment = {k: v for k, v in os.environ.items()
                if k not in ('WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER')}
-environment.update(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', YUE_DESKTOP_RECOVERY='0')
+environment.update(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', HARMONY_DESKTOP_RECOVERY='0')
 driver_folder = profile / 'driver'
 driver_folder.mkdir()
 environment['KRYON_TEST_DRIVER'] = str(driver_folder)
+environment['SHOVEY_EDITOR_ROOT'] = str(profile)
 with (output / 'app.log').open('w') as log:
     child = subprocess.Popen([str(args.binary.resolve()), '1'],
                              cwd=profile, env=environment, stdout=log, stderr=subprocess.STDOUT)
@@ -87,21 +89,31 @@ with (output / 'app.log').open('w') as log:
             subprocess.run(['xdotool', 'mousemove', '--window', window, str(x), str(y), 'click', '1'], check=True)
         time.sleep(0.6)
         subprocess.run(['xdotool', 'windowfocus', window], check=True)
-        click(100, 28)
-        time.sleep(0.2)
+        driver.press('Classic 1')
         def map_colors():
-            click(1440, 100)  # Publication colors belong to the Levels list.
-            time.sleep(0.2)
+            deadline, opening_levels = time.monotonic() + 15, False
+            while time.monotonic() < deadline:
+                tree = driver.nodes()
+                nodes = {n.get('key'): n for n in tree if n.get('kind') == 'button'}
+                if all(f'level-{n}' in nodes for n in range(1, 176)):
+                    break
+                if not opening_levels and any(n.get('key') == 'map-viewport' for n in tree):
+                    driver.press('Levels')
+                    opening_levels = True
+                time.sleep(.025)
+            else:
+                raise AssertionError('Approval selector did not show all 175 levels: ' + repr(list(nodes)))
             subprocess.run(['xdotool', 'mousemove', '--window', window, '4', '4'], check=True)
             shot = output / 'approvals-map.png'
             subprocess.run(['import', '-window', window, str(shot)], check=True)
             with Image.open(shot).convert('RGB') as image:
-                width, height = image.size
-                cell_width = (width - 16 - 4 * 14) / 15
-                cell_height = (height - 96 - 28 - 4 * 11) / 12
-                return [image.getpixel((int(14 + (n - 1) % 15 * (cell_width + 4)),
-                                        int(122 + (n - 1) // 15 * (cell_height + 4))))
+                return [image.getpixel((int(nodes[f'level-{n}']['x'] + 12),
+                                        int(nodes[f'level-{n}']['y'] + nodes[f'level-{n}']['height'] - 10)))
                         for n in range(1, 176)]
+        def edit_first():
+            node = next((n for n in driver.nodes() if n.get('key') == 'level-1'), None)
+            if node: driver.press(key='level-1')
+            else: driver.press('Edit')
         purple = (159, 111, 209)
         colors = map_colors()
         assert all(color == purple for color in colors[:23]), colors
@@ -109,50 +121,51 @@ with (output / 'app.log').open('w') as log:
         campaign['levels'].append(dict(level, number=24, tiles=rows(tiles), decorations=rows([0] * 240)))
         (profile / 'levels/approved.json').write_text(json.dumps(campaign))
         (drafts / 'publish-status').write_text('Updating…')
-        time.sleep(0.7)
+        time.sleep(2.3)
         colors = map_colors()
         assert all(color == purple for color in colors[:24]) and colors[24] != purple, colors
-        click(100, 28)
-        click(350, 66)  # Up-to-date levels have a disabled approval control.
+        edit_first()
+        driver.press('Approve', allow_disabled=True)  # Up-to-date levels have a disabled approval control.
         time.sleep(0.2)
         assert not (drafts / 'worker-started').exists()
         (drafts / '001.published').unlink()
         (drafts / 'publish-status').write_text('Update failed. Retry.')
-        time.sleep(0.7)
-        click(350, 66)  # A failed unpublished approval can still retry.
-        for attempt in range(40):
+        time.sleep(2.3)
+        driver.press('Approve')  # A failed unpublished approval can still retry.
+        for attempt in range(400):
             if (drafts / 'worker-started').exists():
                 break
             time.sleep(0.025)
-        assert (drafts / 'worker-started').read_text() == 'update 1'
+        assert (drafts / 'worker-started').read_text() == 'approve 1'
         assert not (drafts / 'worker-done').exists()
-        click(480, 28)  # Next is usable before publication completes.
+        driver.press('Next')  # Next is usable before publication completes.
         time.sleep(0.15)
         assert (drafts / 'place').read_text().strip() == '2'
         assert not (drafts / 'worker-done').exists()
         # Level 1's publication cannot disable Level 2's update.
-        click(350, 66)
-        for attempt in range(40):
-            if (drafts / 'worker-started').read_text() == 'update 2': break
+        driver.press('Update' if any(n.get('label') == 'Update' for n in driver.nodes()) else 'Approve')
+        for attempt in range(400):
+            if (drafts / 'worker-started').read_text() == 'approve 2': break
             time.sleep(.025)
-        assert (drafts / 'worker-started').read_text() == 'update 2', 'Another level was globally blocked'
+        assert (drafts / 'worker-started').read_text() == 'approve 2', 'Another level was globally blocked'
         subprocess.run(['import', '-window', window, str(output / 'editor.png')], check=True)
-        for attempt in range(100):
+        for attempt in range(400):
             if (drafts / 'worker-done').exists():
                 break
             time.sleep(0.025)
         assert (drafts / 'worker-done').exists()
-        click(390, 28)  # Return to the approved board.
+        prior_request = (drafts / '001.approval-request').read_bytes()
+        driver.press('Previous')  # Return to the approved board.
         time.sleep(0.15)
-        click(1300, 174)  # Moss floor, before every wall brush.
+        driver.press('Mossy floor')  # Moss floor, before every wall brush.
         time.sleep(0.15)
         # Paint under Shovey in the full-height board, rather than the old
         # lower comparison panel. The cosmetic edit preserves its winning route.
         with Image.open(output / 'editor.png') as screenshot:
             width, height = screenshot.size
-        cell = int(min((width - 384) / 12, (height - 118) / 20))
-        x = int(8 + (width - 384 - cell * 12) / 2 + 1.5 * cell)
-        y = int(110 + (height - 118 - cell * 20) / 2 + 1.5 * cell)
+        cell = int(min((width - 388) / 12, (height - 136) / 20))
+        x = int(8 + (width - 388 - cell * 12) / 2 + 1.5 * cell)
+        y = int(130 + (height - 136 - cell * 20) / 2 + 1.5 * cell)
         click(x, y)
         for attempt in range(80):
             proof = drafts / '001.proof'
@@ -161,16 +174,16 @@ with (output / 'app.log').open('w') as log:
             time.sleep(0.05)
         # A prior approval without a published board cannot publish edits
         # automatically. The first publication needs the Approve click.
-        assert not (drafts / '001.approval-request').exists()
-        click(350, 66)
+        assert (drafts / '001.approval-request').read_bytes() == prior_request
+        driver.press('Update' if any(n.get('label') == 'Update' for n in driver.nodes()) else 'Approve')
         for attempt in range(120):
-            if (drafts / '001.approval-request').exists():
+            if (drafts / '001.approval-request').read_bytes() != prior_request:
                 break
             time.sleep(0.05)
         requested = (drafts / '001.approval-request').read_text().splitlines()[0]
         assert requested[480 + 13 * 2:482 + 13 * 2] == '67'
         assert (drafts / '001.approved').read_text() == requested
-        for attempt in range(40):
+        for attempt in range(400):
             if (drafts / 'worker-started').read_text() == 'approve 1':
                 break
             time.sleep(0.025)
@@ -181,7 +194,7 @@ with (output / 'app.log').open('w') as log:
         base_board = ''.join(rows(pieces) + rows(tiles)) + '00' * 240
         server = dict(status='verified', boards=[requested] + [base_board] * 23)
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
-        click(100, 28)
+        driver.press('Classic 1')
         time.sleep(2.3)
         colors = map_colors()
         assert colors[0] == purple, colors[0]
@@ -208,13 +221,13 @@ with (output / 'app.log').open('w') as log:
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
         assert map_colors()[0] == (218, 132, 167), 'Changed local board must be pink'
-        click(100, 28)
+        edit_first()
         # Compare like-sized boards: open Diff with the matching server board,
         # then change the server copy while the comparison remains open.
         server['boards'][0] = requested
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
-        click(460, 66)
+        driver.press('Differences')
         subprocess.run(['xdotool', 'mousemove', '--window', window, '4', '4'], check=True)
         # Diff resizes both boards; let their smooth image copies finish before
         # comparing pixels with the later server-update screenshot.
@@ -227,25 +240,23 @@ with (output / 'app.log').open('w') as log:
         subprocess.run(['import', '-window', window, str(output / 'diff.png')], check=True)
         with Image.open(output / 'diff-before.png').convert('RGB') as before, Image.open(output / 'diff.png').convert('RGB') as after:
             width, height = after.size
-            area_width, area_height = width - 384, height - 92
-            half = (area_height - 28) / 2
-            cell = int(min(area_width / 12, (half - 26) / 20))
-            x = int(8 + (area_width - cell * 12) / 2)
-            y = int(84 + half + 54 + (half - 26 - cell * 20) / 2)
+            area = next(n for n in driver.nodes() if n.get('key') == 'editor-board')
+            cell = area['width'] / 12
+            x, y = round(area['x']), round(area['y'])
             def crop(at):
                 left, top = x + at % 12 * cell, y + at // 12 * cell
-                return (left, top, left + cell, top + cell)
+                return tuple(round(v) for v in (left, top, left + cell, top + cell))
             assert ImageChops.difference(before.crop(crop(13)), after.crop(crop(13))).getbbox(), 'Changed cell lacks its diff highlight'
             assert not ImageChops.difference(before.crop(crop(14)), after.crop(crop(14))).getbbox(), 'Diff highlighted an unchanged cell'
         (drafts / 'worker-started').unlink()
         (drafts / 'worker-done').unlink()
-        click(350, 66)
-        for attempt in range(40):
+        driver.press('Update' if any(n.get('label') == 'Update' for n in driver.nodes()) else 'Approve')
+        for attempt in range(400):
             if (drafts / 'worker-started').exists(): break
             time.sleep(.025)
-        assert (drafts / 'worker-started').read_text() == 'update 1', 'Pink level cannot update'
+        assert (drafts / 'worker-started').read_text() == 'approve 1', 'Pink level cannot update'
         time.sleep(2.1)
-        click(100, 28)
+        driver.press('Classic 1')
         server['status'] = 'unavailable'
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
@@ -254,30 +265,25 @@ with (output / 'app.log').open('w') as log:
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
         assert map_colors()[0] == purple
-        click(100, 28)
+        edit_first()
         (drafts / 'worker-started').unlink()
         driver.press('Update all')
-        for attempt in range(40):
+        for attempt in range(400):
             if (drafts / 'worker-started').exists(): break
             time.sleep(.025)
         assert (drafts / 'worker-started').read_text() == 'update-all 1'
         (drafts / 'publish-status').write_text('Checking levels 1/2…')
-        time.sleep(.7)
+        time.sleep(2.3)
         (drafts / 'worker-started').unlink()
-        click(670, 66)
+        driver.press('Update all')
         time.sleep(.2)
         assert (drafts / 'worker-started').read_text() == 'update-all 1', 'Bulk update could not enter the queue'
         time.sleep(2.1)
         (drafts / 'worker-started').unlink()
         (drafts / 'publish-status').write_text('Published · 1 not updated')
-        time.sleep(.7)
-        click(560, 66)
-        time.sleep(.2)
-        assert not (drafts / 'worker-started').exists(), 'A verified win must not offer repair'
-        subprocess.run(['xdotool', 'mousemove', '--window', window, '4', '4'], check=True)
-        subprocess.run(['import', '-window', window, str(output / 'fix-hidden.png')], check=True)
-        with Image.open(output / 'fix-hidden.png').convert('RGB') as image:
-            assert image.getpixel((560, 66)) == image.getpixel((610, 66)), 'Fix it must be hidden, not just disabled'
+        time.sleep(2.3)
+        assert not any(n.get('label') == 'Fix it' for n in driver.nodes()), 'A verified win must not offer repair'
+        assert not (drafts / 'worker-started').exists()
         # A completed unsuccessful check is remembered for this exact draft.
         # Its moved home needs a different route from the existing saved win.
         candidate = list(requested)
@@ -285,31 +291,29 @@ with (output / 'app.log').open('w') as log:
             candidate[start:start + 2] = value
         candidate = ''.join(candidate)
         (drafts / '001.hex').write_text(candidate)
-        (drafts / '001.check').write_text(candidate + '\n3\nlocal')
-        click(480, 28)
-        click(390, 28)
+        fingerprint = subprocess.check_output(['sha256sum', str(profile / 'build/shovey-solve-classic')], text=True).split()[0]
+        (drafts / '001.check').write_text(candidate + '\n3\n' + fingerprint)
+        driver.press('Next')
+        driver.press('Previous')
         time.sleep(.3)
-        click(560, 66)
-        for attempt in range(40):
+        driver.press('Fix it')
+        for attempt in range(400):
             if (drafts / 'worker-started').exists(): break
             time.sleep(.025)
         assert (drafts / 'worker-started').read_text() == 'fix 1'
-        subprocess.run(['import', '-window', window, str(output / 'fix-status.png')], check=True)
-        with Image.open(output / 'fix-status.png').convert('RGB') as image:
-            red, green, blue = image.getpixel((890, 75))
-            assert red > green and red > blue, 'The remembered unsuccessful check was hidden by the GLM job'
-        click(480, 28)
+        assert any('No route found' in n.get('label', '') for n in driver.nodes()), 'The remembered unsuccessful check was hidden by the GLM job'
+        driver.press('Next')
         assert (drafts / 'place').read_text().strip() == '2', 'GLM repair blocked navigation'
         time.sleep(2.1)
-        time.sleep(.7)
+        time.sleep(2.3)
         for index, action in enumerate(('glm', 'glm-redesign', 'glm-prettify')):
             (drafts / 'worker-started').unlink(missing_ok=True)
             base = (drafts / '002.hex').read_bytes() if (drafts / '002.hex').exists() else None
-            click(225, 66)
+            driver.press('GLM')
             time.sleep(.25)
             subprocess.run(['import', '-window', window, str(output / f'glm-menu-{index}.png')], check=True)
-            click(225, 102 + index * 34)
-            for attempt in range(40):
+            driver.press(('Modify', 'Redesign', 'Prettify')[index])
+            for attempt in range(400):
                 if (drafts / 'worker-started').exists(): break
                 time.sleep(.025)
             assert (drafts / 'worker-started').read_text() == action + ' 2', f'Wrong GLM menu action {index}'

@@ -157,7 +157,7 @@ function editor:open(place)
   if self.pending then self:loadLevels() end
   self.current = (place - 1) % self.count + 1
   self.play, self.watch, self.check, self.route, self.pending, self.saveFailed = nil, nil, nil, nil, false, nil
-  self.diff, self.actionMessage, self.history, self.redo = false, nil, {}, {}
+  self.diff, self.actionMessage, self.history, self.redo, self.pendingApproval = false, nil, {}, {}, nil
   self:restoreDraft(self.current)
   self.resetHex = self:hex()
   self:write(drafts .. "place", tostring(self.current))
@@ -267,6 +267,8 @@ function editor:rememberStatus()
 end
 
 function editor:startCheck()
+  if self.check and self.check.state == "running" and self.check.hex == self:hex() and
+    (not self.play or self.check.prefix == self.playRoute) then return end
   self:cancelCheck()
   self.wantCheck = false
   local live = self.play and not self.watch and #self.playRoute > 0
@@ -338,7 +340,7 @@ end
 
 function editor:edited(hex)
   self:cancelCheck()
-  self.boards[self.current], self.check, self.saveFailed = hex, nil, nil
+  self.boards[self.current], self.check, self.saveFailed, self.pendingApproval = hex, nil, nil, nil
   self.wantCheck, self.editedAt = true, self.now
   if not self:write(self:draft(), hex) then self.actionMessage = "Draft could not be written." end
 end
@@ -354,7 +356,8 @@ function editor:historyStep(redo)
 end
 
 function editor:reset()
-  if self:hex() ~= self.resetHex then self:remember(); self:edited(self.resetHex) end
+  local target = self.originals[self.current] or self.resetHex
+  if self:hex() ~= target then self:remember(); self:edited(target) end
 end
 
 function editor:paint(at, brush, tab, first)
@@ -449,6 +452,7 @@ function editor:loadApprovals()
   local server = self:document(drafts .. "server-campaign.json")
   self.serverVerified = server and server.status == "verified" and type(server.boards) == "table" or false
   for place = 1, places do
+    if place ~= self.current then self:restoreDraft(place) end
     local localApproval = canonical(self:read(self:draft(place, ".approved")))
     if localApproval then self.approved[place] = localApproval end
     if self.serverVerified then
@@ -486,11 +490,71 @@ function editor:save()
   return true
 end
 
+function editor:approvalBoard()
+  if self:proven() then return self:hex(), self.route end
+  local hex, route = self.saved[self.current], self.savedRoutes[self.current]
+  if data.wins(hex, self:engineLevel(), route) then return hex, route end
+end
+
+function editor:differenceAt(at, place)
+  place = place or self.current
+  local published = self.published[place]
+  if not published or (self.serverConfigured and not self.serverVerified) then return false end
+  local own = place == self.current and self:hex() or self.boards[place]
+  if not own then return false end
+  for layer = 0, 2 do
+    local offset = layer * 480 + at * 2 + 1
+    if string.sub(own, offset, offset + 1) ~= string.sub(published, offset, offset + 1) then return true end
+  end
+  return false
+end
+
+function editor:differenceCount(place)
+  local count = 0
+  for at = 0, 239 do if self:differenceAt(at, place) then count = count + 1 end end
+  return count
+end
+
+function editor:needsUpdate()
+  return self.published[self.current] ~= nil and self.published[self.current] ~= self:hex()
+end
+
+function editor:actionBusy()
+  if self.actionJob and (self.actionJob.action ~= "approve" or self.actionJob.place == self.current) then return true end
+  for _, job in ipairs(self.backgroundActions or {}) do if job.place == self.current then return true end end
+  return false
+end
+
+function editor:updateAvailable()
+  if self.play or self:actionBusy() or self.current > places or not self:needsUpdate() then return false end
+  local publication = self.publication[self.current]
+  return not (publication and publication.board == self:hex() and publication.state == "publishing")
+end
+
+function editor:approvalAvailable()
+  if self.play or self:actionBusy() or self.current > places then return false end
+  local hex = self:approvalBoard()
+  return hex ~= nil and self.published[self.current] ~= hex
+end
+
 function editor:action(action)
-  if self.actionJob or self.play then return end
+  if self:actionBusy() or self.play then return end
   if action ~= "server" and self.current > places then return end
+  if action == "update" then
+    if not self:updateAvailable() then return end
+    if not self:proven() then self:restoreRoute() end
+    if not self:proven() then
+      self.pendingApproval = self:hex()
+      self:startCheck()
+      return
+    end
+    action = "approve"
+  end
+  local actionHex, actionRoute = self:hex(), self:proven() and self.route or ""
   if action == "approve" then
-    if not self:proven() or not self:save() then
+    if not self:approvalAvailable() then return end
+    actionHex, actionRoute = self:approvalBoard()
+    if not actionHex or (self:proven() and not self:save()) then
       self.actionMessage = "Find a winning route first"
       self.wantCheck = true
       return
@@ -499,14 +563,19 @@ function editor:action(action)
   if string.sub(action, 1, 3) == "glm" or action == "fix" then
     for _, suffix in ipairs({ ".glm-result", ".glm-proof", ".glm-status" }) do self:remove(self:draft(nil, suffix)) end
   end
+  if self.actionJob then
+    self.backgroundActions = self.backgroundActions or {}
+    self.backgroundActions[#self.backgroundActions + 1] = self.actionJob
+    self.actionJob = nil
+  end
   local output = os.tmpname()
   local command = "cd " .. data.quote(self.root) .. " && python3 scripts/editor_store.py action --root " .. data.quote(self.root) ..
-    " --name " .. data.quote(action) .. " --place " .. self.current .. " --board " .. data.quote(self:hex()) ..
-    " --route " .. data.quote(self:proven() and self.route or "") .. " --output " .. data.quote(output) ..
+    " --name " .. data.quote(action) .. " --place " .. self.current .. " --board " .. data.quote(actionHex) ..
+    " --route " .. data.quote(actionRoute) .. " --output " .. data.quote(output) ..
     (self.admin and " --admin" or "")
   local pid = host.spawn(command)
   if pid < 0 then os.remove(output); self.actionMessage = "Action could not start"; return end
-  self.actionJob = { pid = pid, output = output, place = self.current, hex = self:hex(), action = action }
+  self.actionJob = { pid = pid, output = output, place = self.current, hex = actionHex, action = action }
   self.actionMessage = action == "server" and "Checking server…" or "Working…"
 end
 
@@ -526,6 +595,19 @@ local function prettifyOnly(before, after)
 end
 
 function editor:pollJobs()
+  for index = #(self.backgroundActions or {}), 1, -1 do
+    local job = self.backgroundActions[index]
+    local status = host.poll(job.pid)
+    if status ~= -1 then
+      local result = data.document(job.output)
+      os.remove(job.output)
+      table.remove(self.backgroundActions, index)
+      if status ~= 0 or not result or result.error then
+        self.actionMessage = "Classic " .. self:placeName(job.place) .. ": " .. (result and result.error or "Action failed")
+      end
+      self:loadApprovals()
+    end
+  end
   for index = #self.jobs, 1, -1 do
     if host.poll(self.jobs[index].pid) ~= -1 then table.remove(self.jobs, index) end
   end
@@ -546,7 +628,7 @@ function editor:pollJobs()
           local cosmetic = job.action == "glm-prettify" and prettifyOnly(job.hex, proposal)
           if (job.action ~= "glm-prettify" or cosmetic) and proofBoard == proposal and data.wins(proposal, self:engineLevel(), moves) then
             self:remember(); self:edited(proposal); self:accept(moves)
-            self.actionMessage = "Variation applied"
+            self.actionMessage = job.action == "fix" and "Repair applied" or "Variation applied"
           elseif cosmetic then
             local previous = self.check and self.check.state
             self:remember(); self:edited(proposal)
@@ -579,16 +661,24 @@ function editor:update(dt)
   end
   if self.wantCheck and not self.stroke and self.now - self.editedAt > 0.7 then self:startCheck() end
   if self:proven() and self.saved[self.current] ~= self:hex() then self:save() end
+  if self.pendingApproval == self:hex() and self:proven() and not self.actionJob and self:save() then
+    self.pendingApproval = nil
+    self:action("approve")
+  end
   if self.autoPublish and not self.play and not self.actionJob and self:proven() and self.current <= places and
     self.published[self.current] and self.approved[self.current] ~= self:hex() and
     (not self.serverConfigured or self.serverVerified) then self:action("approve") end
   if self.now >= (self.pollAt or 0) then
     self.pollAt = self.now + 2
     local changed = self:read(classic) ~= self.privateText or self:read(approved) ~= self.liveText
-    if changed and (self.play or self.stroke or self:hex() ~= self.saved[self.current]) then
+    local draft = canonical(self:read(self:draft()))
+    local draftChanged = draft and draft ~= self:hex()
+    if (changed or draftChanged) and (self.play or self.stroke or self:hex() ~= self.saved[self.current]) then
       self.pending = true
     elseif changed then
       self:loadLevels()
+      self:open(self.current)
+    elseif draftChanged then
       self:open(self.current)
     end
     self:loadApprovals()
@@ -607,6 +697,7 @@ function editor:close()
     host.wait(self.actionJob.pid)
     os.remove(self.actionJob.output)
   end
+  for _, job in ipairs(self.backgroundActions or {}) do host.wait(job.pid); os.remove(job.output) end
 end
 
 function editor:undoPlay()

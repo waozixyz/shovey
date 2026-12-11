@@ -12,11 +12,13 @@ import time
 import numpy as np
 from PIL import Image
 
+from editor_ui_driver import prepare_editor_profile
+
 ROOT = Path(__file__).resolve().parents[1]
 assert int(os.environ['DISPLAY'].split(':')[-1].split('.')[0]) >= 400
-BINARY = Path(os.environ.get('SHOVEY_EDITOR', ROOT / 'build/private-editor/shovey-level-editor'))
+BINARY = Path(os.environ.get('SHOVEY_EDITOR', ROOT / 'build/shovey-level-editor'))
 ADMIN = os.environ.get('SHOVEY_ADMIN_TEST') == '1'
-OUTPUT = ROOT / 'build/editor-chest-test'
+OUTPUT = Path(tempfile.mkdtemp(prefix='shovey-editor-chest-'))
 OUTPUT.mkdir(parents=True, exist_ok=True)
 atlas_manifest = json.loads((ROOT / 'assets/shovey/sprites/atlas.json').read_text())
 chest_x, chest_y, chest_width, chest_height = atlas_manifest['frames']['portrait/chest-closed']
@@ -64,9 +66,11 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
     (profile / 'scripts').mkdir()
     shutil.copy2(ROOT / 'scripts/editor_chest.py', profile / 'scripts/editor_chest.py')
     (drafts / 'orientation').write_text('portrait')
+    prepare_editor_profile(ROOT, profile)
     environment = {key: value for key, value in os.environ.items()
                    if key not in ('WAYLAND_DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'SESSION_MANAGER', 'GDK_DISPLAY')}
-    environment.update(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', YUE_DESKTOP_RECOVERY='0',
+    environment['SHOVEY_EDITOR_ROOT'] = str(profile)
+    environment.update(SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', HARMONY_DESKTOP_RECOVERY='0',
                        KRYON_TEST_DRIVER=str(driver))
     serial = 0
     def command(verb, **fields):
@@ -116,11 +120,11 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                 return True
         return False
     def press(label):
-        node = next(node for node in nodes() if node.get('label') == label and node.get('visible'))
+        node = next(node for node in nodes() if node.get('kind') == 'button' and node.get('label') == label and node.get('visible'))
         x = int(node['visible_x'] + node['visible_width'] / 2)
         y = int(node['visible_y'] + node['visible_height'] / 2)
         subprocess.run(['xdotool', 'mousemove', '--window', window, str(x), str(y), 'mousedown', '1'], check=True)
-        time.sleep(.08)
+        time.sleep(.2)
         subprocess.run(['xdotool', 'mouseup', '1'], check=True)
         time.sleep(.15)
 
@@ -128,17 +132,20 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
         child = subprocess.Popen([str(BINARY), '28'], cwd=profile, env=environment,
                                  stdout=log, stderr=subprocess.STDOUT)
         try:
-            wait(lambda: showing('Level 28 of 175'), 'Editor did not start on level 28')
+            wait(lambda: showing('Classic 28'), 'Editor did not start on level 28')
             window = wait(lambda: subprocess.run(['xdotool', 'search', '--onlyvisible', '--pid', str(child.pid)],
                           capture_output=True, text=True).stdout.split(), 'No private editor window')[0]
             subprocess.run(['xdotool', 'windowfocus', window], check=True)
             for mode in ('Levels', 'Map'):
-                press('Level 28 of 175')
-                press(mode)
+                press('Classic 28')
+                wait(lambda: any(node.get('key') == 'map-viewport' for node in nodes()),
+                     'Map selector did not open')
+                if mode == 'Levels':
+                    press('Levels')
                 if ADMIN:
                     assert not any(re.fullmatch(r'[0-9]+[ab]', node.get('label', ''))
                                    for node in nodes()), 'Public editor exposed a secret level'
-                    press('Level 28 of 175')
+                    press('Back')
                     continue
                 if mode == 'Levels':
                     wait(lambda: showing('29a'), '29a absent from Levels selector')
@@ -151,15 +158,15 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                     # The secret is detached from the journey. Focus brings
                     # its map target into view; Edit opens its board explicitly.
                     subprocess.run(['xdotool', 'key', '--window', window, 'n', 'n'], check=True)
-                    wait(lambda: any(node.get('key') == 33178 and node.get('selected') and
+                    wait(lambda: any(node.get('key') == 'map-level-1003' and node.get('selected') and
                                      node.get('visible') for node in nodes()),
                          'Secret map target did not focus')
                 if mode == 'Map':
                     press('Edit')
-                wait(lambda: showing('Secret chest 29a'), '29a did not open the hidden room')
+                wait(lambda: showing('Classic 29a'), '29a did not open the hidden room')
                 assert (drafts / 'place').read_text().strip() == '178', '29a opened ordinary 29'
                 wait(chest_shown, 'The actual chest sprite is missing in edit mode')
-                press('Play (Tab)')
+                press('Play')
                 wait(chest_shown, 'The actual chest sprite is missing in play mode')
                 if mode == 'Levels':
                     changed = json.loads(approved_file.read_text())
@@ -168,34 +175,37 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                     approved_file.write_text(json.dumps(changed, indent=1) + '\n')
                     wait(lambda: showing('New version ready · Edit to view'),
                          'Hidden source change was not deferred during play')
-                press('Edit (Tab)')
+                press('Edit')
                 press('Next')
-                wait(lambda: showing('Level 30 of 175'), 'Next did not leave 29a for 30')
+                wait(lambda: showing('Classic 30'), 'Next did not leave 29a for 30')
                 press('Previous')
-                wait(lambda: showing('Secret chest 29a'), 'Previous skipped 29a')
+                wait(lambda: showing('Classic 29a'), 'Previous skipped 29a')
                 press('Previous')
-                wait(lambda: showing('Level 29 of 175'), 'Previous did not return to ordinary29')
+                wait(lambda: showing('Classic 29'), 'Previous did not return to ordinary29')
                 assert not chest_shown(), 'Ordinary29 still contains the chest'
                 press('Previous')
-                wait(lambda: showing('Level 28 of 175'), 'Normal navigation failed')
+                wait(lambda: showing('Classic 28'), 'Normal navigation failed')
             assert campaign.read_bytes() == before, 'Selector changed the campaign'
             if not ADMIN:
-                press('Level 28 of 175')
-                if showing('Levels'): press('Levels')
+                press('Classic 28')
+                wait(lambda: any(node.get('key') == 'map-viewport' for node in nodes()),
+                     'Map selector did not open for save test')
+                press('Levels')
+                wait(lambda: showing('29a'), '29a absent before hidden-room save')
                 press('29a')
-                wait(lambda: showing('Secret chest 29a'), 'No hidden room for save test')
+                wait(lambda: showing('Classic 29a'), 'No hidden room for save test')
                 # A cosmetic edit leaves the one-step engine solution intact.
                 def click(x, y):
                     subprocess.run(['xdotool', 'mousemove', '--window', window, str(x), str(y), 'mousedown', '1'], check=True)
-                    time.sleep(.08)
+                    time.sleep(.2)
                     subprocess.run(['xdotool', 'mouseup', '1'], check=True)
                     time.sleep(.15)
                 palette = 1500 - 368
-                click(palette + 178, 106)
-                click(palette + 170, 274)
-                click(324, 133)
+                press('Objects')
+                press('Flowers')
+                click(327, 153)
                 wait(lambda: (drafts / '178.hex').exists(), 'No separate hidden-room draft')
-                press('Play (Tab)')
+                press('Play')
                 subprocess.run(['xdotool', 'key', '--window', window, 'a'], check=True)
                 wait(lambda: json.loads(approved_file.read_text())['hidden_levels'][0]['decorations'][0].startswith('39'),
                      'Winning hidden room did not save its decoration')
