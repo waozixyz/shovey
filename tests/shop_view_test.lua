@@ -1,0 +1,206 @@
+local store = require("./shop_storage_fixture").new()
+local account = require("../game/profile/account")
+local board = require("../game/play/shovey_board")
+local chest = require("../game/shop/daily_chest")
+local fixture = require("./test_support")
+local json = require("../game/puzzle/json")
+local locales = require("../game/i18n/locales")
+local rules = require("../game/puzzle/rules")
+local shop = require("../game/shop/shop_view")
+local theme = require("../game/ui/shovey_theme")
+local title = require("../game/ui/title")
+local wallet = require("../game/shop/shop_state")
+local labels, pictures = {}, {}
+local function noop() end
+love.graphics = { rectangle = noop, ellipse = noop, circle = noop, line = noop, polygon = noop,
+  setScissor = noop, setColor = noop, setFont = noop, setLineWidth = noop,
+  newImage = function(path)
+    assert(#fixture.read(path) > 0)
+    return { name = path, setFilter = noop, getWidth = function() return 32 end, getHeight = function() return 32 end }
+  end,
+  newFont = function(size)
+    return { getWidth = function(_, value) return #value * size / 2 end, getHeight = function() return size end }
+  end,
+  draw = function(image) pictures[image.name] = true end,
+  printf = function(value) labels[value] = true end,
+}
+locales.load()
+local text = locales.text
+local function copy(key) return text("shovey_shop_" .. key) end
+
+store.owner = store.a
+local requests, units = {}, 12000000
+account.pump = noop
+account.shop = function(request)
+  if request ~= "status" then requests[#requests + 1] = request end
+  return string.format('{"status":"%s","owner":"%s","connected":true,"shovey_owned":0,"shovey_coins":500}',
+    request == "status" and "done" or "pending", store.owner)
+end
+account.leaderboard = noop
+account.dew = function(request)
+  assert(request == "balance")
+  return string.format('{"units":%d}', units)
+end
+local day = 20000
+chest.today = function() return day end
+
+local view = require("../game/player")
+view.width, view.height, view.coins = 320, 568, 0
+function view:latestLevel() return 1 end
+love.system = { getOS = function() return "Linux" end }
+local overlay
+view:installEntity({ profileView = function(request)
+  assert(request.app == "shovey" and request.edition == "direct" and request.language == "en" and not request.touch)
+  return request
+end }, {
+  open = function(request) assert(not overlay); overlay = request end,
+  isOpen = function() return overlay ~= nil end,
+  close = function() overlay = nil end,
+  back = function() return false end,
+})
+local function draw(width, height)
+  view.width, view.height = width or view.width, height or view.height
+  view.now = view.now + 1
+  view.targets, labels, pictures = {}, {}, {}
+  if view.page == "title" then
+    view.chest = chest.load()
+    title.draw(view)
+  elseif view.page == "shop" or view.page == "rewards" then
+    shop.draw(view)
+  end
+  for _, target in ipairs(view.targets) do
+    assert(target.left >= 0 and target.right <= view.width and target.top >= 0 and target.bottom <= view.height)
+  end
+end
+local function find(id, number)
+  for _, target in ipairs(view.targets) do
+    if target.id == id then
+      number = (number or 1) - 1
+      if number == 0 then return target end
+    end
+  end
+end
+local function activate(id, number)
+  local target = assert(find(id, number), id)
+  local x, y = (target.left + target.right) / 2, (target.top + target.bottom) / 2
+  assert(theme.targetAt(view, x, y) == target, id)
+  target.action(x, y)
+  draw()
+end
+
+local stall = "assets/shovey/shop/stall.png"
+local chestIcon = "assets/shovey/shop/chest-open.png"
+local back = "assets/shovey/controls/back.png"
+local profile = "assets/shovey/shop/profile.png"
+local trophy = "assets/shovey/shop/trophy.png"
+for _, size in ipairs({ { 320, 568 }, { 900, 500 } }) do
+  draw(size[1], size[2])
+  local market, daily = assert(find(stall)), assert(find(chestIcon))
+  assert(daily.x == market.x and daily.y >= market.y + market.height and labels["0"])
+end
+draw(320, 568)
+activate(stall)
+assert(view.page == "shop" and view.shopDew == "12" and view.coins == 500 and #requests == 0)
+activate(copy("coins"))
+activate(copy("buy"))
+assert(view.shopConfirm == 1 and find(copy("confirm")) and #requests == 0)
+activate(copy("cancel"))
+assert(not view.shopConfirm and #requests == 0)
+activate(copy("buy"))
+activate(back)
+assert(view.page == "shop" and not view.shopConfirm and #requests == 0)
+activate(copy("buy"))
+activate(copy("confirm"))
+assert(requests[1] == "shovey-coins:1" and #requests == 1 and view.shopNotice == "purchase_pending")
+draw(900, 500)
+activate(copy("skins"))
+activate(copy("buy"))
+assert(view.shopConfirm == 1 and not wallet.owned(1))
+activate(copy("confirm"))
+assert(wallet.owned(1) and wallet.skin() == 1 and wallet.balance() == 400)
+
+local frames = json.decode(fixture.read("assets/shovey/sprites/atlas.json")).frames
+local actor = { moves = 1, powers = 0, direction = 0 }
+assert(board.PlayerSprite(actor, false, wallet.skin()) == "skin-1-player-left")
+actor.powers, actor.direction = rules.SHOVEY_CHARGED, 3
+assert(board.PlayerSprite(actor, true, wallet.skin()) == "skin-1-charged-down")
+for skin = 1, 7 do
+  for _, kind in ipairs({ "player", "charged" }) do
+    for _, direction in ipairs({ "left", "up", "right", "down" }) do
+      local sprite = ("skin-%d-%s-%s"):format(skin, kind, direction)
+      assert(frames["portrait/" .. sprite] and frames["landscape/" .. sprite])
+    end
+  end
+end
+
+draw(320, 568)
+activate(copy("dew"))
+activate(copy("buy_dew"))
+assert(view.page == "profile" and overlay.section == "dew")
+view:back(); draw()
+assert(not overlay)
+activate(profile)
+assert(view.page == "profile" and overlay.section == "profile")
+view:back(); draw()
+activate(trophy)
+assert(view.page == "profile" and overlay.section == "leaderboard")
+view:back(); draw()
+units = -1
+draw()
+assert(view.shopDew == "…")
+units = 0
+draw()
+assert(view.shopDew == "0")
+activate(back)
+assert(view.page == "title" and #view.history == 0)
+
+day = -1
+draw()
+activate("assets/shovey/shop/chest-closed.png")
+assert(view.page == "rewards" and not find(copy("claim")))
+day = 20000
+draw()
+assert(pictures[chestIcon] and #view.targets == 4)
+activate(copy("claim"))
+assert(view.coins == 420 and not find(copy("claim")) and not chest.claim(day))
+assert(pictures["assets/shovey/shop/chest-closed.png"])
+draw(900, 500)
+day = 20002
+draw(320, 568)
+assert(chest.day(view.chest, day) == 1 and find(copy("claim")))
+activate(profile)
+assert(view.page == "profile" and overlay.section == "profile")
+view:back(); draw()
+activate(trophy)
+assert(overlay.section == "leaderboard")
+view:back(); draw()
+activate(back)
+assert(view.page == "title" and #view.history == 0)
+
+activate(stall)
+activate(text("shovey_hint"))
+local bank, balance = wallet.hintBank(), wallet.balance()
+activate(copy("buy"))
+activate(copy("cancel"))
+assert(wallet.hintBank() == bank and wallet.balance() == balance)
+draw(900, 500)
+activate(copy("buy"))
+activate(copy("confirm"))
+assert(wallet.hintBank() == bank + 3 and wallet.balance() == balance - 30 and #requests == 1)
+
+local keys = { "shovey_hint", "shovey_hint_pack", "shovey_hint_loot" }
+for key in ([=[confirm cancel wearing purchase_pending purchase_failed claim chest_wait skin_default skin_ember
+    skin_frost skin_berry skin_night skin_crystal skin_stone skin_gold free owned locked wear buy dew buy_dew
+    chest shop skins coins]=]):gmatch("%S+") do
+  keys[#keys + 1] = "shovey_shop_" .. key
+end
+for _, code in ipairs({ "cs", "de", "en", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "zh" }) do
+  local document = fixture.read("src/locales/" .. code .. ".txt")
+  for _, key in ipairs(keys) do
+    local _, count = document:gsub("%[" .. key .. "%]", "")
+    assert(count == 1 and document:match("%[" .. key .. "%]\n[^\n]+\n%-%-%-"), code .. " " .. key)
+  end
+end
+
+print("Shop view: narrow and wide controls, purchase confirmation and cancel, exact navigation, daily claims, live Dew and both skin orientations passed")
+os.exit(0)
