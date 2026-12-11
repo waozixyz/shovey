@@ -18,7 +18,7 @@ local escapes = {
   b = "\b", f = "\f", n = "\n", r = "\r", t = "\t",
 }
 
-function json.decode(text)
+local function parse(text, arrayField)
   local at = 1
   local size = #text
   local chunkSize = 8192
@@ -203,12 +203,71 @@ function json.decode(text)
     return value
   end
 
+  if arrayField then
+    skipSpace()
+    if peek() ~= "{" then fail("expected object") end
+    at = at + 1
+    local function property()
+      skipSpace()
+      if peek() ~= '"' then fail("expected property name") end
+      local key = readString()
+      skipSpace()
+      if peek() ~= ":" then fail("expected colon") end
+      at = at + 1
+      skipSpace()
+      return key
+    end
+    while property() ~= arrayField do
+      readValue(1)
+      skipSpace()
+      if peek() ~= "," then fail("missing array field " .. arrayField) end
+      at = at + 1
+    end
+    if peek() ~= "[" then fail("expected array") end
+    at = at + 1
+    local first, done = true, false
+    return function()
+      if done then return end
+      skipSpace()
+      if peek() == "]" then
+        at = at + 1
+        skipSpace()
+        while peek() == "," do
+          at = at + 1
+          property()
+          readValue(1)
+          skipSpace()
+        end
+        if peek() ~= "}" then fail("expected end of object") end
+        at = at + 1
+        skipSpace()
+        if at <= size then fail("trailing data") end
+        done = true
+        return
+      end
+      if not first then
+        if peek() ~= "," then fail("expected another array item") end
+        at = at + 1
+      end
+      first = false
+      return readValue(2)
+    end
+  end
+
   local value = readValue(0)
   skipSpace()
   if at <= size then
     fail("trailing data")
   end
   return value
+end
+
+function json.decode(text)
+  return parse(text)
+end
+
+function json.arrayItems(text, field)
+  return parse(text, field)
 end
 
 return json
