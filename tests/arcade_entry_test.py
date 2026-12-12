@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from native_player_ui import CONTROLS, ROOT, arguments, checkpoint, session, until
-from shovey_standalone_ui_test import map_open
+from shovey_standalone_ui_test import open_levels
 
 
 def image(receipt, path):
@@ -53,10 +53,10 @@ def direct_route(args):
         player.seed(**{'level-updates': b'off'})
         with player.run():
             title(player)
-            assert map_open(player)['mapLevel'] == 1
+            open_levels(player)
             player.presented()
-            player.click('Play')
-            player.wait(lambda frame: frame['page'] == 'play' and frame['level'] == 1, 'Map did not start Level 1')
+            player.click('level-1')
+            player.wait(lambda frame: frame['page'] == 'play' and frame['level'] == 1, 'Level list did not start Level 1')
             player.dismiss_guide()
             player.presented()
             for width, height in ((960, 600), (480, 820)):
@@ -71,11 +71,7 @@ def direct_route(args):
             moved = player.move()
             before = checkpoint(player.record('local.campaign'))
             player.click(CONTROLS + 'back.png')
-            frame = player.wait(lambda frame: frame['page'] in ('map', 'levels') and frame,
-                                'The board did not return to its level navigation')
-            if frame['page'] == 'map':
-                player.key('Escape')
-                player.page('levels')
+            player.page('levels')
             player.key('Escape')
             title(player)
         with player.run():
@@ -86,7 +82,7 @@ def direct_route(args):
             player.saved_campaign(restored)
             assert checkpoint(player.record('local.campaign')) == before
             player.assert_guest()
-    print('Standalone artwork title, world map entry, both gameplay orientations and exact board resume passed')
+    print('Standalone artwork title, level list entry, both gameplay orientations and exact board resume passed')
 
 
 def main():

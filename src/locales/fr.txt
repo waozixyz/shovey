@@ -1188,9 +1188,6 @@ Paramètres
 Conseils du plateau (gratuits)
 ---
 ---
-[shovey_map]
-Carte
----
 [shovey_piece_shooter_left]
 Tireur à gauche
 ---

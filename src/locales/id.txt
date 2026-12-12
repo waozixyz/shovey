@@ -1188,9 +1188,6 @@ Pengaturan
 Tips papan (gratis)
 ---
 ---
-[shovey_map]
-Peta
----
 [shovey_piece_shooter_left]
 Penembak kiri
 ---

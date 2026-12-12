@@ -5,5 +5,4 @@ function love.conf(settings)
   settings.window.width = 480
   settings.window.height = 820
   settings.window.resizable = true
-  settings.window.msaa = 4
 end

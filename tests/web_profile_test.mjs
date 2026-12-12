@@ -116,6 +116,14 @@ await withGame(
         "The node did not confirm the inline Dew balance"
       );
     }
+    assert(!profileNode("entity-dew-amount"));
+    assert(!profileNode((node) => /Monero|XMR|Refresh/.test(node.name)));
+    await profileButton("entity-buy-dew");
+    await until(() => profileNode("entity-dew-amount"), "Buy Dew did not show payment options");
+    await gameButton("Back");
+    await until(() => profileNode("entity-buy-dew"), "Buy Dew did not return to Dew");
+    await gameButton("Back");
+    await until(() => profileNode("entity-invite-code"), "Dew did not return to Profile");
     const before = await evaluate(classicRecords);
     assert.deepEqual(before, [], "A new account already has Classic progress");
     await gameButton("Back");
@@ -157,10 +165,10 @@ await withGame(
       "Opening Classic wrote unearned account progress"
     );
     await gameButton("assets/shovey/controls/back.png");
-    const map = await page("levels");
+    const initialLevels = await page("levels");
     const lastCard = (frame) =>
       Math.max(
-        ...frame.labels.slice(3).filter((label) => /^\d+$/.test(label)).map(Number)
+        ...frame.labels.slice(2).filter((label) => /^\d+$/.test(label)).map(Number)
       );
     await command("Input.dispatchMouseEvent", {
       type: "mouseWheel",
@@ -170,7 +178,7 @@ await withGame(
       deltaY: 2200
     });
     await until(
-      () => lastCard(inspect()) > lastCard(map),
+      () => lastCard(inspect()) > lastCard(initialLevels),
       "Scrolling did not reveal later level cards"
     );
     assert(

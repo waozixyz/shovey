@@ -17,10 +17,10 @@ local book = require("../shop/collectible_book")
 local shop = require("../shop/shop_state")
 local hints = require("../guide/hints")
 local pip = require("../guide/guide_view")
-local secret = require("../map/secret_travel")
+local secret = require("./secret_travel")
 local rewards = require("../shop/rewards")
 local levels = require("../puzzle/levels")
-local finale = require("../map/finale")
+local finale = require("./finale")
 local play = {}
 local SLIDE_SECONDS = 0.06
 local audio = { "push", "pit", "goal", "pickup", "door", "teleport", "shot", "won", "lost" }
@@ -120,7 +120,6 @@ function play.act(view, direction)
   end
   local crossing = secret.edge(view.campaign, game, view.secretParent, direction)
   if crossing then
-    view.secretFromMap = nil
     local discovery = secret.key(crossing.level)
     if discovery then
       view.secretParent = game
@@ -156,7 +155,7 @@ function play.updateSecretWin(view)
   if view.game.won and view.secretParent and not view.slide then
     view.secretWonAt = view.secretWonAt or view.now
     if levelChange.continues(levelChange.elapsed(view.now, view.secretWonAt)) then
-      view.game, view.secretParent, view.secretWonAt, view.secretFromMap = view.secretParent, nil, nil, nil
+      view.game, view.secretParent, view.secretWonAt = view.secretParent, nil, nil
       view.layers, view.effects, view.edge = nil, nil, nil
       view.enteredAt = view.now
     end

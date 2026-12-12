@@ -5,7 +5,7 @@ import time
 
 from loading_recovery_ui_test import BACK, HINT, close_hint, hint_count, open_hint
 from native_player_ui import CONTROLS, SETTINGS, arguments, session
-from shovey_standalone_ui_test import select_map
+from shovey_standalone_ui_test import select_level
 
 SHOP = 'assets/shovey/shop/'
 BOOK = SHOP + 'book.png'
@@ -113,7 +113,7 @@ def main():
             with player.run():
                 player.size(width, height)
                 cover(player, width)
-                select_map(player, 1)
+                select_level(player, 1)
                 frame = player.page('play')
                 assert frame['grid']
                 if player.target('Swipe and tap', frame):
@@ -125,14 +125,8 @@ def main():
                 player.audio()
                 check_overlays(player, width, height)
                 player.click(BACK)
-                player.page('map')
-                player.click(CONTROLS + 'levels.png')
                 levels = player.page('levels')
                 assert player.target('level-1', levels)
-                player.click('back')
-                player.page('map')
-                player.click(BACK)
-                player.page('levels')
                 player.click('back')
                 player.page('title')
                 player.click('next-cover')

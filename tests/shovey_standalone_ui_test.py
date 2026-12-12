@@ -1,4 +1,4 @@
-"""Exercise the unpacked Linux game's controls, orientation, map and saved resume."""
+"""Exercise the unpacked Linux game's controls, orientation, level list and saved resume."""
 import json
 import re
 import time
@@ -54,7 +54,7 @@ def move_pointer(player, frame, pad=False, beside=False):
     raise AssertionError('No swipe or pad input moved the board')
 
 
-def map_open(player):
+def open_levels(player):
     player.click('levels')
     levels = player.page('levels')
     card = player.target('level-1', levels)
@@ -62,25 +62,14 @@ def map_open(player):
     save = levels['campaign'].encode()
     if not save or (checkpoint(save)[0] <= 1 and b'1' not in checkpoint(save)[1]):
         assert not any(re.fullmatch(r'level-(?!1$)\d+', target['id']) for target in levels['targets'])
-    player.click('world-map')
-    frame = player.page('map')
-    panels = [art for art in frame['artBounds'] if '/world-map/' in art['path'] and art['path'].endswith('.webp')]
-    covered_to = 56
-    for panel in sorted(panels, key=lambda art: art['y']):
-        if panel['y'] <= covered_to + 1:
-            covered_to = max(covered_to, panel['y'] + panel['h'])
-    assert covered_to >= frame['h'] - 112, panels
-    assert {'Levels', 'Play'} <= set(frame['labels'])
-    return frame
+    assert not any(asset.endswith('/coins.png') for asset in levels['art'])
+    return levels
 
 
-def select_map(player, level):
-    frame = map_open(player)
-    if frame['mapLevel'] != level:
-        player.click(f'map-level-{level}')
-        player.wait(lambda current: current['mapLevel'] == level, f'Map did not select {level}')
-    player.click('Play')
-    return player.wait(lambda current: current['page'] == 'play' and current['level'] == level, f'Map did not start {level}')
+def select_level(player, level):
+    open_levels(player)
+    player.click(f'level-{level}')
+    return player.wait(lambda current: current['page'] == 'play' and current['level'] == level, f'Could not start {level}')
 
 
 def return_to_title(player):
@@ -157,8 +146,8 @@ def main():
     parser = arguments()
     parser.add_argument('--classic-levels', type=int, default=175)
     options = parser.add_mutually_exclusive_group()
-    options.add_argument('--map-only', action='store_true')
-    options.add_argument('--map-resume-only', action='store_true')
+    options.add_argument('--levels-only', action='store_true')
+    options.add_argument('--levels-resume-only', action='store_true')
     args = parser.parse_args()
     with session(args) as player:
         with player.run():
@@ -166,8 +155,8 @@ def main():
             title = player.frame()
             assert title['count'] == args.classic_levels
             assert not any('account progress' in label.lower() or label == 'Arcade' for label in title['labels'])
-            if args.map_only or args.map_resume_only:
-                select_map(player, 1)
+            if args.levels_only or args.levels_resume_only:
+                select_level(player, 1)
             else:
                 player.click('Level 1')
                 player.page('play')
@@ -177,13 +166,13 @@ def main():
             assert frame['grid'] and player.target(CONTROLS + 'back.png', frame)
             assert len([target for target in frame['targets'] if target['id'] == CONTROLS + 'back.png']) == 1
             player.changed_picture(cover, 'Unpacked player did not draw the Classic board')
-            if args.map_only:
+            if args.levels_only:
                 return_to_title(player)
                 player.size(960, 600)
-                assert map_open(player)['mapLevel'] == 1
-                print('Unpacked Linux player: both orientations retain the map terrain and Level 1 selection')
+                open_levels(player)
+                print('Unpacked Linux player: both orientations retain the Level 1 selection')
                 return
-            if not args.map_resume_only:
+            if not args.levels_resume_only:
                 player.audio()
                 player.click(SETTINGS)
                 player.page('settings')
@@ -192,7 +181,7 @@ def main():
                 player.click('close-settings')
                 player.page('play')
             player.move()
-            if not args.map_resume_only:
+            if not args.levels_resume_only:
                 move_pointer(player, player.frame(), beside=True)
                 layouts = {}
                 for width, height, aspect in SIZES:
@@ -222,7 +211,7 @@ def main():
             player.assert_guest()
             return_to_title(player)
         with player.run():
-            resumed = select_map(player, 1)
+            resumed = select_level(player, 1)
             assert (resumed['cell'], resumed['moves']) == (moved['cell'], moved['moves'])
             assert checkpoint(player.record('local.campaign')) == saved
             player.click(CONTROLS + 'restart.png')
@@ -230,9 +219,9 @@ def main():
             player.saved('local.campaign', restarted['campaign'].encode())
             assert checkpoint(restarted['campaign'].encode()) != saved
             player.assert_guest()
-            if not args.map_resume_only:
+            if not args.levels_resume_only:
                 campaign_result(player)
-    print('Unpacked Linux player: Classic controls, viewport and save, map resume and Restart passed')
+    print('Unpacked Linux player: Classic controls, viewport and save, level list resume and Restart passed')
 
 
 if __name__ == '__main__':

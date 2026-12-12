@@ -3,7 +3,7 @@ local shared = require("./shared_progress")
 local levels = require("../puzzle/levels")
 local par = require("../puzzle/level_par")
 local progress = require("./progress")
-local secret = require("../map/secret_travel")
+local secret = require("../play/secret_travel")
 local results = {}
 local CLASSIC = "shovey.classic"
 

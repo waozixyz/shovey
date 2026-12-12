@@ -1188,9 +1188,6 @@ Ajustes
 Consejos del tablero (gratis)
 ---
 ---
-[shovey_map]
-Mapa
----
 [shovey_piece_shooter_left]
 Tirador izquierdo
 ---

@@ -41,8 +41,6 @@ def main():
         art = json.loads((ROOT / 'assets' / edition / 'art.json').read_text())
         art['files'] = [item for item in art['files'] if item['path'].startswith('sprites/')]
         (target / 'art.json').write_text(json.dumps(art, indent=2) + '\n')
-    # The Lua board renderer reads the atlas; its selector shares Classic's map.
-    shutil.copytree(ROOT / 'assets/shovey/world-map', payload / 'assets/shovey/world-map')
     shutil.copytree(ROOT / 'assets/shovey/controls', payload / 'assets/shovey/controls')
     shutil.copytree(ROOT / 'assets/shovey/fonts', payload / 'assets/shovey/fonts')
     starter = dict(edition='classic', width=12, height=20, levels=levels.editor_starter_levels())

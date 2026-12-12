@@ -61,7 +61,8 @@ function title.draw(view)
   local portrait = height > width
   local started = math.min((view.now - view.coverAt) / 0.26, 1)
   view.coverPosition = view.cover + (view.coverFrom - view.cover) * (1 - started) ^ 3
-  for index, cover in ipairs(coverList(view)) do
+  local covers = coverList(view)
+  for index, cover in ipairs(covers) do
     local left = (index - view.coverPosition) * width
     if left > -width and left < width then
       love.graphics.setScissor(math.max(0, left), 0, math.min(left + width, width) - math.max(0, left), height)
@@ -74,7 +75,7 @@ function title.draw(view)
 
   local y = math.max(height / 2, height - 196)
   local classic = view.cover == 1
-  local island = coverList(view)[view.cover] == "shovey-island" and view.islandApp
+  local island = covers[view.cover] == "shovey-island" and view.islandApp
   local rowWidth = math.min(width - 48, 348)
   local actionWidth = classic and rowWidth - 72 or math.min(width - 64, 280)
   local x = classic and (width - rowWidth) / 2 + 72 or (width - actionWidth) / 2
@@ -96,13 +97,13 @@ function title.draw(view)
   if view.cover > 1 then
     arrow(view, 12, height / 2 - 24, false)
   end
-  if view.cover < #coverList(view) then
+  if view.cover < #covers then
     arrow(view, width - 60, height / 2 - 24, true)
   end
-  local dotsWidth = (#coverList(view) - 1) * 16 + 22
+  local dotsWidth = (#covers - 1) * 16 + 22
   local dotsX = (width - dotsWidth) / 2
   theme.box(dotsX - 10, y + 78, dotsWidth + 20, 24, 0x18311c, nil, 12, 0.71)
-  for index = 1, #coverList(view) do
+  for index = 1, #covers do
     local current = index == view.cover
     local dot = current and 22 or 8
     theme.box(dotsX, y + 86, dot, 8, current and 0xffedb5 or 0xffffff, nil, 4, current and 1 or 0.53)

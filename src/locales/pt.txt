@@ -1188,9 +1188,6 @@ Configurações
 Dicas do tabuleiro (grátis)
 ---
 ---
-[shovey_map]
-Mapa
----
 [shovey_piece_shooter_left]
 Atirador à esquerda
 ---

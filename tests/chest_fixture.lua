@@ -2,7 +2,7 @@ local fixture = require("./test_support")
 local rules = require("../game/puzzle/rules")
 local engine = require("../game/puzzle/engine")
 local progress = require("../game/profile/progress")
-local secret = require("../game/map/secret_travel")
+local secret = require("../game/play/secret_travel")
 
 local campaign = fixture.campaign()
 local board, state = {}, progress.ShoveyProgressNew()

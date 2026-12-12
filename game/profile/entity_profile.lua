@@ -4,9 +4,6 @@ local shop = require("../shop/shop_state")
 local locales = require("../i18n/locales")
 local text = locales.text
 
--- Entity's profile in a Shovey window over the title, as in the original
--- player: the portrait shows the selected skin and opens the shared profile.
-
 local profile = {}
 function profile.install(provider, uiProvider)
   entity, ui = provider, uiProvider
@@ -27,6 +24,7 @@ end
 function profile.open(section, edition, invitation)
   local view = entity.profileView({
     app = "shovey",
+    hostPumpsAccounts = true,
     section = section or "profile",
     invitation = invitation,
     edition = edition,
@@ -48,52 +46,26 @@ function profile.close()
   end
 end
 
--- The window stays inside the area the phone's keyboard and bars leave
--- visible, so the field being edited stays in view.
-local function frame(view)
-  local left, top, areaWidth, areaHeight = love.window.getSafeArea()
-  local width, height = math.min(areaWidth - 32, 560), math.min(areaHeight - 32, 720)
-  return left + math.floor((areaWidth - width) / 2), top + math.floor((areaHeight - height) / 2),
-    width, height
-end
-
--- A soft shadow lifts the window off the game, which stays as bright as it is.
-local function shadow(x, y, width, height)
-  for spread = 8, 1, -1 do
-    theme.box(x - spread, y - spread + 4, width + spread * 2, height + spread * 2, 0x000000,
-      nil, 14 + spread, 0.035)
-  end
+local function back(view)
+  if not ui.back() then view:back() end
 end
 
 function profile.draw(view)
-  view.targets = {}
-  local x, y, width, height = frame(view)
-  shadow(x, y, width, height)
-  theme.box(x, y, width, height, theme.base, theme.border, 14)
-  theme.text(text("shovey_shop_profile"), x + 48, y + 5, width - 96, 40, 22, "center", nil, true)
-  theme.box(x + 1, y + 51, width - 2, 1, theme.border)
-  local closeX, closeY = x + width - 42, y + 6
-  theme.box(closeX, closeY, 36, 36, 0xd6d5bf, nil, 18)
+  local x, y, width, height = love.window.getSafeArea()
+  theme.box(0, 0, view.width, view.height, theme.base)
+  theme.box(x + 8, y + 6, 44, 44, 0xd6d5bf, nil, 10)
   theme.color(theme.textColor)
   love.graphics.setLineWidth(1.5)
-  love.graphics.line(closeX + 13, closeY + 13, closeX + 23, closeY + 23)
-  love.graphics.line(closeX + 23, closeY + 13, closeX + 13, closeY + 23)
+  love.graphics.line(x + 33, y + 22, x + 27, y + 28, x + 33, y + 34)
   love.graphics.setLineWidth(1)
-  theme.hit(view, closeX - 4, closeY - 4, 44, 44, function() view:back() end, 22,
-    text("shovey_shop_back"))
-  ui.draw(x + 1, y + 52, width - 2, height - 66)
+  theme.hit(view, x + 8, y + 6, 44, 44, function() back(view) end, 10, text("shovey_shop_back"))
+  theme.text(text("shovey_shop_profile"), x + 60, y + 6, width - 120, 44, 20, "center", nil, true)
+  theme.box(x, y + 55, width, 1, theme.border)
+  ui.draw(x, y + 56, width, math.max(1, height - 56))
 end
 
--- The window keeps the title visible without lending it the pointer,
--- keyboard or text input; Escape first closes Entity's own menus.
 function profile.key(view, key)
-  if key == "escape" then
-    if not ui.back() then
-      view:back()
-    end
-  else
-    ui.keypressed(key)
-  end
+  if key == "escape" then back(view) else ui.keypressed(key) end
 end
 
 return profile

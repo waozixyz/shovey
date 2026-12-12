@@ -1,4 +1,4 @@
-local focus = require("../game/map/level_select").focus
+local focus = require("../game/ui/level_select").focus
 
 assert(focus(0, 74, 98) == 74, "first opening follows earned progress")
 assert(focus(9, 98, 98) == 9, "replaying an older level focuses that level")

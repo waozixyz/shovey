@@ -10,22 +10,8 @@ local controls = require("../../game/play/controls")
 local atlas = require("../../game/ui/sprite_atlas")
 local theme = require("../../game/ui/shovey_theme")
 local locales = require("../../game/i18n/locales")
-local map = require("../../game/map/world_map_view")
-local secret = require("../../game/map/secret_travel")
+local secret = require("../../game/play/secret_travel")
 local app = {}
-local function mapPlace(level)
-  if level == 1003 then return 178 end
-  if level == 1001 then return 176 end
-  if level == 1002 then return 177 end
-  return level
-end
-local function mapLevel(place)
-  if place == 178 then return 1003 end
-  if place == 176 then return 1001 end
-  if place == 177 then return 1002 end
-  return place
-end
-
 local function rootDirectory()
   local function usable(root)
     return data.read(root .. "/assets/shovey/sprites/atlas.json") and
@@ -123,49 +109,45 @@ end
 
 local function selector(view)
   local state = view.state
-  if view.selectorMap then
-    view.campaign, view.game = { count = 175 }, { level = math.min(175, state.current) }
-    view.progress = view.progress or { unlocked = 175, completed = {}, route = {}, choices = {} }
-    for number = 1, 175 do view.progress.completed[number] = true end
-    view.mapLevel = view.mapLevel or math.min(175, state.current)
-    view.mapRooms = state.admin and {} or { 1003, 1001, 1002 }
-    map.draw(view)
-    driver.region(view, "map-viewport", 0, 56, view.width, view.height - 168)
-    theme.box(0, 0, view.width, 56, theme.base, theme.border)
-    button(view, "Back", 8, 8, 72, function() view.selector = false end)
-    button(view, "Levels", view.width - 88, 8, 80, function() view.selectorMap = false end)
-    local top = view.height - 112
-    theme.box(0, top, view.width, 112, theme.base, theme.border)
-    theme.text("Classic " .. state:placeName(mapPlace(view.mapLevel)), 16, top + 2, view.width - 32, 32, 20)
-    button(view, "Edit", (view.width - 160) / 2, top + 42, 160, function() open(view, mapPlace(view.mapLevel)) end, true, 50)
-    return
-  end
   theme.text("Classic", 16, 4, 200, 40, 22, "left")
-  button(view, "Back", view.width - 168, 8, 72, function() view.selector = false end)
-  button(view, "Map", view.width - 88, 8, 80, function()
-    view.selectorMap, view.mapLevel, view.mapWidth = true, math.min(175, state.current), nil
-  end)
+  button(view, "Back", view.width - 80, 8, 72, function() view.selector = false end)
   theme.text(state.serverConfigured and not state.serverVerified and "Server unverified" or "Purple: synced. Pink: changed.",
     16, 46, view.width - 32, 28, 14, "left")
   local columns = math.max(5, math.floor(view.width / 95))
   local rows = math.ceil(state.count / columns)
   local width = (view.width - 20) / columns
   local height = math.max(32, math.min(65, (view.height - 90) / rows))
-  for slot = 1, state.count do
+  local viewport = math.max(0, view.height - 82)
+  view.selectorMax = math.max(0, rows * height - viewport)
+  local focus = math.floor((state:slot(state.current) - 1) / columns) * height
+  local offset = view.selectorScroll or math.max(0, focus - (viewport - height) / 2)
+  view.selectorScroll = math.min(view.selectorMax, offset)
+  local first = math.floor(view.selectorScroll / height) * columns + 1
+  local last = math.ceil((view.selectorScroll + viewport) / height) * columns
+  theme.clip(view, 0, 82, view.width, viewport)
+  for slot = first, math.min(last, state.count) do
     local place = state:place(slot)
-    local x, y = 10 + (slot - 1) % columns * width, 82 + math.floor((slot - 1) / columns) * height
+    local x, y = 10 + (slot - 1) % columns * width, 82 + math.floor((slot - 1) / columns) * height - view.selectorScroll
     local label = state:placeName(place)
     local original = state.originals[place]
     if original then
-      local changes = 0
-      for at = 1, 480 do if string.byte(original, at) ~= string.byte(state.boards[place], at) then changes = changes + 1 end end
-      label = label .. " · " .. math.floor(changes * 100 / 480) .. "%"
+      local current, cached = state.boards[place], view.percentages[place]
+      if not cached or cached.original ~= original or cached.current ~= current then
+        local changes = 0
+        for at = 1, 480 do
+          if string.byte(original, at) ~= string.byte(current, at) then changes = changes + 1 end
+        end
+        cached = { original = original, current = current, percent = math.floor(changes * 100 / 480) }
+        view.percentages[place] = cached
+      end
+      label = label .. " · " .. cached.percent .. "%"
     end
     theme.box(x, y, width - 4, height - 4, color(state, place), place == state.current and theme.selected or theme.border, 6)
     theme.text(label, x + 2, y, width - 8, height - 4, 14)
     driver.control(view, label, x, y, width - 4, height - 4, true, place == state.current, "level-" .. place)
     theme.hit(view, x, y, width - 4, height - 4, function() open(view, place) end, 6, "level-" .. place)
   end
+  theme.unclip(view)
 end
 
 local function drawPalette(view, x, y, width, height)
@@ -203,8 +185,7 @@ local function toolbar(view)
   local state = view.state
   button(view, "Classic " .. state:placeName(state.current), 8, 6, 136, function()
     state:stopPlay()
-    view.selector, view.selectorMap = true, true
-    view.mapLevel, view.mapWidth = mapLevel(state.current), nil
+    view.selector, view.selectorScroll, view.percentages = true, nil, {}
     state:loadApprovals()
     if state.serverConfigured then state:action("server") end
   end)
@@ -275,10 +256,6 @@ end
 
 function app.install(admin)
   local view = { targets = {}, now = 0, landscape = true, tab = 1, brush = 256, paletteScroll = 0 }
-  function view:back() self.selector = false end
-  function view:open() self.selectorMap = false end
-  function view:play(number) open(self, number) end
-  function view:mapActivate(number) open(self, mapPlace(number)) end
   local args = arguments()
   local checkFile, export, start, auto = nil, nil, nil, true
   for at, word in ipairs(args) do
@@ -368,7 +345,6 @@ function app.install(admin)
     if which ~= 1 and which ~= 2 then return end
     local target = theme.targetAt(view, x, y)
     if target and which == 1 then view.pressedTarget = target; return end
-    if view.selector and view.selectorMap then view.pan = { x = x, y = y }; return end
     if not view.selector and view.grid and not view.state.play and board.cellAt(view.grid, x, y) >= 0 then
       view.state.stroke, view.strokeAt, view.strokeChanged = true, -1, false
       view.erase = which == 2
@@ -378,30 +354,25 @@ function app.install(admin)
   end
   love.mousemoved = function(x, y)
     if view.state.stroke then paint(x, y) end
-    if view.pan then map.pan(view, x - view.pan.x, y - view.pan.y); view.pan.x, view.pan.y = x, y end
   end
   love.mousereleased = function(x, y)
     local target = theme.targetAt(view, x, y)
     local pressed = view.pressedTarget
-    view.state.stroke, view.pressedTarget, view.pan = nil, nil, nil
+    view.state.stroke, view.pressedTarget = nil, nil
     if pressed and theme.sameTarget(pressed, target) then pressed.action() end
   end
   love.wheelmoved = function(_, dy)
-    if view.selector and view.selectorMap then map.wheel(view, 0, dy, love.mouse.getX())
-    else view.paletteScroll = math.max(0, math.min(view.paletteMax or 0, view.paletteScroll - dy * 80)) end
+    if view.selector then
+      view.selectorScroll = math.max(0, math.min(view.selectorMax or 0, (view.selectorScroll or 0) - dy * 80))
+    else
+      view.paletteScroll = math.max(0, math.min(view.paletteMax or 0, view.paletteScroll - dy * 80))
+    end
   end
   love.keypressed = function(key)
     local state = view.state
     if key == "escape" then view.selector, view.glmMenu = false, false; if state.play then state:stopPlay() end; return end
     if view.selector then
-      if view.selectorMap then
-        if key == "home" then view.mapLevel, view.mapWidth = 1, nil
-        elseif key == "end" then view.mapLevel, view.mapWidth = 175, nil
-        elseif key == "n" or key == "p" then
-          local slot = state:slot(mapPlace(view.mapLevel)) + (key == "n" and 1 or -1)
-          view.mapLevel, view.mapWidth = mapLevel(state:place(slot)), nil
-        else map.key(view, key) end
-      elseif key == "return" then view.selector = false end
+      if key == "return" then view.selector = false end
       return
     end
     local ctrl = love.keyboard.isDown("lctrl", "rctrl")

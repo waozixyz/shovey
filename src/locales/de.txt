@@ -1188,9 +1188,6 @@ Einstellungen
 Tipp zum Spielfeld (kostenlos)
 ---
 ---
-[shovey_map]
-Karte
----
 [shovey_piece_shooter_left]
 Schütze links
 ---

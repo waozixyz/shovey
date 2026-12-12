@@ -14,16 +14,11 @@ const arrows = [["ArrowLeft", 37], ["ArrowUp", 38], ["ArrowRight", 39], ["ArrowD
 await withGame(root, async ({ origin, command, evaluate, until, page, gameButton, key, inspect, clear }) => {
   await command("Network.enable");
   await command("Network.setBlockedURLs", { urls: ["https://*"] });
-  const map = async () => {
+  const levels = async () => {
     await page("title");
     await gameButton("levels");
     await page("levels");
-    await gameButton("world-map");
-    await page("map");
-    const first = await until(() => inspect()?.targets.some(({ id, visible }) => id === "map-level-1" && visible), "Missing level 1 map landing");
-    assert(first);
-    await gameButton("map-level-1");
-    return until(() => inspect()?.labels.find((label) => /^Level 1(?:$|  · )/.test(label)), "Level 1 map selection missing");
+    assert(!inspect().art.some((asset) => asset.endsWith("/coins.png")));
   };
   const play = (level) => until(() => inspect()?.page === "play" && inspect().level === level && inspect().grid, `Missing level ${level}`);
   const open = async () => {
@@ -42,8 +37,8 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   }
   await until(() => evaluate(saveRecord("earned.shovey.classic.guest.v1", directory)),
     "The guest campaign did not bind to durable storage");
-  assert.equal(await map(), "Level 1");
-  await gameButton("Play");
+  await levels();
+  await gameButton("level-1");
   await play(1);
   if (inspect().targets.some(({ id }) => id === "Not now")) await gameButton("Not now");
   await gameButton("Swipe and tap");
@@ -90,15 +85,15 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   await play(2);
   assert(!inspect().labels.includes("Level 1 complete"));
   await gameButton("assets/shovey/controls/back.png");
-  await page("map");
-  await gameButton("map-level-1");
-  const best = "Level 1  ·  ★★★ 1000";
-  await until(() => inspect()?.labels.includes(best), "Map did not show the personal best");
+  await page("levels");
+  assert(inspect().targets.some(({id}) => id === "level-2"));
   clear();
   await command("Page.reload");
   await page("title");
   assert.equal(await evaluate(record), saved);
-  assert.equal(await map(), best);
+  await levels();
+  await gameButton("level-2");
+  await play(2);
   assert.deepEqual(await readFile(source), bytes);
   console.log("Shovey web results: 51 exact checkpoints, three stars, 1000 points, explicit Next and scoped reload passed");
 }, { width: 400, height: 800 });

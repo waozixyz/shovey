@@ -148,9 +148,7 @@ with (output / 'app.log').open('w') as log:
         driver.press('Classic 1')
         selector = driver.nodes()
         (output / 'selector-first.json').write_text(json.dumps(selector, indent=2))
-        assert any(node.get('key') == "map-viewport" and node.get('visible') for node in selector), 'Developer selector missing'
-        assert any(node.get('label') == 'Levels' and node.get('visible') for node in selector), 'Developer level list missing'
-        driver.press('Levels')
+        assert any(node.get('key') == "level-1" and node.get('visible') for node in selector), 'Developer selector missing'
         for number in (94, 97, 98, 99):
             (output / f'selector-{number}.json').write_text(json.dumps(driver.nodes(), indent=2))
             driver.press(str(number))
@@ -161,7 +159,6 @@ with (output / 'app.log').open('w') as log:
             title = f'Classic {number}'
             assert any(node.get('label') == title and node.get('visible') for node in driver.nodes()), title
             driver.press(title)
-            driver.press('Levels')
         subprocess.run(['xdotool', 'key', '--window', window, 'Escape'], check=True)
         time.sleep(.15)
         assert any(node.get('label') == 'Classic 99' and node.get('visible') for node in driver.nodes())

@@ -1,7 +1,7 @@
 """Attach the public Classic and editor assets to the Linux executable, or
 stage them for an Android package."""
 
-import json
+from functools import cache
 import shutil
 import sys
 import tempfile
@@ -12,12 +12,24 @@ from zipfile import ZIP_STORED, ZipFile
 APP = Path(__file__).resolve().parent.parent
 
 
+@cache
+def approved_previews():
+    # The editor can have private levels with the same numbers. Package only
+    # the public manifest and keep its output separate from editor thumbnails.
+    sys.path.insert(0, str(APP))
+    from tools.levels.levels import load, previews
+    output = Path("assets/shovey/previews")
+    entries = load("approved")
+    previews(10, APP / output, entries=entries)
+    return tuple(output / folder / f"{entry['number']}.png"
+                 for folder in ("levels", "levels-landscape") for entry in entries)
+
+
 def public_assets():
     art = Path("assets/shovey")
     sprites = art / "sprites"
-    world_map = art / "world-map"
-    scenes = world_map / "scenes.json"
     yield Path("levels/approved.json")
+    yield from approved_previews()
     yield art / "pip.png"
     for name in ("ja.otf", "ko.otf", "zh.otf", "LICENSE.txt"):
         yield art / "fonts" / name
@@ -31,14 +43,6 @@ def public_assets():
             yield Path("assets/player") / (cover + suffix)
     for directory, extension in (("controls", "png"), ("shop", "png"), ("collectibles", "png"), ("sounds", "wav")):
         yield from (APP / art / directory).glob(f"*.{extension}")
-    yield scenes
-    yield world_map / "shovey-avatar.png"
-    for scene in json.loads((APP / scenes).read_text(encoding="utf-8"))["scenes"]:
-        for orientation in ("portrait", "landscape"):
-            path = Path(scene[orientation]["path"])
-            if path.parent != world_map or path.suffix != ".webp":
-                raise ValueError(f"Invalid world map asset path {path}")
-            yield path
 
 
 def fuse(executable):

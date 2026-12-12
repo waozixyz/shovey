@@ -48,15 +48,15 @@ function replay:finish(dot)
   self.check = nil
 end
 
-function replay:dot(level, map, completed, owner)
+function replay:dot(level, map, completed, owner, defer)
   if owner == nil then self:setOwner(nil); return false end
   if level < 1 or level > replay.LIMIT then return false end
   self:setOwner(owner)
   if self.notices[level] then return self.notices[level].dot end
-  if self.check then return false end
+  if defer or self.check then return false end
   local check = { level = level, map = map, hash = paths.mapHash(level, map), game = {}, slot = 0, changed = false }
   self.check = check
-  if not completed or not check.hash or not rules.ShoveyLoadData(check.game, level, map) then self:finish(false); return false end
+  if not completed or not check.hash then self:finish(false); return false end
   local seen = self:seen(level, owner)
   if seen == check.hash then self:finish(false); return false end
   check.changed = seen ~= nil
@@ -89,7 +89,7 @@ function replay:pump(budget)
     check.trace = paths.chunksRead(self.host, prefix, "t", trace)
     if not check.actions or not check.trace then return end
     check.action_at, check.trace_at, check.same_trace = 0, 0, true
-    rules.ShoveyLoadData(check.game, check.level, check.map)
+    if not rules.ShoveyLoadData(check.game, check.level, check.map) then self:finish(false); return end
     self:cell(check.game.player)
     check.replaying = true
   end

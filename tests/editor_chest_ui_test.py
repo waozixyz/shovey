@@ -120,7 +120,9 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                 return True
         return False
     def press(label):
-        node = next(node for node in nodes() if node.get('kind') == 'button' and node.get('label') == label and node.get('visible'))
+        node = wait(lambda: next((node for node in nodes() if node.get('kind') == 'button' and
+                                  node.get('label') == label and node.get('visible')), None),
+                    f'Button {label} did not become visible')
         x = int(node['visible_x'] + node['visible_width'] / 2)
         y = int(node['visible_y'] + node['visible_height'] / 2)
         subprocess.run(['xdotool', 'mousemove', '--window', window, str(x), str(y), 'mousedown', '1'], check=True)
@@ -136,45 +138,30 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
             window = wait(lambda: subprocess.run(['xdotool', 'search', '--onlyvisible', '--pid', str(child.pid)],
                           capture_output=True, text=True).stdout.split(), 'No private editor window')[0]
             subprocess.run(['xdotool', 'windowfocus', window], check=True)
-            for mode in ('Levels', 'Map'):
-                press('Classic 28')
-                wait(lambda: any(node.get('key') == 'map-viewport' for node in nodes()),
-                     'Map selector did not open')
-                if mode == 'Levels':
-                    press('Levels')
-                if ADMIN:
-                    assert not any(re.fullmatch(r'[0-9]+[ab]', node.get('label', ''))
-                                   for node in nodes()), 'Public editor exposed a secret level'
-                    press('Back')
-                    continue
-                if mode == 'Levels':
-                    wait(lambda: showing('29a'), '29a absent from Levels selector')
-                    entries = {node['label']: node for node in nodes()
-                               if node.get('label') in ('29', '29a', '30')}
-                    order = lambda name: (entries[name]['visible_y'], entries[name]['visible_x'])
-                    assert order('29') < order('29a') < order('30'), '29a is not beside 29 in numeric order'
-                    press('29a')
-                else:
-                    # The secret is detached from the journey. Focus brings
-                    # its map target into view; Edit opens its board explicitly.
-                    subprocess.run(['xdotool', 'key', '--window', window, 'n', 'n'], check=True)
-                    wait(lambda: any(node.get('key') == 'map-level-1003' and node.get('selected') and
-                                     node.get('visible') for node in nodes()),
-                         'Secret map target did not focus')
-                if mode == 'Map':
-                    press('Edit')
+            press('Classic 28')
+            wait(lambda: showing('29'), 'Levels selector did not open')
+            if ADMIN:
+                assert not any(re.fullmatch(r'[0-9]+[ab]', node.get('label', ''))
+                               for node in nodes()), 'Public editor exposed a secret level'
+                press('Back')
+            else:
+                wait(lambda: showing('29a'), '29a absent from Levels selector')
+                entries = {node['label']: node for node in nodes()
+                           if node.get('label') in ('29', '29a', '30')}
+                order = lambda name: (entries[name]['visible_y'], entries[name]['visible_x'])
+                assert order('29') < order('29a') < order('30'), '29a is not beside 29 in numeric order'
+                press('29a')
                 wait(lambda: showing('Classic 29a'), '29a did not open the hidden room')
                 assert (drafts / 'place').read_text().strip() == '178', '29a opened ordinary 29'
                 wait(chest_shown, 'The actual chest sprite is missing in edit mode')
                 press('Play')
                 wait(chest_shown, 'The actual chest sprite is missing in play mode')
-                if mode == 'Levels':
-                    changed = json.loads(approved_file.read_text())
-                    row = changed['hidden_levels'][0]['decorations'][1]
-                    changed['hidden_levels'][0]['decorations'][1] = row[:16] + '89' + row[18:]
-                    approved_file.write_text(json.dumps(changed, indent=1) + '\n')
-                    wait(lambda: showing('New version ready · Edit to view'),
-                         'Hidden source change was not deferred during play')
+                changed = json.loads(approved_file.read_text())
+                row = changed['hidden_levels'][0]['decorations'][1]
+                changed['hidden_levels'][0]['decorations'][1] = row[:16] + '89' + row[18:]
+                approved_file.write_text(json.dumps(changed, indent=1) + '\n')
+                wait(lambda: showing('New version ready · Edit to view'),
+                     'Hidden source change was not deferred during play')
                 press('Edit')
                 press('Next')
                 wait(lambda: showing('Classic 30'), 'Next did not leave 29a for 30')
@@ -188,9 +175,6 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
             assert campaign.read_bytes() == before, 'Selector changed the campaign'
             if not ADMIN:
                 press('Classic 28')
-                wait(lambda: any(node.get('key') == 'map-viewport' for node in nodes()),
-                     'Map selector did not open for save test')
-                press('Levels')
                 wait(lambda: showing('29a'), '29a absent before hidden-room save')
                 press('29a')
                 wait(lambda: showing('Classic 29a'), 'No hidden room for save test')
@@ -224,4 +208,4 @@ with tempfile.TemporaryDirectory(dir=OUTPUT, prefix='profile-') as temporary:
                 child.terminate()
             child.wait(timeout=10)
 print('Public editor excludes all secret letter levels' if ADMIN else
-      'Private Map/Levels order29-29a-30 opens separate room178; chest in edit/play; winning edits save only approved.hidden_levels, all ordinary boards/metadata preserved')
+      'Private Levels order29-29a-30 opens separate room178; chest in edit/play; winning edits save only approved.hidden_levels, all ordinary boards/metadata preserved')

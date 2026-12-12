@@ -21,9 +21,12 @@
             </intent-filter>
         </activity>
         <activity-alias android:name=".ShoveyActivity"
-            android:targetActivity="com.ziran.app.LoveActivity" android:exported="true" />
+            android:targetActivity="com.ziran.app.LoveActivity" android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="ziran" />
+        </activity-alias>
         <activity-alias android:name="xyz.waozi.arcade.ArcadeActivity"
             android:targetActivity="com.ziran.app.LoveActivity" android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="ziran" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

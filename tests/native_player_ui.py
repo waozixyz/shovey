@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import time
 
 from PIL import Image, ImageChops, ImageStat
-from world_map_test_support import private_environment
+from private_ui import private_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLS = 'assets/shovey/controls/'

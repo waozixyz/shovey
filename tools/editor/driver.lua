@@ -77,7 +77,6 @@ function driver.pump(view)
           end
         end
         nodes[#nodes + 1] = { key = target.id, kind = "button", label = label, visible = true, disabled = false,
-          selected = target.id == "map-level-" .. tostring(view.mapLevel),
           x = target.x, y = target.y, width = target.width, height = target.height,
           visible_x = target.left, visible_y = target.top, visible_width = target.right - target.left, visible_height = target.bottom - target.top }
       end
@@ -85,7 +84,7 @@ function driver.pump(view)
   end
   local state = view.state
   data.write(folder .. "/reply", data.json({ serial = tonumber(number), ok = verb == "tree", nodes = nodes,
-    place = state and state.current, selector = not not view.selector, map = not not view.selectorMap,
+    place = state and state.current, selector = not not view.selector,
     playing = state and not not state.play, proven = state and not not state:proven() }))
 end
 return driver

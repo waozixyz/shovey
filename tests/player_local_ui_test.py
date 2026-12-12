@@ -26,8 +26,8 @@ def main():
             profile = player.page('profile')
             controls = profile['profileControls']
             assert any(node['id'] == 'entity-create-account' for node in controls), controls
-            assert not any('leaderboard' in node.get('id', '') for node in controls)
-            assert any('shovey-portrait.jpg' in asset for asset in profile['art'])
+            assert any(node['id'] == 'entity-invite-code' for node in controls)
+            assert not any('shovey-portrait.jpg' in asset for asset in profile['art'])
             player.changed_picture(cover, 'Unpacked player did not draw Profile')
             player.key('Escape')
             player.page('title')

@@ -164,7 +164,7 @@ def save(image, path):
         temporary.unlink(missing_ok=True)
 
 
-def previews(cell, output=None, directory=None):
+def previews(cell, output=None, directory=None, *, entries=None):
     from PIL import Image
     output = output or ROOT / 'assets/shovey'
     for folder in ("levels", "levels-landscape"):
@@ -173,7 +173,8 @@ def previews(cell, output=None, directory=None):
     turned_size = (HEIGHT * cell, WIDTH * cell)
     sprites = Sprites(ROOT / 'assets/shovey/sprites', cell)
     turned_sprites = Sprites(ROOT / 'assets/shovey-landscape/sprites', cell)
-    entries = load('classic', directory)
+    if entries is None:
+        entries = load('classic', directory)
     for entry in entries:
         level = engine_level(entry)
         board = cells(level['cells'])

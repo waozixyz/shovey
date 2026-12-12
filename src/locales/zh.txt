@@ -1188,9 +1188,6 @@ Dew 不足。
 棋盘提示（免费）
 ---
 ---
-[shovey_map]
-地图
----
 [shovey_piece_shooter_left]
 朝左射手
 ---

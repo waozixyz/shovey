@@ -1,10 +1,8 @@
-"""Hidden-room saves preserve the campaign, and ordered maps match their cards."""
+"""Hidden-room saves preserve the campaign."""
 import importlib.util
 import json
 from pathlib import Path
 import tempfile
-
-from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,7 +15,6 @@ def module(name):
 
 
 saver = module('editor_chest')
-preview = module('editor_previews')
 source = json.loads((ROOT / 'levels/approved.json').read_text())
 hidden = next(level for level in source['hidden_levels'] if level['name'] == '29a')
 raw = ''.join(hidden['cells'] + hidden['tiles'] + hidden['decorations'])
@@ -42,7 +39,7 @@ with tempfile.TemporaryDirectory(dir=fixture_root) as temporary:
     before = path.read_bytes()
     try:
         saver.save(root)
-        raise AssertionError('A stale loaded board overwrote a newer saved map')
+        raise AssertionError('A stale loaded board overwrote a newer saved board')
     except ValueError:
         pass
     assert path.read_bytes() == before
@@ -53,22 +50,4 @@ with tempfile.TemporaryDirectory(dir=fixture_root) as temporary:
     except ValueError:
         pass
     assert path.read_bytes() == before
-    preview.FOLDER = root / 'previews'
-    preview.FOLDER.mkdir()
-    wanted = []
-    for number, level in ((29, source['levels'][28]), (178, hidden), (30, source['levels'][29])):
-        wanted.append((number, ''.join(level['cells'] + level['tiles'] + level['decorations'])))
-    (preview.FOLDER / 'wanted.txt').write_text(''.join(f'{number} {board}\n' for number, board in wanted))
-    assert preview.main() == 0
-    expected_name = f"map-{preview.fnv(''.join(preview.fnv(board) for number, board in wanted))}.png"
-    with Image.open(preview.FOLDER / expected_name) as combined:
-        expected = Image.new('RGB', combined.size, (24, 28, 27))
-        for slot, (number, board) in enumerate(wanted):
-            with Image.open(preview.FOLDER / f'{number:03}-{preview.fnv(board)}.png') as tile:
-                expected.paste(tile.convert('RGB'), (slot * tile.width, 0))
-        # Apply the same PNG palette once to the expected composite; compare
-        # exact pixels rather than inventing a visual-similarity threshold.
-        expected = expected.quantize(colors=192, method=2, dither=1).convert('RGB')
-        assert ImageChops.difference(expected, combined.convert('RGB')).getbbox() is None, \
-            'Map image moved a board away from its actual selector card'
-print('Hidden editor: atomic saves preserve all ordinary maps/metadata; map artwork keeps 29,29a,30 card order')
+print('Hidden-room saves preserve all ordinary levels and metadata')

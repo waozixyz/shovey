@@ -193,8 +193,8 @@ try {
             await gameButton("profile");
             await page("profile");
           }
-          if (!nameLike("Who accepted") && !profileNode("entity-referrals-signin"))
-            await profileButton("entity-referrals-tab");
+          if (!profileNode("entity-invite-title"))
+            await profileButton("entity-invite-code");
         };
         const create = async () => {
           await referrals();
@@ -225,10 +225,7 @@ try {
             !profileNode("entity-referrals-gift"),
             "Review accepted without confirmation"
           );
-          assert(
-            profileNode("entity-referrals-accept"),
-            "Review never reached confirmation"
-          );
+          await find("entity-referrals-accept");
           const before = claims;
           await until(
             () => profileNode("entity-referrals-accept")?.disabled === false,
@@ -241,9 +238,7 @@ try {
           assert(!profileNode("entity-referrals-review"));
         };
         const logout = async () => {
-          await profileButton(
-            (node) => node.name === "Profile" && node.role === "button"
-          );
+          await gameButton("Back");
           await profileButton("entity-sign-out");
           await profileButton("entity-account-confirm-action");
           await until(
@@ -279,6 +274,7 @@ try {
             delayAccepted,
             find,
             nameLike,
+            accepted: () => referralReplies.filter((reply) => reply.payload).at(-1)?.payload.accepted,
             claims: () => claims
           });
           assert.deepEqual(
@@ -345,9 +341,9 @@ try {
   await application("inviter", async (driver) => {
     await driver.referrals();
     const person = await driver.find("entity-referrals-accepted-" + friend);
-    assert.equal(person.name, friend);
+    assert.equal(person.name, friend.slice(0, 12));
     const acceptedAt = await driver.find("entity-referrals-accepted-date-" + friend);
-    assert.match(acceptedAt.name, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    assert.match(acceptedAt.name, /^\d{4}-\d{2}-\d{2}$/);
   });
   await application("upstream", async (driver) => {
     await driver.create();
@@ -357,17 +353,15 @@ try {
   await application("inviter", async (driver) => {
     await driver.referrals();
     await driver.until(
-      () => driver.nameLike(friend),
+      () => driver.profileNode("entity-referrals-accepted-" + friend),
       "A lost its accepted friend before the account switch"
     );
     await driver.confirm(upstreamCode);
     const claims = driver.claims();
-    await driver.until(
-      () => driver.profileNode("entity-referrals-refresh")?.disabled === false,
-      "Refresh stayed busy after the claim"
-    );
+    await driver.gameButton("Back");
+    await driver.find("entity-invite-code");
     const pending = driver.delayAccepted(friend);
-    await driver.profileButton("entity-referrals-refresh");
+    await driver.referrals();
     await pending.seen();
     await driver.logout();
     const replacement = await driver.create();
@@ -376,7 +370,7 @@ try {
     const assertScope = () => {
       for (const id of ["gift", "bound", "review", "accept"])
         assert(!driver.profileNode("entity-referrals-" + id));
-      assert(!driver.nameLike(friend), "A’s accepted list appeared under B");
+      assert(!driver.profileNode("entity-referrals-accepted-" + friend), "A’s accepted list appeared under B");
       assert(
         !driver.profileNode("entity-referrals-invitation")?.value.includes(upstreamCode)
       );
@@ -393,7 +387,7 @@ try {
       await delay(100);
     }
     await driver.until(
-      () => driver.nameLike("No accepted invitations yet."),
+      () => driver.accepted()?.length === 0,
       "B’s own empty list did not load"
     );
   });

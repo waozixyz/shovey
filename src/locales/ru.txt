@@ -1188,9 +1188,6 @@ Shovey Island
 Советы по полю (бесплатно)
 ---
 ---
-[shovey_map]
-Карта
----
 [shovey_piece_shooter_left]
 Стрелок влево
 ---

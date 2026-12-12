@@ -34,14 +34,9 @@ star-merge-test: editor
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/star_merge_ui_test.py --binary '$(EDITOR_BINARY)'
 
-.PHONY: editor-map-test
-editor-map-test: editor
-	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy \
-		xvfb-run -a -n 400 -s '-screen 0 1600x1200x24' python3 tests/developer_editor_map_ui_test.py
+editor-ui-test star-merge-test: export KRYON_TEST_DRIVER=1
 
-editor-ui-test star-merge-test editor-map-test: export KRYON_TEST_DRIVER=1
-
-editor-ui-test: public-editor-test star-merge-test editor-server-test editor-map-test
+editor-ui-test: public-editor-test star-merge-test editor-server-test
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS HARMONY_DESKTOP_RECOVERY=0 \
 		xvfb-run -a -n 400 -s '-screen 0 1600x1100x24' python3 tests/developer_editor_ui_test.py
 	env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 \
@@ -179,7 +174,6 @@ game-maps-test:
 .PHONY: level-select-test
 level-select-test:
 	$(call ziran_test,level_select_focus_test)
-	$(call ziran_test,world_map_view_test)
 
 .PHONY: secret-results-test
 secret-results-test:
@@ -296,16 +290,6 @@ editor-card: levels
 barrels-test: solver
 	$(call ziran_test,barrels_test)
 	python3 tests/barrels_levels_test.py
-
-# Repeatable continuous-map export from the joined v5 portrait and landscape sources.
-.PHONY: world-map-tiles world-map-test
-world-map-tiles:
-	python3 scripts/tile_world_map.py
-
-world-map-test:
-	python3 tests/world_map_art_test.py
-	sh tests/world_map_layout_test.sh
-	$(MAKE) level-select-test
 
 .PHONY: hints-loading-test
 hints-loading-test: levels

@@ -1188,9 +1188,6 @@ Impostazioni
 Consigli sul tabellone (gratis)
 ---
 ---
-[shovey_map]
-Mappa
----
 [shovey_piece_shooter_left]
 Tiratore a sinistra
 ---

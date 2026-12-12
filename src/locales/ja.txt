@@ -1188,9 +1188,6 @@ Classicで特別なアイテムを探そう。
 盤面のヒント（無料）
 ---
 ---
-[shovey_map]
-マップ
----
 [shovey_piece_shooter_left]
 左向き砲台
 ---

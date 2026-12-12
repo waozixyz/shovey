@@ -90,39 +90,34 @@ with (output / 'app.log').open('w') as log:
         time.sleep(0.6)
         subprocess.run(['xdotool', 'windowfocus', window], check=True)
         driver.press('Classic 1')
-        def map_colors():
-            deadline, opening_levels = time.monotonic() + 15, False
+        def level_colors():
+            deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
                 tree = driver.nodes()
                 nodes = {n.get('key'): n for n in tree if n.get('kind') == 'button'}
                 if all(f'level-{n}' in nodes for n in range(1, 176)):
                     break
-                if not opening_levels and any(n.get('key') == 'map-viewport' for n in tree):
-                    driver.press('Levels')
-                    opening_levels = True
                 time.sleep(.025)
             else:
                 raise AssertionError('Approval selector did not show all 175 levels: ' + repr(list(nodes)))
             subprocess.run(['xdotool', 'mousemove', '--window', window, '4', '4'], check=True)
-            shot = output / 'approvals-map.png'
+            shot = output / 'approvals-levels.png'
             subprocess.run(['import', '-window', window, str(shot)], check=True)
             with Image.open(shot).convert('RGB') as image:
                 return [image.getpixel((int(nodes[f'level-{n}']['x'] + 12),
                                         int(nodes[f'level-{n}']['y'] + nodes[f'level-{n}']['height'] - 10)))
                         for n in range(1, 176)]
         def edit_first():
-            node = next((n for n in driver.nodes() if n.get('key') == 'level-1'), None)
-            if node: driver.press(key='level-1')
-            else: driver.press('Edit')
+            driver.press(key='level-1')
         purple = (159, 111, 209)
-        colors = map_colors()
+        colors = level_colors()
         assert all(color == purple for color in colors[:23]), colors
         assert colors[23] != purple and colors[24] != purple
         campaign['levels'].append(dict(level, number=24, tiles=rows(tiles), decorations=rows([0] * 240)))
         (profile / 'levels/approved.json').write_text(json.dumps(campaign))
         (drafts / 'publish-status').write_text('Updating…')
         time.sleep(2.3)
-        colors = map_colors()
+        colors = level_colors()
         assert all(color == purple for color in colors[:24]) and colors[24] != purple, colors
         edit_first()
         driver.press('Approve', allow_disabled=True)  # Up-to-date levels have a disabled approval control.
@@ -196,7 +191,7 @@ with (output / 'app.log').open('w') as log:
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         driver.press('Classic 1')
         time.sleep(2.3)
-        colors = map_colors()
+        colors = level_colors()
         assert colors[0] == purple, colors[0]
         # Moving a pit between equivalent raw layers does not change its board.
         local_pit = base_board[:30] + '05' + base_board[32:]
@@ -205,12 +200,12 @@ with (output / 'app.log').open('w') as log:
         server['boards'][1] = server_pit
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
-        assert map_colors()[1] == purple, 'Equivalent pit layers were marked changed'
+        assert level_colors()[1] == purple, 'Equivalent pit layers were marked changed'
         assert (drafts / '002.hex').read_text() == local_pit, 'Status comparison rewrote the draft'
         server['boards'][1] = server_pit[:510] + '06' + server_pit[512:]
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
-        assert map_colors()[1] == (218, 132, 167), 'A different pit colour was hidden'
+        assert level_colors()[1] == (218, 132, 167), 'A different pit colour was hidden'
         (drafts / '002.hex').write_text(base_board)
         server['boards'][1] = base_board
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
@@ -220,7 +215,7 @@ with (output / 'app.log').open('w') as log:
         server['boards'][0] = base_board
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
-        assert map_colors()[0] == (218, 132, 167), 'Changed local board must be pink'
+        assert level_colors()[0] == (218, 132, 167), 'Changed local board must be pink'
         edit_first()
         # Compare like-sized boards: open Diff with the matching server board,
         # then change the server copy while the comparison remains open.
@@ -260,11 +255,11 @@ with (output / 'app.log').open('w') as log:
         server['status'] = 'unavailable'
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
-        assert map_colors()[0] == (144, 148, 148), 'An unavailable server cannot claim a match'
+        assert level_colors()[0] == (144, 148, 148), 'An unavailable server cannot claim a match'
         server.update(status='verified', boards=[requested] + [base_board] * 23)
         (drafts / 'server-campaign.json').write_text(json.dumps(server))
         time.sleep(2.3)
-        assert map_colors()[0] == purple
+        assert level_colors()[0] == purple
         edit_first()
         (drafts / 'worker-started').unlink()
         driver.press('Update all')

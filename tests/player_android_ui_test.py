@@ -74,7 +74,7 @@ class Android:
 
     def level_list(self):
         frame = self.page('levels')
-        assert 'Levels' in frame['labels'] and all(self.target(frame, name) for name in ('back', 'continue', 'world-map'))
+        assert 'Levels' in frame['labels'] and all(self.target(frame, name) for name in ('back', 'continue'))
         return frame
 
     @staticmethod
@@ -337,15 +337,6 @@ def exercise(device, args):
         device.key('BACK')
         device.page('title')
         device.tap('levels')
-        device.level_list()
-        device.tap('world-map')
-        world = device.page('map')
-        assert world['mapLevel'] == 1
-        assert any('/world-map/continuous-' in name and name.endswith('.webp') for name in world['art'])
-        artwork = device.capture('classic-map')
-        area = (artwork.width // 5, artwork.height // 4, 4 * artwork.width // 5, 3 * artwork.height // 4)
-        assert artwork.crop(area).getcolors(200) is None, 'World Map painting is missing on screen'
-        device.key('BACK')
         device.level_list()
         device.key('BACK')
         device.page('title')

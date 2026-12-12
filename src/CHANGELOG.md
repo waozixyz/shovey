@@ -27,8 +27,8 @@
   the host asks to save, so play can resume from the last saved move.
 - Build Linux, Windows, browser and Android editions from the same Lua entry;
   retain Play Billing only in the Google Play edition.
-- Keep the authored world map, directional routes, secret discoveries and
-  pointer selection available in portrait and landscape.
+- Browse Classic in a faster level grid with a compact header and advance in numerical order.
+- Manage the account, invite codes and Dew from the full-screen Profile.
 - Port the developer editor, account profile, shop and solver to the current
   runtime and replace their old-language build and test entry points.
 

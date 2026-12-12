@@ -101,7 +101,6 @@ function theme.targetAt(view, x, y)
       local dx = math.max(target.x + r - x, x - (target.x + target.width - r), 0)
       local dy = math.max(target.y + r - y, y - (target.y + target.height - r), 0)
       if dx * dx + dy * dy <= r * r then
-        if target.mapNode then return view.mapTargetAt(view, x, y) end
         return target
       end
     end

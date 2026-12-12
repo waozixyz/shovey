@@ -21,9 +21,7 @@ local settings = require("./ui/settings")
 local title = require("./ui/title")
 local profile = require("./profile/entity_profile")
 local play = require("./play/shovey_view")
-local selector = require("./map/level_select")
-local map = require("./map/world_map_view")
-local route = require("./map/world_map_progression")
+local selector = require("./ui/level_select")
 local collectibles = require("./shop/collectibles")
 local book = require("./shop/collectible_book")
 local shop = require("./shop/shop_view")
@@ -34,12 +32,12 @@ local editor = require("./editor/editor_view")
 local migration = require("./profile/migration")
 local pip = require("./guide/guide_view")
 local rewards = require("./shop/rewards")
-local secret = require("./map/secret_travel")
+local secret = require("./play/secret_travel")
 local island
 local ui
 
 local pages = {
-  title = title, play = play, levels = selector, map = map,
+  title = title, play = play, levels = selector,
   collectibles = book, shop = shop, rewards = shop,
   editor = { draw = editor.home }, editor_levels = { draw = editor.list },
   editor_edit = { draw = editor.draw }, editor_test = { draw = editor.testDraw },
@@ -50,7 +48,7 @@ local pages = {
   hints = { draw = function(game) play.draw(game); hintView.draw(game) end },
   settings = { draw = function(game) play.draw(game); settings.draw(game) end },
   guide = { draw = function(game) play.draw(game); settings.guide(game) end },
-  profile = { draw = function(game) title.draw(game); profile.draw(game) end },
+  profile = profile,
 }
 local view = {
   edition = "direct", now = 0, tickAt = 1, page = "title", cover = 1, coverFrom = 1, coverPosition = 1, coverAt = 0,
@@ -73,7 +71,7 @@ end
 
 function view:cancelPointer()
   if self.editor then editor.cancelPointer(self) end
-  self.pointer, self.gesture = nil, nil
+  self.pointer, self.gesture, self.levelVelocity = nil, nil, nil
 end
 
 function view:invalidateControls()
@@ -91,9 +89,7 @@ function view:open(page, section, invitation)
   self.page = page
   self:invalidateControls()
   self.scroll, self.scrollMax = 0, 0
-  if page == "map" then
-    map.open(self)
-  elseif page == "levels" then
+  if page == "levels" then
     self.focusLevel = selector.focus(self.playedLevel,
       progress.ShoveyHighestUnlocked(self.campaign, self.progress), self.campaign.count)
   elseif page == "collectibles" then
@@ -131,9 +127,7 @@ function view:back(leaveGuest)
     self.game, self.secretParent, self.edge, self.secretWonAt = self.secretParent, nil, nil, nil
     self.layers, self.slide, self.effects = nil, nil, nil
     self.enteredAt = self.now
-    local fromMap = self.secretFromMap
-    self.secretFromMap = nil
-    if not fromMap then return end
+    return
   end
   if self.mini then
     if self.page == "levels" then
@@ -166,7 +160,7 @@ function view:play(number, fromLevels)
     self.game = nextGame
     self:startCompletionPath()
     self.finale, self.finaleDismissed = nil, nil
-    self.secretParent, self.edge, self.secretWonAt, self.secretFromMap = nil, nil, nil, nil
+    self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
     self.wonAt, self.enteredAt = nil, self.now
     self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
     self.tickAt = self.now + 1
@@ -227,10 +221,6 @@ function view:openLatest()
     return
   end
   progress.ShoveyRecordWin(self.campaign, self.progress, self.game)
-  if self.game.won and route.choice(self.progress, self.game.level, self.campaign.count) then
-    self:open("map")
-    return
-  end
   local number = self:latestLevel()
   if self.game.level == number and self.game.lost and self.playedLevel ~= number then
     self:restart()
@@ -258,14 +248,7 @@ function view:resume()
       play.retryRewards(self)
       if self.pendingCompletionCoin then return end
     end
-    if route.choice(self.progress, self.game.level, self.campaign.count) then
-      self:open("map")
-      return
-    end
-    local nextLevel = route.next(self.progress, self.game.level, self.campaign.count)
-    if nextLevel then
-      self:play(nextLevel)
-    end
+    self:play(self.game.level + 1)
   elseif self.page ~= "play" then
     self:open("play")
   end
@@ -385,10 +368,10 @@ local function earnedProgress()
     return
   end
   if session.bound then
-    local text = shared.text(session.record)
-    if view.appliedProgress ~= text then
+    -- Saves and merges replace the record. Skip unchanged frames.
+    if view.appliedProgress ~= session.record then
       shared.restore(view.progress, session.record, view.campaign.count)
-      view.appliedProgress = text
+      view.appliedProgress = session.record
       -- Applying synced progress must not navigate away from the editor or
       -- another open screen. Play selects the latest level when entered.
       if view.page == "play" and not playing and not view.playedLevel and game.moves == 0 and not game.won then
@@ -422,6 +405,7 @@ function love.update(dt)
     end
   end
   view.now = view.now + dt
+  if view.page == "levels" and view.levelVelocity then selector.coast(view, dt) end
   if view.checkpointFlushAt and view.now >= view.checkpointFlushAt then
     view.checkpointFlushFailed = not view.flushCheckpoint()
     view.checkpointFlushAt = view.checkpointFlushFailed and view.now + 1 or nil
@@ -439,7 +423,7 @@ function love.update(dt)
     view.levelReplay:reset(account.owner())
     view.progressOwnerChanged = nil
   end
-  if view.levelReplay and (view.page == "levels" or view.page == "map") then view.levelReplay:pump(12) end
+  if view.levelReplay and view.page == "levels" and not selector.scrolling(view) then view.levelReplay:pump(12) end
   rewards.pump(view.rewards, view.now)
   if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
     rewards.offer(view.rewards, "campaign")
@@ -450,7 +434,7 @@ function love.update(dt)
       view.skin, view.walletOwner = wallet.skin(), account.owner()
     end
   end
-  if view.campaignUpdates and (view.page == "title" or view.page == "levels" or view.page == "map") then
+  if view.campaignUpdates and (view.page == "title" or view.page == "levels") then
     local updated = campaignUpdates.pump(view.campaignUpdates, view.now)
     if updated then
       view.campaign, view.previews = updated, {}
@@ -557,8 +541,6 @@ function love.keypressed(key)
     elseif key == "return" or key == "space" then
       title.activate(view)
     end
-  elseif view.page == "map" then
-    map.key(view, key)
   elseif view.page == "play" then
     local direction = controls.GameKeyDirection(key, view.grid and view.grid.landscape or view.landscape)
     if key == "return" and pip.active(view) then
@@ -611,6 +593,11 @@ function love.mousepressed(x, y, button, istouch)
   if button ~= 1 or view.pointer then return end
   local target = theme.targetAt(view, x, y)
   view.pointer = { x = x, y = y, target = target }
+  if view.page == "levels" then
+    if view.levelVelocity and theme.inside(view.scrollArea, x, y) then view.pointer.target = nil end
+    view.levelVelocity = nil
+    if istouch then view.pointer.sampleAt = love.timer.getTime() end
+  end
   if target then
     if target.press then target.press(x, y) end
     return
@@ -646,7 +633,12 @@ function love.mousereleased(x, y, button, istouch, presses)
     title.select(view, x < pointer.x and 1 or -1)
     return
   end
-  if pointer.scrolled then return end
+  if pointer.scrolled then
+    if view.page == "levels" and pointer.velocity and love.timer.getTime() - pointer.sampleAt < 0.09 then
+      view.levelVelocity = pointer.velocity
+    end
+    return
+  end
   if pointer.target then
     if pointer.target.drag then return end
     local target = theme.targetAt(view, x, y)
@@ -674,10 +666,6 @@ function love.mousemoved(x, y, dx, dy, istouch)
     play.move(view, x, y)
   elseif (view.page == "editor_edit" or view.page == "editor_test" or view.page == "editor_export") and editor.move(view, x, y) then
     return
-  elseif view.page == "map" and pointer.y >= 56 and pointer.y < view.height - 112 and
-    (pointer.scrolled or math.abs(x - pointer.x) + math.abs(y - pointer.y) > 6) then
-    pointer.scrolled = true
-    map.pan(view, dx, dy)
   elseif view.page == "island" and view.island.selector and pointer.y < view.height - 88 and
     (pointer.scrolled or math.abs(x - pointer.x) + math.abs(y - pointer.y) > 6) then
     pointer.scrolled = true
@@ -686,6 +674,7 @@ function love.mousemoved(x, y, dx, dy, istouch)
     return
   elseif view.scrollMax > 0 and theme.inside(view.scrollArea, pointer.x, pointer.y) and
       (pointer.scrolled or math.abs(y - pointer.y) > 6) then
+    if view.page == "levels" and pointer.sampleAt then selector.drag(pointer, dy) end
     pointer.scrolled = true
     view.scroll = math.max(0, math.min(view.scrollMax, view.scroll - dy))
   end
@@ -701,15 +690,14 @@ function love.wheelmoved(x, y)
   end
   if view.page == "title" and y ~= 0 and view.now - view.coverAt > 0.18 then
     title.select(view, y < 0 and 1 or -1)
-  elseif view.page == "map" then
-    if view.pointer then view.pointer.scrolled = true end
-    map.wheel(view, x, y, view.mouseX)
   elseif view.page == "island" and not view.island.book then
     if view.pointer then view.pointer.scrolled = true end
     island.wheel(view, y)
   elseif view.scrollMax > 0 then
     if view.pointer then view.pointer.scrolled = true end
-    view.scroll = math.max(0, math.min(view.scrollMax, view.scroll - y * 48))
+    view.levelVelocity, view.lastWheel = nil, view.now
+    local step = view.page == "levels" and view.levelStep or 48
+    view.scroll = math.max(0, math.min(view.scrollMax, view.scroll - y * step))
   end
 end
 

@@ -1,7 +1,6 @@
 local engine = require("../puzzle/engine")
 local levels = require("../puzzle/levels")
 local rules = require("../puzzle/rules")
-local route = require("../map/world_map_progression")
 local progress = {}
 local marks = 1000
 
@@ -10,16 +9,18 @@ function progress.ShoveyProgressNew()
 end
 
 function progress.ShoveyLevelUnlocked(campaign, state, level)
-  return route.available(state, level, campaign.count)
+  return level >= 1 and level <= campaign.count and
+    (level <= state.unlocked or state.completed[level] or state.completed[level - 1] == true)
 end
 
 function progress.ShoveyHighestUnlocked(campaign, state)
-  for level = campaign.count, 2, -1 do
-    if progress.ShoveyLevelUnlocked(campaign, state, level) then
-      return level
+  local highest = math.min(campaign.count, state.unlocked)
+  for level, won in pairs(state.completed) do
+    if won and level <= campaign.count and level >= highest then
+      highest = math.min(campaign.count, level + 1)
     end
   end
-  return 1
+  return highest
 end
 
 function progress.ShoveyRecordWin(campaign, state, game)
@@ -52,8 +53,8 @@ end
 
 function progress.ShoveyCampaignRestore(campaign, text)
   local version = string.sub(text, 1, 2)
-  local graph = version == "C6"
-  local wide = graph or version == "C5"
+  local sparse = version == "C6"
+  local wide = sparse or version == "C5"
   local header = wide and 6 or 4
   local numberOfMarks = wide and marks or 175
   local start = header + numberOfMarks
@@ -85,7 +86,7 @@ function progress.ShoveyCampaignRestore(campaign, text)
       return nil
     end
     if value == "1" then
-      if not graph and level >= state.unlocked then
+      if not sparse and level >= state.unlocked then
         return nil
       end
       state.completed[level] = true
@@ -97,8 +98,15 @@ function progress.ShoveyCampaignRestore(campaign, text)
     return nil
   end
   local level = position.level
+  -- Preserve the current board in older saves with nonconsecutive clears.
+  if sparse and level <= campaign.count and level > state.unlocked and
+      not progress.ShoveyLevelUnlocked(campaign, state, level) and
+      ((level == 24 and state.completed[18]) or (level == 28 and state.completed[23]) or
+       (level == 71 and state.completed[63]) or (level == 73 and state.completed[70])) then
+    state.unlocked = level
+  end
   if level > state.unlocked and not progress.ShoveyLevelUnlocked(campaign, state, level) then
-    if not graph or not engine.ShoveyLoad(campaign, position, progress.ShoveyHighestUnlocked(campaign, state)) then
+    if not sparse or not engine.ShoveyLoad(campaign, position, progress.ShoveyHighestUnlocked(campaign, state)) then
       return nil
     end
   elseif level > campaign.count then

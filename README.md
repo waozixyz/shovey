@@ -103,42 +103,15 @@ when its private source is available. The output and candidate descriptor go
 in `build/`; this never changes a published Island hash. The public player
 loads the protected guest only after entitlement verification.
 
-`game/` contains the Lua rules, engine, play screens, map, guide, shop,
+`game/` contains the Lua rules, engine, play screens, level selector, guide, shop,
 profile, translations and editor. Entity provides the shared account UI in
 TypeScript; the native solver calls the same Lua puzzle rules from C.
 `levels/approved.json` is the public Classic campaign. Portable player and
 editor guests use the same compiled Lua screens and embed their public assets.
 
-## World map development
-
-Reusable map tools live in `scripts/` and `tests/`. The generator uses Pillow,
-NumPy and SciPy. Regenerate the tiles and native geometry from a source pair:
-
-```sh
-python3 scripts/tile_world_map.py --version 4
-```
-
-Road guides are stored in `scripts/world_map_roads.json`. Source paintings live
-under `work/world-map-source/`; generated game tiles and scene metadata live
-under `assets/shovey/world-map/`.
-
-Run spacing validation, the map suite and the Linux player build:
-
-```sh
-python3 tests/world_map_spacing_test.py
-make world-map-test player-linux
-```
-
 On a published release, GitHub verifies and reuses Gitea's signed normal APK
 as the identical F-Droid reference. Manual rehearsals still build it from
 source; the independent F-Droid reproducibility workflow remains in place.
-
-Test Play, map selection and double-click entry on a private Xvfb display
-after building the player:
-
-```sh
-sh tests/world_map_selection_ui_test.sh
-```
 
 UI tests launch the unpacked production executable alongside a separate
 observational probe built from the same source. Set `--binary` and `--probe`

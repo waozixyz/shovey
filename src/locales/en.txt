@@ -1188,9 +1188,6 @@ Settings
 Board tips (free)
 ---
 ---
-[shovey_map]
-Map
----
 [shovey_piece_shooter_left]
 Left shooter
 ---

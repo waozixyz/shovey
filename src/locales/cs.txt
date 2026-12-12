@@ -1188,9 +1188,6 @@ Nastavení
 Tip k úrovni (zdarma)
 ---
 ---
-[shovey_map]
-Mapa
----
 [shovey_piece_shooter_left]
 Střelec vlevo
 ---

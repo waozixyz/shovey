@@ -21,7 +21,8 @@ spec.loader.exec_module(pages)
 
 class PagesPackaging(unittest.TestCase):
     def fixture(self, folder, size):
-        data = (b'full map and public Classic\x00' * (size // 27 + 1))[:size]
+        sample = b'Classic level previews\x00'
+        data = (sample * (size // len(sample) + 1))[:size]
         (folder / 'index-native-module.data').write_bytes(data)
         (folder / 'index.html').write_text('<!doctype html><script type="module" src="index.js"></script>')
         for name in ('index.js', 'index.wasm', 'index-web.zx', 'index-native-module.mjs'):
