@@ -5,6 +5,7 @@ local ready, images, drawings, reads = false, 0, 0, 0
 local stored = {
   ["legacy-import.v1"] = "1", ["legacy-wallet-import.v1"] = "1",
   language = "en", controls = "on", sound = "muted",
+  ["level-updates"] = "off",
 }
 love.filesystem = {
   isReady = function() return ready end,
@@ -53,5 +54,30 @@ assert(player.sheet and images == 1 and player.pad and player.muted and not play
 for _ = 1, 30 do love.update(0.1) end
 assert(images == 1, "ready frames do not reopen the atlas")
 
+local engine = require("../game/puzzle/engine")
+local wallet = require("../game/shop/shop_state")
+local replay = require("../game/puzzle/level_replay")
+player:open("play")
+for level = 1, player.campaign.count do
+  assert(engine.ShoveyLoad(player.campaign, player.game, level))
+  love.keypressed("h")
+  assert(player.page == "hints" and not player.hintEmpty)
+  for _ = 1, 8 do
+    love.update(1 / 60)
+    if player.hint.accepted then break end
+  end
+  local hint = player.hint
+  assert(hint.accepted and hint.preview and #hint.preview > 0 and not hint.restart, "player hint for level " .. level)
+  assert(wallet.hintFree(level) == 2 and player.game.moves == 0)
+  love.keypressed("escape")
+  love.keypressed("h")
+  love.update(1 / 60)
+  assert(player.hint == hint and wallet.hintFree(level) == 2, "reopening never pays twice")
+  love.keypressed("escape")
+  local result = hint.target
+  for at = hint.match, #hint.route do replay.action(result, string.sub(hint.route, at, at)) end
+  assert(result.won and not result.lost, "in-game hint wins level " .. level)
+end
+print("Hints: all 175 levels return winning directions through player input and update in at most eight frames")
 print("Loading: pending storage blocks reads and input, then the shipped campaign and atlas open exactly once")
 os.exit(0)

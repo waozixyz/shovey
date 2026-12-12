@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Show hints promptly on moving boards and editor test levels, and keep downloaded
+  solutions available after restarting the game.
+
 - Publish approved campaigns with the current native signed Mesh client.
 
 - Keep browser game data in verified bounded packages for Pages hosting.

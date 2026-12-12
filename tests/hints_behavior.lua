@@ -21,8 +21,8 @@ local function follow(game, route, first, last)
   end
 end
 
-local function finish(hint)
-  for _ = 1, 1001 do
+local function finish(hint, frames)
+  for _ = 1, frames or 64 do
     if hint.status ~= "thinking" then break end
     hints.step(hint)
   end
@@ -34,7 +34,7 @@ assert(campaign.count == 175)
 for level = 1, campaign.count do
   local game = load(level)
   local save, restored = engine.ShoveySave(campaign, game), {}
-  local hint = finish(hints.start(campaign, game))
+  local hint = finish(hints.start(campaign, game), 8)
   assert(not hint.restart and hint.focus and hint.focus >= 0 and guide.keys[hint.topic], "opening advice for level " .. level)
   assert(engine.ShoveyRestore(campaign, restored, save) and hints.same(game, restored), "hint-compatible save for level " .. level)
   assert(hint.preview == string.sub(hint.route, hint.match, hint.match + 11))
@@ -44,7 +44,7 @@ for level = 1, campaign.count do
 
   local middle, route = load(level), campaign.solutions[level]
   follow(middle, route, 1, math.floor(#route / 2))
-  local midway = finish(hints.start(campaign, middle))
+  local midway = finish(hints.start(campaign, middle), 8)
   assert(not midway.restart and midway.match, "midpoint advice for level " .. level)
   follow(middle, midway.route, midway.match)
   assert(middle.won, "midpoint advice wins level " .. level)
@@ -85,9 +85,32 @@ for level = 1001, 1003 do
   local secret = {}
   if level == 1003 or private then
     assert(engine.ShoveyLoad(campaign, secret, level))
-    finish(hints.start(campaign, secret))
+    local hint = finish(hints.start(campaign, secret), 8)
+    assert(hint.preview and hint.match and not hint.restart)
+    follow(secret, hint.route, hint.match)
+    assert(secret.won, "secret room hint wins " .. level)
   else
     assert(not engine.ShoveyLoad(campaign, secret, level), "private rooms remain absent in public builds")
+  end
+end
+
+-- Asking after the first few seconds used to start an exhaustive search on
+-- moving boards, even with no player input. Require a real winning suffix.
+for level = 1, campaign.count do
+  local idle = load(level)
+  local wagon = false
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if idle.ground[at] == 29 then wagon = true end
+  end
+  for ticks = 1, wagon and 60 or 3 do
+    if not rules.ShoveyTick(idle) then break end
+    if ticks <= 3 or ticks % 15 == 0 then
+      local hint = finish(hints.start(campaign, idle), ticks <= 3 and 12 or 24)
+      assert(hint.match and hint.preview and not hint.restart, "idle advice for level " .. level .. " after " .. ticks)
+      local result = rules.ShoveyCopy(idle)
+      follow(result, hint.route, hint.match)
+      assert(result.won and not result.lost, "idle hint wins level " .. level)
+    end
   end
 end
 
@@ -123,4 +146,30 @@ offRoute.level = 500
 local recovery = hints.start(campaign, offRoute)
 assert(recovery.status == "ready" and recovery.restart and guide.keys[recovery.topics[1]] == "shovey_tip_restart")
 
-print("Hints: 175 openings and midpoints, walk detours, idle fish, secret rooms, drops, current-board search and loss recovery passed")
+local edit = require("../game/editor/edit")
+local draft, custom = edit.new(), {}
+local data = edit.hex(draft)
+assert(rules.ShoveyLoadData(custom, 0, data))
+for _, proof in ipairs({ "", "invalid", "33333333333" }) do
+  local source = { boards = { [0] = data }, solutions = { [0] = proof }, count = 0 }
+  local hint = finish(hints.start(source, custom))
+  assert(hint.preview and not hint.restart and not hint.topics, "editor hint needs actionable moves")
+  local result = rules.ShoveyCopy(custom)
+  follow(result, hint.route, hint.match)
+  assert(result.won and not custom.won, "custom hint wins without moving the player")
+end
+
+local hard = load(50)
+hard.level = 0
+local shared = { count = 0, boards = { [0] = campaign.boards[50] }, solutions = { [0] = campaign.solutions[50] } }
+local proved = finish(hints.start(shared, hard), 8)
+assert(proved.preview and not proved.restart and not proved.search, "a published draft uses its proof at level zero")
+local result = rules.ShoveyCopy(hard)
+follow(result, proved.route, proved.match)
+assert(result.won, "shared draft directions win")
+shared.solutions[0] = ""
+local bounded = finish(hints.start(shared, hard))
+assert(bounded.preview or (bounded.topics and bounded.focus), "bounded search must provide board-specific advice")
+assert(not bounded.restart and not bounded.search)
+
+print("Hints: 175 openings and midpoints, walk detours, idle fish and wagons, secret rooms, drops, current-board search and loss recovery passed")

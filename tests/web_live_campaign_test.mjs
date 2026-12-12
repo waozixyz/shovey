@@ -118,7 +118,7 @@ await withGame(
     assert(served > 0);
     assert.equal(await evaluate(saveRecord("level-updates")), "on");
     const cached = await evaluate(saveRecord("live-campaign-0"));
-    assert(cached.startsWith(`L2${(builtIn + 1).toString(16).padStart(3, "0")}`));
+    assert(cached.startsWith(`L3${(builtIn + 1).toString(16).padStart(3, "0")}`));
     assert.match(await evaluate(saveRecord("live-campaign-mark")), /^\d+$/);
 
     const reload = async (next) => {

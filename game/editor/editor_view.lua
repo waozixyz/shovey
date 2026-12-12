@@ -302,11 +302,13 @@ local function startTest(view)
   local state = view.editor
   endName(view)
   local game = {}
-  if not rules.ShoveyLoadData(game, 0, edit.hex(state.board)) then
+  local data = edit.hex(state.board)
+  if not rules.ShoveyLoadData(game, 0, data) then
     note(view, "editor_never")
     return false
   end
-  state.test = { game = game, route = "", undo = {}, tickAt = view.now + 1 }
+  local campaign = { count = 0, boards = { [0] = data }, solutions = { [0] = state.route } }
+  state.test = { game = game, campaign = campaign, route = "", undo = {}, tickAt = view.now + 1 }
   return true
 end
 
@@ -468,8 +470,12 @@ function editor.testDraw(view)
   local state, width, height = view.editor, view.width, view.height
   local test = state.test
   theme.header(view, 52, "")
-  button(view, 8, 6, 96, 40, text("editor_edit"), function() view:back() end)
-  theme.text(text("editor_testing"), 112, 6, width - 312, 40, 17)
+  local editWidth = math.min(96, width - 252)
+  button(view, 8, 6, editWidth, 40, text("editor_edit"), function() view:back() end)
+  if not test.game.won and not test.slide then
+    theme.icon(view, editWidth + 12, 6, 40, icons .. "hint.png", function() view:open("editor_hints") end, true)
+  end
+  if width >= 440 then theme.text(text("editor_testing"), 152, 6, width - 352, 40, 17, "center", nil, true) end
   button(view, width - 196, 6, 88, 40, text("editor_undo"), #test.undo > 0 and function() testUndo(view) end or nil)
   button(view, width - 104, 6, 96, 40, text("editor_restart"), function() startTest(view) end)
   local game = test.game
@@ -477,6 +483,7 @@ function editor.testDraw(view)
     (game.lost and "editor_lost" or (rules.ShoveyRemaining(game) == 0 and "editor_ready_classic" or nil))
   if status then theme.text(text(status), 16, 48, width - 32, 28, 14, "center", nil, true) end
   state.grid = board.layout(8, 80, width - 16, height - 88, view.landscape, true)
+  test.grid = state.grid
   local phase = math.floor(view.now * 10)
   if not test.layers or phase ~= test.phase or view.landscape ~= test.landscape then
     test.layers, test.phase, test.landscape = board.layers(game, view.now, view.landscape), phase, view.landscape
@@ -595,6 +602,8 @@ function editor.key(view, key)
       testUndo(view)
     elseif key == "r" then
       startTest(view)
+    elseif key == "h" and not state.test.slide and not state.test.game.won then
+      view:open("editor_hints")
     else
       return false
     end

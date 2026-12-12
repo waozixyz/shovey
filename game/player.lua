@@ -43,6 +43,7 @@ local pages = {
   collectibles = book, shop = shop, rewards = shop,
   editor = { draw = editor.home }, editor_levels = { draw = editor.list },
   editor_edit = { draw = editor.draw }, editor_test = { draw = editor.testDraw },
+  editor_hints = { draw = function(game) editor.testDraw(game); hintView.draw(game, game.editor.test) end },
   editor_export = { draw = editor.exportDraw },
   editor_collections = { draw = editor.collectionsDraw }, editor_explore = { draw = editor.exploreDraw },
   editor_import = { draw = editor.importDraw },
@@ -101,6 +102,8 @@ function view:open(page, section, invitation)
     shop.open(self)
   elseif page == "hints" then
     hintView.open(self)
+  elseif page == "editor_hints" then
+    hintView.open(self.editor.test)
   elseif page == "editor" then
     editor.open(self)
   elseif page == "profile" then
@@ -466,6 +469,8 @@ function love.update(dt)
     play.update(view)
   elseif view.page == "hints" then
     hintView.update(view)
+  elseif view.page == "editor_hints" then
+    hintView.update(view.editor.test)
   elseif view.page == "editor_edit" then
     editor.check(view)
   elseif view.page == "editor_test" then

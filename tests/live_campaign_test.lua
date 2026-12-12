@@ -31,7 +31,7 @@ end
 records["live-campaign-base"] = state.base
 assert(not live.checked(state, "publication", read), "a mark without a restored cache is insufficient")
 assert(live.restore(state, read) and state.campaign.boards[29] == boards[1], "L1 caches remain playable offline")
-assert(live.checked(state, "publication", read) and not live.checked(state, "new-publication", read))
+assert(not live.checked(state, "publication", read), "legacy cache lacks the replacement board’s route")
 
 boards[29] = shipped.boards[29]
 boards[97] = official.retired[97][1]
@@ -55,7 +55,9 @@ end
 
 state = live.new(shipped)
 local status, actual, frames = runCheck(state, document, 32)
-assert(status == 1 and #actual == #compact and state.campaign.count == count and frames > count)
+assert(status == 1 and actual:sub(1, 2) == "L3" and state.campaign.count == count and frames > count)
+assert(#actual >= #compact + count and live.persist(state, actual, "current", read, write))
+assert(live.restore(state, read) and live.checked(state, "current", read) and not live.checked(state, "older", read))
 for level = 1, count do assert(not official.isRetired(level, state.campaign.boards[level])) end
 
 local function entry(number, board, route)
@@ -79,6 +81,11 @@ state = live.new(shipped)
 status, actual, frames = runCheck(state, prefix .. "," .. extra .. "]}", 1)
 assert(status == 1 and state.campaign.count == count + 1 and state.campaign.solutions[count + 1] == shipped.solutions[1])
 assert(frames == count + #shipped.solutions[1] + 1, "unchanged boards use one frame and changed boards respect the action budget")
+local legacy = "L2" .. actual:sub(3, 5 + (count + 1) * 1440)
+assert(live.persist(state, legacy, "same", read, write) and live.restore(state, read))
+assert(not live.checked(state, "same", read) and not state.campaign.solutions[count + 1])
+status, actual = runCheck(state, prefix .. "," .. extra .. "]}", 40)
+assert(status == 1 and state.campaign.solutions[count + 1] == shipped.solutions[1], "unchanged legacy board recovers its proof")
 assert(not live.begin(state, '{"levels":{}}'))
 local installed = state.campaign
 local broken = entry(count + 1, shipped.boards[2], "0")
@@ -149,4 +156,10 @@ assert(accepted and accepted.count == count + 1 and records["live-campaign-mark"
 assert(updates.set(update, false) and not updates.pump(update, 2010))
 local restarted = updates.new(shipped, read, countedWrite, service, flush)
 assert(restarted.campaign.count == count + 1 and not restarted.enabled and starts == 1 and polls == 1)
+assert(restarted.campaign.solutions[count + 1] == shipped.solutions[1], "offline restart keeps the downloaded solution")
+local hints = require("../game/guide/hints")
+assert(engine.ShoveyLoad(restarted.campaign, game, count + 1))
+local hint = hints.start(restarted.campaign, game)
+for _ = 1, 10 do hints.step(hint) end
+assert(hint.status == "ready" and hint.preview == shipped.solutions[1]:sub(1, 12) and not hint.search)
 print("Live campaign: publication and cache wire formats, prefix rules, verification budget, retired boards and wide progress passed")

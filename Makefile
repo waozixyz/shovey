@@ -309,7 +309,8 @@ world-map-test:
 
 .PHONY: hints-loading-test
 hints-loading-test: levels
-	$(call ziran_test,hints_loading_test)
+	sh tests/hints_loading_test.sh
+	$(call ziran_test,live_campaign_test)
 
 .PHONY: island-collectible-book-test
 island-collectible-book-test:
