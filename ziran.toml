@@ -14,7 +14,6 @@ shovey = "main.lua"
 "ziran/color" = "latest"
 "ziran/mui" = "latest"
 "ziran/argon2id" = "latest"
-"ziran/ed25519" = "latest"
 # Match the Files revision required by the published Entity package.
 "ziran/files" = "febbca84de2feeda417b169d96f1ecdae6fd8d76"
 "ziran/host" = "latest"
