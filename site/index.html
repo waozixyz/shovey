@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Shovey — Push. Solve. Come home.</title>
   <meta name="description" content="Push. Solve. Come home. Play Shovey's Classic puzzles in your browser with touch or arrow keys, saved progress and a level editor.">
-  <meta name="theme-color" content="#10231d">
+  <meta name="theme-color" content="#2b9af7">
   <meta name="application-name" content="Shovey">
   <meta name="author" content="Waozi">
   <link rel="canonical" href="https://shovey.xyz/">
@@ -23,575 +23,235 @@
   </script>
   <style id="landing-style">
     #landing {
-      --spruce: #132a21;
-      --spruce-dark: #10231d;
-      --cream: #f7efdd;
-      --ink: #1d3629;
-      --gold: #f2c271;
-      --heading-font: Georgia, 'Times New Roman', serif;
-      --gutter: clamp(1.25rem, 5vw, 5rem);
-      background: var(--cream);
+      --ink: #173c34;
+      --paper: #fff9e8;
+      --forest: #174b39;
+      --display: 'Trebuchet MS', 'DejaVu Sans', system-ui, sans-serif;
+      --edge: clamp(1.2rem, 6vw, 6rem);
+      background: var(--paper);
       color: var(--ink);
-      font: 1rem/1.6 system-ui, sans-serif;
+      font: 1rem/1.55 system-ui, sans-serif;
+      overflow: clip;
     }
-
-    #landing *, #landing *::before, #landing *::after {
-      box-sizing: border-box;
-    }
-
-    #landing :is(h1, h2, p, dl, dd) {
-      margin: 0;
-    }
-
-    #landing a {
-      color: inherit;
-      text-underline-offset: .24em;
-    }
-
-    #landing :focus-visible {
-      outline: 3px solid currentColor;
-      outline-offset: 4px;
-    }
-
+    #landing *, #landing *::before, #landing *::after { box-sizing: border-box; }
+    #landing :is(h1, h2, p, figure, dl, dd) { margin: 0; }
+    #landing a { color: inherit; text-underline-offset: .22em; }
+    #landing :focus-visible { outline: 4px solid #fff; box-shadow: 0 0 0 7px #174b39; }
     #landing .landing-skip {
       position: absolute;
-      inset: .75rem auto auto var(--gutter);
+      z-index: 5;
+      top: 1rem;
+      left: var(--edge);
+      padding: .65em 1em;
+      background: var(--paper);
+      transform: translateY(-160%);
+    }
+    #landing .landing-skip:focus { transform: none; }
+    #landing .wrap { width: min(100%, 88rem); padding-inline: var(--edge); margin-inline: auto; }
+    #landing header {
+      position: absolute;
       z-index: 2;
-      padding: .6rem 1rem;
-      background: var(--cream);
-      color: var(--ink);
-      transform: translateY(-200%);
-    }
-
-    #landing .landing-skip:focus {
-      transform: none;
-    }
-
-    #landing .landing-wrap {
-      width: min(100%, 90rem);
-      margin-inline: auto;
-      padding-inline: var(--gutter);
-    }
-
-    #landing .landing-header {
-      position: relative;
-      z-index: 1;
-      border-bottom: 1px solid #f7efdd24;
-      background: var(--spruce-dark);
-      color: var(--cream);
-    }
-
-    #landing .landing-header-inner,
-    #landing .landing-download-inner,
-    #landing .landing-footer-inner {
+      inset: 0 0 auto;
+      padding: clamp(.75rem, 2vw, 1.65rem) clamp(1rem, 3.7vw, 4rem);
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem 1.5rem;
+      gap: 1rem;
     }
-
-    #landing .landing-header-inner {
-      min-height: 4.5rem;
-      padding-block: .55rem;
-    }
-
-    #landing .landing-brand {
+    #landing header a, #landing .action, #landing .scroll {
       display: inline-flex;
       align-items: center;
-      gap: .6rem;
-      font: 700 1.55rem/1 var(--heading-font);
+      justify-content: center;
+      gap: .55em;
       text-decoration: none;
+      font-weight: 800;
     }
-
-    #landing .landing-brand img {
-      display: block;
-      border-radius: .36rem;
+    #landing header :is(.studio, nav) {
+      background: #fffdf1f7;
+      border-radius: 3rem;
+      box-shadow: 0 3px 0 #1a506737, 0 6px 20px #123b5924;
     }
-
-    #landing .landing-nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 clamp(.8rem, 3.6vw, 2.8rem);
-      font-size: .92rem;
-      font-weight: 650;
-    }
-
-    #landing .landing-nav a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 2.75rem;
-      text-decoration: none;
-    }
-
-    #landing .landing-nav a:hover,
-    #landing .landing-nav a:focus-visible {
-      color: var(--gold);
-      text-decoration: underline;
-    }
-
-    #landing .landing-hero {
+    #landing header .studio { min-height: 46px; padding: 0 1.15em; letter-spacing: -.04em; }
+    #landing nav { display: flex; padding: 4px; }
+    #landing nav a { padding: 0 1.25em; min-height: 40px; font-size: .9rem; border-radius: 2rem; }
+    #landing nav a:last-child { background: #205c47; color: #fffdeb; }
+    #landing nav a:hover, #landing .studio:hover { background: #ffdf80; color: #363816; }
+    #landing svg { width: 1.22em; height: 1.22em; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+    #landing .vista {
       position: relative;
       isolation: isolate;
-      background: var(--spruce);
-      color: var(--cream);
-    }
-
-    #landing .landing-hero::before {
-      position: absolute;
-      z-index: -1;
-      inset: 0 0 0 24%;
-      background:
-        linear-gradient(90deg, var(--spruce), #132a21f2 10%, #132a2199 28%, #132a2100 55%),
-        linear-gradient(0deg, #10231d65, transparent 34%),
-        url('title-landscape.jpg') center 55% / cover no-repeat;
-      content: '';
-    }
-
-    #landing .landing-hero-inner {
-      display: flex;
-      min-height: clamp(33rem, 44vw, 45rem);
-      flex-direction: column;
-      align-items: flex-start;
-      justify-content: center;
-      padding-block: 4rem 4.75rem;
-    }
-
-    #landing .landing-kicker {
       display: flex;
       align-items: center;
-      gap: .65rem;
-      margin-bottom: .9rem;
-      color: #365541;
-      font-size: .75rem;
-      font-weight: 750;
-      letter-spacing: .13em;
+      flex-direction: column;
+      text-align: center;
+      height: clamp(42rem, 63vw, 1080px);
+      max-height: max(44rem, 98svh);
+      background: #2b9af7;
+    }
+    #landing .vista::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      background: url('title-landscape.jpg') center 52% / cover;
+    }
+    #landing .vista h1 {
+      margin-top: max(5.4rem, min(11svh, 7vw));
+      width: min(46vw, 67svh, 42rem);
+      filter: drop-shadow(0 8px 4px #1c476333);
+    }
+    #landing h1 img { display: block; width: 100%; height: auto; }
+    #landing .motto {
+      color: white;
+      font: 900 clamp(1.35rem, 2.35vw, 2.35rem)/1.25 var(--display);
+      margin: .2em 0 0;
+      letter-spacing: -.055em;
+      -webkit-text-stroke: .16em #173e4d;
+      paint-order: stroke fill;
+      text-shadow: 0 .12em 0 #153d48, 0 .16em .35em #133045aa;
+    }
+    #landing .action {
+      background: linear-gradient(178deg, #fff696, #ffcd3d 55%, #ffb82d);
+      border: 3px solid #573314;
+      border-radius: 999px;
+      padding: .74em 1.75em;
+      color: #432b17;
+      box-shadow: inset 0 4px 1px #fffbd2, 0 5px 0 #d7761c, 0 8px 0 #573314, 0 13px 24px #293d293f;
+      font: 900 clamp(1rem, 1.55vw, 1.4rem)/1.2 var(--display);
+      letter-spacing: -.04em;
+      transition: transform .16s ease, filter .16s ease;
+    }
+    #landing .action:hover { transform: translateY(-4px); filter: brightness(1.08); }
+    #landing .action:active { transform: translateY(4px); }
+    #landing .action svg { fill: currentColor; stroke: none; }
+    #landing .vista .action { position: absolute; bottom: max(7.8%, 3.9rem); }
+    #landing .wave {
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: 100%;
+      height: 5%;
+      fill: var(--paper);
+      stroke: none;
+    }
+    #landing .scroll {
+      position: absolute;
+      bottom: -1.15rem;
+      width: 3rem;
+      height: 3rem;
+      border-radius: 50%;
+      background: var(--paper);
+    }
+    #landing .scroll:hover svg { transform: translateY(3px); }
+    #landing .glints { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+    #landing .glints i {
+      position: absolute;
+      left: var(--x);
+      top: var(--y);
+      width: clamp(12px, 1.7vw, 28px);
+      aspect-ratio: .8;
+      background: #fffab2;
+      clip-path: polygon(50% 0, 62% 36%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 36%);
+    }
+    #landing .chapter {
+      display: grid;
+      align-items: center;
+      gap: 8%;
+      grid-template-columns: 1fr 1.18fr;
+      padding-block: clamp(5rem, 8.5vw, 8rem);
+    }
+    #landing .label {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      color: #43724b;
+      font-weight: 850;
+      font-size: .8rem;
+      letter-spacing: .15em;
       text-transform: uppercase;
     }
-
-    #landing .landing-kicker::before {
-      width: .5rem;
-      height: .5rem;
-      flex: none;
-      background: currentColor;
+    #landing .label::before {
       content: '';
-      transform: rotate(45deg);
+      width: 1.05rem;
+      height: 1.05rem;
+      border-radius: 50%;
+      background: radial-gradient(circle at 31% 23%, #fff 0 6%, #ff8b73 12%, #ed352d 49%, #992216 80%);
+      box-shadow: 0 3px 1px #5f36132b;
     }
-
-    #landing .landing-hero .landing-kicker {
-      color: var(--gold);
-    }
-
-    #landing h1, #landing h2 {
-      font-family: var(--heading-font);
-      font-weight: 700;
-      letter-spacing: -.047em;
-      line-height: 1.02;
-      text-wrap: balance;
-    }
-
-    #landing h1 {
-      font-size: clamp(3.25rem, 6.45vw, 6.6rem);
-    }
-
-    #landing h1 em {
+    #landing h2 { font: 900 clamp(2.15rem, 4.4vw, 4.35rem)/1.05 var(--display); letter-spacing: -.066em; margin: .27em 0 .4em; text-wrap: balance; }
+    #landing h2 em { color: #337649; font-style: normal; }
+    #landing .copy { font-size: clamp(1rem, 1.25vw, 1.17rem); line-height: 1.64; max-width: 49ch; }
+    #landing .copy + .copy { margin-top: .75em; }
+    #landing dl { margin-top: 1.55rem; }
+    #landing dl > div { display: grid; grid-template-columns: 5em 1fr; padding-block: .86rem; border-top: 2px dashed #2443272b; }
+    #landing dt { font-weight: 850; }
+    #landing dd { line-height: 1.8; }
+    #landing kbd { display: inline-block; padding: .15em .4em; margin-inline: .06em; border: 1px solid #b7ad8e; border-radius: .4em; box-shadow: 0 2px #cabe9e; background: #fffefa; font: 750 .86em/1.25 system-ui, sans-serif; }
+    #landing figure { position: relative; perspective: 1100px; }
+    #landing figure img {
       display: block;
-      color: var(--gold);
-      font-weight: 400;
+      width: 100%;
+      height: auto;
+      background: #fffdf4;
+      border: clamp(6px, .9vw, 13px) solid #fffef6;
+      border-radius: 1.7rem;
+      box-shadow: 0 4px 0 #cabb94, 0 12px 0 #e7dec2, 0 24px 48px #53390c2c;
+      transform: rotateX(4deg) rotateY(-5deg) rotateZ(2.5deg);
+      transition: transform .4s ease;
     }
-
-    #landing h2 {
-      font-size: clamp(2.4rem, 4.25vw, 4.35rem);
+    #landing .editor { background: #e1f1cf; }
+    #landing .editor .chapter { grid-template-columns: 1.18fr 1fr; }
+    #landing .editor .label::before { background: radial-gradient(circle at 31% 23%, #fff 0 6%, #8fe0ff 12%, #278eed 49%, #004b9a 80%); }
+    #landing .editor figure { grid-area: 1 / 1; }
+    #landing .editor figure img { transform: rotateX(4deg) rotateY(5deg) rotateZ(-2.5deg); box-shadow: 0 4px #abbf93, 0 12px #c8daae, 0 23px 42px #19412f33; }
+    #landing figure:hover img { transform: rotateX(0) rotateY(0) rotateZ(0) scale(1.04); }
+    #landing .editor .action { margin: 1.6rem 0 .5rem; font-size: 1.04rem; }
+    #landing .downloads { color: var(--paper); background: radial-gradient(ellipse at 60% 140%, #368359, transparent 70%), var(--forest); }
+    #landing .downloads .wrap, #landing footer .wrap { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2rem; }
+    #landing .downloads .wrap { padding-block: clamp(3.8rem, 7vw, 7rem); }
+    #landing .downloads h2 { margin-top: 0; font-size: clamp(2.1rem, 3.5vw, 3.6rem); }
+    #landing .downloads .action { font-size: 1.05rem; }
+    #landing .downloads svg { stroke: currentColor; fill: none; }
+    #landing footer { background: #12372d; color: #fff9e8; font-size: .95rem; }
+    #landing footer .wrap { gap: .9rem; padding-block: 1.5rem; }
+    #landing footer a { display: inline-block; padding-block: .65rem; font-weight: 750; }
+    @media (min-aspect-ratio: 17/9) and (min-width: 78rem) {
+      #landing .vista { max-height: none; height: 55vw; }
     }
-
-    #landing .landing-hero-copy {
-      max-width: 33ch;
-      margin-top: 1.4rem;
-      color: #f1e9d8;
-      font-size: clamp(1rem, 1.46vw, 1.27rem);
+    @media (max-width: 56rem) {
+      #landing .chapter, #landing .editor .chapter { grid-template-columns: 1fr; gap: 2.4rem; width: min(100%, 43rem); }
+      #landing .editor figure { grid-area: auto; }
+      #landing .vista h1 { width: min(68vw, 32rem); }
     }
-
-    #landing .landing-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: .65rem 1.35rem;
-      margin-top: 1.85rem;
+    @media (max-width: 42rem) {
+      #landing .vista { height: clamp(36rem, 162vw, 53rem); max-height: 94svh; min-height: 36rem; }
+      #landing .vista::before { background-image: url('title-portrait.jpg'); background-position: center 53%; }
+      #landing .vista h1 { width: min(85vw, 26rem); margin-top: 5.3rem; }
+      #landing .motto { font-size: clamp(1.15rem, 5vw, 1.55rem); }
+      #landing .vista .action { bottom: 7%; padding: .8em 1.35em; }
+      #landing header { gap: .3rem; padding-inline: .7rem; }
+      #landing header .studio { min-height: 40px; padding: 0 .65rem; font-size: .86rem; gap: .25rem; }
+      #landing .studio span, #landing nav a svg { display: none; }
+      #landing nav a { min-height: 34px; font-size: .76rem; padding-inline: .75em; }
+      #landing .chapter { padding-block: 4rem; }
+      #landing .chapter:first-child { padding-top: 4.5rem; }
+      #landing .downloads .wrap { gap: 1.35rem; }
     }
-
-    #landing .landing-button,
-    #landing .landing-text-link {
-      display: inline-flex;
-      min-height: 2.75rem;
-      align-items: center;
-      gap: .55rem;
-      font-size: .95rem;
-      font-weight: 720;
+    @media (max-width: 22rem) {
+      #landing nav a { font-size: .72rem; padding-inline: .48em; }
+      #landing header .studio { font-size: .79rem; padding-inline: .48rem; }
     }
-
-    #landing .landing-button {
-      min-height: 3.25rem;
-      padding: .65rem 1.15rem;
-      border: 1px solid #e6ab50;
-      border-radius: .35rem;
-      background: var(--gold);
-      box-shadow: 0 .24rem 0 #9d682e;
-      color: #262616;
-      text-decoration: none;
-    }
-
-    #landing .landing-button:is(:hover, :focus-visible) {
-      background: #ffd58d;
-    }
-
-    #landing .landing-button:focus-visible {
-      outline-color: var(--cream);
-    }
-
-    #landing .landing-play-icon {
-      width: .75rem;
-      height: .83rem;
-      background: currentColor;
-      clip-path: polygon(0 0, 100% 50%, 0 100%);
-    }
-
-    #landing .landing-text-link:hover {
-      color: var(--gold);
-    }
-
-    #landing .landing-classic,
-    #landing .landing-editor {
-      padding-block: clamp(3.3rem, 7vw, 7rem);
-    }
-
-    #landing .landing-section-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      align-items: center;
-      gap: clamp(2.4rem, 7vw, 7rem);
-    }
-
-    #landing .landing-section-copy {
-      max-width: 47ch;
-      margin-top: 1.1rem;
-      color: #405247;
-      font-size: clamp(1rem, 1.4vw, 1.125rem);
-    }
-
-    #landing .landing-controls {
-      margin-top: 1.55rem;
-      font-size: .91rem;
-    }
-
-    #landing .landing-controls > div {
-      display: grid;
-      grid-template-columns: 4.55rem minmax(0, 1fr);
-      gap: .5rem;
-      padding-block: .7rem;
-      border-top: 1px solid #c7cbb3;
-    }
-
-    #landing .landing-controls dt {
-      font-weight: 750;
-    }
-
-    #landing .landing-controls dd {
-      color: #405247;
-    }
-
-    #landing .landing-controls kbd {
-      display: inline-block;
-      min-width: 1.35rem;
-      padding-inline: .24rem;
-      border: 1px solid #a8aa91;
-      border-radius: .22rem;
-      background: #fff9eb;
-      box-shadow: 0 1px 0 #a8aa91;
-      color: var(--ink);
-      font: 700 .77rem/1.45 ui-monospace, monospace;
-      text-align: center;
-    }
-
-    /* The Classic board uses the same grid for the ground and the puzzle pieces. */
-    #landing .landing-board {
-      display: grid;
-      width: min(100%, 35rem);
-      aspect-ratio: 7 / 5;
-      grid-template: repeat(5, 1fr) / repeat(7, 1fr);
-      margin-inline: auto;
-      border: clamp(.5rem, 1vw, .9rem) solid #a57341;
-      border-radius: 1rem;
-      background: #698354;
-      box-shadow: 0 .65rem 0 #6f492c, 0 1.2rem 1.8rem #3c32272b;
-    }
-
-    #landing .landing-board-path {
-      grid-area: 2 / 2 / span 3 / span 5;
-      border-radius: .25rem;
-      background:
-        linear-gradient(90deg, #5f4e3b35 1px, transparent 1px) 0 0 / 20% 100%,
-        linear-gradient(#5f4e3b35 1px, transparent 1px) 0 0 / 100% calc(100% / 3),
-        #dfc596;
-      box-shadow: 0 .2rem 0 #435b36;
-    }
-
-    #landing .landing-board-tree {
-      width: 84%;
-      aspect-ratio: 1;
-      place-self: center;
-      border-radius: 48% 52% 45% 55%;
-      background: radial-gradient(circle at 34% 27%, #8aab62, #416f48 58%, #285039 85%);
-      box-shadow: 0 .35rem 0 #2d5038, .12rem .5rem .5rem #223e2b70;
-    }
-
-    #landing .landing-tree-nw { grid-area: 1 / 1; }
-    #landing .landing-tree-se { grid-area: 5 / 7; }
-    #landing .landing-tree-sw { grid-area: 5 / 2; width: 64%; }
-
-    #landing .landing-board-home {
-      grid-area: 2 / 6;
-      width: 85%;
-      aspect-ratio: 1;
-      place-self: center;
-      background:
-        linear-gradient(#a65c30, #804920) center 100% / 23% 35% no-repeat,
-        linear-gradient(#315749 0 47%, #f7d99b 47%);
-      clip-path: polygon(50% 0, 100% 43%, 88% 43%, 88% 100%, 12% 100%, 12% 43%, 0 43%);
-    }
-
-    #landing .landing-board-shovey,
-    #landing .landing-board-ball {
-      width: 69%;
-      aspect-ratio: 1;
-      place-self: center;
-      border-radius: 50%;
-      box-shadow: 0 .25rem .4rem #52391b66;
-    }
-
-    #landing .landing-board-shovey {
-      grid-area: 3 / 2;
-      background:
-        radial-gradient(circle at 53% 37%, #1c3626 0 6%, transparent 7%),
-        radial-gradient(circle at 78% 37%, #1c3626 0 6%, transparent 7%),
-        radial-gradient(circle at 50% 37%, #fff5d8 0 13%, transparent 14%),
-        radial-gradient(circle at 75% 37%, #fff5d8 0 13%, transparent 14%),
-        radial-gradient(circle at 32% 25%, #c8e775, #6bac43 57%, #356c31);
-    }
-
-    #landing .landing-board-arrow {
-      grid-area: 3 / 3;
-      place-self: center;
-      color: #665336;
-      font-size: clamp(1.25rem, 3vw, 2.8rem);
-      line-height: 1;
-    }
-
-    #landing .landing-board-crate,
-    #landing .landing-editor-crate {
-      border: clamp(2px, .5vw, 7px) solid #a56937;
-      border-radius: .2rem;
-      background:
-        linear-gradient(45deg, transparent 43%, #e7af5f 43% 57%, transparent 57%),
-        linear-gradient(-45deg, transparent 43%, #d6994d 43% 57%, transparent 57%),
-        repeating-linear-gradient(#bb7e43 0 22%, #a47241 22% 26%);
-      box-shadow: inset 0 0 0 1px #663d27, 0 .2rem 0 #754829;
-    }
-
-    #landing .landing-board-crate {
-      grid-area: 3 / 4;
-      width: 72%;
-      aspect-ratio: 1;
-      place-self: center;
-    }
-
-    #landing .landing-board-target {
-      grid-area: 3 / 5;
-      width: 64%;
-      aspect-ratio: 1;
-      place-self: center;
-      border: 2px dashed #80643a;
-      border-radius: .2rem;
-    }
-
-    #landing .landing-board-ball {
-      grid-area: 4 / 3;
-      width: 57%;
-      background: radial-gradient(circle at 35% 30%, #f3b491, #b9543e 54%, #843728 90%);
-    }
-
-    #landing .landing-board-pit {
-      grid-area: 4 / 5;
-      width: 68%;
-      aspect-ratio: 2;
-      place-self: center;
-      border: clamp(2px, .45vw, 6px) solid #a04835;
-      border-radius: 50%;
-      background: #4b3327;
-      box-shadow: inset 0 .2rem .25rem #291a15;
-    }
-
-    #landing .landing-editor {
-      border-top: 1px solid #d7d4b8;
-      background: #ede5cc;
-    }
-
-    #landing .landing-editor-art {
-      display: grid;
-      width: min(93%, 29rem);
-      grid-area: 1 / 1;
-      gap: .8rem;
-      margin-inline: auto;
-      padding: clamp(.7rem, 2vw, 1.4rem);
-      border: 1px solid #b8ae88;
-      border-radius: .65rem;
-      background: #fbf4e2;
-      box-shadow: .45rem .55rem 0 #d5c49c;
-      transform: rotate(-3deg);
-    }
-
-    #landing .landing-editor-palette {
-      display: flex;
-      gap: .6rem;
-    }
-
-    #landing .landing-editor-palette span {
-      width: clamp(1.65rem, 3.6vw, 3rem);
-      aspect-ratio: 1;
-      border-radius: .25rem;
-    }
-
-    #landing .landing-editor-grass {
-      outline: 1px solid #577456;
-      outline-offset: 2px;
-      background: #789562;
-    }
-
-    #landing .landing-editor-stone {
-      border: 1px solid #b19f74;
-      background: #dac89f;
-    }
-
-    #landing .landing-editor-grid {
-      display: grid;
-      aspect-ratio: 2;
-      grid-template: repeat(4, 1fr) / repeat(8, 1fr);
-      border: 1px solid #b8ae88;
-      background: #ede5cc;
-    }
-
-    #landing .landing-editor-grid::after {
-      grid-area: 1 / 1 / -1 / -1;
-      background:
-        linear-gradient(90deg, #73684950 1px, transparent 1px) 0 0 / 12.5% 100%,
-        linear-gradient(#73684950 1px, transparent 1px) 0 0 / 100% 25%;
-      content: '';
-      pointer-events: none;
-    }
-
-    #landing .landing-editor-route {
-      grid-area: 2 / 2 / span 2 / span 6;
-      background: #8eaa72;
-      clip-path: polygon(0 0, 66.67% 0, 66.67% 50%, 100% 50%, 100% 100%, 33.33% 100%, 33.33% 50%, 0 50%);
-    }
-
-    #landing .landing-editor-cursor {
-      z-index: 1;
-      grid-area: 2 / 6;
-      border: 2px dashed #385444;
-      background: #8eaa7250;
-    }
-
-    #landing .landing-downloads,
-    #landing .landing-footer {
-      background: var(--spruce-dark);
-      color: var(--cream);
-    }
-
-    #landing .landing-download-inner {
-      padding-block: clamp(2.7rem, 5vw, 4.5rem);
-    }
-
-    #landing .landing-downloads h2 {
-      font-size: clamp(2.3rem, 3.5vw, 3.65rem);
-    }
-
-    #landing .landing-downloads .landing-section-copy {
-      margin-top: .65rem;
-      color: #e0dfce;
-    }
-
-    #landing .landing-footer {
-      border-top: 1px solid #f7efdd30;
-    }
-
-    #landing .landing-footer-inner {
-      padding-block: .65rem;
-      font-size: .87rem;
-    }
-
-    #landing .landing-footer a {
-      display: inline-flex;
-      min-height: 2.75rem;
-      align-items: center;
-    }
-
-    #landing .landing-footer a:hover {
-      color: var(--gold);
-    }
-
-    @media (max-width: 48rem) {
-      #landing .landing-header-inner {
-        min-height: 3.9rem;
-        gap: .15rem .8rem;
-      }
-
-      #landing .landing-brand {
-        font-size: 1.35rem;
-      }
-
-      #landing .landing-brand img {
-        width: 30px;
-        height: 30px;
-      }
-
-      #landing .landing-nav {
-        font-size: .85rem;
-      }
-
-      #landing .landing-hero::before {
-        inset: 0 0 auto;
-        height: clamp(20rem, 90vw, 27rem);
-        background:
-          linear-gradient(0deg, var(--spruce) 1%, #132a21e0 11%, #132a2110 43%, #132a2100 57%),
-          url('title-portrait.jpg') center 61% / cover no-repeat;
-      }
-
-      #landing .landing-hero-inner {
-        min-height: 0;
-        padding-block: clamp(16rem, 74vw, 23rem) 2.8rem;
-      }
-
-      #landing h1 {
-        font-size: clamp(2.7rem, 12.8vw, 5.5rem);
-      }
-
-      #landing .landing-section-grid {
-        grid-template-columns: minmax(0, 1fr);
-      }
-
-      #landing .landing-editor-art {
-        grid-area: auto;
-      }
-    }
-
     @media (prefers-reduced-motion: no-preference) {
-      #landing .landing-button {
-        transition: background-color .15s ease, transform .15s ease;
-      }
-
-      #landing .landing-button:active {
-        transform: translateY(2px);
-      }
+      #landing .vista h1 { animation: shovey-float 5s ease-in-out infinite; }
+      #landing .glints i { animation: shovey-light 3.4s ease-in-out var(--delay) infinite; }
+      #landing .scroll svg { animation: shovey-nudge 2.5s ease-in-out infinite; }
+      @keyframes shovey-float { 50% { transform: translateY(-.55rem) rotate(-1deg); } }
+      @keyframes shovey-light { 0%, 100% { opacity: 0; transform: scale(.2) rotate(-45deg); } 50% { opacity: 1; transform: scale(1) rotate(12deg); } }
+      @keyframes shovey-nudge { 50% { transform: translateY(5px); } }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #landing figure img, #landing .action { transition: none; }
+      #landing figure:hover img, #landing .action:hover { transform: none; }
     }
   </style>
   <meta property="og:type" content="website">
@@ -629,105 +289,67 @@
 <body>
   <div id="landing">
     <a class="landing-skip" href="#landing-main">Skip to content</a>
-    <header class="landing-header">
-      <div class="landing-wrap landing-header-inner">
-        <a class="landing-brand" href="./">
-          <img src="icon-192.png" alt="" width="36" height="36">
-          <span>Shovey</span>
-        </a>
-        <nav class="landing-nav" aria-label="Main navigation">
-          <a href="#landing-classic">Classic</a>
-          <a href="#landing-editor">Editor</a>
-          <a href="#landing-downloads">Downloads</a>
-        </nav>
-      </div>
+    <header>
+      <a class="studio" href="https://waozi.xyz/" aria-label="Back to Waozi Studio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Waozi<span>Studio</span>
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#landing-classic">How to play</a>
+        <a href="#landing-editor">Editor</a>
+        <a href="#landing-downloads">Downloads<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
+      </nav>
     </header>
-
     <main id="landing-main" tabindex="-1">
-      <section class="landing-hero" aria-labelledby="landing-title">
-        <div class="landing-wrap landing-hero-inner">
-          <p class="landing-kicker">A woodland puzzle adventure</p>
-          <h1 id="landing-title">Push. Solve. <em>Come home.</em></h1>
-          <p class="landing-hero-copy">Roll balls into matching pits, push crates onto their marks and help Shovey find the way home.</p>
-          <div class="landing-actions">
-            <a class="landing-button" href="?play"><span class="landing-play-icon" aria-hidden="true"></span>Play in browser</a>
-            <a class="landing-text-link" href="#landing-classic">How to play <span aria-hidden="true">↓</span></a>
+      <section class="vista" aria-labelledby="landing-title">
+        <div class="glints" aria-hidden="true">
+          <i style="--x:23%;--y:24%;--delay:-.5s"></i><i style="--x:72%;--y:12%;--delay:-2s"></i>
+          <i style="--x:79%;--y:38%;--delay:-1s"></i><i style="--x:15%;--y:65%;--delay:-2.6s"></i>
+          <i style="--x:67%;--y:63%;--delay:-.2s"></i><i style="--x:36%;--y:45%;--delay:-1.8s"></i>
+        </div>
+        <h1 id="landing-title"><img src="logo.png" alt="Shovey" width="1200" height="410"></h1>
+        <p class="motto">Push. Solve. Come home.</p>
+        <a class="action" href="?play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a2 2 0 0 1 3-1.7l13 8a2 2 0 0 1 0 3.4l-13 8A2 2 0 0 1 5 20Z"/></svg>Play in browser</a>
+        <svg class="wave" viewBox="0 0 1440 52" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4Q210 57 450 26T910 24T1440 4V52H0Z"/></svg>
+        <a class="scroll" href="#landing-classic" aria-label="How to play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></a>
+      </section>
+      <section class="wrap chapter" id="landing-classic" aria-labelledby="classic-title">
+        <div>
+          <p class="label">Classic adventure</p>
+          <h2 id="classic-title"><em>175 puzzles.</em> One way home.</h2>
+          <p class="copy">Roll each ball into its matching pit and push crates onto their marks. Find a way past gates, through portals and back to Shovey’s front door.</p>
+          <dl>
+            <div><dt>Move</dt><dd>Swipe, tap the movement pad, or use the arrow keys or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>.</dd></div>
+            <div><dt>Restart</dt><dd>Press <kbd>R</kbd> or tap Restart. Your unlocked puzzles stay saved.</dd></div>
+          </dl>
+        </div>
+        <figure><img loading="lazy" src="classic-board.png" width="1280" height="800" alt="Shovey among colored balls, crates and garden paths on a Classic board"></figure>
+      </section>
+      <section id="landing-editor" class="editor" aria-labelledby="editor-title">
+        <div class="wrap chapter">
+          <div>
+            <p class="label">Level editor</p>
+            <h2 id="editor-title">Make a puzzle <em>of your own.</em></h2>
+            <p class="copy">Choose Shovey Editor on the start screen. Paint a path, place your crates and press <strong>Play</strong> to try it out.</p>
+            <p class="copy">Start from scratch or remix a Classic board. Drafts save as you work. Solve your puzzle to unlock export.</p>
+            <a class="action" href="?play">Open Shovey <span aria-hidden="true">→</span></a>
           </div>
+          <figure><img loading="lazy" src="editor-board.png" width="1280" height="800" alt="A custom board in Shovey Editor with its tile palette open"></figure>
         </div>
       </section>
-
-      <section class="landing-classic" id="landing-classic" aria-labelledby="landing-classic-title">
-        <div class="landing-wrap landing-section-grid">
+      <section class="downloads" id="landing-downloads" aria-labelledby="downloads-title">
+        <div class="wrap">
           <div>
-            <p class="landing-kicker">Classic</p>
-            <h2 id="landing-classic-title">A trail of 175 puzzles</h2>
-            <p class="landing-section-copy">Explore gardens, sandy yards and winding rooms. Portals, levers and gates change the route. Your progress is saved so you can revisit unlocked puzzles anytime.</p>
-            <dl class="landing-controls">
-              <div>
-                <dt>Move</dt>
-                <dd>Use arrow keys or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>. On touchscreens, swipe or use the movement pad.</dd>
-              </div>
-              <div>
-                <dt>Restart</dt>
-                <dd>Press <kbd>R</kbd> or use Restart in the toolbar.</dd>
-              </div>
-            </dl>
+            <h2 id="downloads-title">Take Shovey with you.</h2>
+            <p class="copy">Get the game for Android, Linux or Windows. Play Classic without an account.</p>
           </div>
-          <div class="landing-board" aria-hidden="true">
-            <span class="landing-board-path"></span>
-            <span class="landing-board-tree landing-tree-nw"></span>
-            <span class="landing-board-tree landing-tree-se"></span>
-            <span class="landing-board-tree landing-tree-sw"></span>
-            <span class="landing-board-home"></span>
-            <span class="landing-board-shovey"></span>
-            <span class="landing-board-arrow">→</span>
-            <span class="landing-board-crate"></span>
-            <span class="landing-board-target"></span>
-            <span class="landing-board-ball"></span>
-            <span class="landing-board-pit"></span>
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-editor" id="landing-editor" aria-labelledby="landing-editor-title">
-        <div class="landing-wrap landing-section-grid">
-          <div>
-            <p class="landing-kicker">Level editor</p>
-            <h2 id="landing-editor-title">Build your own puzzle</h2>
-            <p class="landing-section-copy">Open Shovey Editor from the start screen. Start with a blank board or copy a Classic level, paint the ground and place objects. Press <strong>Play</strong> in the editor to test your route.</p>
-            <p class="landing-section-copy">Drafts save as you edit. Once you’ve solved your puzzle, you can export it.</p>
-          </div>
-          <div class="landing-editor-art" aria-hidden="true">
-            <div class="landing-editor-palette">
-              <span class="landing-editor-grass"></span>
-              <span class="landing-editor-stone"></span>
-              <span class="landing-editor-crate"></span>
-            </div>
-            <div class="landing-editor-grid">
-              <span class="landing-editor-route"></span>
-              <span class="landing-editor-cursor"></span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="landing-downloads" id="landing-downloads" aria-labelledby="landing-downloads-title">
-        <div class="landing-wrap landing-download-inner">
-          <div>
-            <h2 id="landing-downloads-title">Take Shovey with you</h2>
-            <p class="landing-section-copy">Download Shovey for Android, Linux or Windows.</p>
-          </div>
-          <a class="landing-button" href="https://github.com/waozixyz/shovey/releases/latest">See downloads <span aria-hidden="true">↗</span></a>
+          <a class="action" href="https://github.com/waozixyz/shovey/releases/latest">See downloads<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
         </div>
       </section>
     </main>
-
-    <footer class="landing-footer">
-      <div class="landing-wrap landing-footer-inner">
-        <span>Shovey by <a href="https://waozi.xyz/">Waozi</a></span>
-        <a href="privacy.html">Privacy policy</a>
-      </div>
-    </footer>
+    <footer><div class="wrap">
+      <span>Shovey by <a href="https://waozi.xyz/">Waozi Studio</a></span>
+      <a href="privacy.html">Privacy policy</a>
+    </div></footer>
   </div>
   <div id="loading" role="status" aria-live="polite" aria-label="Loading Shovey">
     <img src="logo.png" alt="Shovey" width="720" height="246">

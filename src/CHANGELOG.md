@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Explore the new Shovey homepage with a full-screen garden, a one-click Play button
+  and a look inside Classic and the level editor.
+
 - Show hints promptly on moving boards and editor test levels, and keep downloaded
   solutions available after restarting the game.
 

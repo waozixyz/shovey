@@ -310,8 +310,10 @@ def page_pictures(destination, *, assets=ROOT, icon=None):
                            ("assets/player/shovey-portrait.jpg", "title-portrait.jpg"),
                            ("assets/player/shovey-logo.png", "logo.png"),
                            ("assets/branding/shovey-icon.png", "icon-192.png"),
+                           ("docs/screenshots/hero.png", "classic-board.png"),
+                           ("docs/screenshots/editor.png", "editor-board.png"),
                            ("src/web/privacy.html", "privacy.html")):
-        origin = ROOT / source if source.startswith("src/") else assets / source
+        origin = ROOT / source if source.startswith(("src/", "docs/")) else assets / source
         if target == "icon-192.png" and icon is not None:
             origin = icon
         shutil.copyfile(origin, destination / target)
