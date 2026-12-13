@@ -44,6 +44,7 @@ local function sessions(state)
   for _, session in pairs(state.chest) do all[#all + 1] = session end
   return all
 end
+records.sessions = sessions
 
 function records.new(host)
   return { host = host, chest = {}, at = 0,
@@ -172,6 +173,31 @@ local function mergeShop(state, owner)
   return changed
 end
 
+-- A temporary account is this device's own identity, so the wallet kept on
+-- the device moves to it. Only an empty account takes it, and its chest is
+-- then handed over to the records like any earlier total.
+local function takeDevice(owner)
+  local marks, plan, own = coins.marks(""), chest.read(""), shop.read("")
+  local mine, saved, wallet = coins.marks(owner), chest.read(owner), shop.read(owner)
+  if not marks or not plan or not own or not mine or not saved or not wallet then return false end
+  if ones(marks) > 0 and ones(mine) == 0 then
+    if not coins.write(owner, marks) or not coins.clear("") then return false end
+  end
+  if plan.days > 0 and saved.days == 0 then
+    if not chest.write(owner, plan) or not chest.clear("") then return false end
+    local _, fresh = storage.read(imported(owner))
+    if not fresh and not storage.restore(imported(owner), nil) then return false end
+  end
+  local spent = own.owned ~= 0 or own.packs > 0 or own.used > 0 or ones(own.loot) > 0 or
+    string.find(own.free, "[1-3]") ~= nil
+  local unused = wallet.owned == 0 and wallet.packs == 0 and wallet.used == 0 and ones(wallet.loot) == 0 and
+    string.find(wallet.free, "[1-3]") == nil
+  if spent and unused then
+    if not shop.write(owner, own) or not shop.clear("") then return false end
+  end
+  return true
+end
+
 -- A short history on this device: when each part of the balance changed and why.
 local function note(state, owner, cause)
   local plan, marks, own = chest.read(owner), coins.marks(owner), shop.read(owner)
@@ -203,6 +229,7 @@ function records.pump(state, now, playing)
     note(state, owner, "play")
     return false
   end
+  if account.temporary() and state.taken ~= owner and takeDevice(owner) then state.taken = owner end
   for window = FIRST_WINDOW, math.floor(chest.today() / DAYS) do
     state.chest[window] = state.chest[window] or shared.new(CHEST .. window, state.host)
   end

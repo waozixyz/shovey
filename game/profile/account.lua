@@ -1,9 +1,15 @@
 local json = require("../puzzle/json")
 local account = {}
 local provider, currentOwner, lastStatus
+local temporary, replaced = false, nil
 
 function account.install(value)
   provider, currentOwner, lastStatus = value, nil, nil
+  temporary, replaced = false, nil
+end
+
+local function identity(value)
+  return type(value) == "string" and #value == 64 and not string.find(value, "[^0-9a-f]")
 end
 
 local function request(method, value)
@@ -25,13 +31,30 @@ function account.pump(playing)
   local status = account.records('{"operation":"status"}')
   if status == lastStatus then return false end
   lastStatus = status
+  temporary, replaced = false, nil
   local ok, value = pcall(json.decode, status)
   if not ok or type(value) ~= "table" or value.status ~= "done" or value.game_progress ~= "account-v1" then currentOwner = nil; return false end
   local owner = value.account == "local" and "" or value.account
-  if type(owner) ~= "string" or (owner ~= "" and (#owner ~= 64 or string.find(owner, "[^0-9a-f]"))) then currentOwner = nil; return false end
+  if type(owner) ~= "string" or (owner ~= "" and not identity(owner)) then currentOwner = nil; return false end
   local changed = currentOwner ~= owner
   currentOwner = owner
+  temporary = owner ~= "" and value.temporary == true
+  if owner ~= "" and not temporary and identity(value.join) and value.join ~= owner then replaced = value.join end
   return changed
+end
+
+-- An account Entity made by itself so this device's records can be compared
+-- into the player's own account once they sign in.
+function account.temporary() return temporary end
+
+-- The temporary account the signed-in one replaced, until its records are taken over.
+function account.replaced() return replaced end
+
+function account.joined(previous)
+  local ok, value = pcall(json.decode, account.records('{"operation":"joined","account":"' .. previous .. '"}'))
+  if not ok or type(value) ~= "table" or value.status ~= "done" then return false end
+  replaced, lastStatus = nil, nil
+  return true
 end
 
 function account.editorOwner()

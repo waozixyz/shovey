@@ -28,6 +28,7 @@ local book = require("./shop/collectible_book")
 local shop = require("./shop/shop_view")
 local wallet = require("./shop/shop_state")
 local coinRecords = require("./shop/coin_records")
+local joinedAccount = require("./profile/joined_account")
 local chestReminder = require("./shop/chest_reminder")
 local hintView = require("./guide/hint_view")
 local editor = require("./editor/editor_view")
@@ -341,6 +342,11 @@ end
 
 function view.load()
   account.install(assert(view.entityProvider, "Entity provider is required"))
+  -- Google Play and direct phone builds keep this device's records under a
+  -- temporary account. F-Droid never makes or signs in to an account by itself.
+  if love.system.getOS() == "Android" and view.edition ~= "fdroid" and view.entityProvider.temporaryAccounts then
+    view.entityProvider.temporaryAccounts(true)
+  end
   account.pump()
   if love.filesystem.isReady() then loadPlayer() end
 end
@@ -433,6 +439,7 @@ function love.update(dt)
   achievements.pump(view, playing)
   -- A board left unfinished only holds the wallet back while it is on screen.
   if coinRecords.pump(view.coinRecords, view.now, playing and view.page == "play") then shop.refresh(view) end
+  joinedAccount.pump(view)
   if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
     rewards.offer(view.rewards, "campaign")
   end
