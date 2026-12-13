@@ -21,6 +21,43 @@ function title.select(view, delta)
   end
 end
 
+-- The covers follow a horizontal drag from its first frame, including one
+-- that starts on a button or interrupts the previous settle.
+function title.drag(view, pointer, x, y)
+  local now = love.timer.getTime()
+  if not pointer.paging then
+    local dx = x - pointer.x
+    if math.abs(dx) < 8 or math.abs(dx) <= math.abs(y - pointer.y) then return end
+    pointer.paging, pointer.scrolled = true, true
+    pointer.pageFrom, pointer.grabX = view.coverPosition, x
+    pointer.sampleAt, pointer.sampleX = pointer.at or now, pointer.x
+    pointer.speed = 0
+  end
+  local elapsed = now - pointer.sampleAt
+  if elapsed >= 0.008 then
+    local speed = (x - pointer.sampleX) / elapsed
+    pointer.speed = pointer.speed * 0.4 + speed * 0.6
+    pointer.sampleAt, pointer.sampleX = now, x
+  end
+  local count = #coverList(view)
+  local position = pointer.pageFrom - (x - pointer.grabX) / view.width
+  -- Past the first and last cover the picture gives way at a third of the drag.
+  if position < 1 then position = 1 - (1 - position) / 3 end
+  if position > count then position = count + (position - count) / 3 end
+  view.coverPosition = position
+end
+
+-- A quick flick or a drag of 48 units turns the page; flicking back keeps it.
+function title.release(view, pointer, x)
+  local travelled = pointer.x - x
+  local direction = travelled > 0 and 1 or -1
+  local recent = love.timer.getTime() - pointer.sampleAt < 0.09
+  local flick = recent and -pointer.speed * direction or 0
+  if flick > 500 or (math.abs(travelled) >= 48 and flick > -500) then
+    title.select(view, direction)
+  end
+end
+
 function title.activate(view)
   if view.cover == 1 then
     view:openLatest()
@@ -56,21 +93,50 @@ local function levelsButton(view, x, y)
   theme.hit(view, x, y, 64, 64, function() view:open("levels") end, 16, "levels")
 end
 
+local function background(cover, portrait)
+  return "assets/player/" .. cover .. (portrait and "-portrait.jpg" or "-landscape.jpg")
+end
+
+-- Loads at most one missing cover picture and reports whether none is left.
+local function preload(covers, portrait)
+  for _, cover in ipairs(covers) do
+    local art, logo = background(cover, portrait), "assets/player/" .. cover .. "-logo.png"
+    if not theme.cached(art) then theme.image(art); return false end
+    if not theme.cached(logo) then theme.image(logo); return false end
+  end
+  return true
+end
+
 function title.draw(view)
   local width, height = view.width, view.height
   local portrait = height > width
-  local started = math.min((view.now - view.coverAt) / 0.26, 1)
-  view.coverPosition = view.cover + (view.coverFrom - view.cover) * (1 - started) ^ 3
+  if view.pointer and view.pointer.paging then
+    view.coverHeld = true
+  else
+    if view.coverHeld then
+      -- Settle from wherever the finger let go, also after a cancelled touch.
+      view.coverHeld, view.coverFrom, view.coverAt = nil, view.coverPosition, view.now
+    end
+    local started = math.min((view.now - view.coverAt) / 0.26, 1)
+    view.coverPosition = view.cover + (view.coverFrom - view.cover) * (1 - started) ^ 3
+  end
   local covers = coverList(view)
   for index, cover in ipairs(covers) do
     local left = (index - view.coverPosition) * width
     if left > -width and left < width then
       love.graphics.setScissor(math.max(0, left), 0, math.min(left + width, width) - math.max(0, left), height)
-      theme.art("assets/player/" .. cover .. (portrait and "-portrait.jpg" or "-landscape.jpg"), left, 0, width, height, true)
+      theme.art(background(cover, portrait), left, 0, width, height, true)
       local logo = width < 600 and width * 0.58 or 360
       theme.art("assets/player/" .. cover .. "-logo.png", left + (width - logo) / 2, 120, logo, logo * 0.36)
       love.graphics.setScissor()
     end
+  end
+  -- Decode the neighbouring covers while the title rests, one picture per
+  -- frame, so the first swipe to each of them never stops to load it.
+  local loaded = (portrait and "portrait" or "landscape") .. #covers
+  if view.coversLoaded ~= loaded and not view.pointer and view.now - view.coverAt > 0.3 and
+      preload(covers, portrait) then
+    view.coversLoaded = loaded
   end
 
   local y = math.max(height / 2, height - 196)

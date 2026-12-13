@@ -596,7 +596,7 @@ function love.mousepressed(x, y, button, istouch)
   end
   if button ~= 1 or view.pointer then return end
   local target = theme.targetAt(view, x, y)
-  view.pointer = { x = x, y = y, target = target }
+  view.pointer = { x = x, y = y, target = target, at = love.timer.getTime() }
   if view.page == "levels" then
     if view.levelVelocity and theme.inside(view.scrollArea, x, y) then view.pointer.target = nil end
     view.levelVelocity = nil
@@ -632,9 +632,8 @@ function love.mousereleased(x, y, button, istouch, presses)
     return
   end
   view.pointer = nil
-  if view.page == "title" and math.abs(pointer.x - x) >= 48 and
-      math.abs(pointer.x - x) > math.abs(pointer.y - y) then
-    title.select(view, x < pointer.x and 1 or -1)
+  if pointer.paging then
+    title.release(view, pointer, x)
     return
   end
   if pointer.scrolled then
@@ -666,7 +665,9 @@ function love.mousemoved(x, y, dx, dy, istouch)
   end
   if not pointer then return end
   if pointer.target and pointer.target.drag then pointer.target.drag(x, y); return end
-  if view.page == "play" and not pointer.target then
+  if view.page == "title" then
+    title.drag(view, pointer, x, y)
+  elseif view.page == "play" and not pointer.target then
     play.move(view, x, y)
   elseif (view.page == "editor_edit" or view.page == "editor_test" or view.page == "editor_export") and editor.move(view, x, y) then
     return

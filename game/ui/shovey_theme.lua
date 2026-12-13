@@ -61,6 +61,10 @@ function theme.image(path)
   return images[path]
 end
 
+function theme.cached(path)
+  return images[path] ~= nil
+end
+
 function theme.art(path, x, y, width, height, cover, tint)
   local image = theme.image(path)
   local imageWidth, imageHeight = image:getWidth(), image:getHeight()
