@@ -13,7 +13,7 @@
     "ziran/ui": "fd8b75c41141be02da540b9a1ae30b8003372e4f"
   },
   "providers": {
-    "waozi/entity": "5320d4adc272dbb78e443e827d9de17ed4e2e79f",
+    "waozi/entity": "42bd49c00978843f29fc0b8a740a8b2b9102a586",
     "ziran/argon2id": "9aadc9f0cc95b974e3bbfcc241736fe0709aab7b",
     "ziran/audio": "6dde3333714a5039ebe06bbdfcd59557d41c8c50",
     "ziran/clipboard": "41a8fb2368134e92d7f9bc32861efcd4682a3f1a",
@@ -23,7 +23,7 @@
     "ziran/host": "f5316f787fccd628b9b097276ca3917a27f82851",
     "ziran/http": "8f1e418133126de11d0f10c37990dd3675fdb6da",
     "ziran/i18n": "5698d2e60e885ee3c06ee0e00d7d9a067b542093",
-    "ziran/love": "83716a7886fd44b3c4ac3f1d9ec9fcb81dec7fc3",
+    "ziran/love": "306a768409955ca08e707dafb6a4d910d0c1aaa3",
     "ziran/math": "a93d2a25a5ceb11cc8309c03a2acf4090a670c0e",
     "ziran/mesh": "fa13aa821f67e1c9963825eacb9cec81d3584415",
     "ziran/mldsa44": "9bcc6133eb0e98dc51c4f948815b63537efc96c5",
