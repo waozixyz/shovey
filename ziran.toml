@@ -24,6 +24,7 @@ shovey = "main.lua"
 "ziran/theme" = "latest"
 "ziran/time" = "latest"
 "ziran/process" = "latest"
+"ziran/zip" = "b8220c639266f6d0df485aa1b5f9f14aeb06c5b3"
 "waozi/entity" = "latest"
 
 [entries.android]
