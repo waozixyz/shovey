@@ -1,24 +1,24 @@
 local shared = require("../profile/shared_progress")
 local account = require("../profile/account")
-local codec = require("../editor/codec")
 local chest = require("./daily_chest")
 local coins = require("./completion_coins")
-local carried = require("./carried_coins")
 local shop = require("./shop_state")
 local storage = require("./storage")
 local records = {}
 
 -- Every coin event of an account is a mark in a record that only grows. The
--- account's devices merge to the union, so none of them loses what another
--- one earned or what it knew before signing in. The files of the wallet stay
--- the working copy and are never lowered by a merge.
-local LEVELS = "shovey.coins.levels" -- mark n: the coin of level 3n
-local EXTRA = "shovey.coins.extra" -- 1..2048 chest coins without a known day, 2049..4095 carried coins, in fives
-local SHOP = "shovey.coins.shop" -- 1..7 skins, 9..1032 hint packs, 1033..4095 banked hints used
-local HINTS = "shovey.coins.hints" -- 1..3009 free hints used per level, 3010..4012 the hint found on a level
-local CHEST = "shovey.coins.chest." -- one record per 512 days; eight marks a day name the claimed prize
-local FIRST_WINDOW = 39
-local JOINING = "coins.guest.joining"
+-- account's devices compare their records and keep the union: a level pays
+-- once and a day's chest opens once, whichever device claimed it. Nothing is
+-- ever added on top, and a wallet without an account stays on its device.
+local LEVELS = "shovey.wallet.levels" -- mark n: the coin of level 3n
+local SHOP = "shovey.wallet.shop" -- 1..7 skins, 9..1032 hint packs, 1033..4095 banked hints used
+local HINTS = "shovey.wallet.hints" -- 1..3009 free hints used per level, 3010..4012 the hint found on a level
+-- One chest record holds 500 days of eight marks: marks 1..7 name the prize
+-- of the claimed day. Mark 8 says the day was claimed before days were
+-- recorded, so its prize is already part of the earlier total.
+local CHEST = "shovey.wallet.chest."
+local BEFORE = "shovey.wallet.chest.before" -- that earlier total, in fives; devices keep the largest
+local DAYS, FIRST_WINDOW = 500, 40
 local HISTORY = 200
 
 local function ones(marks, first, last)
@@ -40,34 +40,37 @@ local function unite(left, right)
 end
 
 local function sessions(state)
-  local all = { state.levels, state.extra, state.shop, state.hints }
+  local all = { state.levels, state.before, state.shop, state.hints }
   for _, session in pairs(state.chest) do all[#all + 1] = session end
   return all
 end
 
 function records.new(host)
-  return { host = host, chest = {}, noted = {}, at = 0,
-    levels = shared.new(LEVELS, host), extra = shared.new(EXTRA, host),
+  return { host = host, chest = {}, at = 0,
+    levels = shared.new(LEVELS, host), before = shared.new(BEFORE, host),
     shop = shared.new(SHOP, host), hints = shared.new(HINTS, host) }
 end
 
--- The claimed days of every chest record with their prizes.
+-- The claimed days of every chest record with the prizes they still pay.
 local function claims(state)
-  local known = { days = {}, count = 0, coins = 0, last = -1, week = 0 }
+  local known = { days = {}, earlier = {}, count = 0, coins = 0, last = -1, week = 0 }
   for window, session in pairs(state.chest) do
     local marks = session.record.completed
     local at = string.find(marks, "1")
     while at do
-      local day, week = window * 512 + math.floor((at - 1) / 8), (at - 1) % 8 + 1
-      if week <= 7 then
-        if not known.days[day] then known.count = known.count + 1 end
-        known.days[day] = math.max(known.days[day] or 0, week)
+      local day, slot = window * DAYS + math.floor((at - 1) / 8), (at - 1) % 8 + 1
+      if slot == 8 then
+        known.earlier[day] = true
+        known.days[day] = known.days[day] or 0
+      else
+        known.days[day] = math.max(known.days[day] or 0, slot)
       end
       at = string.find(marks, "1", at + 1)
     end
   end
   for day, week in pairs(known.days) do
-    known.coins = known.coins + chest.prizes[week]
+    known.count = known.count + 1
+    if week > 0 and not known.earlier[day] then known.coins = known.coins + chest.prizes[week] end
     if day > known.last then known.last, known.week = day, week end
   end
   return known
@@ -83,30 +86,46 @@ local function mergeLevels(state, owner)
   return all ~= marks and coins.write(owner, all)
 end
 
+local function imported(owner)
+  return "coins.records.v1." .. owner
+end
+
+-- The chest file of an account follows its records. What this device claimed
+-- before days were recorded is handed over once as a total. Devices cannot
+-- tell those days apart, so they keep the largest total instead of adding.
 local function mergeChest(state, owner)
   local plan = chest.read(owner)
   if not plan then return false end
+  local session = state.chest[math.floor(plan.last / DAYS)]
+  if plan.last >= 0 and not session then return false end
+  local _, fresh = storage.read(imported(owner))
   local known = claims(state)
-  local lump = ones(state.extra.record.completed, 1, 2048)
-  local session = state.chest[math.floor(plan.last / 512)]
-  if plan.last >= 0 and session and not known.days[plan.last] then
-    if not shared.add(session, string.rep("0", plan.last % 512 * 8 + plan.week - 1) .. "1") then return false end
-    known.days[plan.last], known.count = plan.week, known.count + 1
-    known.coins = known.coins + chest.prizes[plan.week]
-    if plan.last > known.last then known.last, known.week = plan.last, plan.week end
+  if session then
+    local at, marks = plan.last % DAYS * 8, ""
+    if (known.days[plan.last] or 0) < plan.week then marks = string.rep("0", at + plan.week - 1) .. "1" end
+    if fresh and not known.earlier[plan.last] then marks = padded(marks, at + 7) .. "1" end
+    if marks ~= "" then
+      if not shared.add(session, marks) then return false end
+      known = claims(state)
+    end
   end
-  if plan.coins > known.coins + lump * 5 then
-    -- Coins this device holds without a recorded day: earlier claims, or a guest's chest.
-    lump = math.min(2048, lump + math.ceil((plan.coins - known.coins - lump * 5) / 5))
-    if not shared.add(state.extra, string.rep("1", lump)) then return false end
+  local earlier = ones(state.before.record.completed)
+  if fresh then
+    local units = math.min(4095, math.ceil(plan.coins / 5))
+    if units > earlier then
+      if not shared.add(state.before, string.rep("1", units)) then return false end
+      earlier = units
+    end
+    if not storage.write(imported(owner), "1") then return false end
   end
-  local total = known.coins + lump * 5
-  if total <= plan.coins and known.last <= plan.last then return false end
+  local total = known.coins + earlier * 5
+  if total < 20 then return false end
   local last, week = known.last, known.week
-  if plan.last > last then last, week = plan.last, plan.week end
-  if last < 0 then last, week = 0, 1 end
-  total = math.max(total, plan.coins)
-  local days = math.min(65535, math.max(known.count, math.ceil(total / 100), 1))
+  if plan.last == last and week == 0 then week = plan.week end
+  if last < 0 then last = 0 end
+  if week == 0 then week = 1 end
+  local days = math.min(65535, math.floor(total / 20), math.max(plan.days, known.count, math.ceil(total / 100)))
+  if plan.coins == total and plan.last == last and plan.week == week and plan.days == days then return false end
   return chest.write(owner, { days = days, last = last, week = week, coins = total })
 end
 
@@ -153,98 +172,26 @@ local function mergeShop(state, owner)
   return changed
 end
 
-local function mergeCarried(state, owner)
-  local amount = carried.total(owner)
-  if not amount then return false end
-  local known = ones(padded(state.extra.record.completed, 4095), 2049, 4095) * 5
-  if amount > known and
-      not shared.add(state.extra, string.rep("0", 2048) .. string.rep("1", math.min(2047, amount / 5))) then
-    return false
-  end
-  return known > amount and carried.write(owner, known)
-end
-
-local function finish(target)
-  local owner = target.owner
-  if not coins.write(owner, target.marks) or
-      not chest.write(owner, { days = target.days, last = target.last, week = target.week, coins = target.coins }) or
-      not shop.write(owner, target) or not carried.write(owner, target.carried) then
-    return false
-  end
-  if not coins.clear("") or not chest.clear("") or not shop.clear("") then return false end
-  return storage.restore(JOINING, nil)
-end
-
--- Completes a joining that was written down before the device stopped.
-local function resume()
-  local text, missing = storage.read(JOINING)
-  if missing then return nil end
-  local target = text and codec.read(text)
-  if not target or type(target.owner) ~= "string" or type(target.marks) ~= "string" or
-      type(target.free) ~= "string" or type(target.loot) ~= "string" or type(target.coins) ~= "number" or
-      type(target.carried) ~= "number" then
-    return false
-  end
-  return finish(target)
-end
-
--- A guest wallet joins the account that signs in on its device. Levels and
--- skins both hold count once; the account keeps the balance of both wallets.
-local function join(owner)
-  local marks, plan, own = coins.marks(""), chest.read(""), shop.read("")
-  if not marks or not plan or not own then return false end
-  if ones(marks) == 0 and plan.days == 0 and own.owned == 0 and own.packs == 0 and own.used == 0 and
-      ones(own.loot) == 0 then
-    return false
-  end
-  local mine, saved, wallet, kept = coins.marks(owner), chest.read(owner), shop.read(owner), carried.total(owner)
-  if not mine or not saved or not wallet or not kept then return false end
-  local bank = wallet.packs * 3 + wallet.grants + math.floor(saved.coins / 100) - wallet.used
-  local before = saved.coins + ones(mine) * coins.AMOUNT + kept - wallet.spent +
-    math.max(0, plan.coins + ones(marks) * coins.AMOUNT - own.spent)
-  local target = { owner = owner, marks = unite(mine, marks),
-    days = math.min(65535, saved.days + plan.days), last = saved.last, week = saved.week,
-    coins = saved.coins + plan.coins, selected = wallet.selected, owned = bit.bor(wallet.owned, own.owned),
-    packs = math.min(1000000, wallet.packs + own.packs), used = wallet.used + own.used,
-    free = wallet.free, loot = unite(wallet.loot, own.loot) }
-  if plan.last > saved.last or (plan.last == saved.last and plan.week > saved.week) then
-    target.last, target.week = plan.last, plan.week
-  end
-  local hints = target.packs * 3 + ones(target.loot) + math.floor(target.coins / 100) - target.used
-  if hints < bank then target.used = math.max(wallet.used, target.used - (bank - hints)) end
-  local after = target.coins + ones(target.marks) * coins.AMOUNT + kept - shop.cost(target)
-  target.carried = kept + math.max(0, before - after)
-  if not storage.write(JOINING, codec.encode(target)) then return false end
-  return finish(target)
-end
-
 -- A short history on this device: when each part of the balance changed and why.
 local function note(state, owner, cause)
-  local plan, marks, own, kept = chest.read(owner), coins.marks(owner), shop.read(owner), carried.total(owner)
-  if not plan or not marks or not own or not kept then return end
-  local parts = string.format("chest=%d levels=%d carried=%d spent=%d", plan.coins,
-    ones(marks) * coins.AMOUNT, kept, own.spent)
+  local plan, marks, own = chest.read(owner), coins.marks(owner), shop.read(owner)
+  if not plan or not marks or not own then return end
+  local parts = string.format("chest=%d levels=%d spent=%d", plan.coins, ones(marks) * coins.AMOUNT, own.spent)
   local name = "coins.history.v1." .. (owner == "" and "guest" or owner)
-  if state.noted[owner] == nil then
-    local text, missing = storage.read(name)
-    if not text and not missing then return end
-    state.history = text or ""
-    state.noted[owner] = string.match(state.history, "(chest=%d+ levels=%d+ carried=%d+ spent=%d+)\n$") or ""
-    state.historyOwner = owner
-  end
-  if parts == state.noted[owner] then return end
   if state.historyOwner ~= owner then
     local text, missing = storage.read(name)
     if not text and not missing then return end
     state.history, state.historyOwner = text or "", owner
+    state.noted = string.match(state.history, "(chest=%d+ levels=%d+ spent=%d+)\n$") or ""
   end
+  if parts == state.noted then return end
   local lines = {}
   for line in string.gmatch(state.history, "[^\n]+") do lines[#lines + 1] = line end
   lines[#lines + 1] = string.format("%d %s %s", os.time(), cause, parts)
   local recent = {}
   for index = math.max(1, #lines - HISTORY + 1), #lines do recent[#recent + 1] = lines[index] end
   local text = table.concat(recent, "\n") .. "\n"
-  if storage.write(name, text) then state.history, state.noted[owner] = text, parts end
+  if storage.write(name, text) then state.history, state.noted = text, parts end
 end
 
 -- Returns true when the wallet files of the current owner changed.
@@ -256,10 +203,7 @@ function records.pump(state, now, playing)
     note(state, owner, "play")
     return false
   end
-  local resumed = resume()
-  if resumed == false then return false end
-  local joined = resumed or join(owner)
-  for window = FIRST_WINDOW, math.floor(chest.today() / 512) do
+  for window = FIRST_WINDOW, math.floor(chest.today() / DAYS) do
     state.chest[window] = state.chest[window] or shared.new(CHEST .. window, state.host)
   end
   local ready = true
@@ -272,10 +216,9 @@ function records.pump(state, now, playing)
     if mergeLevels(state, owner) then pulled = true end
     if mergeChest(state, owner) then pulled = true end
     if mergeShop(state, owner) then pulled = true end
-    if mergeCarried(state, owner) then pulled = true end
   end
-  note(state, owner, joined and "guest" or pulled and "sync" or "play")
-  return joined or pulled
+  note(state, owner, pulled and "sync" or "play")
+  return pulled
 end
 
 return records

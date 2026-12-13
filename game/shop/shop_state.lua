@@ -2,7 +2,6 @@ local json = require("../puzzle/json")
 local account = require("../profile/account")
 local chest = require("./daily_chest")
 local coins = require("./completion_coins")
-local carried = require("./carried_coins")
 local storage = require("./storage")
 local shop = {}
 local mask = 206
@@ -203,8 +202,7 @@ end
 function shop.balance()
   local current = bind()
   local plan = chest.load()
-  return state and math.max(0, (plan and plan.coins or 0) + coins.total(current) + (carried.total(current) or 0) +
-    bought - state.spent) or 0
+  return state and math.max(0, (plan and plan.coins or 0) + coins.total(current) + bought - state.spent) or 0
 end
 
 function shop.select(id)
