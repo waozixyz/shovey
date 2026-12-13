@@ -1,0 +1,79 @@
+# Building Shovey
+
+Ziran compiles Shovey's Lua sources into a portable ZX image. The game calls
+Ziran's C implementation of the LÖVE API. The original Love2D executable is
+only used for comparison tests.
+Standalone builds use the compiler and source modules pinned in
+`packaging/toolchain.json`. The install command restores `ziran.lock`, then
+links those exact source revisions for the game and Entity integration.
+Use Python 3.11 or newer, Node.js 22.18 or newer, npm, curl, Make and a C compiler.
+The native library list is in `.github/actions/toolchain/action.yml`.
+
+```sh
+./scripts/ziran.sh install
+make player
+make player-linux
+make player-windows
+make bundles
+```
+
+`make player` builds `build/shovey.zx`, `build/shovey-assets.zip` and its
+`build/shovey.json` descriptor from `main.lua`. `make player-linux` builds
+`build/shovey`, a launcher that runs the same `build/shovey.zx` with the
+packaged `ziran-run`, providers and public assets in `build/shovey-runtime/`.
+The Linux download contains the same layout. Keep these files together.
+`tao-linux` remains an alias for `player-linux`. Build intermediates live
+in Ziran's external cache. Set `ZIRAN` to select a current compiler outside
+the Ziran source tree. Standalone builds fetch and verify the exact pinned
+compiler source; the Windows build also verifies its compiler and runtime
+archives against the manifests in `packaging/windows/`.
+`make bundles` builds the portable Classic and editor guests and their
+descriptors in `build/games/`.
+
+The top-right portrait opens Entity's profile inside Shovey. Classic progress,
+settings and editor drafts are imported once from Arcade's records; the
+originals are preserved. New saves retain the `arcade.shovey` identity.
+
+Campaign authors can replay every published Classic route, including the
+chest level, through the actual player without changing progress:
+
+```sh
+SHOVEY_VERIFY_ROUTES=1 build/shovey
+```
+
+`python3 scripts/player.py android` builds a development APK; `--release`
+builds an unsigned APK for the existing release signer. Both use the original
+`xyz.waozi.shovey` package and version code, and keep the old launcher aliases.
+`--gplay` builds the Play APK and `--bundle` builds its AAB with Play Billing.
+The normal and F-Droid APKs contain no Google libraries.
+No build command installs or publishes an app.
+
+Island is built separately with `python3 scripts/player.py island-package`
+when its private source is available. The output and candidate descriptor go
+in `build/`; this never changes a published Island hash. The public player
+loads the protected guest only after entitlement verification.
+
+`game/` contains the Lua rules, engine, play screens, level selector, guide, shop,
+profile, translations and editor. Entity provides the shared account UI in
+TypeScript; the native solver calls the same Lua puzzle rules from C.
+`levels/approved.json` is the public Classic campaign. Portable player and
+editor guests use the same compiled Lua screens and embed their public assets.
+
+On a published release, GitHub verifies and reuses Gitea's signed normal APK
+as the identical F-Droid reference. Manual rehearsals still build it from
+source; the independent F-Droid reproducibility workflow remains in place.
+
+UI tests launch the unpacked production executable alongside a separate
+observational probe built from the same source. Set `--binary` and `--probe`
+to select a matching pair. `tests/build_native_player_probe.sh` builds the
+probe; temporary profiles and captures stay outside the checkout.
+
+
+## CrazyGames submission build
+
+Run `make web-crazygames` to build the guest browser edition and write
+`build/crazygames.zip`. The ZIP uses relative asset paths and keeps local saves;
+it contains the complete compiled game and its public assets. Run
+`make package-crazygames-test` to verify the packaging rules. This prepares a
+local Basic Launch candidate; uploading and submitting it through the
+[CrazyGames Developer Portal](https://developer.crazygames.com/) is a separate step.
