@@ -2,6 +2,7 @@ local json = require("../puzzle/json")
 local account = require("../profile/account")
 local chest = require("./daily_chest")
 local coins = require("./completion_coins")
+local carried = require("./carried_coins")
 local storage = require("./storage")
 local shop = {}
 local mask = 206
@@ -18,6 +19,16 @@ local verified, bought, ready, pollAt = 0, 0, false, 0
 
 local function record(id)
   return "shop.v1." .. (id == "" and "guest" or id)
+end
+
+local function cost(owned, packs)
+  local total = packs * 30
+  for id = 1, 7 do
+    if bit.band(owned, bit.lshift(1, id)) ~= 0 then
+      total = total + prices[id]
+    end
+  end
+  return total
 end
 
 local function validInt(value, maximum)
@@ -48,17 +59,12 @@ local function read(id)
       return nil
     end
   end
-  local cost = hintPacks * 30
-  for id = 1, 7 do
-    if bit.band(parsed.owned, bit.lshift(1, id)) ~= 0 then
-      cost = cost + prices[id]
-    end
-  end
-  if cost ~= parsed.spent then
+  local spent = cost(parsed.owned, hintPacks)
+  if spent ~= parsed.spent then
     return nil
   end
   local _, grants = string.gsub(loot, "1", "")
-  return { selected = parsed.selected, owned = parsed.owned, spent = cost,
+  return { selected = parsed.selected, owned = parsed.owned, spent = spent,
     packs = hintPacks, used = used, free = free, loot = loot, grants = grants }
 end
 
@@ -130,20 +136,48 @@ local function change()
   return nextState
 end
 
-local function save(nextState)
+local function store(id, nextState)
   local data = string.format('{"version":1,"owner":"%s","selected":%d,"owned":%d,"spent":%d,' ..
     '"hint_packs":%d,"hint_used":%d,"hint_free":"%s","hint_loot":"%s"}',
-    owner, nextState.selected, nextState.owned, nextState.spent, nextState.packs, nextState.used, nextState.free, nextState.loot)
-  local name = record(owner)
+    id, nextState.selected, nextState.owned, nextState.spent, nextState.packs, nextState.used, nextState.free, nextState.loot)
+  local name = record(id)
   local previous, missing = storage.read(name)
   if not previous and not missing then return false end
   local durable, staged = storage.write(name, data)
   if not durable then
-    if staged and not storage.restore(name, previous) then state = nil end
+    if staged and not storage.restore(name, previous) and id == owner then state = nil end
     return false
   end
-  state = nextState
+  if id == owner then state = nextState end
   return true
+end
+
+local function save(nextState)
+  return store(owner, nextState)
+end
+
+-- One owner's wardrobe and hints, for joining the same wallet across devices
+-- and identities. Writing recomputes what the skins and hint packs cost.
+function shop.read(id)
+  return read(id)
+end
+
+function shop.write(id, value)
+  local _, grants = string.gsub(value.loot, "1", "")
+  return store(id, { selected = value.selected, owned = value.owned, spent = cost(value.owned, value.packs),
+    packs = value.packs, used = value.used, free = value.free, loot = value.loot, grants = grants })
+end
+
+function shop.clear(id)
+  local name = record(id)
+  local _, missing = storage.read(name)
+  if not missing and not storage.restore(name, nil) then return false end
+  if id == owner then state = read(id) end
+  return true
+end
+
+function shop.cost(value)
+  return cost(value.owned, value.packs)
 end
 
 function shop.owned(id)
@@ -169,7 +203,8 @@ end
 function shop.balance()
   local current = bind()
   local plan = chest.load()
-  return state and math.max(0, (plan and plan.coins or 0) + coins.total(current) + bought - state.spent) or 0
+  return state and math.max(0, (plan and plan.coins or 0) + coins.total(current) + (carried.total(current) or 0) +
+    bought - state.spent) or 0
 end
 
 function shop.select(id)
@@ -252,5 +287,5 @@ function shop.buyHints()
   return save(nextState)
 end
 
-shop.names, shop.prices, shop.paid, shop.packs = names, prices, paid, packs
+shop.names, shop.prices, shop.paid, shop.packs, shop.coinSkins = names, prices, paid, packs, mask
 return shop

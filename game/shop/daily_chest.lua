@@ -51,8 +51,28 @@ local function read(name)
   return { days = days, last = last, week = week, coins = coins }
 end
 
+local function encode(plan)
+  return "c1:01" .. hex(plan.days, 2) .. hex(plan.last < 0 and 4294967295 or plan.last, 4) ..
+    hex(plan.week, 1) .. hex(plan.coins, 4)
+end
+
 function chest.load()
   return read(record(account.owner()))
+end
+
+-- One owner's plan, for joining the same wallet across devices and identities.
+function chest.read(owner)
+  return read(record(owner))
+end
+
+function chest.write(owner, plan)
+  return (storage.write(record(owner), encode(plan)))
+end
+
+function chest.clear(owner)
+  local name = record(owner)
+  local _, missing = storage.read(name)
+  return missing or storage.restore(name, nil)
 end
 
 function chest.today()
@@ -81,9 +101,8 @@ function chest.claim(today)
     return false
   end
   local week = chest.day(plan, today)
-  local coins = plan.coins + chest.prizes[week]
-  local data = "c1:01" .. hex(plan.days + 1, 2) .. hex(today, 4) .. hex(week, 1) .. hex(coins, 4)
-  local durable = storage.write(name, data)
+  local claimed = { days = plan.days + 1, last = today, week = week, coins = plan.coins + chest.prizes[week] }
+  local durable = storage.write(name, encode(claimed))
   return durable
 end
 

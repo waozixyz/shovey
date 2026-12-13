@@ -27,6 +27,7 @@ local collectibles = require("./shop/collectibles")
 local book = require("./shop/collectible_book")
 local shop = require("./shop/shop_view")
 local wallet = require("./shop/shop_state")
+local coinRecords = require("./shop/coin_records")
 local chestReminder = require("./shop/chest_reminder")
 local hintView = require("./guide/hint_view")
 local editor = require("./editor/editor_view")
@@ -308,6 +309,7 @@ local function loadPlayer()
   view.progressSession = shared.new("shovey.classic", localRecords.host())
   view.levelResultsHost = localRecords.host()
   view.achievements = achievements.new(localRecords.host())
+  view.coinRecords = coinRecords.new(localRecords.host())
   shared.pump(view.progressSession, view.now, false)
   shared.restore(view.progress, view.progressSession.record, view.campaign.count)
   local pathHost = {
@@ -429,6 +431,8 @@ function love.update(dt)
   if view.levelReplay and view.page == "levels" and not selector.scrolling(view) then view.levelReplay:pump(12) end
   rewards.pump(view.rewards, view.now)
   achievements.pump(view, playing)
+  -- A board left unfinished only holds the wallet back while it is on screen.
+  if coinRecords.pump(view.coinRecords, view.now, playing and view.page == "play") then shop.refresh(view) end
   if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
     rewards.offer(view.rewards, "campaign")
   end

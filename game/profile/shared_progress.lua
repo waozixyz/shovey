@@ -189,6 +189,20 @@ function shared.save(session, level, won)
   return saved and session.durable
 end
 
+-- Adds several marks in one durable write. The next pump publishes them.
+function shared.add(session, marks)
+  if not session.bound or type(marks) ~= "string" or #marks >= shared.LIMIT or string.find(marks, "[^01]") then
+    return false
+  end
+  local added = shared.empty(session.record.game)
+  added.completed, added.updated_at = marks, math.floor(session.now * 1000)
+  local merged = shared.merge(session.record, added)
+  if merged.completed == session.record.completed then return session.durable end
+  session.record, session.dirty = merged, true
+  session.poll_at = 0
+  return persist(session, true)
+end
+
 function shared.restore(progress, record, limit)
   local changed = false
   local unlocked = math.min(record.unlocked, limit)

@@ -21,6 +21,22 @@ local function read(name)
   end
 end
 
+-- One owner's marks, for joining the same wallet across devices and identities.
+function coins.marks(owner)
+  return read(record(owner))
+end
+
+function coins.write(owner, marks)
+  if type(marks) ~= "string" or #marks ~= slots or string.find(marks, "[^01]") then return false end
+  return (storage.write(record(owner), marks))
+end
+
+function coins.clear(owner)
+  local name = record(owner)
+  local _, missing = storage.read(name)
+  return missing or storage.restore(name, nil)
+end
+
 function coins.total(owner)
   local marks = read(record(owner))
   if not marks then
