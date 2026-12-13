@@ -40,7 +40,8 @@ def current_recipe(commit, version, version_code):
         f'export PATH="{node_home}/bin:$JAVA_HOME/bin:$PATH"',
         'export ZIRAN="$(python3 scripts/toolchain.py --install)"',
         'test -x "$ZIRAN"',
-        *build['build'],
+        # Only the legacy release recipes need the retired Kryon URL remapped.
+        'make android-fdroid',
     ]
     app.update(Builds=[build], CurrentVersion=version, CurrentVersionCode=version_code)
     for field in ('Binaries', 'AllowedAPKSigningKeys'):

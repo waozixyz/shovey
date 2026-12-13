@@ -25,8 +25,13 @@ Builds:
     output: build/fdroid/shovey.apk
     rm:
       - packaging/compiled/shovey-island.zx
-    build: make android-fdroid
+    build:
+      - export GIT_CONFIG_COUNT=1
+      - export GIT_CONFIG_KEY_0=url.https://github.com/kryonlabs/kryon.git.insteadOf
+      - export GIT_CONFIG_VALUE_0=https://git.waozi.xyz/kryonlabs/kryon.git
+      - make android-fdroid
     ndk: 28.2.13676358
+
   - versionName: 0.6.178
     versionCode: 186
     commit: 451dc347e53099e8f77f678f7e4f59195518dc4c
@@ -37,7 +42,11 @@ Builds:
     output: build/fdroid/shovey.apk
     rm:
       - packaging/compiled/shovey-island.zx
-    build: make android-fdroid
+    build:
+      - export GIT_CONFIG_COUNT=1
+      - export GIT_CONFIG_KEY_0=url.https://github.com/kryonlabs/kryon.git.insteadOf
+      - export GIT_CONFIG_VALUE_0=https://git.waozi.xyz/kryonlabs/kryon.git
+      - make android-fdroid
     ndk: 28.2.13676358
 
 AllowedAPKSigningKeys: 3f687dd9aa7edd8c81b9d3ade255f0b620be7b9fd62783e5f8d7e7f7df658820

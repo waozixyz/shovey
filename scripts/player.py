@@ -16,7 +16,7 @@ import sys
 import tarfile
 import tempfile
 import xml.etree.ElementTree as XML
-from zipfile import ZIP_STORED, ZipFile
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 sys.dont_write_bytecode = True
 from player_assets import fuse, public_assets, stage
@@ -354,6 +354,26 @@ def island_package():
     print(f"Built private Island candidate {output}; published descriptor unchanged")
 
 
+def normalize_fdroid_apk(apk, env):
+    # The SDK appends dex and native libraries with the builder's timestamps,
+    # user IDs and directory order. Normalize the unsigned archive before the
+    # F-Droid comparison and signing, retaining each entry's compression mode.
+    sdk = Path(env.get("ANDROID_SDK_ROOT") or env.get("ANDROID_HOME") or Path.home() / "Android/Sdk")
+    with tempfile.TemporaryDirectory(prefix="shovey-fdroid-", dir=apk.parent) as scratch:
+        packed = Path(scratch) / "packed.apk"
+        aligned = Path(scratch) / "aligned.apk"
+        with ZipFile(apk) as source, ZipFile(packed, "w") as destination:
+            for item in sorted(source.infolist(), key=lambda entry: entry.filename):
+                if item.is_dir():
+                    continue
+                info = ZipInfo(item.filename)
+                info.compress_type = item.compress_type
+                with source.open(item) as reader, destination.open(info, "w") as writer:
+                    shutil.copyfileobj(reader, writer)
+        run([sdk / "build-tools/36.0.0/zipalign", "-P", "16", "4", packed, aligned], env=env)
+        aligned.replace(apk)
+
+
 def android(args):
     tool = compiler()
     android_script = tool.parent / "android/build.sh"
@@ -414,6 +434,8 @@ def android(args):
             run(["sh", tool.parent / "modules/audio/prepare-android.sh"],
                 env=dict(env, ZIRAN_ANDROID_ABIS=" ".join(missing)))
         run(["sh", android_script, "build", source], env=env)
+        if edition == "fdroid":
+            normalize_fdroid_apk(output, env)
 
 
 def main():

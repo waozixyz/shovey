@@ -108,6 +108,14 @@ class PlayerArtifactsTest(unittest.TestCase):
                                           application_id='xyz.waozi.shovey.fixture')
 
                 def build(command, *, env):
+                    if Path(command[0]).name == 'zipalign':
+                        self.assertEqual(edition, 'fdroid')
+                        self.assertEqual(command[1:4], ['-P', '16', '4'])
+                        with player.ZipFile(command[4]) as archive:
+                            self.assertEqual(archive.namelist(), ['classes.dex', 'lib/arm64-v8a/libziran.so'])
+                            self.assertTrue(all(item.date_time == (1980, 1, 1, 0, 0, 0) for item in archive.infolist()))
+                        command[4].rename(command[5])
+                        return
                     if command == ['sh', prepare_script]:
                         self.assertEqual(env['ZIRAN_ANDROID_DEPS'], str(deps))
                         self.assertEqual(env['ZIRAN_ANDROID_ABIS'], 'armeabi-v7a arm64-v8a')
@@ -135,12 +143,17 @@ class PlayerArtifactsTest(unittest.TestCase):
                                                    edition=edition, save_identity='arcade.shovey', island_bundled=False))
                     self.assertFalse(list(assets.rglob('wrap.sh')))
                     self.assertFalse(list(assets.rglob('*test-driver*')))
+                    if edition == 'fdroid':
+                        with player.ZipFile(output, 'w') as archive:
+                            archive.writestr('lib/', b'')
+                            archive.writestr('lib/arm64-v8a/libziran.so', b'library')
+                            archive.writestr('classes.dex', b'dex')
 
                 with patch.dict(os.environ, XDG_CACHE_HOME=str(self.root / 'cache'), SHOVEY_TEST_DRIVER='1',
                                 ZIRAN_ANDROID_DEPS=str(deps)), \
                      patch.object(player, 'compiler', return_value=compiler), patch.object(player, 'run', side_effect=build) as runner:
                     player.android(args)
-                    self.assertEqual(runner.call_count, 2 if mode == 'direct' else 1)
+                    self.assertEqual(runner.call_count, 2 if edition in ('direct', 'fdroid') else 1)
 
 
 def providers(ziran):
