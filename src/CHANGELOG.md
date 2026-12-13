@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Keep Shovey and the editor in proportion when resizing or returning to a browser tab.
+- Fix a crash when opening Profile.
+
 - Explore the new Shovey homepage with a full-screen garden, a one-click Play button
   and a look inside Classic and the level editor.
 

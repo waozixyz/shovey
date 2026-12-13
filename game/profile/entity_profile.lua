@@ -1,4 +1,5 @@
 local entity, ui
+local openView = require("./open_view")
 local theme = require("../ui/shovey_theme")
 local shop = require("../shop/shop_state")
 local locales = require("../i18n/locales")
@@ -22,7 +23,7 @@ function profile.portrait(view, x, y)
 end
 
 function profile.open(section, edition, invitation)
-  local view = entity.profileView({
+  openView(ui, entity, {
     app = "shovey",
     hostPumpsAccounts = true,
     section = section or "profile",
@@ -34,10 +35,6 @@ function profile.open(section, edition, invitation)
     text = hex(theme.textColor), border = hex(theme.border),
     accent = hex(theme.selected), accentText = hex(theme.selectedText),
   })
-  if not view then
-    error("Entity cannot show its profile in " .. locales.code())
-  end
-  ui.open(view)
 end
 
 function profile.close()

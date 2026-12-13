@@ -53,7 +53,11 @@ view:installEntity({ profileView = function(request)
   assert(request.app == "shovey" and request.edition == "direct" and request.language == "en" and not request.touch)
   return request
 end }, {
-  open = function(request) assert(not overlay); overlay = request end,
+  open = function(createView)
+    assert(not overlay)
+    overlay = createView()
+    assert(createView() == overlay)
+  end,
   isOpen = function() return overlay ~= nil end,
   close = function() overlay = nil end,
   back = function() return false end,

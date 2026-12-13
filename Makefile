@@ -95,9 +95,17 @@ android-gplay:
 
 BIN_DIR ?= $(HOME)/.local/bin
 DATA_DIR ?= $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)
+PLAYER_DIR := $(DATA_DIR)/xyz.waozi.shovey/player
 install: player-linux
-	mkdir -p '$(BIN_DIR)' '$(DATA_DIR)/applications' '$(DATA_DIR)/icons/hicolor/256x256/apps'
-	install -m 0755 build/shovey '$(BIN_DIR)/shovey.new'
+	mkdir -p '$(BIN_DIR)' '$(DATA_DIR)/applications' '$(DATA_DIR)/icons/hicolor/256x256/apps' '$(PLAYER_DIR)'
+	set -eu; stage=$$(mktemp -d '$(DATA_DIR)/xyz.waozi.shovey/.install.XXXXXXXX'); \
+		trap 'if test -d "$$stage/previous" && ! test -e "$(PLAYER_DIR)"; then mv "$$stage/previous" "$(PLAYER_DIR)"; fi; rm -rf "$$stage"' EXIT; \
+		mkdir "$$stage/next"; \
+		cp -R build/shovey build/shovey.zx build/shovey-runtime "$$stage/next/"; \
+		mv '$(PLAYER_DIR)' "$$stage/previous"; \
+		mv "$$stage/next" '$(PLAYER_DIR)'
+	printf '%s\n' '#!/bin/sh' 'exec "$(PLAYER_DIR)/shovey" "$$@"' > '$(BIN_DIR)/shovey.new'
+	chmod 0755 '$(BIN_DIR)/shovey.new'
 	mv -f '$(BIN_DIR)/shovey.new' '$(BIN_DIR)/shovey'
 	install -m 0644 assets/branding/shovey-icon.png '$(DATA_DIR)/icons/hicolor/256x256/apps/xyz.waozi.shovey.png'
 	install -m 0644 packaging/linux/xyz.waozi.shovey.desktop '$(DATA_DIR)/applications/'

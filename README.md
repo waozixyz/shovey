@@ -54,10 +54,12 @@ BSD 3-Clause. See [LICENSE](LICENSE).
 
 ## Building from source
 
-Shovey uses Ziran's Lua frontend and its C implementation of the LÖVE API.
+Ziran compiles Shovey's Lua sources into a portable ZX image. The game calls
+Ziran's C implementation of the LÖVE API. The original Love2D executable is
+only used for comparison tests.
 Standalone builds use the compiler and source modules pinned in
 `packaging/toolchain.json`. The install command restores `ziran.lock`, then
-links those exact source revisions for the LÖVE host and Entity integration.
+links those exact source revisions for the game and Entity integration.
 Use Python 3.11 or newer, Node.js 22.18 or newer, npm, curl, Make and a C compiler.
 The native library list is in `.github/actions/toolchain/action.yml`.
 
@@ -71,7 +73,9 @@ make bundles
 
 `make player` builds `build/shovey.zx`, `build/shovey-assets.zip` and its
 `build/shovey.json` descriptor from `main.lua`. `make player-linux` builds
-`build/shovey` with its public assets embedded, plus the Linux download.
+`build/shovey`, a launcher that runs the same `build/shovey.zx` with the
+packaged `ziran-run`, providers and public assets in `build/shovey-runtime/`.
+The Linux download contains the same layout. Keep these files together.
 `tao-linux` remains an alias for `player-linux`. Build intermediates live
 in Ziran's external cache. Set `ZIRAN` to select a current compiler outside
 the Ziran source tree. Standalone builds fetch and verify the exact pinned

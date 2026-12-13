@@ -121,7 +121,9 @@ local function install()
   end
   entity.pumpAccounts = function() done("entity-pump") end
   entity.profileView = function(options) return options end
-  local ui = { open = function(options) assert(done("profile", { method = "open", text = codec.encode(options) }), "Cannot open Entity profile") end }
+  local ui = { open = function(options)
+    assert(done("profile", { method = "open", text = codec.encode(options()) }), "Cannot open Entity profile")
+  end }
   for _, name in ipairs({ "close", "isOpen", "draw", "mousepressed", "mousereleased", "mousemoved", "wheelmoved", "keypressed", "textinput", "back" }) do
     ui[name] = function(...)
       local args = { ... }

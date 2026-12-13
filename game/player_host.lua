@@ -2,6 +2,7 @@
 -- Entity account. The caller owns migration and the input/viewport snapshot.
 local entity = require("waozi/entity/hosted")
 local ui = require("ziran/love/ui")
+local openView = require("./profile/open_view")
 local alarms = require("ziran/host").service("alarms")
 local codec = require("./editor/codec")
 local methods = { records = true, levelRecords = true, dew = true, gameShop = true,
@@ -34,9 +35,8 @@ function host.create(frame, directory, migrate)
       if not value then return nil end
       if value.method == "open" then
         local options = type(value.text) == "string" and codec.read(value.text)
-        local view = options and entity.profileView(options)
-        if not view then return nil end
-        ui.open(view)
+        if not options then return nil end
+        openView(ui, entity, options)
         return "ok"
       end
       if not profileMethods[value.method] or type(value.args) ~= "table" then return nil end

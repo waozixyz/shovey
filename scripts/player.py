@@ -130,14 +130,34 @@ def collection():
 def linux():
     image = collection()
     output = OUT / "shovey"
-    run([compiler(), "build", image, "--sdk-from", ENTRY, "--target", "native", "-o", output])
-    fuse(output)
+    runtime = OUT / "shovey-runtime"
+    # Package the ZX runner and the exact providers selected by the game. Keep
+    # a single portable image alongside the launcher, also used by the website.
+    with tempfile.TemporaryDirectory(prefix="shovey-linux-", dir=OUT) as scratch:
+        ready = Path(scratch) / runtime.name
+        run([compiler(), "package", image, "--sdk-from", ENTRY, "-o", ready])
+        config = ready / "launch.json"
+        launch = json.loads(config.read_text())
+        if launch["image"] != image.name or digest(ready / image.name) != digest(image):
+            raise ValueError("Packaged game differs from the portable ZX image")
+        (ready / image.name).unlink()
+        launch["image"] = "../" + image.name
+        config.write_text(json.dumps(launch, indent=2) + "\n")
+        stage(ready)
+        if runtime.exists():
+            runtime.rename(Path(scratch) / "previous")
+        ready.rename(runtime)
+        launcher = Path(scratch) / "shovey"
+        shutil.copyfile(ROOT / "packaging/linux/shovey", launcher)
+        launcher.chmod(0o755)
+        launcher.replace(output)
     version = json.loads((ROOT / "version.json").read_text())["version"]
     downloads = OUT / "downloads"
     downloads.mkdir(exist_ok=True)
     download = downloads / f"shovey-v{version}-linux-x86_64.tar.gz"
     with tarfile.open(download, "w:gz") as archive:
         archive.add(output, arcname="shovey/shovey")
+        archive.add(runtime, arcname="shovey/" + runtime.name)
         for name in ("shovey.zx", "shovey.json", "shovey-assets.zip"):
             archive.add(OUT / name, arcname="shovey/" + name)
         archive.add(ROOT / "LICENSE", arcname="shovey/LICENSE")

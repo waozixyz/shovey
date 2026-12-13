@@ -79,7 +79,7 @@ class PlayerArtifactsTest(unittest.TestCase):
         self.assertIn(receipt['runtime_entry'], page)
         self.assertEqual(set(receipt['files']), {
             'index.html', 'index.js', '_headers', 'icon-192.png', 'logo.png', 'manifest.webmanifest',
-            'privacy.html', 'title-landscape.jpg', 'title-portrait.jpg',
+            'privacy.html', 'title-landscape.jpg', 'title-portrait.jpg', 'classic-board.png', 'editor-board.png',
             *(prefix + name for name in ('index.js', 'index.wasm', 'index.data', 'index-web.zx'))})
         rewritten = (target / receipt['runtime_entry']).read_text()
         for name in ('index-web.zx', 'index.wasm', 'index.data'):
