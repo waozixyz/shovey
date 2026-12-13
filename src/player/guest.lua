@@ -120,7 +120,14 @@ local function install()
     entity[name] = function(text) return ask("entity", { method = name, text = text }) end
   end
   entity.pumpAccounts = function() done("entity-pump") end
-  entity.profileView = function(options) return options end
+  -- The host keeps the dialog alive. Send changes alongside the existing frame
+  -- instead of trying to serialize a guest function or remounting the view.
+  local readAwards, lastAwards
+  entity.profileView = function(options)
+    readAwards, lastAwards = options.achievements.read, nil
+    options.achievements.read = nil
+    return options
+  end
   local ui = { open = function(options)
     assert(done("profile", { method = "open", text = codec.encode(options()) }), "Cannot open Entity profile")
   end }
@@ -131,7 +138,12 @@ local function install()
       if name == "draw" or name == "mousepressed" or name == "mousereleased" or name == "mousemoved" then
         args[1], args[2] = args[1] + viewport.x, args[2] + viewport.y
       end
-      return done("profile", { method = name, args = args })
+      local request = { method = name, args = args }
+      if name == "draw" and readAwards then
+        local current = readAwards()
+        if current ~= lastAwards then request.awards, lastAwards = current, current end
+      end
+      return done("profile", request)
     end
   end
   player = require("../../game/player")

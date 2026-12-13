@@ -1,7 +1,11 @@
 local drafts = require("../editor/drafts")
+local shared = require("./shared_progress")
+local results = require("./level_results")
+local codec = require("../editor/codec")
 local migration = {}
 local marker = "legacy-import.v1"
 local walletMarker = "legacy-wallet-import.v1"
+local progressMarker = "legacy-progress-import.v1"
 local mountpoint = "legacy-shovey-records"
 
 local function copy(source, target)
@@ -55,6 +59,36 @@ local function wallet()
   return reminderSettings()
 end
 
+-- Early imports only carried the resumable board. Bring across the matching
+-- earned records separately, including for players who already resumed here.
+local function classicRecords()
+  for _, name in ipairs(love.filesystem.getDirectoryItems(mountpoint)) do
+    local owner = string.match(name, "^earned%.shovey%.classic%.account%.([0-9a-f]+)%.v1$")
+    local path = mountpoint .. "/" .. name
+    if name == shared.name("", "shovey.classic") or (owner and #owner == 64) then
+      local old = codec.read(love.filesystem.read(path))
+      if old and shared.valid(old.earned, "shovey.classic") and type(old.pending) == "boolean" then
+        local current = codec.read(love.filesystem.read(name))
+        if not love.filesystem.getInfo(name) then
+          if not copy(name, name) then return false end
+        elseif current and shared.valid(current.earned, "shovey.classic") then
+          local merged = shared.merge(current.earned, old.earned)
+          if not shared.same(merged, current.earned) then
+            current.earned, current.pending = merged, true
+            if not love.filesystem.write(name, codec.encode(current)) then return false end
+          end
+        end
+      end
+    elseif string.match(name, "^local%.result%.%d+%.%d+$") then
+      local old = codec.read(love.filesystem.read(path))
+      if old and old.pack == "shovey.classic" and name == results.key(old.pack, old.owner, old.level) then
+        if not copy(name, name) then return false end
+      end
+    end
+  end
+  return true
+end
+
 local function editor()
   if love.filesystem.getInfo("editor/classic-levels") then return true end
   local raw = love.filesystem.read(mountpoint .. "/classic-levels")
@@ -72,7 +106,8 @@ end
 function migration.run()
   local migrated = love.filesystem.getInfo(marker, "file")
   local migratedWallet = love.filesystem.getInfo(walletMarker, "file")
-  if migrated and migratedWallet then return true end
+  local migratedProgress = love.filesystem.getInfo(progressMarker, "file")
+  if migrated and migratedWallet and migratedProgress then return true end
   local root = os.getenv("ARCADE_DATA")
   if not root or root == "" then
     root = love.filesystem.getAppdataDirectory()
@@ -87,8 +122,11 @@ function migration.run()
     import(root, "shovey-editor", editor) and love.filesystem.write(marker, "1")) then
     return false
   end
-  return migratedWallet ~= nil or (import(root, "shovey-player", reminderSettings) and import(root, "shovey", wallet) and
-    love.filesystem.write(walletMarker, "1") and love.filesystem.flush())
+  if not migratedWallet and not (import(root, "shovey-player", reminderSettings) and import(root, "shovey", wallet) and
+    love.filesystem.write(walletMarker, "1")) then return false end
+  if not migratedProgress and not (import(root, "shovey", classicRecords) and
+    love.filesystem.write(progressMarker, "1")) then return false end
+  return love.filesystem.flush()
 end
 
 return migration

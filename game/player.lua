@@ -20,6 +20,7 @@ local orientation = require("./ui/orientation")
 local settings = require("./ui/settings")
 local title = require("./ui/title")
 local profile = require("./profile/entity_profile")
+local achievements = require("./profile/achievements")
 local play = require("./play/shovey_view")
 local selector = require("./ui/level_select")
 local collectibles = require("./shop/collectibles")
@@ -103,7 +104,7 @@ function view:open(page, section, invitation)
   elseif page == "editor" then
     editor.open(self)
   elseif page == "profile" then
-    profile.open(section, self.edition, invitation)
+    profile.open(self, section, invitation)
   end
 end
 
@@ -306,6 +307,7 @@ local function loadPlayer()
   view.progress, view.game, view.playedLevel = progress.load(view.campaign, love.filesystem.read)
   view.progressSession = shared.new("shovey.classic", localRecords.host())
   view.levelResultsHost = localRecords.host()
+  view.achievements = achievements.new(localRecords.host())
   shared.pump(view.progressSession, view.now, false)
   shared.restore(view.progress, view.progressSession.record, view.campaign.count)
   local pathHost = {
@@ -350,11 +352,10 @@ function view:earnedWin(owner)
   return shared.save(session, self.game.level, self.game.won)
 end
 
-local function earnedProgress()
+local function earnedProgress(playing)
   local session = view.progressSession
   if not session or view.page == "island" then return end
   local game = view.game
-  local playing = secret.key(game.level) or (game.moves > 0 and not game.won)
   local change = shared.pump(session, view.now, playing)
   if change == 2 then
     view.progress = progress.ShoveyProgressNew()
@@ -385,7 +386,9 @@ end
 
 function love.update(dt)
   local game = view.game
-  local playing = game and (secret.key(game.level) or (game.moves > 0 and not game.won))
+  -- A saved board may be mid-move while Profile is open. Account changes and
+  -- achievement reads must still run there, even immediately after a restart.
+  local playing = view.page ~= "profile" and game and (secret.key(game.level) or (game.moves > 0 and not game.won))
   account.pump(playing)
   if not view.loaded then
     if love.filesystem.isReady() then loadPlayer() end
@@ -398,7 +401,7 @@ function love.update(dt)
       if view.page == "profile" then
         view:invalidateControls()
         profile.close()
-        profile.open("referrals", view.edition, invitation)
+        profile.open(view, "referrals", invitation)
       else
         view:open("profile", "referrals", invitation)
       end
@@ -415,7 +418,7 @@ function love.update(dt)
   end
   if island then island.pump(view) end
   play.retryRewards(view)
-  earnedProgress()
+  earnedProgress(playing)
   local path = view.completionPath
   if path and view.progressSession.bound and account.owner() ~= nil and (view.progressOwnerChanged or
     (path.owner == nil and view.game.moves == 0 and not view.game.won and not view.game.lost)) then
@@ -425,6 +428,7 @@ function love.update(dt)
   end
   if view.levelReplay and view.page == "levels" and not selector.scrolling(view) then view.levelReplay:pump(12) end
   rewards.pump(view.rewards, view.now)
+  achievements.pump(view, playing)
   if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
     rewards.offer(view.rewards, "campaign")
   end

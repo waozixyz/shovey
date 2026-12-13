@@ -117,7 +117,7 @@ function theme.buttonFeedback(view)
   local target = view.mouseX and theme.targetAt(view, view.mouseX, view.mouseY)
   local active = target and not target.surface and
     (not pointer or (not pointer.scrolled and theme.sameTarget(pointer.target, target)))
-  local hand = not not active or not not view.padHover
+  local hand = not not active or not not view.padHover or (view.page == "profile" and view.profileHand == true)
   if view.handCursor and view.handActive ~= hand then
     view.handActive = hand
     if hand then love.mouse.setCursor(view.handCursor) else love.mouse.setCursor() end

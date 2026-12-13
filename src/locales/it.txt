@@ -1220,3 +1220,60 @@ Questo livello
 ---
 [shovey_guide_all]
 Tutte le meccaniche
+---
+[shovey_achievements]
+Obiettivi
+---
+[shovey_award_first]
+Primi passi
+---
+[shovey_award_first_detail]
+Completa il tuo primo livello classico.
+---
+[shovey_award_ten]
+A tutto ritmo
+---
+[shovey_award_ten_detail]
+Completa 10 livelli classici diversi.
+---
+[shovey_award_fifty]
+Esperto di enigmi
+---
+[shovey_award_fifty_detail]
+Completa 50 livelli classici diversi.
+---
+[shovey_award_campaign]
+Finalmente a casa
+---
+[shovey_award_campaign_detail]
+Completa tutti i livelli classici.
+---
+[shovey_award_perfect]
+Finale perfetto
+---
+[shovey_award_perfect_detail]
+Ottieni tre stelle in un livello classico.
+---
+[shovey_award_expert]
+Fuoriclasse
+---
+[shovey_award_expert_detail]
+Ottieni tre stelle in 10 livelli classici diversi.
+---
+[shovey_award_finder]
+Caccia al tesoro
+---
+[shovey_award_finder_detail]
+Trova il tuo primo oggetto da collezione.
+---
+[shovey_award_collection]
+Collezione completa
+---
+[shovey_award_collection_detail]
+Trova tutti gli oggetti da collezione in modalità classica.
+---
+[shovey_award_secret]
+Nascondiglio segreto
+---
+[shovey_award_secret_detail]
+Apri il forziere segreto.

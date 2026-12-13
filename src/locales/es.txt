@@ -1220,3 +1220,60 @@ Este nivel
 ---
 [shovey_guide_all]
 Todas las mecánicas
+---
+[shovey_achievements]
+Logros
+---
+[shovey_award_first]
+Primeros pasos
+---
+[shovey_award_first_detail]
+Completa tu primer nivel clásico.
+---
+[shovey_award_ten]
+En racha
+---
+[shovey_award_ten_detail]
+Completa 10 niveles clásicos distintos.
+---
+[shovey_award_fifty]
+Experto en puzles
+---
+[shovey_award_fifty_detail]
+Completa 50 niveles clásicos distintos.
+---
+[shovey_award_campaign]
+Por fin en casa
+---
+[shovey_award_campaign_detail]
+Completa todos los niveles clásicos.
+---
+[shovey_award_perfect]
+Final perfecto
+---
+[shovey_award_perfect_detail]
+Consigue tres estrellas en un nivel clásico.
+---
+[shovey_award_expert]
+Estrella del juego
+---
+[shovey_award_expert_detail]
+Consigue tres estrellas en 10 niveles clásicos distintos.
+---
+[shovey_award_finder]
+En busca de tesoros
+---
+[shovey_award_finder_detail]
+Encuentra tu primer coleccionable.
+---
+[shovey_award_collection]
+Colección completa
+---
+[shovey_award_collection_detail]
+Encuentra todos los coleccionables del modo clásico.
+---
+[shovey_award_secret]
+Escondite secreto
+---
+[shovey_award_secret_detail]
+Abre el cofre secreto.

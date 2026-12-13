@@ -1220,3 +1220,60 @@ Tato úroveň
 ---
 [shovey_guide_all]
 Všechny prvky
+---
+[shovey_achievements]
+Úspěchy
+---
+[shovey_award_first]
+První kroky
+---
+[shovey_award_first_detail]
+Dokonči první klasickou úroveň.
+---
+[shovey_award_ten]
+V tempu
+---
+[shovey_award_ten_detail]
+Dokonči 10 různých klasických úrovní.
+---
+[shovey_award_fifty]
+Zkušený luštitel
+---
+[shovey_award_fifty_detail]
+Dokonči 50 různých klasických úrovní.
+---
+[shovey_award_campaign]
+Konečně doma
+---
+[shovey_award_campaign_detail]
+Dokonči všechny klasické úrovně.
+---
+[shovey_award_perfect]
+Perfektní výsledek
+---
+[shovey_award_perfect_detail]
+Získej tři hvězdy v klasické úrovni.
+---
+[shovey_award_expert]
+Hvězdný výkon
+---
+[shovey_award_expert_detail]
+Získej tři hvězdy v 10 různých klasických úrovních.
+---
+[shovey_award_finder]
+Lovec pokladů
+---
+[shovey_award_finder_detail]
+Najdi první sběratelský předmět.
+---
+[shovey_award_collection]
+Úplná sbírka
+---
+[shovey_award_collection_detail]
+Najdi všechny sběratelské předměty v klasickém režimu.
+---
+[shovey_award_secret]
+Tajná skrýš
+---
+[shovey_award_secret_detail]
+Otevři tajnou truhlu.

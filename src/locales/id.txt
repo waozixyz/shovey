@@ -1220,3 +1220,60 @@ Level ini
 ---
 [shovey_guide_all]
 Semua mekanik
+---
+[shovey_achievements]
+Pencapaian
+---
+[shovey_award_first]
+Langkah pertama
+---
+[shovey_award_first_detail]
+Selesaikan level Klasik pertamamu.
+---
+[shovey_award_ten]
+Makin lancar
+---
+[shovey_award_ten_detail]
+Selesaikan 10 level Klasik yang berbeda.
+---
+[shovey_award_fifty]
+Pakar teka-teki
+---
+[shovey_award_fifty_detail]
+Selesaikan 50 level Klasik yang berbeda.
+---
+[shovey_award_campaign]
+Akhirnya pulang
+---
+[shovey_award_campaign_detail]
+Selesaikan semua level Klasik.
+---
+[shovey_award_perfect]
+Hasil sempurna
+---
+[shovey_award_perfect_detail]
+Raih tiga bintang di satu level Klasik.
+---
+[shovey_award_expert]
+Pemain bintang
+---
+[shovey_award_expert_detail]
+Raih tiga bintang di 10 level Klasik yang berbeda.
+---
+[shovey_award_finder]
+Pemburu harta
+---
+[shovey_award_finder_detail]
+Temukan benda koleksi pertamamu.
+---
+[shovey_award_collection]
+Koleksi lengkap
+---
+[shovey_award_collection_detail]
+Temukan semua benda koleksi di mode Klasik.
+---
+[shovey_award_secret]
+Simpanan rahasia
+---
+[shovey_award_secret_detail]
+Buka peti rahasia.

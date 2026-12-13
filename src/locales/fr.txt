@@ -1220,3 +1220,60 @@ Ce niveau
 ---
 [shovey_guide_all]
 Toutes les mécaniques
+---
+[shovey_achievements]
+Succès
+---
+[shovey_award_first]
+Premiers pas
+---
+[shovey_award_first_detail]
+Termine ton premier niveau classique.
+---
+[shovey_award_ten]
+Sur ta lancée
+---
+[shovey_award_ten_detail]
+Termine 10 niveaux classiques différents.
+---
+[shovey_award_fifty]
+As des énigmes
+---
+[shovey_award_fifty_detail]
+Termine 50 niveaux classiques différents.
+---
+[shovey_award_campaign]
+Enfin à la maison
+---
+[shovey_award_campaign_detail]
+Termine tous les niveaux classiques.
+---
+[shovey_award_perfect]
+Sans faute
+---
+[shovey_award_perfect_detail]
+Décroche trois étoiles dans un niveau classique.
+---
+[shovey_award_expert]
+Pluie d’étoiles
+---
+[shovey_award_expert_detail]
+Décroche trois étoiles dans 10 niveaux classiques différents.
+---
+[shovey_award_finder]
+Chasse au trésor
+---
+[shovey_award_finder_detail]
+Trouve ton premier objet de collection.
+---
+[shovey_award_collection]
+Collection complète
+---
+[shovey_award_collection_detail]
+Trouve tous les objets de collection du mode classique.
+---
+[shovey_award_secret]
+Cachette secrète
+---
+[shovey_award_secret_detail]
+Ouvre le coffre secret.

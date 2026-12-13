@@ -1220,3 +1220,60 @@ Este nível
 ---
 [shovey_guide_all]
 Todas as mecânicas
+---
+[shovey_achievements]
+Conquistas
+---
+[shovey_award_first]
+Primeiros passos
+---
+[shovey_award_first_detail]
+Conclua sua primeira fase clássica.
+---
+[shovey_award_ten]
+Em ritmo acelerado
+---
+[shovey_award_ten_detail]
+Conclua 10 fases clássicas diferentes.
+---
+[shovey_award_fifty]
+Veterano dos quebra-cabeças
+---
+[shovey_award_fifty_detail]
+Conclua 50 fases clássicas diferentes.
+---
+[shovey_award_campaign]
+Enfim em casa
+---
+[shovey_award_campaign_detail]
+Conclua todas as fases clássicas.
+---
+[shovey_award_perfect]
+Final perfeito
+---
+[shovey_award_perfect_detail]
+Ganhe três estrelas em uma fase clássica.
+---
+[shovey_award_expert]
+Craque das estrelas
+---
+[shovey_award_expert_detail]
+Ganhe três estrelas em 10 fases clássicas diferentes.
+---
+[shovey_award_finder]
+Caça ao tesouro
+---
+[shovey_award_finder_detail]
+Encontre seu primeiro item colecionável.
+---
+[shovey_award_collection]
+Coleção completa
+---
+[shovey_award_collection_detail]
+Encontre todos os colecionáveis do modo clássico.
+---
+[shovey_award_secret]
+Esconderijo secreto
+---
+[shovey_award_secret_detail]
+Abra o baú secreto.

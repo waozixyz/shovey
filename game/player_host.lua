@@ -14,6 +14,7 @@ function host.create(frame, directory, migrate)
   assert(type(frame) == "function" and type(migrate) == "function", "Shovey frame and migration callbacks are required")
   assert(type(directory) == "string" and directory ~= "" and not string.find(directory, "[^%w_-]"), "A Shovey save namespace is required")
   assert(love.filesystem.createDirectory(directory), "Cannot create Shovey save namespace")
+  local awards = ""
   local function name(path) return directory .. "/" .. path end
   return {
     frame = frame,
@@ -36,10 +37,13 @@ function host.create(frame, directory, migrate)
       if value.method == "open" then
         local options = type(value.text) == "string" and codec.read(value.text)
         if not options then return nil end
+        awards = ""
+        if options.achievements then options.achievements.read = function() return awards end end
         openView(ui, entity, options)
         return "ok"
       end
       if not profileMethods[value.method] or type(value.args) ~= "table" then return nil end
+      if value.method == "draw" and type(value.awards) == "string" then awards = value.awards end
       local result = ui[value.method](unpack(value.args))
       return (result == nil or result == true) and "ok" or nil
     end,

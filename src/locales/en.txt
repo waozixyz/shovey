@@ -1220,3 +1220,60 @@ This level
 ---
 [shovey_guide_all]
 All mechanics
+---
+[shovey_achievements]
+Achievements
+---
+[shovey_award_first]
+First steps
+---
+[shovey_award_first_detail]
+Finish your first Classic level.
+---
+[shovey_award_ten]
+On a roll
+---
+[shovey_award_ten_detail]
+Finish 10 different Classic levels.
+---
+[shovey_award_fifty]
+Puzzle veteran
+---
+[shovey_award_fifty_detail]
+Finish 50 different Classic levels.
+---
+[shovey_award_campaign]
+Home at last
+---
+[shovey_award_campaign_detail]
+Finish every Classic level.
+---
+[shovey_award_perfect]
+Perfect finish
+---
+[shovey_award_perfect_detail]
+Earn three stars on a Classic level.
+---
+[shovey_award_expert]
+Star player
+---
+[shovey_award_expert_detail]
+Earn three stars on 10 different Classic levels.
+---
+[shovey_award_finder]
+Treasure seeker
+---
+[shovey_award_finder_detail]
+Find your first collectible.
+---
+[shovey_award_collection]
+Full collection
+---
+[shovey_award_collection_detail]
+Find every collectible in Classic.
+---
+[shovey_award_secret]
+Secret stash
+---
+[shovey_award_secret_detail]
+Open the secret chest.

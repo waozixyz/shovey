@@ -1220,3 +1220,60 @@ Classic에서 특별한 물건을 찾아보세요.
 ---
 [shovey_guide_all]
 모든 장치
+---
+[shovey_achievements]
+업적
+---
+[shovey_award_first]
+첫걸음
+---
+[shovey_award_first_detail]
+클래식에서 첫 스테이지를 완료하세요.
+---
+[shovey_award_ten]
+승승장구
+---
+[shovey_award_ten_detail]
+클래식에서 서로 다른 스테이지 10개를 완료하세요.
+---
+[shovey_award_fifty]
+퍼즐 고수
+---
+[shovey_award_fifty_detail]
+클래식에서 서로 다른 스테이지 50개를 완료하세요.
+---
+[shovey_award_campaign]
+드디어 집으로
+---
+[shovey_award_campaign_detail]
+클래식의 모든 스테이지를 완료하세요.
+---
+[shovey_award_perfect]
+완벽한 마무리
+---
+[shovey_award_perfect_detail]
+클래식 스테이지에서 별 3개를 획득하세요.
+---
+[shovey_award_expert]
+별의 달인
+---
+[shovey_award_expert_detail]
+클래식의 서로 다른 스테이지 10개에서 별 3개를 획득하세요.
+---
+[shovey_award_finder]
+보물 사냥꾼
+---
+[shovey_award_finder_detail]
+첫 수집품을 찾으세요.
+---
+[shovey_award_collection]
+수집 완료
+---
+[shovey_award_collection_detail]
+클래식의 모든 수집품을 찾으세요.
+---
+[shovey_award_secret]
+비밀 은신처
+---
+[shovey_award_secret_detail]
+비밀 상자를 여세요.

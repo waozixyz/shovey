@@ -3,7 +3,7 @@ local player = require("../game/player")
 
 local ready, images, drawings, reads = false, 0, 0, 0
 local stored = {
-  ["legacy-import.v1"] = "1", ["legacy-wallet-import.v1"] = "1",
+  ["legacy-import.v1"] = "1", ["legacy-wallet-import.v1"] = "1", ["legacy-progress-import.v1"] = "1",
   language = "en", controls = "on", sound = "muted",
   ["level-updates"] = "off",
 }

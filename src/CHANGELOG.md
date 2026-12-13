@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Track nine achievements for Classic wins, three-star scores, collectibles and
+  the secret chest. Count earlier wins and keep progress separate by player.
+- Add icons and hand cursors to the Profile actions.
+
 - Keep Shovey and the editor in proportion when resizing or returning to a browser tab.
 - Fix a crash when opening Profile.
 

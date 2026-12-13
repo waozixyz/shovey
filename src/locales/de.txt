@@ -1220,3 +1220,60 @@ Dieses Level
 ---
 [shovey_guide_all]
 Alle Mechaniken
+---
+[shovey_achievements]
+Erfolge
+---
+[shovey_award_first]
+Erste Schritte
+---
+[shovey_award_first_detail]
+Schließe dein erstes Klassik-Level ab.
+---
+[shovey_award_ten]
+In Fahrt
+---
+[shovey_award_ten_detail]
+Schließe 10 verschiedene Klassik-Level ab.
+---
+[shovey_award_fifty]
+Rätselprofi
+---
+[shovey_award_fifty_detail]
+Schließe 50 verschiedene Klassik-Level ab.
+---
+[shovey_award_campaign]
+Endlich zu Hause
+---
+[shovey_award_campaign_detail]
+Schließe alle Klassik-Level ab.
+---
+[shovey_award_perfect]
+Perfekter Abschluss
+---
+[shovey_award_perfect_detail]
+Hol dir drei Sterne in einem Klassik-Level.
+---
+[shovey_award_expert]
+Sternensammler
+---
+[shovey_award_expert_detail]
+Hol dir drei Sterne in 10 verschiedenen Klassik-Leveln.
+---
+[shovey_award_finder]
+Schatzsuche
+---
+[shovey_award_finder_detail]
+Finde dein erstes Sammelobjekt.
+---
+[shovey_award_collection]
+Komplette Sammlung
+---
+[shovey_award_collection_detail]
+Finde alle Sammelobjekte im Klassik-Modus.
+---
+[shovey_award_secret]
+Geheimversteck
+---
+[shovey_award_secret_detail]
+Öffne die geheime Truhe.

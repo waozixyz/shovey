@@ -22,13 +22,17 @@ function profile.portrait(view, x, y)
   theme.hit(view, x, y, 44, 44, function() view:open("profile") end, 22, "profile")
 end
 
-function profile.open(section, edition, invitation)
+function profile.open(view, section, invitation)
   openView(ui, entity, {
     app = "shovey",
     hostPumpsAccounts = true,
     section = section or "profile",
     invitation = invitation,
-    edition = edition,
+    edition = view.edition,
+    achievements = {
+      title = text("shovey_achievements"), label = "Shovey",
+      read = function() return view.achievements.snapshot end,
+    },
     language = locales.code(),
     touch = love.system.getOS() == "Android",
     background = hex(theme.base), surface = hex(0xfffcf3),
@@ -58,7 +62,7 @@ function profile.draw(view)
   theme.hit(view, x + 8, y + 6, 44, 44, function() back(view) end, 10, text("shovey_shop_back"))
   theme.text(text("shovey_shop_profile"), x + 60, y + 6, width - 120, 44, 20, "center", nil, true)
   theme.box(x, y + 55, width, 1, theme.border)
-  ui.draw(x, y + 56, width, math.max(1, height - 56))
+  view.profileHand = ui.draw(x, y + 56, width, math.max(1, height - 56))
 end
 
 function profile.key(view, key)

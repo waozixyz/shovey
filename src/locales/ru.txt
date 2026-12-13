@@ -1220,3 +1220,60 @@ Shovey Island
 ---
 [shovey_guide_all]
 Все механики
+---
+[shovey_achievements]
+Достижения
+---
+[shovey_award_first]
+Первые шаги
+---
+[shovey_award_first_detail]
+Пройди первый классический уровень.
+---
+[shovey_award_ten]
+В хорошем темпе
+---
+[shovey_award_ten_detail]
+Пройди 10 разных классических уровней.
+---
+[shovey_award_fifty]
+Мастер головоломок
+---
+[shovey_award_fifty_detail]
+Пройди 50 разных классических уровней.
+---
+[shovey_award_campaign]
+Наконец-то дома
+---
+[shovey_award_campaign_detail]
+Пройди все классические уровни.
+---
+[shovey_award_perfect]
+Идеальный финиш
+---
+[shovey_award_perfect_detail]
+Получи три звезды на классическом уровне.
+---
+[shovey_award_expert]
+Звёздный игрок
+---
+[shovey_award_expert_detail]
+Получи три звезды на 10 разных классических уровнях.
+---
+[shovey_award_finder]
+В поисках сокровищ
+---
+[shovey_award_finder_detail]
+Найди первый предмет для коллекции.
+---
+[shovey_award_collection]
+Полная коллекция
+---
+[shovey_award_collection_detail]
+Найди все предметы для коллекции в классическом режиме.
+---
+[shovey_award_secret]
+Тайник
+---
+[shovey_award_secret_detail]
+Открой секретный сундук.

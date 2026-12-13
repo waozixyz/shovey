@@ -91,6 +91,7 @@ function play.save(view)
       if not path:keepBest(game) then view.saveFailed = true; return end
       if view.levelResultsHost and not levelResults.rememberClassic(view) then view.saveFailed = true end
       if view.earnedWin and not view:earnedWin(path.owner) then view.saveFailed = true end
+      if view.achievements then view.achievements.dirty = true end
       if path:submit(game) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
       if not path:save(game) then view.saveFailed = true end
     end
@@ -103,6 +104,7 @@ local function saveCollectible(view)
   if result < 0 then return end
   view.pendingCollectible = nil
   if result == 1 and pending.owner == account.owner() then
+    if view.achievements then view.achievements.dirty = true end
     view.collectible, view.collectibleAt = pending.index, view.now
     play.sound(view, 4)
   end
