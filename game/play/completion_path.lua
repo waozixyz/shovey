@@ -164,7 +164,9 @@ end
 function path:submit(game)
   if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
   self.submitted = true
-  local text = '{"operation":"put","expected_owner":' .. path.quote(self.owner) ..
+  -- The host names the identity that may send evidence; a temporary account sends none of its own.
+  local owner = self.host.evidenceOwner and self.host.evidenceOwner(self.owner) or self.owner
+  local text = '{"operation":"put","expected_owner":' .. path.quote(owner) ..
     ',"game":"shovey.classic","level":' .. game.level .. ',"map_hash":' .. path.quote(self.map_hash) ..
     ',"moves":' .. game.moves .. ',"actions":' .. path.quote(self.actions) .. ',"trace":' .. path.quote(self.trace) ..
     ',"evidence_complete":' .. tostring(self.complete) .. "}"

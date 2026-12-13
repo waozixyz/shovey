@@ -317,6 +317,9 @@ local function loadPlayer()
     read = love.filesystem.read, write = love.filesystem.write,
     checkpoint = function(game) return engine.ShoveySave(view.campaign, game) end,
     submit = account.completions,
+    evidenceOwner = function(owner)
+      return account.temporary() and owner == account.owner() and "" or owner
+    end,
   }
   view.completionPath, view.levelReplay = completionPath.new(pathHost), levelReplay.new(pathHost)
   if not view.completionPath:restore(view.game) then view:startCompletionPath() end

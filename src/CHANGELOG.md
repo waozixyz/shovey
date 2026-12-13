@@ -4,6 +4,8 @@
 
 - Keep coins, skins and hints with your account on every device. A level and
   a day's chest count once, and a history of the balance is kept.
+- On Android builds from Google Play and the website, keep progress under a
+  temporary account until you sign in; its records are then compared into yours.
 - Drag the title screens with your finger. The first swipe no longer pauses.
 - Show only your Dew balance on the Dew page.
 
