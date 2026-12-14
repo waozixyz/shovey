@@ -6,17 +6,14 @@ sudo:
     pkg-config python3-numpy libssl-dev xz-utils zip
   - echo 'deb https://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky.list
   - apt-get update
-  - apt-get install -y --no-install-recommends -t forky npm nodejs
+  - apt-get install -y --no-install-recommends -t forky npm
 prebuild:
   - sdkmanager --sdk_root="$ANDROID_HOME" 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1'
 output: build/fdroid/shovey.apk
 rm:
   - packaging/compiled/shovey-island.zx
 build:
-  - export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"
-  - export PATH="$JAVA_HOME/bin:$PATH"
   - test "$(node -p 'process.versions.node.split(".")[0]')" = 24
-  - test "$("$JAVA_HOME/bin/java" -version 2>&1 | head -1 | cut -d '"' -f 2 | cut -d . -f 1)" = 21
   - export ZIRAN="$(python3 scripts/toolchain.py --install)"
   - test -x "$ZIRAN"
   - make android-fdroid
