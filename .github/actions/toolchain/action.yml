@@ -32,3 +32,6 @@ runs:
       run: |
         ziran=$(python3 scripts/toolchain.py --install --cache "$RUNNER_TEMP/shovey-toolchain-cache")
         echo "ZIRAN=$ziran" >> "$GITHUB_ENV"
+        node_release="$(dirname "$ziran")/tools/apps/scripts/node_release.py"
+        test -f "$node_release"
+        echo "APPS_NODE_RELEASE=$node_release" >> "$GITHUB_ENV"

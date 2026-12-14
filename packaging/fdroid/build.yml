@@ -4,7 +4,7 @@ sudo:
   - apt-get update
   - apt-get install -y --no-install-recommends build-essential cmake meson ninja-build
     pkg-config python3-pil python3-numpy libssl-dev ca-certificates curl
-    openjdk-21-jdk-headless sdkmanager xz-utils
+    openjdk-21-jdk-headless sdkmanager xz-utils zip
   - sdkmanager --sdk_root=/opt/android-sdk 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1'
   - node_archive=$(mktemp)
   - trap 'rm -f "$node_archive"' EXIT
