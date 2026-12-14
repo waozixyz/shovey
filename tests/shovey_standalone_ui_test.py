@@ -80,52 +80,17 @@ def return_to_title(player):
     player.page('title')
 
 
-def editor(player):
-    player.click('next-cover')
-    player.wait(lambda frame: player.target('Open', frame), 'Editor cover missing')
-    player.click('Open')
-    player.page('editor')
-    player.click('Levels')
-    listing = player.wait(lambda frame: frame['page'] == 'editor_levels' and
-                          {'Classic', 'Your levels', 'New level'} <= set(frame['labels']) and frame,
-                          'Editor drafts did not finish loading')
-    assert not any(re.fullmatch(r'(Level )?\d+', label) for label in listing['labels'])
-    player.click('New level')
-    player.page('editor')
-    player.click('Classic')
-    player.page('editor_edit')
-    for width, height in ((390, 844), (844, 390), (580, 600), (480, 820)):
-        geometry(player.size(width, height), 5 / 3 if width > height else 3 / 5)
-    player.click('Play')
-    player.page('editor_test')
-    for width, height in ((390, 844), (844, 390), (480, 820)):
-        frame = player.size(width, height)
-        grid = geometry(frame, 5 / 3 if width > height else 3 / 5)
-        start = (grid['x'] + grid['w'] / 2, grid['y'] + grid['h'] / 2)
-        for dx, dy in ((0, -90), (90, 0), (0, 90), (-90, 0)):
-            player.point(*start, (start[0] + dx, start[1] + dy))
-            try:
-                player.wait(lambda view: view['editorCell'] != frame['editorCell'], 'Editor swipe did not move', 1)
-                break
-            except AssertionError:
-                pass
-        else:
-            raise AssertionError('Editor play stayed still at every swipe direction')
-    for name in ('editor_edit', 'editor', 'editor_levels', 'editor', 'title'):
-        player.key('Escape')
-        player.page(name)
-    player.click('previous-cover')
-    player.wait(lambda frame: player.target('Level 1', frame) or player.target('Play', frame), 'Classic cover missing')
-
-
 def campaign_result(player):
     route = json.loads((ROOT / 'levels/approved.json').read_text())['levels'][0]['solution']
     first = player.frame()
     for count, direction in enumerate(route, 1):
         player.key(ARROWS[(int(direction) + (3 if first['grid']['wide'] else 0)) % 4])
         player.wait(lambda frame: frame['moves'] == count, f'Campaign route failed at move {count}')
-    result = player.wait(lambda frame: any('1000 / 1000' in label for label in frame['labels']), 'Level 1 result missing')
-    assert any('51' in label for label in result['labels'])
+    # Level 1's par and authored route are both 51 moves, so a clean route scores 1000.
+    score = 1000 * 51 // max(51, len(route))
+    labels = {'Level 1 complete', 'Score', str(score), '/ 1000'}
+    result = player.wait(lambda frame: labels <= set(frame['labels']), 'Level 1 result missing')
+    assert len(result['stars']) == 3 and all(star['earned'] for star in result['stars']), result['stars']
     player.click('Next')
     played = player.wait(lambda frame: frame['level'] == 2 and frame['page'] == 'play', 'Next did not open Level 2')
     assert played['cell'] != first['cell'] or played['campaign'] != first['campaign']
@@ -203,7 +168,6 @@ def main():
                 assert not player.page('play')['pad']
                 assert all(abs(player.frame()['grid'][field] - layouts[480][field]) <= 1 for field in ('x', 'y', 'w', 'h'))
                 return_to_title(player)
-                editor(player)
                 player.click('Level 1')
                 player.page('play')
             saved = checkpoint(player.record('local.campaign'))

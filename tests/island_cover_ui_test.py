@@ -1,7 +1,8 @@
-"""Check the unpacked cover carousel and guest Island purchase affordance."""
+"""Check public game navigation and the private Island cover affordances."""
 import re
+import json
 
-from native_player_ui import arguments, pixels_differ, session
+from native_player_ui import CONTROLS, ROOT, arguments, pixels_differ, session
 
 DURATION = re.compile(r'\b(days?|weeks?|months?|years?|hours?|until|ends?|limited|Tag|Tage|Woche|Wochen|Monate?|Stunden?)\b', re.I)
 
@@ -95,6 +96,102 @@ def covers(args, locale, open_label, unlock):
             player.assert_guest()
 
 
+ARROWS = ('Left', 'Up', 'Right', 'Down')
+ROUTE = json.loads((ROOT / 'levels/approved.json').read_text())['levels'][0]['solution']
+PAR = 51  # Level 1's verified route length in game/puzzle/level_par.lua
+WORDS = {
+    'en_US.UTF-8': {'continue': 'Continue', 'header': 'Levels', 'next': 'Next',
+                    'complete': 'Level 1 complete', 'score': 'Score'},
+    'de_DE.UTF-8': {'continue': 'Fortsetzen', 'header': 'Level', 'next': 'Weiter',
+                    'complete': 'Level 1 abgeschlossen', 'score': 'Punkte'},
+}
+
+
+def title(player):
+    """The public start is the game itself: one cover, wallet row, no carousel."""
+    frame = player.frame()
+    assert frame['page'] == 'title'
+    cover = 'assets/player/shovey%s.jpg' % ('-portrait' if frame['h'] > frame['w'] else '-landscape')
+    assert cover in frame['art']
+    assert not any('shovey-island' in art or 'shovey-editor' in art for art in frame['art'])
+    assert not any(player.target(action, frame) for action in ('Open', 'next-cover', 'previous-cover'))
+    assert not any('Dew' in target['id'] or 'purchase' in target['id'] for target in frame['targets'])
+    assert player.target('assets/shovey/shop/stall.png', frame)
+    assert player.target('missions', frame) and player.target('profile', frame)
+    action, levels = player.target('Level 1', frame), player.target('levels', frame)
+    assert action and levels and action['y'] == levels['y'] and action['h'] == levels['h']
+    # The removed cover pager left no draggable whitespace: a swipe stays put.
+    middle = frame['w'] / 2
+    for stop in (middle - 110, middle + 110):
+        player.point(middle, 300, (stop, 300))
+        player.wait(lambda current: current['page'] == 'title' and player.target('Level 1', current),
+                    'A title drag left the game or turned a cover')
+    return player.game.screenshot()
+
+
+def selector(player, unlocked, earned_stars, words):
+    frame = player.page('levels')
+    assert player.target('back', frame) and player.target('continue', frame)
+    assert words['header'] in frame['labels'] and words['continue'] in frame['labels']
+    assert player.target('level-%d' % unlocked, frame)
+    assert not player.target('level-%d' % (unlocked + 1), frame)
+    stars = frame['stars']
+    # Every unlocked level card draws its three rating stars.
+    assert len(stars) == unlocked * 3, stars
+    assert len([star for star in stars if star['earned']]) == earned_stars * 3
+    return frame
+
+
+def result(player, words):
+    score = 1000 * PAR // max(PAR, len(ROUTE))
+    labels = {words['complete'], words['score'], str(score), '/ 1000'}
+    frame = player.wait(lambda current: labels <= set(current['labels']), 'Level 1 result missing')
+    assert len(frame['stars']) == 3 and all(star['earned'] for star in frame['stars']), frame['stars']
+    assert player.target(words['next'], frame)
+    assert player.target(CONTROLS + 'levels.png', frame)
+    player.presented()
+    return frame
+
+
+def play_route(player):
+    wide = player.frame()['grid']['wide']
+    for count, direction in enumerate(ROUTE, 1):
+        player.key(ARROWS[(int(direction) + (3 if wide else 0)) % 4])
+        player.wait(lambda frame: frame['moves'] == count, 'Public route failed at move %d' % count)
+
+
+def public_covers(args, locale):
+    words = WORDS[locale]
+    with session(args, locale=locale) as player:
+        player.seed(**{'level-updates': b'off'})
+        with player.run():
+            cover = title(player)
+            player.click('levels')
+            selector(player, unlocked=1, earned_stars=0, words=words)
+            player.key('Escape')
+            player.page('title')
+            player.click('Level 1')
+            player.page('play')
+            player.dismiss_guide()
+            frame = player.page('play')
+            assert frame['grid'] and frame['level'] == 1
+            assert len([item for item in frame['targets']
+                        if item['id'] == CONTROLS + 'back.png']) == 1
+            player.changed_picture(cover, 'Public player did not draw the Classic board')
+            play_route(player)
+            result(player, words)
+            player.click(CONTROLS + 'levels.png')
+            selector(player, unlocked=2, earned_stars=1, words=words)
+            player.click('back')
+            player.page('title')
+            player.presented()
+            # Even island-carrying artifacts expose no Island entry here; the
+            # public flow must never write Island records either.
+            island = list(player.game.records.glob('island*'))
+            assert not island, island
+            player.assert_guest()
+
+
 def main(*, default_island=False):
     parser = arguments()
     edition = parser.add_mutually_exclusive_group()
@@ -104,8 +201,11 @@ def main(*, default_island=False):
     args.island = args.island or (default_island and not args.public)
     for locale, open_label, unlock in (('en_US.UTF-8', 'Open', 'Unlock · 51 Dew'),
                                       ('de_DE.UTF-8', 'Öffnen', 'Freischalten · 51 Dew')):
-        covers(args, locale, open_label, unlock)
-    print('Unpacked covers: English and German navigation, Classic save and creator-only Editor passed')
+        if args.island:
+            covers(args, locale, open_label, unlock)
+        else:
+            public_covers(args, locale)
+    print('Unpacked covers: English and German ' + ('Island and creator Editor checks' if args.island else 'public navigation, earned stars and result-to-title history') + ' passed')
 
 
 if __name__ == '__main__':
