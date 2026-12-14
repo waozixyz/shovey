@@ -1,6 +1,6 @@
 # Shovey changelog
 
-## [Unreleased]
+## [0.6.179] - 2026-12-14
 
 - Complete guide lessons automatically when you perform their actions, such as
   opening a lever gate or placing a crate on its mark.
@@ -30,7 +30,7 @@
 - Fix a crash when opening Profile.
 
 - Explore the new Shovey homepage with a full-screen garden, a one-click Play button
-  and a look inside Classic and the level editor.
+  and a look inside Classic.
 
 - Show hints promptly on moving boards and editor test levels, and keep downloaded
   solutions available after restarting the game.

@@ -45,9 +45,9 @@ its independent builder image to reproduce the Downloads APK byte for byte.
 
 In [Gitea Actions](https://git.waozi.xyz/waozi/shovey/actions), select
 **F-Droid verification** and run it on `master` to check the latest pushed
-commit. Re-run an existing job to check its original commit. Changes to the
-workflow, recipe, Android packaging, build scripts, toolchain pins or version
-also trigger verification on `master` as listed in `.gitea/workflows/fdroid.yml`.
+commit. Re-run an existing job to check its original commit. Every push to
+`master` triggers verification; a newer push cancels stale verification runs.
+Disposable checkouts and build caches are removed after each job.
 
 One job runs both builds in sequence on `build-native-shovey`. F-Droid fetches
 its own disposable checkout from Gitea over loopback. The Git URL rewrite is
