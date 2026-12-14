@@ -7,6 +7,7 @@
 - Show zero Dew while its balance loads.
 - Include fonts for every web language, including Profile, and keep a single
   Profile header with its Back button.
+- Keep surrounding pages still when embedded games load and start.
 
 - Refresh level completion with gold stars, a clearer score and reward, and a
   single Next button. Hide the moves count on the completion screen.

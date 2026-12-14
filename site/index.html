@@ -5,7 +5,7 @@
   <base href="__SHOVEY_ASSET_BASE__">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Shovey — Push. Solve. Come home.</title>
-  <meta name="description" content="Push. Solve. Come home. Play Shovey's Classic puzzles in your browser with touch or arrow keys, saved progress and a level editor.">
+  <meta name="description" content="Push. Solve. Come home. Play Shovey's Classic puzzles in your browser with touch or arrow keys and saved progress.">
   <meta name="theme-color" content="#2b9af7">
   <meta name="application-name" content="Shovey">
   <meta name="author" content="Waozi">
@@ -18,7 +18,10 @@
     if (window.self !== window.top || location.search || /\/index\.html$/.test(location.pathname) ||
         matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) {
       document.documentElement.classList.add('game-mode');
-
+      // Contain input before the runtime creates its canvas, including embeds.
+      const containScroll = event => event.preventDefault();
+      window.addEventListener('wheel', containScroll, {passive: false});
+      window.addEventListener('touchmove', containScroll, {passive: false});
     }
   </script>
   <style id="landing-style">
@@ -251,7 +254,7 @@
   <meta property="og:site_name" content="Shovey">
   <meta property="og:url" content="https://shovey.xyz/">
   <meta property="og:title" content="Shovey — Push. Solve. Come home.">
-  <meta property="og:description" content="A little green friend, clever puzzles and a path home. Play the Classic levels with touch or arrow keys, and make your own puzzles.">
+  <meta property="og:description" content="A little green friend, clever puzzles and a path home. Play the Classic levels with touch or arrow keys and saved progress.">
   <meta property="og:image" content="https://shovey.xyz/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -377,7 +380,7 @@
         window.dispatchEvent(new Event('resize'));
         requestAnimationFrame(() => requestAnimationFrame(() => {
           if (!loading.classList.contains('error')) loading.classList.add('done');
-          canvas.focus();
+          canvas.focus({preventScroll: true});
         }));
       };
       const observer = new MutationObserver(ready);
