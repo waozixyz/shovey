@@ -5,7 +5,11 @@ Ziran's C implementation of the LÖVE API. The original Love2D executable is
 only used for comparison tests.
 Standalone builds use the compiler and source modules pinned in
 `packaging/toolchain.json`. The install command restores `ziran.lock`, then
-links those exact source revisions for the game and Entity integration.
+links every locked package to its exact pinned source revision. The restore
+downloads the published registry bundles to verify their metadata only; every
+module the game runs is compiled from the pinned sources, so no precompiled
+module image is a code input. The install refuses to run unless the toolchain
+pins cover the lock exactly and the links end up wiring every locked package.
 Use Python 3.11 or newer, Node.js 22.18 or newer, npm, curl, Make and a C compiler.
 The native library list is in `.github/actions/toolchain/action.yml`.
 

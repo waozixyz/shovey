@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tomllib
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,12 +58,30 @@ def prepare(cache):
 
 
 def install(tool):
+    pin = json.loads(MANIFEST.read_text())
+    locked = set(json.loads((ROOT / "ziran.lock").read_text())["packages"])
+    providers = set(pin["providers"])
+    if providers != locked:
+        raise SystemExit(
+            "packaging/toolchain.json must pin every locked package from source:"
+            + "".join(f"\n  missing source pin: {name}" for name in sorted(locked - providers))
+            + "".join(f"\n  source pin without locked package: {name}" for name in sorted(providers - locked))
+        )
     # Keep the registry lock portable. The Lua host and Entity adapters need
     # source revisions newer than the published SDK's binary packages.
     subprocess.run([tool, "install"], cwd=ROOT, check=True, stdout=sys.stderr)
-    for name in json.loads(MANIFEST.read_text())["providers"]:
+    for name in sorted(providers):
         subprocess.run([tool, "link", name, provider_path(tool.parent, name)],
                        cwd=ROOT, check=True, stdout=sys.stderr)
+    links = tomllib.loads((ROOT / "ziran.local.toml").read_text()).get("links", {})
+    stale = sorted(set(links) - providers)
+    unwired = sorted(providers - set(links))
+    if stale or unwired:
+        raise SystemExit(
+            "ziran.local.toml must link exactly the pinned source providers:"
+            + "".join(f"\n  unexpected link: {name}" for name in stale)
+            + "".join(f"\n  missing link: {name}" for name in unwired)
+        )
 
 
 if __name__ == "__main__":
