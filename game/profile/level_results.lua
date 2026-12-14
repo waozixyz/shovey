@@ -25,8 +25,11 @@ end
 function results.score(moves, par)
   if not integer(moves, 1, 2147483647) then return { best_moves = 0, stars = 0, score = 0 } end
   if par <= 0 then return { best_moves = moves, stars = 1, score = 0 } end
-  local stars = moves <= math.floor(par * 11 / 10) and 3 or moves <= math.floor((par * 3 + 1) / 2) and 2 or 1
-  return { best_moves = moves, stars = stars, score = math.floor(1000 * par / math.max(par, moves)) }
+  local score = math.floor(1000 * par / math.max(par, moves))
+  -- Stars follow the displayed efficiency score, so rounding cannot make
+  -- the same score earn different ratings on short and long routes.
+  local stars = score >= 900 and 3 or score >= 600 and 2 or 1
+  return { best_moves = moves, stars = stars, score = score }
 end
 
 local function decode(text, pack, owner, level)

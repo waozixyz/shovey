@@ -74,6 +74,22 @@ view.game.won = false
 assert(not play.resultVisible(view, false) and not view.finaleDismissed)
 
 local store = {}
+-- Move counts remain evidence; the visible rating follows one score scale.
+for _, target in ipairs({ 16, 51, 270 }) do
+  local previous = 1001
+  for moves = 1, target * 3 do
+    local rating = results.score(moves, target)
+    assert(rating.best_moves == moves and rating.score <= previous)
+    assert(rating.stars == (rating.score >= 900 and 3 or rating.score >= 600 and 2 or 1))
+    previous = rating.score
+  end
+  assert(results.score(target, target).score == 1000 and results.score(target, target).stars == 3)
+end
+assert(results.score(10, 9).score == 900 and results.score(10, 9).stars == 3)
+assert(results.score(15, 9).score == 600 and results.score(15, 9).stars == 2)
+assert(results.score(16, 9).stars == 1)
+assert(results.score(0, 51).stars == 0)
+
 local host = {
   read = function(key) return store[key] end,
   write = function(key, text) store[key] = text; return true end,

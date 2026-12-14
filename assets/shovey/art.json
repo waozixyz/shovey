@@ -5941,6 +5941,101 @@
       "path": "sprites/atlas.png",
       "depicts": "Modern packed portrait and landscape sprites, deduplicated with extruded borders",
       "sha256": "e6e7e1287d1639099a8f494d6b9397c075f9d8724e337ff9c267f3a2552aa19b"
+    },
+    {
+      "path": "sprites/skin-8-player-down.png",
+      "depicts": "Meadow login-exclusive skin, player, facing down; AI-generated bitmap artwork",
+      "sha256": "7950f46008e0341b2e9ea3a7005b2965e36f284fc4f450e02a866d688f719e10"
+    },
+    {
+      "path": "sprites/skin-8-player-left.png",
+      "depicts": "Meadow login-exclusive skin, player, facing left; AI-generated bitmap artwork",
+      "sha256": "d952f787d64e0daf6c542f9eecd3e7c45e4d72bed2ff6e6afafd7317b0a51fb6"
+    },
+    {
+      "path": "sprites/skin-8-player-right.png",
+      "depicts": "Meadow login-exclusive skin, player, facing right; AI-generated bitmap artwork",
+      "sha256": "8803e454e817db4afeb99bbbd4b1cc1d1edc2209f1f93a0ecd7d85619e2cde24"
+    },
+    {
+      "path": "sprites/skin-8-player-up.png",
+      "depicts": "Meadow login-exclusive skin, player, facing up; AI-generated bitmap artwork",
+      "sha256": "d566dcdb69388aa472a116bbce872d671bcaf7e5e0074927b28eeb71494a2e2f"
+    },
+    {
+      "path": "sprites/skin-8-charged-down.png",
+      "depicts": "Meadow login-exclusive skin, charged, facing down; AI-generated bitmap artwork",
+      "sha256": "f97ba07ae9f9f8154b133b64512d89c138835711851edc62d2d5f4bfa5a05487"
+    },
+    {
+      "path": "sprites/skin-8-charged-left.png",
+      "depicts": "Meadow login-exclusive skin, charged, facing left; AI-generated bitmap artwork",
+      "sha256": "9bf24977f8ad1dc7f6db658b87ee491d80a631540cc17a838c6b36119fb61f9f"
+    },
+    {
+      "path": "sprites/skin-8-charged-right.png",
+      "depicts": "Meadow login-exclusive skin, charged, facing right; AI-generated bitmap artwork",
+      "sha256": "7944b7d3b3df87dc588460ad57478c89761df978c9e41307e386252046ebf840"
+    },
+    {
+      "path": "sprites/skin-8-charged-up.png",
+      "depicts": "Meadow login-exclusive skin, charged, facing up; AI-generated bitmap artwork",
+      "sha256": "f50142c9a10f84ffa39c9ed6840698530b345a500c4a3ba18e9afa712f135ff2"
+    },
+    {
+      "path": "shop/profile-skin-8-96.png",
+      "depicts": "Meadow login-exclusive skin portrait",
+      "sha256": "3793adb1812c16c7c817d3debdbad322089fca865f14c7bce7718b8a05284ab2"
+    },
+    {
+      "path": "sprites/skin-9-player-down.png",
+      "depicts": "Starlight login-exclusive skin, player, facing down; AI-generated bitmap artwork",
+      "sha256": "6f6b2702dbcf373fc5fb47cf757d347cd9045d2bf79e67097cef7017841d5559"
+    },
+    {
+      "path": "sprites/skin-9-player-left.png",
+      "depicts": "Starlight login-exclusive skin, player, facing left; AI-generated bitmap artwork",
+      "sha256": "0b229b082da851b94bc34a18b82b75fdba7f7822f7243ec526a22cfc97ec3fd5"
+    },
+    {
+      "path": "sprites/skin-9-player-right.png",
+      "depicts": "Starlight login-exclusive skin, player, facing right; AI-generated bitmap artwork",
+      "sha256": "a9af8015f96ff4f247ad4efdb5673d9ed24ccfa6982f1f08ef6d3a7eebab5304"
+    },
+    {
+      "path": "sprites/skin-9-player-up.png",
+      "depicts": "Starlight login-exclusive skin, player, facing up; AI-generated bitmap artwork",
+      "sha256": "115aecaab79dd389dfd3645537685dd18debe96cd109bfb2b2d1b7d60906ab46"
+    },
+    {
+      "path": "sprites/skin-9-charged-down.png",
+      "depicts": "Starlight login-exclusive skin, charged, facing down; AI-generated bitmap artwork",
+      "sha256": "e47c91abbc773c798931ae2a663643092c917e7ece30392da6af3080a50383ab"
+    },
+    {
+      "path": "sprites/skin-9-charged-left.png",
+      "depicts": "Starlight login-exclusive skin, charged, facing left; AI-generated bitmap artwork",
+      "sha256": "b1f38a2dab7828de279c87dd4ea03a4dc3eb29f51d6d1ab1f4dad759f33a8317"
+    },
+    {
+      "path": "sprites/skin-9-charged-right.png",
+      "depicts": "Starlight login-exclusive skin, charged, facing right; AI-generated bitmap artwork",
+      "sha256": "a6d780b7b91b80be24d2d0e547f5e7f67aa5913aa65e39fc33d6ff239f82620a"
+    },
+    {
+      "path": "sprites/skin-9-charged-up.png",
+      "depicts": "Starlight login-exclusive skin, charged, facing up; AI-generated bitmap artwork",
+      "sha256": "4c4a3cc8644ae49488f05cac110ef162f90038a7ad2f7f761c2fdea5ecea85b1"
+    },
+    {
+      "path": "shop/profile-skin-9-96.png",
+      "depicts": "Starlight login-exclusive skin portrait",
+      "sha256": "0ce8fed9933dbeafd58127b1caf95b337302b199acffb07b7e1b1bf7d50f34d0"
+    },
+    {
+      "path": "sprites/login-skins.png",
+      "depicts": "Packed login-exclusive skins, both orientations, 64px frames with one-pixel borders",
+      "sha256": "b1cf038573ee600b41d347b1129813d12d5c5b3c6a633e343ef647e3982ecd55"
     }
   ]
 }

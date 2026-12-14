@@ -2,6 +2,7 @@
 stage them for an Android package."""
 
 from functools import cache
+import json
 import shutil
 import sys
 import tempfile
@@ -35,8 +36,11 @@ def public_assets():
         yield art / "fonts" / name
     yield sprites / "atlas.json"
     yield sprites / "atlas.png"
+    description = json.loads((APP / sprites / "atlas.json").read_text())
+    for page in description.get("pages", []):
+        yield sprites / page["image"]
     yield sprites / "player-down.png"
-    for skin in range(1, 8):
+    for skin in range(1, 10):
         yield sprites / f"skin-{skin}-player-down.png"
     for suffix in ("-portrait.jpg", "-landscape.jpg", "-logo.png"):
         yield Path("assets/player") / ("shovey" + suffix)

@@ -22,6 +22,10 @@ when scaled. A near-square grid leaves fewer than one row unused. Fixed
 frame bounds preserve animation anchors, source crops and fall/portal meshes.
 
 `assets/shovey/sprites/atlas.json` is the complete frame manifest.
+Its `pages` list adds the small login-skin atlas without repacking the original
+board artwork. Rebuild that page from the checked-in 128px skin sprites with
+`python3 tools/modern/login_skins.py`. Meadow and Starlight use generated bitmap
+art, with transparent margins and a thin gold charged outline.
 The player and editor read its frame rectangles through
 `game/ui/sprite_atlas.lua`; individual named PNGs remain
 available to editing tools and existing asset consumers.

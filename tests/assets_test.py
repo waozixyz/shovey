@@ -103,6 +103,25 @@ for kind in (15, 16, 50, 51, 52):
 # Modern source masters use smooth shading. Validate the packed artwork's
 # content rather than the previous pixel palette or a particular duck bill.
 atlas_spec = json.loads((ROOT / 'assets/shovey/sprites/atlas.json').read_text())
+assert len(atlas_spec['pages']) == 1
+login_page = atlas_spec['pages'][0]
+assert len(login_page['frames']) == 32
+with Image.open(ROOT / 'assets/shovey/sprites' / login_page['image']) as login_atlas:
+    assert list(login_atlas.size) == login_page['size']
+    assert max(login_atlas.size) <= 1600
+    for skin in (8, 9):
+        for kind in ('player', 'charged'):
+            for facing in ('left', 'up', 'right', 'down'):
+                name = f'skin-{skin}-{kind}-{facing}'
+                source = ROOT / 'assets/shovey/sprites' / (name + '.png')
+                expected.append(source.relative_to(ROOT).as_posix())
+                with Image.open(source) as sprite:
+                    assert sprite.mode == 'RGBA' and sprite.size == (128, 128), name
+                    x, y, w, h = login_page['frames']['portrait/' + name]
+                    assert login_atlas.crop((x, y, x+w, y+h)).tobytes() == sprite.resize((64, 64), Image.Resampling.LANCZOS).tobytes(), name
+                facings = ('left', 'up', 'right', 'down')
+                other = facings[(facings.index(facing) + 3) % 4]
+                assert login_page['frames']['landscape/' + name] == login_page['frames'][f'portrait/skin-{skin}-{kind}-{other}']
 with Image.open(ROOT / 'assets/shovey/sprites/atlas.png') as atlas:
     assert list(atlas.size) == atlas_spec['size']
     unique = {}

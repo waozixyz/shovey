@@ -375,6 +375,8 @@ def pack(sprites):
     frames={name:[i%columns*pitch+1,i//columns*pitch+1,64,64] for name,i in entries.items()}
     dest=ROOT/'assets/shovey/sprites/atlas.png';atlas.save(dest,optimize=True)
     spec={'image':'atlas.png','size':list(atlas.size),'logical_size':128,'unique_frames':len(unique),'aliases':len(entries),'padding':1,'occupied_cells':len(unique)/(columns*rows),'frames':frames}
+    from login_skins import pack as pack_login_skins
+    pack_login_skins(spec)
     (dest.with_suffix('.json')).write_text(json.dumps(spec,indent=2)+'\n')
     return spec
 

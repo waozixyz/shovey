@@ -13870,5 +13870,208 @@
       64,
       64
     ]
-  }
+  },
+  "pages": [
+    {
+      "image": "login-skins.png",
+      "size": [
+        264,
+        264
+      ],
+      "frames": {
+        "portrait/skin-8-player-down": [
+          1,
+          1,
+          64,
+          64
+        ],
+        "portrait/skin-8-player-left": [
+          67,
+          1,
+          64,
+          64
+        ],
+        "portrait/skin-8-player-right": [
+          133,
+          1,
+          64,
+          64
+        ],
+        "portrait/skin-8-player-up": [
+          199,
+          1,
+          64,
+          64
+        ],
+        "portrait/skin-8-charged-down": [
+          1,
+          67,
+          64,
+          64
+        ],
+        "portrait/skin-8-charged-left": [
+          67,
+          67,
+          64,
+          64
+        ],
+        "portrait/skin-8-charged-right": [
+          133,
+          67,
+          64,
+          64
+        ],
+        "portrait/skin-8-charged-up": [
+          199,
+          67,
+          64,
+          64
+        ],
+        "portrait/skin-9-player-down": [
+          1,
+          133,
+          64,
+          64
+        ],
+        "portrait/skin-9-player-left": [
+          67,
+          133,
+          64,
+          64
+        ],
+        "portrait/skin-9-player-right": [
+          133,
+          133,
+          64,
+          64
+        ],
+        "portrait/skin-9-player-up": [
+          199,
+          133,
+          64,
+          64
+        ],
+        "portrait/skin-9-charged-down": [
+          1,
+          199,
+          64,
+          64
+        ],
+        "portrait/skin-9-charged-left": [
+          67,
+          199,
+          64,
+          64
+        ],
+        "portrait/skin-9-charged-right": [
+          133,
+          199,
+          64,
+          64
+        ],
+        "portrait/skin-9-charged-up": [
+          199,
+          199,
+          64,
+          64
+        ],
+        "landscape/skin-8-player-down": [
+          133,
+          1,
+          64,
+          64
+        ],
+        "landscape/skin-8-player-left": [
+          1,
+          1,
+          64,
+          64
+        ],
+        "landscape/skin-8-player-right": [
+          199,
+          1,
+          64,
+          64
+        ],
+        "landscape/skin-8-player-up": [
+          67,
+          1,
+          64,
+          64
+        ],
+        "landscape/skin-8-charged-down": [
+          133,
+          67,
+          64,
+          64
+        ],
+        "landscape/skin-8-charged-left": [
+          1,
+          67,
+          64,
+          64
+        ],
+        "landscape/skin-8-charged-right": [
+          199,
+          67,
+          64,
+          64
+        ],
+        "landscape/skin-8-charged-up": [
+          67,
+          67,
+          64,
+          64
+        ],
+        "landscape/skin-9-player-down": [
+          133,
+          133,
+          64,
+          64
+        ],
+        "landscape/skin-9-player-left": [
+          1,
+          133,
+          64,
+          64
+        ],
+        "landscape/skin-9-player-right": [
+          199,
+          133,
+          64,
+          64
+        ],
+        "landscape/skin-9-player-up": [
+          67,
+          133,
+          64,
+          64
+        ],
+        "landscape/skin-9-charged-down": [
+          133,
+          199,
+          64,
+          64
+        ],
+        "landscape/skin-9-charged-left": [
+          1,
+          199,
+          64,
+          64
+        ],
+        "landscape/skin-9-charged-right": [
+          199,
+          199,
+          64,
+          64
+        ],
+        "landscape/skin-9-charged-up": [
+          67,
+          199,
+          64,
+          64
+        ]
+      }
+    }
+  ]
 }

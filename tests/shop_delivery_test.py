@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify the exact shop and account portrait assets shipped by the player."""
 from pathlib import Path
+import json
 import sys
 import tempfile
 
@@ -22,7 +23,7 @@ def check(assets):
         original = source / (name + '.png')
         assert original.read_bytes() == (staging / original.name).read_bytes(), original
     expected_portraits = [ROOT / 'assets/shovey/shop' / 'profile-96.png'] + \
-        [ROOT / 'assets/shovey/shop' / f'profile-skin-{skin}-96.png' for skin in range(1, 8)]
+        [ROOT / 'assets/shovey/shop' / f'profile-skin-{skin}-96.png' for skin in range(1, 10)]
     staged_portraits = sorted(path.name for path in staging.glob('profile*-96.png'))
     expected_portrait_names = sorted(original.name for original in expected_portraits)
     assert staged_portraits == expected_portrait_names, (staged_portraits, expected_portrait_names)
@@ -40,6 +41,10 @@ def check(assets):
                 with Image.open(ROOT / 'assets/shovey/shop/profile.png') as full_size:
                     resized = full_size.resize((96, 96), Image.Resampling.LANCZOS).convert('RGBA')
                     assert np.array_equal(np.asarray(resized), pixels), original
+            elif original.name in ('profile-skin-8-96.png', 'profile-skin-9-96.png'):
+                assert picture.getbbox() and pixels[:, :, 3].min() == 0, original
+                assert np.count_nonzero(pixels[:, :, 3] > 128) > 2000, original
+                assert not np.array_equal(default_pixels, pixels), original
             else:
                 assert alpha == default_alpha, original
                 assert np.array_equal(default_pixels[:, :, 3], pixels[:, :, 3]), original
@@ -57,8 +62,16 @@ def check(assets):
                 changed = np.any(default_pixels[:, :, :3] != pixels[:, :, :3], axis=2)
                 assert changed.any() and not np.any(changed & ring), original
 
+    sprites = ROOT / 'assets/shovey/sprites'
+    description = json.loads((sprites / 'atlas.json').read_text())
+    for page in description['pages']:
+        assert (sprites / page['image']).read_bytes() == (assets / 'assets/shovey/sprites' / page['image']).read_bytes()
+    for skin in (8, 9):
+        name = f'skin-{skin}-player-down.png'
+        assert (sprites / name).read_bytes() == (assets / 'assets/shovey/sprites' / name).read_bytes()
+
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='shovey-shop-delivery-') as temporary:
         check(Path(temporary))
-    print('Shop delivery: exact staged icons, default portrait and seven 96px colour variants passed')
+    print('Shop delivery: exact staged icons, ten portraits and login skin atlas passed')
