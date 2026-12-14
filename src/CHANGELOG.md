@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.6.179] - 2026-12-14
+
 - Open Missions to see the coins and hints for each day of the seven-day
   Log-in streak. Claim day seven to unlock Meadow, then complete another
   streak for Starlight. Both skins appear in the shop only after you earn them.
@@ -12,8 +14,6 @@
   playing immediately after a browser reload.
 - Back from the level list opens the title instead of the completed level's
   result screen.
-
-## [0.6.179] - 2026-12-14
 
 - Complete guide lessons automatically when you perform their actions, such as
   opening a lever gate or placing a crate on its mark.
