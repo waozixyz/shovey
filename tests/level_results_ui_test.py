@@ -51,7 +51,7 @@ def main():
         player.seed(**{'level-updates': b'off'})
         with player.run():
             select_level(player, 1)
-            labels = solve(player, route, score)
+            solve(player, route, score)
             result_files = list(player.game.records.glob('local.result.*.1'))
             assert len(result_files) == 1, result_files
             key = result_files[0].name
@@ -60,11 +60,8 @@ def main():
             player.click(CONTROLS + 'levels.png')
             player.page('levels')
             player.click('back')
-            assert labels <= set(player.page('play')['labels'])
-            player.click('Next')
-            player.wait(lambda frame: frame['page'] == 'play' and frame['level'] == 2, 'Next did not open Level 2')
-            player.click(CONTROLS + 'back.png')
-            assert player.target('level-2', player.page('levels'))
+            player.page('title')
+            assert player.target('level-2', open_levels(player))
         with player.run():
             assert player.target('level-2', open_levels(player))
             assert json.loads((player.game.records / key).read_text()) == result
@@ -72,7 +69,7 @@ def main():
             (window.records / key).unlink()
         with player.run():
             assert player.target('level-2', open_levels(player))
-    print(f'Unpacked result retains all {len(route)} moves, explicit Next, {score}/1000, and unlocked progress')
+    print(f'Unpacked result retains all {len(route)} moves, selector back opens the title, {score}/1000, and unlocked progress')
 
 
 if __name__ == '__main__':

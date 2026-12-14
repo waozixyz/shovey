@@ -1,5 +1,10 @@
 # Shovey changelog
 
+## [Unreleased]
+
+- Back from the level list opens the title instead of the completed level's
+  result screen.
+
 ## [0.6.179] - 2026-12-14
 
 - Complete guide lessons automatically when you perform their actions, such as

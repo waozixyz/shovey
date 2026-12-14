@@ -140,6 +140,13 @@ function view:back(leaveGuest)
     end
     return
   end
+  if self.page == "levels" then
+    -- Back always leaves the selector for the title, never a finished result.
+    self.page, self.history = "title", {}
+    self:invalidateControls()
+    self.scroll, self.scrollMax = 0, 0
+    return
+  end
   local previous = table.remove(self.history)
   self.page = previous or "title"
   self:invalidateControls()
