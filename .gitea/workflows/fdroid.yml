@@ -1,0 +1,85 @@
+name: F-Droid verification
+run-name: Verify Shovey F-Droid ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .gitea/workflows/fdroid.yml
+      - packaging/fdroid/**
+      - packaging/android/**
+      - packaging/toolchain.json
+      - packaging/apps-controller.sha256
+      - scripts/fdroid-ci.py
+      - scripts/player*.py
+      - scripts/toolchain.py
+      - scripts/ziran.sh
+      - Makefile
+      - version.json
+      - ziran.lock
+      - ziran.toml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Scan and reproduce the unsigned APK
+    runs-on: build-native-shovey
+    timeout-minutes: 240
+    env:
+      JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+      ANDROID_SDK_ROOT: /usr/local/lib/gitea-native/shovey-fdroid/android-sdk
+      NODE_HOME: /usr/local/lib/gitea-native/shovey-fdroid/node-v22.23.5-linux-x64
+      HARMONY_DESKTOP_RECOVERY: '0'
+    steps:
+      - uses: https://github.com/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          github-server-url: http://127.0.0.1:3000
+          persist-credentials: false
+      - name: Select the recipe tools and a fresh workspace
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e ziran.local.toml
+          test ! -e build/fdroid/shovey.apk
+          fdroid --version
+          test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/dexdump"
+          printf '%s\n' "$NODE_HOME/bin" "$JAVA_HOME/bin" "$ANDROID_SDK_ROOT/build-tools/36.0.0" >> "$GITHUB_PATH"
+          work=$(mktemp -d "$RUNNER_TEMP/shovey-fdroid.XXXXXXXX")
+          printf 'VERIFY_DIR=%s\nANDROID_HOME=%s\n' "$work" "$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Build with fdroidserver and scan the source and APK
+        # Fetch the recipe's repository directly from Gitea before the mirror syncs.
+        env:
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: url.http://127.0.0.1:3000/waozi/shovey.git.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/waozixyz/shovey.git
+        run: |
+          set -euo pipefail
+          python3 scripts/fdroid-ci.py --local-workspace "$VERIFY_DIR/fdroid" \
+            --sdk "$ANDROID_SDK_ROOT" --node-home "$NODE_HOME"
+          test "$(git -C "$VERIFY_DIR/fdroid/build/xyz.waozi.shovey" rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Build independently from the Actions checkout
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
+          export XDG_CACHE_HOME="$VERIFY_DIR/downloads" npm_config_cache="$VERIFY_DIR/downloads/npm"
+          ziran=$(python3 scripts/toolchain.py --install)
+          ZIRAN="$ziran" make android-fdroid
+          echo "ZIRAN=$ziran" >> "$GITHUB_ENV"
+      - name: Check for Google libraries and require identical unsigned APKs
+        run: |
+          set -euo pipefail
+          code=$(python3 -c 'import json; print(json.load(open("version.json"))["version_code"])')
+          rebuilt="$VERIFY_DIR/fdroid/tmp/xyz.waozi.shovey_$code.apk"
+          reference=build/fdroid/shovey.apk
+          sha256sum "$rebuilt" "$reference"
+          python3 "$(dirname "$ZIRAN")/android/check-google-free.py" --source . "$rebuilt" "$reference"
+          cmp "$rebuilt" "$reference"
+          python3 - "$reference" <<'PY'
+          import sys
+          from fdroidserver.common import get_androguard_APK
+          if get_androguard_APK(sys.argv[1]).is_signed():
+              raise SystemExit('Expected an unsigned F-Droid APK')
+          PY

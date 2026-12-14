@@ -40,3 +40,29 @@ any scanners or substitute the ordinary Downloads build. Its unsigned APK is
 `$HOME/.cache/shovey-fdroid/tmp/xyz.waozi.shovey_VERSIONCODE.apk`. A successful
 local build is a prerequisite for release; the release workflow also requires
 its independent builder image to reproduce the Downloads APK byte for byte.
+
+## Server verification
+
+In [Gitea Actions](https://git.waozi.xyz/waozi/shovey/actions), select
+**F-Droid verification** and run it on `master` to check the latest pushed
+commit. Re-run an existing job to check its original commit. Changes to the
+workflow, recipe, Android packaging, build scripts, toolchain pins or version
+also trigger verification on `master` as listed in `.gitea/workflows/fdroid.yml`.
+
+One job runs both builds in sequence on `build-native-shovey`. F-Droid fetches
+its own disposable checkout from Gitea over loopback. The Git URL rewrite is
+limited to this step, so the public recipe stays unchanged. `scripts/fdroid-ci.py`
+runs `fdroid build --test --scan-binary` with source scanning enabled. The job
+checks both checkout revisions against the event SHA, then independently runs
+`make android-fdroid` in the Actions checkout with a separate empty build cache.
+The final step prints both SHA-256 hashes, checks the Gradle sources and both
+APKs for Google libraries, requires byte equality with `cmp` and rejects a
+signed result. This workflow never signs or publishes. GitHub's independent
+release verification remains in place.
+
+Build has Debian's `fdroidserver` 2.4.2, OpenJDK 21 and the native packages in
+`build.yml`. Under `/usr/local/lib/gitea-native/shovey-fdroid/`, the runner uses
+`node-v22.23.5-linux-x64/` extracted after checking the recipe's SHA-256 and
+`android-sdk/` containing only `build-tools/36.0.0`, `platforms/android-36`,
+`ndk/28.2.13676358` and `cmake/3.22.1`. When changing pins, provision the matching
+tools there and update the workflow paths. Jobs run without root access.
