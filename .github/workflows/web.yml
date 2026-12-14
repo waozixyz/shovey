@@ -91,7 +91,9 @@ jobs:
     if: github.event_name != 'workflow_run' && needs.scope.outputs.game == 'true'
     # Campaign signing requires OpenSSL 3.5 on both jobs.
     runs-on: ubuntu-26.04
-    timeout-minutes: 35
+    # A cold compiler build and the engine, browser and publication checks
+    # must fit even when the hosted cache service is unavailable.
+    timeout-minutes: 90
     outputs:
       revision: ${{ steps.source.outputs.revision }}
     defaults:
