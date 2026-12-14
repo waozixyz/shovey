@@ -16,7 +16,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from level_rules import validate_star_spacing
-from wall_tiles import WALL_KINDS, wall_name, pit_floor
+from wall_tiles import WALL_KINDS, wall_name, wall_overlay, pit_floor
+from ground_cover import composite as composite_cover
 
 WIDTH, HEIGHT = 12, 20
 CELLS = WIDTH * HEIGHT
@@ -199,15 +200,21 @@ def previews(cell, output=None, directory=None, *, entries=None):
                 turned.alpha_composite(turned_sprites.get(backing), (turned_x, turned_y))
             image.alpha_composite(sprites.get(wall_name(tile, at, walls)), (x, y))
             turned.alpha_composite(turned_sprites.get(wall_name(tile, at, walls, True)), (turned_x, turned_y))
+            if tile == 63:
+                image.alpha_composite(sprites.get(wall_overlay(tile, at, walls)), (x, y))
+                turned.alpha_composite(turned_sprites.get(wall_overlay(tile, at, walls, True)), (turned_x, turned_y))
             if decorations[at]:
-                image.alpha_composite(sprites.get(f'tile-{decorations[at]}'), (x, y))
-                turned.alpha_composite(turned_sprites.get(f'tile-{decorations[at]}'), (turned_x, turned_y))
+                composite_cover(image, sprites.get(f'tile-{decorations[at]}'), decorations[at], at, (x, y))
+                composite_cover(turned, turned_sprites.get(f'tile-{decorations[at]}'), decorations[at], at, (turned_x, turned_y))
             if kind == CLASSIC_PLAYER:
                 image.alpha_composite(sprites.get('player-up'), (x, y))
                 turned.alpha_composite(turned_sprites.get('player-up'), (turned_x, turned_y))
             elif kind != 0:
-                image.alpha_composite(sprites.get(wall_name(kind, at, walls)), (x, y))
-                turned.alpha_composite(turned_sprites.get(wall_name(kind, at, walls, True)), (turned_x, turned_y))
+                composite_cover(image, sprites.get(wall_name(kind, at, walls)), kind, at, (x, y))
+                composite_cover(turned, turned_sprites.get(wall_name(kind, at, walls, True)), kind, at, (turned_x, turned_y))
+                if kind == 63:
+                    image.alpha_composite(sprites.get(wall_overlay(kind, at, walls)), (x, y))
+                    turned.alpha_composite(turned_sprites.get(wall_overlay(kind, at, walls, True)), (turned_x, turned_y))
         save(image, output / f'levels/{level["number"]}.png')
         save(turned, output / f'levels-landscape/{level["number"]}.png')
     print(f"drew {len(entries)} level pictures")

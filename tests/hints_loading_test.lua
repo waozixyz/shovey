@@ -50,9 +50,9 @@ assert(drawings == 30)
 ready = true
 love.update(0)
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
-assert(player.sheet and images == 1 and player.pad and player.muted and not player.saveFailed)
+assert(player.sheet and images == 3 and player.pad and player.muted and not player.saveFailed)
 for _ = 1, 30 do love.update(0.1) end
-assert(images == 1, "ready frames do not reopen the atlas")
+assert(images == 3, "ready frames do not reopen the atlas")
 
 local engine = require("../game/puzzle/engine")
 local wallet = require("../game/shop/shop_state")

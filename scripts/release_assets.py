@@ -2,7 +2,8 @@
 import json
 import hashlib
 from pathlib import Path
-from wall_tiles import WALL_KINDS, wall_name, pit_floor
+from wall_tiles import WALL_KINDS, wall_name, wall_overlay, pit_floor
+from ground_cover import composite as composite_cover
 
 
 def pack_sprite_atlases(resources):
@@ -59,9 +60,15 @@ def prepare_release_assets(source, resources):
                 if tile in {4, 5, 6, 47, 48, 49}:
                     picture.alpha_composite(sprite(f'tile-{pit_floor(at, board[1])}'), position)
                 picture.alpha_composite(sprite(wall_name(tile, at, walls, landscape)), position)
+                overlay = wall_overlay(tile, at, walls, landscape)
+                if overlay:
+                    picture.alpha_composite(sprite(overlay), position)
                 for kind in (board[2][at], board[0][at]):
                     if kind:
-                        picture.alpha_composite(sprite('player-up' if kind == 10 else wall_name(kind, at, walls, landscape)), position)
+                        composite_cover(picture, sprite('player-up' if kind == 10 else wall_name(kind, at, walls, landscape)), kind, at, position)
+                        overlay = wall_overlay(kind, at, walls, landscape)
+                        if overlay:
+                            picture.alpha_composite(sprite(overlay), position)
             picture.convert('RGB').quantize(colors=192, method=2, dither=1).save(target / f'{level["number"]}.png', optimize=True)
     manifest = resources / 'art.json'
     if manifest.exists():

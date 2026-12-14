@@ -14072,6 +14072,579 @@
           64
         ]
       }
+    },
+    {
+      "image": "terrain-edges.png",
+      "size": [
+        528,
+        792
+      ],
+      "frames": {
+        "portrait/moss-edge-0": [
+          1,
+          1,
+          64,
+          64
+        ],
+        "landscape/moss-edge-0": [
+          67,
+          1,
+          64,
+          64
+        ],
+        "portrait/moss-edge-1": [
+          133,
+          1,
+          64,
+          64
+        ],
+        "landscape/moss-edge-1": [
+          199,
+          1,
+          64,
+          64
+        ],
+        "portrait/moss-edge-2": [
+          265,
+          1,
+          64,
+          64
+        ],
+        "landscape/moss-edge-2": [
+          331,
+          1,
+          64,
+          64
+        ],
+        "portrait/moss-edge-3": [
+          397,
+          1,
+          64,
+          64
+        ],
+        "landscape/moss-edge-3": [
+          463,
+          1,
+          64,
+          64
+        ],
+        "portrait/moss-edge-4": [
+          1,
+          67,
+          64,
+          64
+        ],
+        "landscape/moss-edge-4": [
+          67,
+          67,
+          64,
+          64
+        ],
+        "portrait/moss-edge-5": [
+          133,
+          67,
+          64,
+          64
+        ],
+        "landscape/moss-edge-5": [
+          199,
+          67,
+          64,
+          64
+        ],
+        "portrait/moss-edge-6": [
+          265,
+          67,
+          64,
+          64
+        ],
+        "landscape/moss-edge-6": [
+          331,
+          67,
+          64,
+          64
+        ],
+        "portrait/moss-edge-7": [
+          397,
+          67,
+          64,
+          64
+        ],
+        "landscape/moss-edge-7": [
+          463,
+          67,
+          64,
+          64
+        ],
+        "portrait/moss-edge-8": [
+          1,
+          133,
+          64,
+          64
+        ],
+        "landscape/moss-edge-8": [
+          67,
+          133,
+          64,
+          64
+        ],
+        "portrait/moss-edge-9": [
+          133,
+          133,
+          64,
+          64
+        ],
+        "landscape/moss-edge-9": [
+          199,
+          133,
+          64,
+          64
+        ],
+        "portrait/moss-edge-10": [
+          265,
+          133,
+          64,
+          64
+        ],
+        "landscape/moss-edge-10": [
+          331,
+          133,
+          64,
+          64
+        ],
+        "portrait/moss-edge-11": [
+          397,
+          133,
+          64,
+          64
+        ],
+        "landscape/moss-edge-11": [
+          463,
+          133,
+          64,
+          64
+        ],
+        "portrait/moss-edge-12": [
+          1,
+          199,
+          64,
+          64
+        ],
+        "landscape/moss-edge-12": [
+          67,
+          199,
+          64,
+          64
+        ],
+        "portrait/moss-edge-13": [
+          133,
+          199,
+          64,
+          64
+        ],
+        "landscape/moss-edge-13": [
+          199,
+          199,
+          64,
+          64
+        ],
+        "portrait/moss-edge-14": [
+          265,
+          199,
+          64,
+          64
+        ],
+        "landscape/moss-edge-14": [
+          331,
+          199,
+          64,
+          64
+        ],
+        "portrait/moss-edge-15": [
+          397,
+          199,
+          64,
+          64
+        ],
+        "landscape/moss-edge-15": [
+          463,
+          199,
+          64,
+          64
+        ],
+        "portrait/moss-edge-19": [
+          1,
+          265,
+          64,
+          64
+        ],
+        "landscape/moss-edge-19": [
+          67,
+          265,
+          64,
+          64
+        ],
+        "portrait/moss-edge-23": [
+          133,
+          265,
+          64,
+          64
+        ],
+        "landscape/moss-edge-23": [
+          199,
+          265,
+          64,
+          64
+        ],
+        "portrait/moss-edge-27": [
+          265,
+          265,
+          64,
+          64
+        ],
+        "landscape/moss-edge-27": [
+          331,
+          265,
+          64,
+          64
+        ],
+        "portrait/moss-edge-31": [
+          397,
+          265,
+          64,
+          64
+        ],
+        "landscape/moss-edge-31": [
+          463,
+          265,
+          64,
+          64
+        ],
+        "portrait/moss-edge-38": [
+          1,
+          331,
+          64,
+          64
+        ],
+        "landscape/moss-edge-38": [
+          67,
+          331,
+          64,
+          64
+        ],
+        "portrait/moss-edge-39": [
+          133,
+          331,
+          64,
+          64
+        ],
+        "landscape/moss-edge-39": [
+          199,
+          331,
+          64,
+          64
+        ],
+        "portrait/moss-edge-46": [
+          265,
+          331,
+          64,
+          64
+        ],
+        "landscape/moss-edge-46": [
+          331,
+          331,
+          64,
+          64
+        ],
+        "portrait/moss-edge-47": [
+          397,
+          331,
+          64,
+          64
+        ],
+        "landscape/moss-edge-47": [
+          463,
+          331,
+          64,
+          64
+        ],
+        "portrait/moss-edge-55": [
+          1,
+          397,
+          64,
+          64
+        ],
+        "landscape/moss-edge-55": [
+          67,
+          397,
+          64,
+          64
+        ],
+        "portrait/moss-edge-63": [
+          133,
+          397,
+          64,
+          64
+        ],
+        "landscape/moss-edge-63": [
+          199,
+          397,
+          64,
+          64
+        ],
+        "portrait/moss-edge-76": [
+          265,
+          397,
+          64,
+          64
+        ],
+        "landscape/moss-edge-76": [
+          331,
+          397,
+          64,
+          64
+        ],
+        "portrait/moss-edge-77": [
+          397,
+          397,
+          64,
+          64
+        ],
+        "landscape/moss-edge-77": [
+          463,
+          397,
+          64,
+          64
+        ],
+        "portrait/moss-edge-78": [
+          1,
+          463,
+          64,
+          64
+        ],
+        "landscape/moss-edge-78": [
+          67,
+          463,
+          64,
+          64
+        ],
+        "portrait/moss-edge-79": [
+          133,
+          463,
+          64,
+          64
+        ],
+        "landscape/moss-edge-79": [
+          199,
+          463,
+          64,
+          64
+        ],
+        "portrait/moss-edge-95": [
+          265,
+          463,
+          64,
+          64
+        ],
+        "landscape/moss-edge-95": [
+          331,
+          463,
+          64,
+          64
+        ],
+        "portrait/moss-edge-110": [
+          397,
+          463,
+          64,
+          64
+        ],
+        "landscape/moss-edge-110": [
+          463,
+          463,
+          64,
+          64
+        ],
+        "portrait/moss-edge-111": [
+          1,
+          529,
+          64,
+          64
+        ],
+        "landscape/moss-edge-111": [
+          67,
+          529,
+          64,
+          64
+        ],
+        "portrait/moss-edge-127": [
+          133,
+          529,
+          64,
+          64
+        ],
+        "landscape/moss-edge-127": [
+          199,
+          529,
+          64,
+          64
+        ],
+        "portrait/moss-edge-137": [
+          265,
+          529,
+          64,
+          64
+        ],
+        "landscape/moss-edge-137": [
+          331,
+          529,
+          64,
+          64
+        ],
+        "portrait/moss-edge-139": [
+          397,
+          529,
+          64,
+          64
+        ],
+        "landscape/moss-edge-139": [
+          463,
+          529,
+          64,
+          64
+        ],
+        "portrait/moss-edge-141": [
+          1,
+          595,
+          64,
+          64
+        ],
+        "landscape/moss-edge-141": [
+          67,
+          595,
+          64,
+          64
+        ],
+        "portrait/moss-edge-143": [
+          133,
+          595,
+          64,
+          64
+        ],
+        "landscape/moss-edge-143": [
+          199,
+          595,
+          64,
+          64
+        ],
+        "portrait/moss-edge-155": [
+          265,
+          595,
+          64,
+          64
+        ],
+        "landscape/moss-edge-155": [
+          331,
+          595,
+          64,
+          64
+        ],
+        "portrait/moss-edge-159": [
+          397,
+          595,
+          64,
+          64
+        ],
+        "landscape/moss-edge-159": [
+          463,
+          595,
+          64,
+          64
+        ],
+        "portrait/moss-edge-175": [
+          1,
+          661,
+          64,
+          64
+        ],
+        "landscape/moss-edge-175": [
+          67,
+          661,
+          64,
+          64
+        ],
+        "portrait/moss-edge-191": [
+          133,
+          661,
+          64,
+          64
+        ],
+        "landscape/moss-edge-191": [
+          199,
+          661,
+          64,
+          64
+        ],
+        "portrait/moss-edge-205": [
+          265,
+          661,
+          64,
+          64
+        ],
+        "landscape/moss-edge-205": [
+          331,
+          661,
+          64,
+          64
+        ],
+        "portrait/moss-edge-207": [
+          397,
+          661,
+          64,
+          64
+        ],
+        "landscape/moss-edge-207": [
+          463,
+          661,
+          64,
+          64
+        ],
+        "portrait/moss-edge-223": [
+          1,
+          727,
+          64,
+          64
+        ],
+        "landscape/moss-edge-223": [
+          67,
+          727,
+          64,
+          64
+        ],
+        "portrait/moss-edge-239": [
+          133,
+          727,
+          64,
+          64
+        ],
+        "landscape/moss-edge-239": [
+          199,
+          727,
+          64,
+          64
+        ],
+        "portrait/moss-edge-255": [
+          265,
+          727,
+          64,
+          64
+        ],
+        "landscape/moss-edge-255": [
+          331,
+          727,
+          64,
+          64
+        ]
+      }
     }
   ]
 }

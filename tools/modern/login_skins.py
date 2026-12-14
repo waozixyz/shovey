@@ -36,7 +36,8 @@ def pack(description):
                 frames[f'landscape/skin-{skin}-{kind}-{facing}'] = frames[f'portrait/skin-{skin}-{kind}-{source}']
     path = folder / 'login-skins.png'
     image.save(path, optimize=True)
-    description['pages'] = [{'image': path.name, 'size': list(image.size), 'frames': frames}]
+    description['pages'] = [page for page in description.get('pages', []) if page['image'] != path.name]
+    description['pages'].append({'image': path.name, 'size': list(image.size), 'frames': frames})
     return description
 
 

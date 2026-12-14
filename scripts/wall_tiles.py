@@ -12,7 +12,7 @@ WALL_MASKS = tuple(mask for mask in range(256)
 assert len(WALL_MASKS) == 47
 
 
-def wall_mask(at, walls, landscape=False):
+def wall_mask(at, walls, landscape=False, material=None):
     def neighbor(pos, direction):
         if pos < 0:
             return -1
@@ -22,18 +22,24 @@ def wall_mask(at, walls, landscape=False):
 
     directions = tuple((side + int(landscape)) % 4 for side in range(4))
     sides = [neighbor(at, direction) for direction in directions]
-    joined = [pos >= 0 and walls[pos] in WALL_KINDS for pos in sides]
+    def matches(pos):
+        return pos >= 0 and (walls[pos] == material if material is not None else walls[pos] in WALL_KINDS)
+    joined = [matches(pos) for pos in sides]
     mask = sum(1 << side for side in range(4) if joined[side])
     for side, (corner, _, _) in enumerate(CORNERS):
         other = (side + 1) % 4
         diagonal = neighbor(sides[side], directions[other])
-        if joined[side] and joined[other] and (diagonal < 0 or walls[diagonal] not in WALL_KINDS):
+        if joined[side] and joined[other] and not matches(diagonal):
             mask |= corner
     return mask
 
 
 def wall_name(kind, at, walls, landscape=False):
-    return f'wall-{kind}-{wall_mask(at, walls, landscape)}' if kind in WALL_KINDS else f'tile-{kind}'
+    return f'wall-{12 if kind == 63 else kind}-{wall_mask(at, walls, landscape)}' if kind in WALL_KINDS else f'tile-{kind}'
+
+
+def wall_overlay(kind, at, walls, landscape=False):
+    return f'moss-edge-{wall_mask(at, walls, landscape, 63)}' if kind == 63 else None
 
 
 def pit_floor(at, tiles):

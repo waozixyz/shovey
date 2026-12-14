@@ -43,7 +43,7 @@ function board.cellPosition(grid, at)
     grid.y + math.floor(display / grid.columns) * grid.cell
 end
 
-local function wallAt(game, at)
+local function wallAt(game, at, material)
   if at < 0 then
     return false
   end
@@ -51,26 +51,35 @@ local function wallAt(game, at)
   if rules.ShoveyOpenDoor(ground) or (rules.ShoveyMossColor(ground) >= 0 and rules.ShoveyDoorOpen(game, at)) then
     return false
   end
+  if material then
+    return ground == material or game.tiles[at] == material
+  end
   return wallKinds[ground] or wallKinds[game.tiles[at]]
 end
 
-local function wallMask(game, at, landscape)
+local function wallMask(game, at, landscape, material)
   local mask = 0
   local sides = {}
   for side = 0, 3 do
     sides[side] = neighbor(at, engineDirection(side, landscape))
-    if wallAt(game, sides[side]) then
+    if wallAt(game, sides[side], material) then
       mask = mask + 2 ^ side
     end
   end
   for side = 0, 3 do
     local other = (side + 1) % 4
     if bit.band(mask, 2 ^ side) ~= 0 and bit.band(mask, 2 ^ other) ~= 0 and
-      not wallAt(game, neighbor(sides[side], engineDirection(other, landscape))) then
+      not wallAt(game, neighbor(sides[side], engineDirection(other, landscape)), material) then
       mask = mask + 16 * 2 ^ side
     end
   end
   return mask
+end
+
+function board.WallOverlay(game, kind, at, landscape)
+  if kind == 63 and wallAt(game, at, 63) then
+    return "moss-edge-" .. wallMask(game, at, landscape, 63)
+  end
 end
 
 function board.KindSprite(game, kind, at, now, landscape)
@@ -93,7 +102,9 @@ function board.KindSprite(game, kind, at, now, landscape)
     return moss == 0 and "door-open" or "moss-lowered-" .. (moss - 1)
   end
   if at >= 0 and wallKinds[kind] then
-    return "wall-" .. kind .. "-" .. wallMask(game, at, landscape)
+    -- Moss shares the stone's masonry; a separate material mask tapers its
+    -- thin surface at ordinary stone and wraps around inside corners.
+    return "wall-" .. (kind == 63 and 12 or kind) .. "-" .. wallMask(game, at, landscape)
   end
   if kind == rules.SHOVEY_LASER_RECEIVER and at >= 0 and rules.ShoveyLaserLit(game, at) then
     return "tile-157"
@@ -267,6 +278,13 @@ local function drawBoats(sheet, game, grid, player, skin, time, sail)
   end
 end
 
+-- Ground cover the player walks over stays low: two or three small sparse
+-- clumps of the same sprite per cell instead of a full solid tile, so
+-- flowers, mushrooms and ferns read as passable floor rather than walls.
+local lowDecor = { [57] = true, [58] = true, [59] = true, [135] = true,
+  [136] = true, [137] = true, [138] = true, [161] = true }
+local lowSpots = { { 0.03, 0.42, 0.38 }, { 0.42, 0.56, 0.32 }, { 0.68, 0.36, 0.28 } }
+
 function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides)
   local cell = grid.cell
   if cell <= 0 then
@@ -290,7 +308,17 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
           x, y = sx + (x - sx) * eased, sy + (y - sy) * eased
           if not rules.ShoveyFish(game.ground[at]) then y = y - cell * 0.32 * t * (1 - t) end
         end
-        atlas.draw(sheet, name, grid.landscape, x, y, cell, cell)
+        local low = layer == 3 and lowDecor[game.decorations[at]]
+        if not low then atlas.draw(sheet, name, grid.landscape, x, y, cell, cell) end
+        local kind = layer == 1 and game.tiles[at] or layer == 2 and game.ground[at] or 0
+        local overlay = board.WallOverlay(game, kind, at, grid.landscape)
+        if overlay then atlas.draw(sheet, overlay, grid.landscape, x, y, cell, cell) end
+        if low then
+          for index = 0, 1 + at % 2 do
+            local spot = lowSpots[1 + (at + index) % #lowSpots]
+            atlas.draw(sheet, name, grid.landscape, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell, spot[3] * cell)
+          end
+        end
       end
     end
   end

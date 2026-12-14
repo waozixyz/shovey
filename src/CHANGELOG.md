@@ -2,12 +2,14 @@
 
 ## [Unreleased]
 
+## [0.6.179] - 2026-12-14
+
 - Web players can claim login rewards before signing in. Creating an account
   keeps your progress. Signing in to an existing account combines progress
   and counts each reward once.
 - Show coin packs as cards with bulk savings and a Dew price button.
-
-## [0.6.179] - 2026-12-14
+- Walkable plants form small patches that leave paths clear. Moss blends into
+  matching stonework around wall edges and corners.
 
 - Open Missions to see the coins and hints for each day of the seven-day
   Log-in streak. Claim day seven to unlock Meadow, then complete another

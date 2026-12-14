@@ -377,6 +377,8 @@ def pack(sprites):
     spec={'image':'atlas.png','size':list(atlas.size),'logical_size':128,'unique_frames':len(unique),'aliases':len(entries),'padding':1,'occupied_cells':len(unique)/(columns*rows),'frames':frames}
     from login_skins import pack as pack_login_skins
     pack_login_skins(spec)
+    from terrain_edges import pack as pack_terrain_edges
+    pack_terrain_edges(spec)
     (dest.with_suffix('.json')).write_text(json.dumps(spec,indent=2)+'\n')
     return spec
 
@@ -550,6 +552,8 @@ def main():
     art['files']=[i for i in art['files'] if i['path']!='sprites/atlas.png']+[{'path':'sprites/atlas.png','depicts':'Modern packed portrait and landscape sprites, deduplicated with extruded borders','sha256':hashlib.sha256((folder/'atlas.png').read_bytes()).hexdigest()}]
     art['generator']='tools/modern/build.py';art['method']='AI-generated modern bitmap masters; deterministic crops, color variants, connected edges and deduplicated 64px atlas. Original artwork preserved in tools/modern/source/original.png.'
     artpath.write_text(json.dumps(art,indent=2)+'\n')
+    from terrain_edges import describe as describe_terrain_edges
+    describe_terrain_edges()
     previews(sprites)
     floor_previews(sprites)
     print(f"Modern art: {len(sprites)} sprites, {spec['unique_frames']} unique atlas frames, {spec['size']}, {spec['occupied_cells']:.1%} cells occupied")

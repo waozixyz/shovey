@@ -6036,6 +6036,246 @@
       "path": "sprites/login-skins.png",
       "depicts": "Packed login-exclusive skins, both orientations, 64px frames with one-pixel borders",
       "sha256": "b1cf038573ee600b41d347b1129813d12d5c5b3c6a633e343ef647e3982ecd55"
+    },
+    {
+      "path": "sprites/moss-edge-0.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "fd991c561eee315b49ea4123937f1b3e94e54673b5d7a7810e71078385841ee3"
+    },
+    {
+      "path": "sprites/moss-edge-1.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "e3bcfa4906bf4ed119a7393590a6a5dc8072792de85abdc6b0dbf9df3eadf9b9"
+    },
+    {
+      "path": "sprites/moss-edge-2.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "826da531446f8105a2f0e9ad7091e130e39fc3ef71ad16a3d11a8c503b628a25"
+    },
+    {
+      "path": "sprites/moss-edge-3.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "4b41ba946b1cf613ec697e77c81c014a9e98da50f88bd5579f83e0d498bb6c8e"
+    },
+    {
+      "path": "sprites/moss-edge-4.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "d995fc9de6343dc7e8c1ba8fabc53c4882b40f6e966927a93d26d0fe90296af4"
+    },
+    {
+      "path": "sprites/moss-edge-5.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "ae177dc3a350ec775a6955d69707b5fbbeac43854e973aec6d05e570d0629401"
+    },
+    {
+      "path": "sprites/moss-edge-6.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "ad7b4321bdb468f165907bacd1aed5734e77862d38bfdec18698769564eadf3a"
+    },
+    {
+      "path": "sprites/moss-edge-7.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "c6cce595621ff8927322cf91069eb26200f6cc4b5886af76a3bd164ad9e5a975"
+    },
+    {
+      "path": "sprites/moss-edge-8.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "2e1ea959296adfe5dda40303aa32137196c746a21e04a28964d9ec843e12e16a"
+    },
+    {
+      "path": "sprites/moss-edge-9.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "9068bfde59bab9a0219b93f3c30ed1e5d388285b3409aa1914afec1012876e05"
+    },
+    {
+      "path": "sprites/moss-edge-10.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "495f06642619811746924d9be9c606c274bb33602df33f41ff1cd6d86a7a8cd6"
+    },
+    {
+      "path": "sprites/moss-edge-11.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "80fcfb411df2875c35e48f66694ba2c3316aa1e4e22106bc00cce84f49ad5c08"
+    },
+    {
+      "path": "sprites/moss-edge-12.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "733dbaa01316b50ba2fbacd1ea60a5c58a51279d57cc19f1ab99910c87461b41"
+    },
+    {
+      "path": "sprites/moss-edge-13.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "4fabf3d935694cd09c05db8fd33b0328059dc0c9e0af1090bb694b2da59ba97b"
+    },
+    {
+      "path": "sprites/moss-edge-14.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "333f0bc09789640c0644713ef29701de25e82fa4305b863381bb5e2a9a3a77c8"
+    },
+    {
+      "path": "sprites/moss-edge-15.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "f821eff00289da92e39cb7141e92b1cec3e5ea3c4f13e8eb3bf5a0b76040e49a"
+    },
+    {
+      "path": "sprites/moss-edge-19.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "939e44a1ed445473f00297425319686341f2a1bf8a2ce153cfcf721f30343d4d"
+    },
+    {
+      "path": "sprites/moss-edge-23.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "d0607be1925b01af1bfee75bb8b5279ea40b8cfbef47a625125d235898e31c75"
+    },
+    {
+      "path": "sprites/moss-edge-27.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "b1fb5905cd67a7ff8760bbe7ab70808e819afeba834bd2af4a0911abafa141f5"
+    },
+    {
+      "path": "sprites/moss-edge-31.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "ac96793b36e37a523f1debd8ffb309e45cd69f7ac8c62f70b0809caaf7460bb1"
+    },
+    {
+      "path": "sprites/moss-edge-38.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "ff47768525d33737ceb52e91f65f5a90a2662538f007f802defd686f818d2bbc"
+    },
+    {
+      "path": "sprites/moss-edge-39.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "3f2cb9b70dd640054d286b9679c54bdf06f215f8b2a54bd3d5534b62c86a9668"
+    },
+    {
+      "path": "sprites/moss-edge-46.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "7904cb3cfabaa46f60d91c2267b1b3192ccec72c80ba113b78c4aa16f8d8bc8d"
+    },
+    {
+      "path": "sprites/moss-edge-47.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "d0b8b107c73de942237378b3d075a970682da3623dd654b0f0b30815f9125f16"
+    },
+    {
+      "path": "sprites/moss-edge-55.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "496b7a92bb1b5c3f80b8966f11b8fbc18d06f6c169fdba223e3bafa67faffa0b"
+    },
+    {
+      "path": "sprites/moss-edge-63.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "8add94ea9cfef8a1906cd40a31642c7eaae57f17bf599afcbb5792ee2203949d"
+    },
+    {
+      "path": "sprites/moss-edge-76.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "b9824bb69ca41285ab6f282127d2cf40fbfd957efab6c94438009c112ae6b550"
+    },
+    {
+      "path": "sprites/moss-edge-77.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "2e5d0d4af9c729fb227a92ff7d784038e638f61eb2f14f7914450cd0b1360761"
+    },
+    {
+      "path": "sprites/moss-edge-78.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "4011ddfd7c2ccdeb1922716f73467e2096f462053cde8054a1f24e7720ed8c42"
+    },
+    {
+      "path": "sprites/moss-edge-79.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "5cb5a39b9e0a1e6ffa1eb1b05c7413ad2d6c9fa4d4b4ca1dd47981ef93313a31"
+    },
+    {
+      "path": "sprites/moss-edge-95.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "41ad67cb3031aac9d8685f358ae3ba96e75a0cd831a40113c63dc41335ad8eba"
+    },
+    {
+      "path": "sprites/moss-edge-110.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "b719d1304901cabaa8a51ff4ade14d6f49868cd1b09d617e73086f3dd5eb19b2"
+    },
+    {
+      "path": "sprites/moss-edge-111.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "75e4b58758f7a869087276cb754f2a6d7d12c304bb10dc9a34c54a3fc41a6603"
+    },
+    {
+      "path": "sprites/moss-edge-127.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "7c1d5e4439918c095ab31297a8aabd7f18e2623854030303a0cb8badec3469ab"
+    },
+    {
+      "path": "sprites/moss-edge-137.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "b7478496b841da3e6bdafdb2d4d754d3d9b65c6d07ff4e9a8a08e8be03999d29"
+    },
+    {
+      "path": "sprites/moss-edge-139.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "929d16132409bd20ecc32889c7622e0eadc2a279bace0c0a7d39c1d5c4659bfa"
+    },
+    {
+      "path": "sprites/moss-edge-141.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "ac9f439ad941abfb954e8c63d1d8c30999f807d6d89b2ac8df772f4a5b0e43c1"
+    },
+    {
+      "path": "sprites/moss-edge-143.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "57797026b3fed58f01c08ea88754999c01ab584c9928f24fd38af99c300b1e7b"
+    },
+    {
+      "path": "sprites/moss-edge-155.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "7e3ea72a69fb2ac8d7d2bba07bcc829228f73f5ca503dc6c36ecf59ef7bf4958"
+    },
+    {
+      "path": "sprites/moss-edge-159.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "10ca0d5b82e806a885aca5a7be62b9656544c40a4365b0aeac0e637c38ede9e7"
+    },
+    {
+      "path": "sprites/moss-edge-175.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "adf890dde645d3baa16b5a7838e8ca31fbb216858973d1ae89af28cd2dfa9643"
+    },
+    {
+      "path": "sprites/moss-edge-191.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "8a8f4306e42cf9086060a4632cc3867227cd948207bbe1e1edd21a8837255aa6"
+    },
+    {
+      "path": "sprites/moss-edge-205.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "2566b824cec43790c74aa746de0de460ea2dafd4dd6a5da92f8dd299713efb94"
+    },
+    {
+      "path": "sprites/moss-edge-207.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "245f00091aafab8dfdc4dc8a6cd4aedb991e9ac6101f10ce469f9ffc30ecb3f3"
+    },
+    {
+      "path": "sprites/moss-edge-223.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "49e7f3bdc2f86b77e4c26167fa482240fc70a48611b2f4e9afcb4eb4254bfdcc"
+    },
+    {
+      "path": "sprites/moss-edge-239.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "0522f60ca4ab0fef15c093c6ef774229c3d3f75d337746a546db74015f820639"
+    },
+    {
+      "path": "sprites/moss-edge-255.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "48f04e548ef82a84f54d44628a41606e714d483b2c1ec7bb10c131389361e300"
+    },
+    {
+      "path": "sprites/terrain-edges.png",
+      "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
+      "sha256": "f4ce2b7d89e7bf90ee3b20123d536b53c612b14af79ddf0ad01aaa684e7b4dec"
     }
   ]
 }

@@ -140,12 +140,19 @@ local function wallPictures()
       local turned = math.floor(sides / 2) + 8 * (sides % 2) + 16 * (math.floor(corners / 2) + 8 * (corners % 2))
       local portrait = board.KindSprite(game, kind, center, 0, false)
       local landscape = board.KindSprite(game, kind, center, 0, true)
-      assert(portrait == "wall-" .. kind .. "-" .. mask and atlas["portrait/" .. portrait], "portrait wall atlas arrangement")
-      assert(landscape == "wall-" .. kind .. "-" .. turned and atlas["landscape/" .. landscape], "rotated wall atlas arrangement")
+      local material = kind == 63 and 12 or kind
+      assert(portrait == "wall-" .. material .. "-" .. mask and atlas["portrait/" .. portrait], "portrait wall atlas arrangement")
+      assert(landscape == "wall-" .. material .. "-" .. turned and atlas["landscape/" .. landscape], "rotated wall atlas arrangement")
+      if kind == 63 then
+        assert(board.WallOverlay(game, kind, center, false) == "moss-edge-0", "moss tapers into ordinary masonry")
+      end
     end
   end
   local game = fixture.board(200)
   local right = neighbor(center, 2)
+  game.ground[center], game.tiles[center], game.ground[right], game.tiles[right] = 63, 63, 63, 63
+  assert(board.WallOverlay(game, 63, center, false) == "moss-edge-4", "moss connects to matching material")
+  assert(board.WallOverlay(game, 63, center, true) == "moss-edge-2", "moss material mask follows landscape")
   game.ground[center], game.tiles[center], game.ground[right], game.tiles[right] = 12, 12, 14, 14
   assert(board.KindSprite(game, 12, center, 0, false) == "wall-12-4", "closed button wall joins")
   game.ground[150], game.objects[150] = 13, 9

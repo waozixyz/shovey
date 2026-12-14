@@ -61,6 +61,7 @@ classic += ['shadow', 'door-open', 'projectile'] + [f'sensor-{frame}' for frame 
 classic += ['chest-closed', 'chest-open', 'chest-empty']
 classic += [f'moss-lowered-{style}' for style in range(4)]
 classic += [f'wall-{kind}-{mask}' for kind in WALL_KINDS for mask in WALL_MASKS]
+classic += [f'moss-edge-{mask}' for mask in WALL_MASKS]
 expected = [f'assets/shovey/sprites/{name}.png' for name in classic]
 expected += [f'assets/shovey-landscape/sprites/{name}.png' for name in classic]
 for path in expected:
@@ -103,8 +104,22 @@ for kind in (15, 16, 50, 51, 52):
 # Modern source masters use smooth shading. Validate the packed artwork's
 # content rather than the previous pixel palette or a particular duck bill.
 atlas_spec = json.loads((ROOT / 'assets/shovey/sprites/atlas.json').read_text())
-assert len(atlas_spec['pages']) == 1
-login_page = atlas_spec['pages'][0]
+assert len(atlas_spec['pages']) == 2
+login_page = next(page for page in atlas_spec['pages'] if page['image'] == 'login-skins.png')
+terrain_page = next(page for page in atlas_spec['pages'] if page['image'] == 'terrain-edges.png')
+assert len(terrain_page['frames']) == 2 * len(WALL_MASKS)
+with Image.open(ROOT / 'assets/shovey/sprites' / terrain_page['image']) as terrain_atlas:
+    assert list(terrain_atlas.size) == terrain_page['size'] and max(terrain_atlas.size) <= 1600
+    for mask in WALL_MASKS:
+        cuts = []
+        for orientation in ('portrait', 'landscape'):
+            x, y, w, h = terrain_page['frames'][f'{orientation}/moss-edge-{mask}']
+            cuts.append(terrain_atlas.crop((x, y, x+w, y+h)))
+        assert cuts[0].tobytes() == cuts[1].tobytes(), 'moss masks already use display directions'
+        alpha = cuts[0].getchannel('A')
+        for bit, box in ((1, (0,0,1,64)), (2, (0,0,64,1)), (4, (63,0,64,64)), (8, (0,63,64,64))):
+            if not mask & bit:
+                assert alpha.crop(box).getbbox() is None, ('moss material edge', mask, bit)
 assert len(login_page['frames']) == 32
 with Image.open(ROOT / 'assets/shovey/sprites' / login_page['image']) as login_atlas:
     assert list(login_atlas.size) == login_page['size']
