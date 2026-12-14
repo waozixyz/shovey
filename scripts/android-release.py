@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Sign and verify the standalone Shovey Android downloads: the normal APK
-(also the F-Droid edition), which holds no Google library, and the Google
+"""Sign and verify the standalone Shovey Android downloads: the separate direct
+and F-Droid APKs without Google libraries and the Google
 Play edition's APK and bundle, the only ones with Play Billing."""
 import argparse
 import hashlib
@@ -29,7 +29,9 @@ def embedded_runtime(archive, prefix, version, edition=None):
     assert metadata['save_identity'] == 'arcade.shovey' and metadata['island_bundled'] is False
     assert metadata['edition'] in ('direct', 'fdroid', 'gplay')
     if edition is not None:
-        assert (metadata['edition'] == 'gplay') == (edition == 'gplay')
+        assert metadata['edition'] == edition, 'Wrong Android distribution'
+        entry = 'main.lua' if edition == 'direct' else f'main-{edition}.lua'
+        assert metadata['entry'] == entry, 'Wrong player entry for this distribution'
     receipt = metadata['runtime']
     assert receipt['file'] == 'app.zx', 'Unexpected native runtime image path'
     payload = archive.read(prefix + 'assets/app.zx')
@@ -112,7 +114,7 @@ def github(path):
 
 
 def reuse_release(apk, version, revision, tools):
-    """Reuse the published normal APK as F-Droid's identical signed reference."""
+    """Verify the direct download against its published source and digest."""
     if not re.fullmatch(r'\d+\.\d+\.\d+', version) or not re.fullmatch(r'[0-9a-f]{40}', revision):
         raise ValueError('Reuse requires a numeric release version and full source commit')
     tag = 'v' + version
@@ -159,8 +161,7 @@ def main():
     parser.add_argument('--device-abi', choices=('arm64-v8a', 'armeabi-v7a'),
                         help='Verify a local device repair; published releases still require both ARM architectures')
     parser.add_argument('--bundletool', type=Path, help='Google bundletool JAR, required for .aab files')
-    parser.add_argument('--edition', choices=('direct', 'gplay'), default='direct',
-                        help='direct: the normal and F-Droid APK; gplay: the Google Play APK')
+    parser.add_argument('--edition', choices=('direct', 'fdroid', 'gplay'), default='direct')
     args = parser.parse_args()
     tools = build_tools()
     if args.action == 'reuse':

@@ -20,6 +20,7 @@ end
 function account.levelRecords(value) return request("levelRecords", value) end
 function account.records(value) return request("records", value) end
 function account.dew(value) return request("dew", value) end
+function account.gameCoins(value) return request("gameCoins", value) end
 function account.shop(value) return request("gameShop", value) end
 function account.leaderboard(value) return request("leaderboard", value) end
 function account.completions(value) return request("completions", value) end

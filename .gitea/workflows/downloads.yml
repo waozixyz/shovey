@@ -19,8 +19,6 @@ on:
   push:
     branches: [master]
     paths:
-      - .gitea/workflows/downloads.yml
-      - scripts/downloads-release.py
       - version.json
 permissions:
   contents: write
@@ -112,11 +110,11 @@ jobs:
       - name: Verify every published level has a playable hint
         run: make -j1 hints-loading-test
       - name: Build the release APK
-        run: make android-fdroid
+        run: make android-direct
       # Only the Google Play edition may name a Google library, in its build
       # files as in its APK.
       - name: Keep Google libraries out of the normal edition
-        run: python3 "$(dirname "$ZIRAN")/android/check-google-free.py" --source . build/fdroid/shovey.apk
+        run: python3 "$(dirname "$ZIRAN")/android/check-google-free.py" --source . build/shovey-direct.apk
       - name: Sign and check the APK
         env:
           KEYSTORE: ${{ secrets.SHOVEY_ANDROID_KEYSTORE }}
@@ -128,7 +126,7 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/shovey-release.p12" "$RUNNER_TEMP/password"' EXIT
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/shovey-release.p12"
           printf '%s\n' "$PASSWORD" > "$RUNNER_TEMP/password"
-          python3 scripts/android-release.py sign build/fdroid/shovey.apk --version "$VERSION" \
+          python3 scripts/android-release.py sign build/shovey-direct.apk --edition direct --version "$VERSION" \
             --keystore "$RUNNER_TEMP/shovey-release.p12" --password-file "$RUNNER_TEMP/password" \
             --output "$HANDOFF/downloads/shovey-v$VERSION.apk"
           apksigner verify --print-certs "$HANDOFF/downloads/shovey-v$VERSION.apk" | grep 'SHA-256'

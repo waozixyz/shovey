@@ -3,9 +3,11 @@
 ## [Unreleased]
 
 - Keep coins, skins and hints with your account on every device. A level and
-  a day's chest count once, and a history of the balance is kept.
-- On Android builds from Google Play and the website, keep progress under a
-  temporary account until you sign in; its records are then compared into yours.
+  a day's chest count once. Your account node keeps a readable history of
+  balance changes, including changes made while offline.
+- Google Play and direct Android downloads save progress to a temporary
+  account. Signing in combines unique rewards from both accounts. F-Droid
+  waits for you to sign in and then uses your online wallet.
 - Drag the title screens with your finger. The first swipe no longer pauses.
 - Show only your Dew balance on the Dew page.
 

@@ -19,7 +19,7 @@ local HINTS = "shovey.wallet.hints" -- 1..3009 free hints used per level, 3010..
 local CHEST = "shovey.wallet.chest."
 local BEFORE = "shovey.wallet.chest.before" -- that earlier total, in fives; devices keep the largest
 local DAYS, FIRST_WINDOW = 500, 40
-local HISTORY = 200
+local history = require("./coin_history")
 
 local function ones(marks, first, last)
   local _, count = string.gsub(string.sub(marks, first or 1, last or #marks), "1", "")
@@ -198,26 +198,10 @@ local function takeDevice(owner)
   return true
 end
 
--- A short history on this device: when each part of the balance changed and why.
-local function note(state, owner, cause)
+local function note(state, now, owner, cause)
   local plan, marks, own = chest.read(owner), coins.marks(owner), shop.read(owner)
   if not plan or not marks or not own then return end
-  local parts = string.format("chest=%d levels=%d spent=%d", plan.coins, ones(marks) * coins.AMOUNT, own.spent)
-  local name = "coins.history.v1." .. (owner == "" and "guest" or owner)
-  if state.historyOwner ~= owner then
-    local text, missing = storage.read(name)
-    if not text and not missing then return end
-    state.history, state.historyOwner = text or "", owner
-    state.noted = string.match(state.history, "(chest=%d+ levels=%d+ spent=%d+)\n$") or ""
-  end
-  if parts == state.noted then return end
-  local lines = {}
-  for line in string.gmatch(state.history, "[^\n]+") do lines[#lines + 1] = line end
-  lines[#lines + 1] = string.format("%d %s %s", os.time(), cause, parts)
-  local recent = {}
-  for index = math.max(1, #lines - HISTORY + 1), #lines do recent[#recent + 1] = lines[index] end
-  local text = table.concat(recent, "\n") .. "\n"
-  if storage.write(name, text) then state.history, state.noted = text, parts end
+  history.note(state, now, owner, cause, plan.coins, ones(marks) * coins.AMOUNT, own.spent, shop.purchasedCoins(owner))
 end
 
 -- Returns true when the wallet files of the current owner changed.
@@ -226,7 +210,7 @@ function records.pump(state, now, playing)
   if owner == nil or playing or now < state.at then return false end
   state.at = now + 1
   if owner == "" then
-    note(state, owner, "play")
+    note(state, now, owner, "play")
     return false
   end
   if account.temporary() and state.taken ~= owner and takeDevice(owner) then state.taken = owner end
@@ -244,7 +228,7 @@ function records.pump(state, now, playing)
     if mergeChest(state, owner) then pulled = true end
     if mergeShop(state, owner) then pulled = true end
   end
-  note(state, owner, pulled and "sync" or "play")
+  note(state, now, owner, pulled and "sync" or "play")
   return pulled
 end
 

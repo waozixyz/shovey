@@ -22,14 +22,15 @@ class RepairAbiTest(unittest.TestCase):
             (root / 'src').mkdir()
             (root / 'src/CHANGELOG.md').write_text('## [1.0.0] - 2026-11-21\n')
             apk = root / 'app.apk'
-            payload = b'collection'
+            payload = b'ZX02collection'
             with zipfile.ZipFile(apk, 'w') as archive:
                 for abi in abis:
-                    archive.writestr(f'lib/{abi}/libmain.so', b'native')
-                archive.writestr('assets/shovey.zx', payload)
+                    archive.writestr(f'lib/{abi}/libziran.so', b'native')
+                archive.writestr('assets/app.zx', payload)
                 archive.writestr('assets/shovey.json', json.dumps(dict(
                     id='arcade.shovey-player', version='1.0.0',
-                    sha256=hashlib.sha256(payload).hexdigest())))
+                    edition='direct', entry='main.lua', save_identity='arcade.shovey', island_bundled=False,
+                    runtime=dict(file='app.zx', bytes=len(payload), sha256=hashlib.sha256(payload).hexdigest()))))
             def output(command, **kwargs):
                 if command[0] == 'openssl':
                     return b'certificate'

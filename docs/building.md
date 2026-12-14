@@ -41,11 +41,13 @@ chest level, through the actual player without changing progress:
 SHOVEY_VERIFY_ROUTES=1 build/shovey
 ```
 
-`python3 scripts/player.py android` builds a development APK; `--release`
-builds an unsigned APK for the existing release signer. Both use the original
-`xyz.waozi.shovey` package and version code, and keep the old launcher aliases.
-`--gplay` builds the Play APK and `--bundle` builds its AAB with Play Billing.
-The normal and F-Droid APKs contain no Google libraries.
+`python3 scripts/player.py android` builds a development APK. For an unsigned
+direct download, use `make android-direct` (`--release`). `make android-fdroid`
+(`--fdroid`) builds a separate APK that waits for the player to sign in.
+Both use the original `xyz.waozi.shovey` package, version code and launcher
+aliases. Neither includes Google libraries. `--gplay` builds the Play APK and
+`--bundle` builds its AAB with Play Billing. The direct and Play editions
+start a temporary account automatically.
 No build command installs or publishes an app.
 
 Island is built separately with `python3 scripts/player.py island-package`
@@ -59,9 +61,9 @@ TypeScript; the native solver calls the same Lua puzzle rules from C.
 `levels/approved.json` is the public Classic campaign. Portable player and
 editor guests use the same compiled Lua screens and embed their public assets.
 
-On a published release, GitHub verifies and reuses Gitea's signed normal APK
-as the identical F-Droid reference. Manual rehearsals still build it from
-source; the independent F-Droid reproducibility workflow remains in place.
+GitHub verifies the signed direct download from Gitea against the release
+commit. It builds and signs F-Droid separately and compares the unsigned APK
+byte for byte with an independent F-Droid rebuild before attaching it.
 
 UI tests launch the unpacked production executable alongside a separate
 observational probe built from the same source. Set `--binary` and `--probe`

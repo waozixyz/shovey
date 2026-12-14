@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Shovey Privacy Policy</title>
-  <meta name="description" content="How Shovey handles local saves, optional accounts, online services and data deletion.">
+  <meta name="description" content="How Shovey handles local saves, accounts, online services and data deletion.">
   <style>
     body{font:18px/1.65 system-ui,sans-serif;max-width:48rem;margin:3rem auto;padding:0 1.5rem;color:#223328;background:#fafaf4}
     a{color:#286342}h1,h2{line-height:1.2}h2{margin-top:2rem}
@@ -15,17 +15,19 @@
 <main>
   <a href="/">Play Shovey</a>
   <h1>Shovey Privacy Policy</h1>
-  <p>Updated 27 October 2026. This policy covers the Shovey game for Android, desktop and the web, made by Waozi. Privacy contact: <a href="mailto:waozi@proton.me">waozi@proton.me</a>.</p>
+  <p>Updated 13 December 2026. This policy covers the Shovey game for Android, desktop and the web, made by Waozi. Privacy contact: <a href="mailto:waozi@proton.me">waozi@proton.me</a>.</p>
 
   <h2>Playing on your device</h2>
-  <p>You can play the included puzzles without creating an account. Shovey stores preferences, unlocked puzzles, completed levels, unfinished boards, editor drafts and locally earned reward status on your device or in your browser. A local completion history can include the puzzle version, moves and route used to solve it. Shovey includes no advertising or analytics SDK.</p>
+  <p>You can play the included puzzles without signing in. Shovey stores preferences, unlocked puzzles, completed levels, unfinished boards, editor drafts and locally earned reward status on your device or in your browser. A local completion history can include the puzzle version, moves and route used to solve it. Shovey includes no advertising or analytics SDK.</p>
   <p>Your device or browser may include app data in its own backup system. Those copies are governed by that system's settings. Exported levels and account backups you choose to save are also under your control.</p>
 
   <h2>Online features and connection information</h2>
   <p>Fetching campaign updates or shared levels, connecting an account and using node services require a network connection. The receiving service and its hosting providers can process connection information such as your IP address and request time to deliver the request and protect the service. The website is hosted on Cloudflare Pages.</p>
   <p>The default Waozi node is <a href="https://api.waozi.xyz">https://api.waozi.xyz</a>. Where the app lets you select another node, that node has its own operator and privacy practices. Selecting a node alone does not create an account or enable account synchronization.</p>
 
-  <h2>Optional accounts, progress and rewards</h2>
+  <h2>Accounts, progress and rewards</h2>
+  <p>The direct Android download and Google Play edition automatically create a temporary account to sync progress with the selected node. When you sign in, Shovey compares its records with yours so a daily chest or level reward counts once. F-Droid does not sign you in automatically. If you sign in without a temporary account, Shovey uses your online wallet and leaves the guest wallet on the device.</p>
+  <p>Shovey keeps a history of coin balances on your device. When you sign in, it sends your account’s history to the selected node, including changes recorded offline. The node can read the event identifier, time, reason, amount and resulting balance. Guest and temporary account histories stay on the device.</p>
   <p>When you connect an account, the account service uses your public account identifier and alias, if set, to provide account, device-connection and synchronization features. The native host manages account keys and recovery. Do not send private keys, passwords or recovery codes to support.</p>
   <p>On hosts that support account synchronization, earned unlocks and completion marks can be synchronized with your connected account. Supported editor records can also be synchronized. The unfinished board and movement saves stay on the device. Synced private records can be encrypted by the host before upload; public identifiers and requests to use a service are still visible to its operator.</p>
   <p>To verify completed puzzles and optional Dew rewards, the account service may submit completion evidence, including the game and level identifier, puzzle version, moves or solution route, and the account claiming the completion. The node uses this information to validate earned progress and prevent duplicate or invalid reward claims.</p>

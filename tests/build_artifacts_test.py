@@ -97,13 +97,14 @@ class PlayerArtifactsTest(unittest.TestCase):
         version = player.release()
         for edition, mode, entry, signing in (
             ('direct', 'direct', 'main.lua', 'debug'),
-            ('fdroid', 'release', 'main-fdroid.lua', 'unsigned'),
+            ('direct', 'release', 'main.lua', 'unsigned'),
+            ('fdroid', 'fdroid', 'main-fdroid.lua', 'unsigned'),
             ('gplay', 'gplay', 'main-gplay.lua', 'unsigned'),
             ('gplay', 'bundle', 'main-gplay.lua', 'unsigned'),
         ):
             with self.subTest(mode=mode):
                 output = self.root / f'{mode} output.{"aab" if mode == "bundle" else "apk"}'
-                args = argparse.Namespace(release=mode == 'release', gplay=mode == 'gplay', bundle=mode == 'bundle',
+                args = argparse.Namespace(release=mode == 'release', fdroid=mode == 'fdroid', gplay=mode == 'gplay', bundle=mode == 'bundle',
                                           output=output, abis='armeabi-v7a,arm64-v8a',
                                           application_id='xyz.waozi.shovey.fixture')
 
@@ -135,9 +136,9 @@ class PlayerArtifactsTest(unittest.TestCase):
                     self.assertEqual(env['ZIRAN_ANDROID_TARGET_SDK'], '36')
                     self.assertEqual(env['ZIRAN_ANDROID_BUNDLE' if mode == 'bundle' else 'ZIRAN_ANDROID_APK'], str(output))
                     manifest = XML.parse(env['ZIRAN_ANDROID_MANIFEST']).find('application')
-                    self.assertEqual(manifest.get(ANDROID + 'debuggable'), 'true' if edition == 'direct' else None)
+                    self.assertEqual(manifest.get(ANDROID + 'debuggable'), 'true' if signing == 'debug' else None)
                     assets = Path(env['ZIRAN_ANDROID_ASSETS'])
-                    self.assert_player_files(assets, private=edition == 'direct')
+                    self.assert_player_files(assets, private=signing == 'debug')
                     receipt = json.loads((assets / env['ZIRAN_ANDROID_RECEIPT']).read_text())
                     self.assertEqual(receipt, dict(id='arcade.shovey-player', entry=entry, version=version['version'],
                                                    edition=edition, save_identity='arcade.shovey', island_bundled=False))
@@ -153,7 +154,7 @@ class PlayerArtifactsTest(unittest.TestCase):
                                 ZIRAN_ANDROID_DEPS=str(deps)), \
                      patch.object(player, 'compiler', return_value=compiler), patch.object(player, 'run', side_effect=build) as runner:
                     player.android(args)
-                    self.assertEqual(runner.call_count, 2 if edition in ('direct', 'fdroid') else 1)
+                    self.assertEqual(runner.call_count, 2 if mode in ('direct', 'fdroid') else 1)
 
 
 def providers(ziran):

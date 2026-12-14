@@ -407,7 +407,7 @@ def main():
         import player
         player.ENTRY = ROOT / 'tests' / PROBE
         abis = device.adb('shell', 'getprop', 'ro.product.cpu.abilist').strip().split(',')
-        android(argparse.Namespace(release=False, gplay=False, bundle=False, application_id=PACKAGE,
+        android(argparse.Namespace(release=False, fdroid=False, gplay=False, bundle=False, application_id=PACKAGE,
                                    output=args.apk, abis=abis[0]))
     verify_apk(args.apk)
     device.adb('install', '-r', str(args.apk.resolve()))

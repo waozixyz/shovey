@@ -380,7 +380,8 @@ def android(args):
     if not android_script.is_file():
         raise SystemExit("The current Ziran Android build script is required")
     version = json.loads((ROOT / "version.json").read_text())
-    edition = "gplay" if args.gplay or args.bundle else "fdroid" if args.release else "direct"
+    edition = "gplay" if args.gplay or args.bundle else "fdroid" if args.fdroid else "direct"
+    development = edition == "direct" and not args.release
     source = ROOT / ("main-" + edition + ".lua") if edition != "direct" else ENTRY
     if args.output:
         output = Path(args.output).resolve()
@@ -388,8 +389,10 @@ def android(args):
         output = OUT / "fdroid/shovey-gplay.aab"
     elif args.gplay:
         output = OUT / "fdroid/shovey-gplay.apk"
-    elif args.release:
+    elif args.fdroid:
         output = OUT / "fdroid/shovey.apk"
+    elif args.release:
+        output = OUT / "shovey-direct.apk"
     else:
         output = OUT / "shovey.apk"
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -398,14 +401,14 @@ def android(args):
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="shovey-assets-", dir=cache) as temporary:
         assets = Path(temporary) / "assets"
-        stage(assets, private=edition == "direct")
+        stage(assets, private=development)
         (assets / "shovey.json").write_text(json.dumps({
             "id": "arcade.shovey-player", "entry": source.name,
             "version": version["version"], "edition": edition,
             "save_identity": "arcade.shovey", "island_bundled": False,
         }, indent=2) + "\n")
         manifest = ROOT / "packaging/android/LoveManifest.xml"
-        if edition == "direct":
+        if development:
             namespace = "http://schemas.android.com/apk/res/android"
             XML.register_namespace("android", namespace)
             tree = XML.parse(manifest)
@@ -422,7 +425,7 @@ def android(args):
                    ZIRAN_ANDROID_EDITION="standard" if edition == "direct" else edition,
                    ZIRAN_ANDROID_RECEIPT="shovey.json",
                    ZIRAN_ANDROID_TARGET_SDK="36",
-                   ZIRAN_ANDROID_SIGNING="unsigned" if args.release or args.gplay or args.bundle else "debug")
+                   ZIRAN_ANDROID_SIGNING="debug" if development else "unsigned")
         env["ZIRAN_ANDROID_BUNDLE" if args.bundle else "ZIRAN_ANDROID_APK"] = str(output)
         # Android links the cross-compiled audio libraries from the SDK's
         # dependency root. A newly downloaded SDK has no libraries there yet.
@@ -447,7 +450,7 @@ def main():
     browser.add_argument("--output", type=Path)
     droid = commands.add_parser("android")
     editions = droid.add_mutually_exclusive_group()
-    for name in ("release", "gplay", "bundle"):
+    for name in ("release", "fdroid", "gplay", "bundle"):
         editions.add_argument("--" + name, action="store_true")
     droid.add_argument("--application-id")
     droid.add_argument("--output")

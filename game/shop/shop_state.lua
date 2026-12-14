@@ -199,6 +199,10 @@ function shop.skin()
   return skin
 end
 
+function shop.purchasedCoins(id)
+  if id == owner and ready then return bought end
+end
+
 function shop.balance()
   local current = bind()
   local plan = chest.load()

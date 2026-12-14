@@ -13,7 +13,7 @@
     "ziran/ui": "fd8b75c41141be02da540b9a1ae30b8003372e4f"
   },
   "providers": {
-    "waozi/entity": "3071fce5bf5c6e0ce6e7c1f3870529427c04c96b",
+    "waozi/entity": "867fd43f33b60e814fa7eccd28ac56856d20afe1",
     "ziran/argon2id": "9aadc9f0cc95b974e3bbfcc241736fe0709aab7b",
     "ziran/audio": "6dde3333714a5039ebe06bbdfcd59557d41c8c50",
     "ziran/clipboard": "41a8fb2368134e92d7f9bc32861efcd4682a3f1a",

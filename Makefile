@@ -74,7 +74,7 @@ inbe-ui-test: bundles
 all: player
 
 # Production and development use the same Lua player and stable artifacts.
-.PHONY: player player-zx player-linux tao-linux tao-android player-bundle android-fdroid android-gplay install
+.PHONY: player player-zx player-linux tao-linux tao-android player-bundle android-direct android-fdroid android-gplay install
 player player-zx:
 	python3 scripts/player.py collection
 
@@ -87,8 +87,11 @@ tao-android:
 player-bundle:
 	python3 scripts/player.py android --bundle
 
-android-fdroid:
+android-direct:
 	python3 scripts/player.py android --release
+
+android-fdroid:
+	python3 scripts/player.py android --fdroid
 
 android-gplay:
 	python3 scripts/player.py android --gplay

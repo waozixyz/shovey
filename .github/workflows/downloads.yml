@@ -1,10 +1,8 @@
 name: Downloads
 run-name: Shovey build ${{ inputs.revision || github.sha }}
 
-# Gitea requests an exact source commit. Published releases reuse its signed
-# normal APK as the identical F-Droid reference, build the Google Play APK,
-# and attach the editions. Manual runs still build/sign the normal APK,
-# reproduce it with F-Droid and play the Linux/Windows downloads.
+# Gitea publishes the direct download. F-Droid has its own signed entry
+# because only the direct and Google Play editions start temporary accounts.
 # play-bundle.yml sends the bundle to Google Play.
 on:
   workflow_dispatch:
@@ -80,69 +78,59 @@ jobs:
         with:
           ref: ${{ needs.due.outputs.revision }}
       - uses: ./.github/actions/android
-        if: github.event_name != 'release'
-      - uses: actions/setup-java@v4
-        if: github.event_name == 'release'
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install only the APK verification tools
-        if: github.event_name == 'release'
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" 'build-tools;36.0.0'
-      # Only the Google Play edition may name a Google library, in its build
-      # files as in its APK.
-      - name: Keep Google libraries out of the normal and F-Droid build files
+      - name: Keep Google libraries out of the direct and F-Droid build files
         uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
-      # A manual rehearsal builds F-Droid's recipe. A published release
-      # already has this exact signed APK from Gitea: verify and reuse it,
-      # without installing the NDK or building/signing it a second time.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
-        if: github.event_name != 'release'
         with:
           path: build/fdroid/cache/ziran
           key: shovey-android-ubuntu-24.04-${{ hashFiles('ziran.lock') }}
-      - name: Build the release APK
-        if: github.event_name != 'release'
-        run: make -j1 android-fdroid
-      - name: Reuse the published APK from the exact release source
+      - name: Verify the direct APK from the exact release source
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.due.outputs.version }}
           REVISION: ${{ needs.due.outputs.revision }}
-        run: |
-          python3 scripts/android-release.py reuse build/fdroid/shovey.apk \
-            --version "$VERSION" --revision "$REVISION"
-      - name: Keep Google libraries out of the normal and F-Droid APK
+        run: python3 scripts/android-release.py reuse build/shovey-direct.apk --version "$VERSION" --revision "$REVISION"
+      - name: Build the direct APK for a manual run
+        if: github.event_name == 'workflow_dispatch'
+        run: make -j1 android-direct
+      - name: Keep Google libraries out of the direct APK
+        uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
+        with:
+          packages: build/shovey-direct.apk
+          source: ''
+      - name: Build the F-Droid entry without automatic sign-in
+        run: make -j1 android-fdroid
+      - name: Keep Google libraries out of the F-Droid APK
         uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
         with:
           packages: build/fdroid/shovey.apk
           source: ''
-      - name: Sign and check the APK
-        if: github.event_name != 'release'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downloads-unsigned
+          path: build/fdroid/shovey.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Sign and verify the newly built APKs
         env:
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
           KEYSTORE: ${{ secrets.SHOVEY_ANDROID_KEYSTORE }}
           PASSWORD: ${{ secrets.SHOVEY_ANDROID_KEYSTORE_PASSWORD }}
           VERSION: ${{ needs.due.outputs.version }}
         run: |
           umask 077
+          trap 'rm -f "$RUNNER_TEMP/shovey-release.p12" "$RUNNER_TEMP/password"' EXIT
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/shovey-release.p12"
           printf '%s\n' "$PASSWORD" > "$RUNNER_TEMP/password"
-          python3 scripts/android-release.py sign build/fdroid/shovey.apk --version "$VERSION" \
+          if [ "$MANUAL" = true ]; then
+            python3 scripts/android-release.py sign build/shovey-direct.apk --edition direct --version "$VERSION" \
+              --keystore "$RUNNER_TEMP/shovey-release.p12" --password-file "$RUNNER_TEMP/password" \
+              --output "build/downloads/shovey-v$VERSION.apk"
+          fi
+          python3 scripts/android-release.py sign build/fdroid/shovey.apk --edition fdroid --version "$VERSION" \
             --keystore "$RUNNER_TEMP/shovey-release.p12" --password-file "$RUNNER_TEMP/password" \
-            --output "build/downloads/shovey-v$VERSION.apk"
-          rm -f "$RUNNER_TEMP/shovey-release.p12" "$RUNNER_TEMP/password"
-          cp "build/downloads/shovey-v$VERSION.apk" "build/downloads/shovey-$VERSION-fdroid.apk"
-      - name: Keep the verified APK bytes as the F-Droid reference
-        if: github.event_name == 'release'
-        env:
-          VERSION: ${{ needs.due.outputs.version }}
-        run: |
-          mkdir -p build/downloads
-          cp build/fdroid/shovey.apk "build/downloads/shovey-$VERSION-fdroid.apk"
+            --output "build/downloads/shovey-$VERSION-fdroid.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: shovey-android
@@ -199,7 +187,7 @@ jobs:
 
   editions:
     name: Attach the F-Droid and Google Play editions
-    needs: [due, android, android-gplay]
+    needs: [due, android, android-gplay, fdroid]
     if: needs.due.outputs.build_due == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -211,7 +199,18 @@ jobs:
           pattern: shovey-android*
           path: build/downloads
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: fdroid-unsigned
+          path: rebuilt
+      - uses: actions/download-artifact@v4
+        with:
+          name: downloads-unsigned
+          path: unsigned
+      - name: Verify the independent F-Droid rebuild before attaching the signed edition
+        run: cmp rebuilt/tmp/*.apk unsigned/shovey.apk
       - name: Attach them to the mirrored release
+        if: ${{ !inputs.rehearse }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -239,12 +238,11 @@ jobs:
 
   fdroid:
     needs: due
-    # A published release only needs the Android editions; the F-Droid
-    # rebuild and the desktop play-tests belong to a manual run.
-    if: github.event_name == 'workflow_dispatch' && needs.due.outputs.build_due == 'true'
+    if: needs.due.outputs.build_due == 'true'
     uses: ./.github/workflows/fdroid.yml
     with:
       revision: ${{ needs.due.outputs.revision }}
+      release: true
 
   linux:
     needs: due
