@@ -9,9 +9,12 @@ publishes Shovey's own edition; GitHub's Downloads workflow builds the F-Droid
 and Google Play editions and attaches them to the mirrored GitHub release,
 where `Binaries` and `AllowedAPKSigningKeys` point F-Droid.
 
-Update the existing fdroiddata merge request only after the release tag and signed APK are public. Its single build must name that release's full source commit, version and Android version code. A newer `version.json` alone does not mean the release is available.
-
-Keep the merge request in Draft until the inclusion review is complete.
+Use a new fdroiddata update merge request once the previous submission has
+merged. Its single build must name the release's full source commit, version
+and Android version code. An unreleased candidate can be prepared as a Draft;
+keep it in Draft until the release tag and signed APK are public and the
+independent rebuild has verified the signed reference. A newer `version.json`
+alone does not mean the release is available.
 
 Render the single-build submission for the checked-out release with:
 
