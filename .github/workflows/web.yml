@@ -89,7 +89,8 @@ jobs:
   build:
     needs: scope
     if: github.event_name != 'workflow_run' && needs.scope.outputs.game == 'true'
-    runs-on: ubuntu-24.04
+    # Campaign signing requires OpenSSL 3.5 on both jobs.
+    runs-on: ubuntu-26.04
     timeout-minutes: 35
     outputs:
       revision: ${{ steps.source.outputs.revision }}
@@ -142,6 +143,7 @@ jobs:
           # Emscripten adds its tools to PATH; use the runner's native build tools.
           export PATH="/usr/bin:/bin:$PATH"
           cmake --version
+          pkg-config --print-errors --atleast-version=3.5.0 libcrypto
           make publication ZIRAN="$ZIRAN"
           python3 scripts/publish-campaign.py --check
       - uses: actions/upload-artifact@v4
@@ -335,7 +337,8 @@ jobs:
     name: Update live levels
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     needs: build
-    runs-on: ubuntu-24.04
+    # Campaign signing requires OpenSSL 3.5 on both jobs.
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment:
       name: campaign-server

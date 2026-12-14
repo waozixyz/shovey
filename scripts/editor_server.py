@@ -97,9 +97,12 @@ def live_campaign_snapshot(config, answer, verify_route, previous=None):
                         previous.get('publication') == identity and
                         previous.get('document_sha256') == digest and previous.get('boards') == boards)
     if not already_verified:
-        deadline = time.monotonic() + 30
+        # A full campaign verifies 175 routes in separate solver processes.
+        deadline = time.monotonic() + 180
         for number, (board, route) in enumerate(zip(boards, routes), 1):
-            if time.monotonic() > deadline or not verify_route(number, board, route):
+            if time.monotonic() > deadline:
+                raise ValueError(f"Timed out verifying live campaign routes at level {number}")
+            if not verify_route(number, board, route):
                 raise ValueError(f'The live campaign route does not win at level {number}')
     return dict(status='verified', source='live-campaign', checked_at=int(time.time()),
                 publication=identity, document_sha256=digest, boards=boards)
