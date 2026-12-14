@@ -438,7 +438,9 @@ function love.update(dt)
   play.retryRewards(view)
   earnedProgress(playing)
   local path = view.completionPath
-  if path and view.progressSession.bound and account.owner() ~= nil and (view.progressOwnerChanged or
+  -- Bind an untouched board as soon as its owner is known. Progress can
+  -- still be loading when the player starts moving after a browser reload.
+  if path and account.owner() ~= nil and (view.progressOwnerChanged or
     (path.owner == nil and view.game.moves == 0 and not view.game.won and not view.game.lost)) then
     view:startCompletionPath()
     view.levelReplay:reset(account.owner())
@@ -456,7 +458,8 @@ function love.update(dt)
   if not playing then
     local walletUpdated = wallet.pump(view.now)
     if walletUpdated or view.walletOwner ~= account.owner() then
-      view.skin, view.walletOwner = wallet.skin(), account.owner()
+      shop.refresh(view)
+      view.walletOwner = account.owner()
     end
   end
   if view.campaignUpdates and (view.page == "title" or view.page == "levels") then

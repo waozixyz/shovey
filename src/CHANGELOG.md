@@ -5,6 +5,8 @@
 - See all seven daily chest rewards, which ones you’ve claimed and when the
   next day starts.
 - Browse treasures in the Journal. Select a discovery to read its story.
+- Refresh the title wallet when the account loads and save level results when
+  playing immediately after a browser reload.
 - Back from the level list opens the title instead of the completed level's
   result screen.
 
