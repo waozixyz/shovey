@@ -21,6 +21,28 @@ runs:
     - name: Install the Android SDK parts Ziran's Android runtime needs
       shell: sh
       run: |
+        set -eu
         sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
         yes | "$sdkmanager" --licenses > /dev/null
         "$sdkmanager" --install 'ndk;28.2.13676358' 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1' > /dev/null
+
+        # Hosted runners also contain preview platforms and newer NDKs. The
+        # Android builder selects the newest installed SDK components, so keep
+        # this job on the same exact tools as the independent F-Droid recipe.
+        python3 - <<'PYSDK'
+        import os
+        from pathlib import Path
+        import shutil
+
+        sdk = Path(os.environ['ANDROID_HOME'])
+        for folder, selected in (('build-tools', '36.0.0'), ('platforms', 'android-36')):
+            for candidate in (sdk / folder).iterdir():
+                if candidate.name != selected:
+                    if candidate.is_dir() and not candidate.is_symlink():
+                        shutil.rmtree(candidate)
+                    else:
+                        candidate.unlink()
+        with open(os.environ['GITHUB_ENV'], 'a') as output:
+            print(f'ANDROID_SDK_ROOT={sdk}', file=output)
+            print(f'ANDROID_NDK_HOME={sdk}/ndk/28.2.13676358', file=output)
+        PYSDK
