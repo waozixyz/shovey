@@ -47,8 +47,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     container:
-      # Official F-Droid builder, pinned like Inner Breeze's.
-      image: registry.gitlab.com/fdroid/fdroidserver@sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac
+      # F-Droid's buildserver (Debian trixie), pinned by manifest digest.
+      image: registry.gitlab.com/fdroid/fdroidserver@sha256:dee12d536b891127ee984a699ce6542486f652b740f9f8ed56a9fa5b9c8a2bf2
     env:
       ANDROID_HOME: /opt/android-sdk
       ANDROID_SDK_ROOT: /opt/android-sdk
@@ -70,11 +70,9 @@ jobs:
           ref: ${{ inputs.revision || github.sha }}
           path: build/xyz.waozi.shovey
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - name: Install the Android SDK parts Ziran's Android runtime needs
         run: sdkmanager --sdk_root=/opt/android-sdk 'ndk;28.2.13676358' 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1'
+      # fdroid-ci.py runs the recipe's checksum-pinned Node.js installation.
       - name: Build with F-Droid
         run: python3 build/xyz.waozi.shovey/scripts/fdroid-ci.py
       # F-Droid's scanner checked the source; its APK must hold no Google
