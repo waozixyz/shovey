@@ -23,6 +23,7 @@ function profile.portrait(view, x, y)
 end
 
 function profile.open(view, section, invitation)
+  local platform = love.system.getOS()
   openView(ui, entity, {
     app = "shovey",
     hostPumpsAccounts = true,
@@ -34,11 +35,11 @@ function profile.open(view, section, invitation)
       read = function() return view.achievements.snapshot end,
     },
     language = locales.code(),
-    touch = love.system.getOS() == "Android",
+    touch = platform == "Android",
     background = hex(theme.base), surface = hex(0xfffcf3),
     text = hex(theme.textColor), border = hex(theme.border),
     accent = hex(theme.selected), accentText = hex(theme.selectedText),
-  })
+  }, platform == "Web" and theme.fontPath() or nil)
 end
 
 function profile.close()
@@ -54,15 +55,13 @@ end
 function profile.draw(view)
   local x, y, width, height = love.window.getSafeArea()
   theme.box(0, 0, view.width, view.height, theme.base)
+  view.profileHand = ui.draw(x, y, width, height)
   theme.box(x + 8, y + 6, 44, 44, 0xd6d5bf, nil, 10)
   theme.color(theme.textColor)
   love.graphics.setLineWidth(1.5)
   love.graphics.line(x + 33, y + 22, x + 27, y + 28, x + 33, y + 34)
   love.graphics.setLineWidth(1)
   theme.hit(view, x + 8, y + 6, 44, 44, function() back(view) end, 10, text("shovey_shop_back"))
-  theme.text(text("shovey_shop_profile"), x + 60, y + 6, width - 120, 44, 20, "center", nil, true)
-  theme.box(x, y + 55, width, 1, theme.border)
-  view.profileHand = ui.draw(x, y + 56, width, math.max(1, height - 56))
 end
 
 function profile.key(view, key)

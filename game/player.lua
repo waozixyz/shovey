@@ -259,6 +259,7 @@ end
 
 function view:restart()
   self:invalidateControls()
+  if self.guide then pip.complete(self, { [27] = true }) end
   local nextGame = {}
   assert(engine.ShoveyLoad(self.campaign, nextGame, self.game.level))
   self.game = nextGame

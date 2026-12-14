@@ -11,6 +11,11 @@ const fixture = execFileSync(
   [new URL("./guide_test.sh", import.meta.url).pathname, "--fixture", "74"],
   { encoding: "utf8" }
 ).trimEnd();
+const leverFixture = execFileSync(
+  "sh",
+  [new URL("./guide_test.sh", import.meta.url).pathname, "--fixture", "7"],
+  { encoding: "utf8" }
+).trimEnd();
 const { levels } = JSON.parse(
   await readFile(new URL("../levels/approved.json", import.meta.url), "utf8")
 );
@@ -44,15 +49,13 @@ function stationaryCampaign(text) {
 
 await withGame(
   root,
-  async ({ origin, command, evaluate, until, click, key, resize, sendPointer, inspect, clear }) => {
+  async ({ origin, command, evaluate, until, click, key, resize, sendPointer, inspect, clear, page }) => {
     const shown = (id) =>
       inspect()?.targets.find((item) => item.id === id && item.visible);
     const button = async (id) => {
       const item = await until(() => shown(id), `Missing visible ${id}`);
       await click(item.x + item.w / 2, item.y + item.h / 2);
     };
-    const page = (name) =>
-      until(() => inspect()?.page === name && inspect(), `Missing ${name}`);
     const playing = (level) =>
       until(
         () => inspect()?.page === "play" && inspect().level === level && shown(back),
@@ -188,8 +191,52 @@ await withGame(
       }
       await button(latest === 74 ? "level-2" : "level-1");
     }
+    await evaluate(`new Promise((resolve, reject) => {
+      const request = indexedDB.open('/ziran-save');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result, tx = db.transaction('FILE_DATA', 'readwrite');
+        const store = tx.objectStore('FILE_DATA');
+        for (const [name, value] of Object.entries(${JSON.stringify({ "local.campaign": leverFixture, "local.guide.seen": "G1ffffffdf", controls: "off", "level-updates": "off" })})) {
+          store.put({ mode: 33206, timestamp: new Date(), contents: new TextEncoder().encode(value) }, ${JSON.stringify(directory)} + '/' + name);
+        }
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+    })`);
+    clear();
+    await command("Page.reload");
+    await page("title");
+    await button("levels");
+    await card(7);
+    await button("level-7");
+    await playing(7);
+    await until(() => inspect()?.topic === 5, "Lever lesson did not appear");
+    let demonstrated = false;
+    for (const direction of levels.find(level => level.number === 7).solution) {
+      const moves = inspect().moves;
+      await key(...arrows[(Number(direction) + (inspect().grid.wide ? 3 : 0)) % 4]);
+      await until(() => inspect()?.moves > moves, "Lever route did not accept input beneath Pip");
+      if (inspect().topic !== 5) {
+        demonstrated = true;
+        break;
+      }
+    }
+    assert(demonstrated && !shown("guide-continue"), "Using the lever left its dialog open");
+    await until(async () => {
+      const seen = await evaluate(saveRecord("local.guide.seen", directory));
+      return seen && (parseInt(seen.slice(-8), 16) & 32) !== 0;
+    }, "Demonstrated lever lesson was not saved");
+    clear();
+    await command("Page.reload");
+    await page("title");
+    await button("levels");
+    await card(7);
+    await button("level-7");
+    await playing(7);
+    assert.equal(inspect().topic, -1, "Completed lever advice returned after reload");
     console.log(
-      "Pip art, exact checkpoint and acknowledgment; selector focus 74, 1 and 2 in portrait and landscape"
+      "Pip art, exact checkpoints, lever auto-completion/reload; selector focus 74, 1 and 2 in portrait and landscape"
     );
   }
 );

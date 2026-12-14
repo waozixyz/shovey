@@ -1,5 +1,8 @@
-Shovey’s Japanese, Korean and Chinese typefaces are subsets of Noto Sans CJK.
-Source: https://github.com/notofonts/noto-cjk
+Shovey Sans combines subsets of Noto Sans, Noto Sans Symbols, Noto Sans
+Symbols 2 and Noto Sans CJK for the game and Entity profile.
+Sources: https://github.com/notofonts/noto-cjk and https://github.com/notofonts/noto-fonts
+Copyright 2015-2016 Google LLC. All Rights Reserved.
+Copyright 2017 Google Inc. All Rights Reserved.
 Copyright 2010-2012 Google Corporation.
 Copyright 2014-2021 Adobe.
 

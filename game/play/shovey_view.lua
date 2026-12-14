@@ -135,6 +135,7 @@ function play.act(view, direction)
     view.tickAt = view.now + 1
     return
   end
+  if not view.mini then pip.prepare(view) end
   local before = rules.ShoveyCopy(game)
   local frames, changed = replay.frames(game, direction)
   if view.completionPath and (changed or frames[#frames].direction ~= before.direction) then
@@ -146,6 +147,7 @@ function play.act(view, direction)
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
   if changed then
+    pip.observe(view, before, view.game)
     view.effects = effects.record(view.effects, before, view.game, view.now)
     play.sound(view, rules.ShoveyEvent(before, frames[#frames]))
     if not view.slide then
@@ -200,7 +202,9 @@ function play.update(view)
   if slide and view.now >= slide.at then
     local nextFrame = slide.frames[slide.index]
     view.effects = effects.record(view.effects, view.game, nextFrame, view.now)
+    local before = view.game
     view.game = nextFrame
+    pip.observe(view, before, nextFrame)
     view.layers = nil
     slide.index = slide.index + 1
     slide.at = view.now + SLIDE_SECONDS

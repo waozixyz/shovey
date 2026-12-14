@@ -153,7 +153,7 @@ assert(view.page == "profile" and overlay.section == "leaderboard")
 view:back(); draw()
 units = -1
 draw()
-assert(view.shopDew == "…")
+assert(view.shopDew == "0")
 units = 0
 draw()
 assert(view.shopDew == "0")

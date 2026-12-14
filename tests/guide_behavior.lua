@@ -185,5 +185,79 @@ assert(not guide.topics(crates)[2] and guide.focus(crates, 2) == -1, "decorative
 crates = load(12)
 local target = guide.focus(crates, 2)
 assert(guide.topics(crates)[2] and target >= 0 and crates.ground[target] == 18 and crates.objects[target] == 0)
-print("Pip: first lessons, saved topics, replay, door proximity, taps and crate focus passed")
+
+local function lesson(game, topic)
+  local teaching = viewFor(game)
+  teaching.guide = { level = game.level, seen = { [0] = true }, pending = { [topic] = true }, next = topic }
+  return teaching
+end
+
+local lever = fixture.board(13, 1)
+lever.ground[12], lever.ground[14], lever.ground[15] = 12, rules.SHOVEY_LEVER, rules.SHOVEY_GATE
+local learning = lesson(lever, 5)
+local noActionWrites = writes
+play.act(learning, 0)
+assert(learning.guide.next == 5 and writes == noActionWrites, "a blocked move does not finish a lesson")
+play.act(learning, 3)
+play.act(learning, 1)
+assert(learning.guide.next == 5 and not learning.guide.seen[5], "unrelated walking keeps the lever lesson open")
+play.act(learning, 2)
+assert(rules.ShoveyGateOpen(learning.game, 15) and learning.game.player == 13 and learning.game.moves == 3)
+assert(not pip.active(learning) and learning.guide.seen[5], "using the lever dismisses its lesson without a tap")
+assert(guide.decode(records["local.guide.seen"])[5], "automatic completion is saved")
+local reloaded = viewFor(fixture.board(13, 1))
+reloaded.game.ground[14] = rules.SHOVEY_LEVER
+pip.prepare(reloaded)
+assert(not pip.active(reloaded), "a completed lever lesson stays complete after reloading")
+pip.replay(learning)
+assert(learning.guide.pending[5])
+pip.acknowledge(learning)
+assert(learning.guide.next == 5, "automatic completion still allows an explicit guide replay")
+play.act(learning, 2)
+assert(not pip.active(learning), "replayed advice also follows the mechanic action")
+
+for color = 1, 3 do
+  local colored = fixture.board(13, 1)
+  colored.ground[14] = 108 + (color - 1) * 3
+  local teaching = lesson(colored, 5)
+  play.act(teaching, 2)
+  assert(not pip.active(teaching) and guide.decode(records["local.guide.seen"])[5])
+end
+
+local tasks = {
+  { topic = 1, object = 1, ground = 4 },
+  { topic = 2, object = 9, ground = 18 },
+  { topic = 4, object = 19, ground = 0, extra = 19 },
+  { topic = 6, object = 9, ground = 13 },
+  { topic = 7, object = 1, ground = 15 },
+  { topic = 19, object = 9, ground = 64 },
+}
+for _, task in ipairs(tasks) do
+  local game = fixture.board(13, 1)
+  game.objects[14], game.ground[15], game.objects[16] = task.object, task.ground, task.extra or 0
+  local teaching = lesson(game, task.topic)
+  play.act(teaching, 2)
+  assert(not pip.active(teaching) and teaching.guide.seen[task.topic], "task demonstration completes topic " .. task.topic)
+  if task.topic == 7 then assert(not teaching.guide.seen[1], "painting a ball does not complete its hole lesson") end
+end
+local unfinished = fixture.board(13, 1)
+unfinished.objects[14], unfinished.ground[17] = 9, 18
+local teaching = lesson(unfinished, 2)
+play.act(teaching, 2)
+assert(teaching.guide.next == 2 and not teaching.guide.seen[2], "moving a crate without reaching its mark is not completion")
+local fruit = fixture.board(13, 1)
+fruit.ground[14] = 21
+teaching = lesson(fruit, 3)
+play.act(teaching, 2)
+assert(not pip.active(teaching) and teaching.game.player == 14 and teaching.game.ground[14] == 0)
+local pending = lesson(fixture.board(13, 1), 0)
+pending.game.ground[14] = rules.SHOVEY_LEVER
+pending.guide.pending[5] = true
+play.act(pending, 2)
+assert(pending.guide.next == 0 and not pending.guide.pending[5] and pending.guide.seen[5],
+  "demonstrating a queued mechanic completes it without dismissing an unrelated lesson")
+local lost = rules.ShoveyCopy(fruit)
+lost.lost = true
+assert(next(guide.completed(fruit, lost)) == nil, "a failed action does not complete a lesson")
+print("Pip: saved topics, replay, proximity, taps, task auto-completion and unrelated/blocked moves passed")
 os.exit(0)

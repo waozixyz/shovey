@@ -25,13 +25,17 @@ function theme.box(x, y, width, height, fill, border, radius, alpha)
   end
 end
 
-function theme.font(size, code)
+function theme.fontPath(code)
   code = code or locales.code()
-  local localized = localizedFonts[code]
-  local key = localized and code .. size or size
+  if localizedFonts[code] then return "assets/shovey/fonts/" .. code .. ".otf" end
+  if love.system and love.system.getOS() == "Web" then return "assets/shovey/fonts/common.otf" end
+end
+
+function theme.font(size, code)
+  local path = theme.fontPath(code)
+  local key = path and path .. size or size
   if not fonts[key] then
-    fonts[key] = localized and love.graphics.newFont("assets/shovey/fonts/" .. code .. ".otf", size) or
-      love.graphics.newFont(size)
+    fonts[key] = path and love.graphics.newFont(path, size) or love.graphics.newFont(size)
   end
   return fonts[key]
 end

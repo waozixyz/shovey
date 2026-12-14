@@ -65,6 +65,27 @@ function pip.active(view)
   return view.guide and view.guide.next ~= nil and not view.game.won
 end
 
+function pip.complete(view, topics)
+  local state = view.guide
+  if not state or state.level ~= view.game.level then return end
+  local changed = false
+  for topic, completed in pairs(topics) do
+    if completed then
+      state.pending[topic] = nil
+      if topic == 28 then state.waiting = false end
+      if not state.seen[topic] then state.seen[topic], changed = true, true end
+    end
+  end
+  if changed then save(view) end
+  state.next = nil
+  pip.prepare(view)
+end
+
+function pip.observe(view, before, after)
+  if view.mini then return end
+  pip.complete(view, guide.completed(before, after))
+end
+
 function pip.acknowledge(view)
   if not pip.active(view) then return end
   local state = view.guide

@@ -116,6 +116,58 @@ function guide.topics(game)
   return topics
 end
 
+-- Only a demonstrated mechanic completes its lesson. Walking elsewhere or
+-- merely pushing a task piece must not dismiss advice about its goal.
+function guide.completed(before, after)
+  local done = {}
+  if before.level ~= after.level or after.lost then return done end
+  if after.won then return guide.topics(before) end
+  local old, new, oldBalls, newBalls = {}, {}, 0, 0
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local ground, nextGround = before.ground[at], after.ground[at]
+    local object, nextObject = before.objects[at], after.objects[at]
+    old[object], new[nextObject] = (old[object] or 0) + 1, (new[nextObject] or 0) + 1
+    if rules.ShoveyBallColor(object) > 0 then oldBalls = oldBalls + 1 end
+    if rules.ShoveyBallColor(nextObject) > 0 then newBalls = newBalls + 1 end
+    if ground == 18 and not rules.ShoveyCrate(object) and rules.ShoveyCrate(nextObject) then done[2] = true end
+    if (ground == 21 or ground == 56) and nextGround ~= ground then done[3] = true end
+    if rules.ShoveyLever(ground) and ground ~= nextGround then done[5] = true end
+    if rules.ShoveyButtonColor(ground) >= 0 and object == 0 and nextObject ~= 0 then done[6] = true end
+    if rules.ShoveyPaintColor(ground) > 0 and ground ~= nextGround then done[7] = true end
+    if ground == 34 and nextGround ~= ground then done[14] = true end
+    if rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object) and
+      rules.ShoveyGoalDone(nextGround, nextObject) then done[16] = true end
+    if nextGround == rules.SHOVEY_FLOATING_CRATE and ground ~= nextGround then done[19] = true end
+    if ground == rules.SHOVEY_CRACKED_FLOOR and nextGround == rules.SHOVEY_PIT then done[21] = true end
+    if ground == rules.SHOVEY_CRACKED_WALL and ground ~= nextGround then done[22] = true end
+    if (ground == 20 or ground == 41) and ground ~= nextGround then done[25] = true end
+    if rules.ShoveyClosedDoor(ground) and rules.ShoveyOpenDoor(nextGround) then done[28] = true end
+    if ground == rules.SHOVEY_LASER_RECEIVER and not rules.ShoveyLaserLit(before, at) and
+      rules.ShoveyLaserLit(after, at) then done[30] = true end
+  end
+  for kind, count in pairs(old) do
+    if (new[kind] or 0) < count then
+      if kind == 19 then done[4] = true end
+      if kind == 28 then done[11] = true end
+      if kind == 40 then done[17] = true end
+    end
+  end
+  if newBalls < oldBalls then done[1], done[26] = true, true end
+  if after.teleports > before.teleports then done[8] = true end
+  local gained = bit.band(after.powers, bit.bnot(before.powers))
+  if bit.band(gained, rules.SHOVEY_TRAIL) ~= 0 then done[9] = true end
+  if bit.band(gained, rules.SHOVEY_REVERSE) ~= 0 then done[10] = true end
+  if bit.band(before.powers, rules.SHOVEY_AMMO) ~= 0 and bit.band(after.powers, rules.SHOVEY_AMMO) == 0 then done[11] = true end
+  if bit.band(gained, rules.SHOVEY_CHARGED) ~= 0 then done[12] = true end
+  if bit.band(gained, rules.SHOVEY_SLIDE) ~= 0 then done[24] = true end
+  if before.player ~= after.player then
+    local ground = before.ground[after.player]
+    if ground == rules.SHOVEY_ICE then done[15] = true end
+    if rules.ShoveyArrow(ground) >= 0 then done[23] = true end
+  end
+  return done
+end
+
 function guide.decode(text)
   if not text or (not string.match(text, "^G1%x+$") and not string.match(text, "^G2%x+$")) or
     (#text ~= 10 and #text ~= 18) then

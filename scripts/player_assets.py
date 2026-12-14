@@ -31,7 +31,7 @@ def public_assets():
     yield Path("levels/approved.json")
     yield from approved_previews()
     yield art / "pip.png"
-    for name in ("ja.otf", "ko.otf", "zh.otf", "LICENSE.txt"):
+    for name in ("common.otf", "ja.otf", "ko.otf", "zh.otf", "LICENSE.txt"):
         yield art / "fonts" / name
     yield sprites / "atlas.json"
     yield sprites / "atlas.png"

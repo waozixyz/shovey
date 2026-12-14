@@ -37,7 +37,11 @@ await withGame(
     const label = (text) => profileNode((node) => node.name === text);
     const open = async () => {
       await gameButton("profile");
-      await page("profile");
+      const frame = await page("profile");
+      assert.deepEqual(frame.profileFrame, { x: 0, y: 0, w: frame.w, h: frame.h });
+      assert(!frame.labels.includes("Profile"), "Game duplicated the Entity title");
+      assert.equal(frame.profileControls.filter(({ name }) => name === "Profile").length, 1);
+      assert.equal(frame.targets.filter(({ id }) => id === "Back").length, 1);
     };
     const start = async () => {
       await command("Page.navigate", { url: origin + "/?test-preloads=1" });
@@ -195,6 +199,11 @@ await withGame(
 
     const unlocked =
       campaign.slice(0, 2) + "2".padStart(header - 2, "0") + campaign.slice(header);
+    await command("Page.navigate", { url: origin + "/checkpoint.html" });
+    await until(
+      () => evaluate("location.pathname === '/checkpoint.html' && document.readyState === 'complete'"),
+      "Player still holds the previous device checkpoint"
+    );
     await evaluate(`new Promise((resolve, reject) => {
     const request = indexedDB.open('/ziran-save');
     request.onerror = () => reject(request.error);
@@ -206,8 +215,9 @@ await withGame(
       tx.onerror = () => { db.close(); reject(tx.error); };
     };
   })`);
+    assert.equal(await evaluate(saveRecord("local.campaign", directory)), unlocked);
     clear();
-    await command("Page.reload");
+    await command("Page.navigate", { url: origin + "/" });
     await page("title");
     assert(!inspect().targets.some(({id}) => ["next-cover", "previous-cover", "Open"].includes(id)));
     assert(!inspect().art.some(path => path.includes("shovey-editor")));
@@ -224,5 +234,12 @@ await withGame(
     console.log(
       "Shovey browser profile: durable signup, inline Dew, device-only browsing and game-only title passed"
     );
+  },
+  {
+    asset(path, response) {
+      if (path !== "/checkpoint.html") return false;
+      response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>");
+      return true;
+    }
   }
 );

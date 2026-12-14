@@ -128,7 +128,7 @@ function shop.dewBalance()
 end
 
 function shop.dewText(units)
-  if units == nil then return "…" end
+  if units == nil then return "0" end
   local whole, fraction = math.floor(units / 1000000), units % 1000000
   if fraction == 0 then return tostring(whole) end
   return string.gsub(string.format("%d.%06d", whole, fraction), "0+$", "")

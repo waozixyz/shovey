@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Complete guide lessons automatically when you perform their actions, such as
+  opening a lever gate or placing a crate on its mark.
+- Show zero Dew while its balance loads.
+- Include fonts for every web language, including Profile, and keep a single
+  Profile header with its Back button.
+
 - Refresh level completion with gold stars, a clearer score and reward, and a
   single Next button. Hide the moves count on the completion screen.
 - Highlight the whole abyss in the guide and draw reliable direction icons in hints.

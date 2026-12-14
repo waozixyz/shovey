@@ -2,6 +2,7 @@ require("../conf")
 require("../main")
 local player = require("../game/player")
 local theme = require("../game/ui/shovey_theme")
+local catalog = require("../game/i18n/catalogs").catalog
 local accessibility = require("./web_player_accessibility")
 local pip = require("../game/guide/guide_view")
 local json = require("../game/puzzle/json")
@@ -45,6 +46,11 @@ function love.draw()
   if verifiedPreloads == nil then
     verifiedPreloads = 0
     if love.system.getURLParameter("test-preloads") ~= nil then
+      for _, code in ipairs({ "en", "cs", "de", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "zh" }) do
+        local font = theme.font(16, code)
+        local labels = catalog(code, false) .. catalog(code, true) .. "·×…‹›←↑→↓⌃⌄□✓▾"
+        assert(font:hasGlyphs((labels:gsub("%c", ""))), "Missing glyphs in " .. code)
+      end
       local inventory = json.decode(assert(love.filesystem.read("test-asset-hashes.json")))
       assert(#inventory > 0, "Empty package inventory")
       for _, entry in ipairs(inventory) do
@@ -76,7 +82,7 @@ function love.draw()
   if player.page == "profile" then
     local x, y, w, h = love.window.getSafeArea()
     profileFrame = ('{"x":%d,"y":%d,"w":%d,"h":%d}'):format(
-      x, y + 56, w, math.max(1, h - 56))
+      x, y, w, h)
   end
   local pointer = player.pointer and player.pointer.target
   local mouse = ('{"x":%s,"y":%s,"target":%s}'):format(tostring(player.mouseX or -1), tostring(player.mouseY or -1), quote(pointer and pointer.id or ""))
