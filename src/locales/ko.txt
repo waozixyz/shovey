@@ -858,6 +858,18 @@ Dew 구매
 [shovey_shop_today]
 오늘
 ---
+[shovey_shop_day]
+%d일 차
+---
+[shovey_shop_reset]
+초기화까지 %s
+---
+[shovey_shop_chest_unavailable]
+상자를 열 수 없습니다
+---
+[shovey_shop_chest_failed]
+저장하지 못했습니다. 다시 시도하세요.
+---
 [shovey_shop_locked]
 잠김
 ---
@@ -945,7 +957,7 @@ Dew가 부족합니다.
 ---
 
 [shovey_book]
-수집품
+일지
 ---
 
 [shovey_book_unknown]

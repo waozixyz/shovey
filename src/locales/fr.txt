@@ -858,6 +858,18 @@ Récupéré
 [shovey_shop_today]
 Aujourd’hui
 ---
+[shovey_shop_day]
+Jour %d
+---
+[shovey_shop_reset]
+Demain dans %s
+---
+[shovey_shop_chest_unavailable]
+Coffre indisponible
+---
+[shovey_shop_chest_failed]
+Échec de la sauvegarde. Réessaie.
+---
 [shovey_shop_locked]
 Verrouillé
 ---
@@ -945,7 +957,7 @@ Pousse la ruche à côté des abeilles pour les calmer et ouvrir un passage. Lai
 ---
 
 [shovey_book]
-Collectionnables
+Journal
 ---
 
 [shovey_book_unknown]

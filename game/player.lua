@@ -558,6 +558,10 @@ function love.keypressed(key)
     else
       view:back()
     end
+  elseif view.page == "collectibles" then
+    book.key(view, key)
+  elseif view.page == "rewards" then
+    if key == "return" or key == "space" then shop.claim(view) end
   elseif view.page == "title" then
     if key == "return" or key == "space" then
       title.activate(view)

@@ -75,8 +75,8 @@ function chest.clear(owner)
   return missing or storage.restore(name, nil)
 end
 
-function chest.today()
-  return math.floor(os.time() / 86400)
+function chest.today(now)
+  return math.floor((now or os.time()) / 86400)
 end
 
 function chest.ready(plan, today)

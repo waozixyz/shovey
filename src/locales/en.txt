@@ -858,6 +858,18 @@ Claimed
 [shovey_shop_today]
 Today
 ---
+[shovey_shop_day]
+Day %d
+---
+[shovey_shop_reset]
+Resets in %s
+---
+[shovey_shop_chest_unavailable]
+Chest unavailable
+---
+[shovey_shop_chest_failed]
+Couldn’t save. Try again.
+---
 [shovey_shop_locked]
 Locked
 ---
@@ -945,7 +957,7 @@ Push the hive beside the bees to calm them and open a path. Keep it there while 
 ---
 
 [shovey_book]
-Collectibles
+Journal
 ---
 
 [shovey_book_unknown]

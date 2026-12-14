@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- See all seven daily chest rewards, which ones you’ve claimed and when the
+  next day starts.
+- Browse treasures in the Journal. Select a discovery to read its story.
 - Back from the level list opens the title instead of the completed level's
   result screen.
 

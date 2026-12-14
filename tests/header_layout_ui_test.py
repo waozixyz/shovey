@@ -98,7 +98,7 @@ def check_overlays(player, width, height):
         player.page('play')
     player.click(BOOK)
     frame = player.page('collectibles')
-    assert 'Collectibles' in frame['labels'] and not {'Still hidden', 'Level 15'}.intersection(frame['labels'])
+    assert {'Journal', '?'}.issubset(frame['labels']) and not {'Still hidden', 'Level 15'}.intersection(frame['labels'])
     player.click(BACK)
     player.page('play')
 
@@ -136,11 +136,13 @@ def main():
                 cover(player, width)
                 player.click(SHOP + 'chest-open.png')
                 chest = player.page('rewards')
-                assert '25' in chest['labels']
+                assert {f'Day {day}' for day in range(1, 8)}.issubset(chest['labels'])
+                assert chest['labels'].count('25') == 2
                 player.click('Claim')
-                player.wait(lambda frame: 'Tomorrow' in frame['labels'] and '25' not in frame['labels'],
-                            'Chest did not consume the daily award')
-                assert not player.target('Tomorrow')
+                claimed = player.wait(lambda frame: 'Claimed' in frame['labels'] and '45' in frame['labels'],
+                                      'Chest did not consume the daily award')
+                assert not player.target('Claim', claimed)
+                assert any(re.fullmatch(r'Resets in \d{2}:\d{2}:\d{2}', label) for label in claimed['labels'])
                 player.click(BACK)
                 cover(player, width, coins='45')
                 player.click('profile')

@@ -858,6 +858,18 @@ Vyzvednuto
 [shovey_shop_today]
 Dnes
 ---
+[shovey_shop_day]
+Den %d
+---
+[shovey_shop_reset]
+Obnova za %s
+---
+[shovey_shop_chest_unavailable]
+Truhla není dostupná
+---
+[shovey_shop_chest_failed]
+Uložení se nezdařilo. Zkus to znovu.
+---
 [shovey_shop_locked]
 Zamčeno
 ---
@@ -945,7 +957,7 @@ Přisuň úl vedle včel, aby se uklidnily a otevřely cestu. Při přecházení
 ---
 
 [shovey_book]
-Sběratelské předměty
+Deník
 ---
 
 [shovey_book_unknown]

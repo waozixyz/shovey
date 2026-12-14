@@ -858,6 +858,18 @@ Abgeholt
 [shovey_shop_today]
 Heute
 ---
+[shovey_shop_day]
+Tag %d
+---
+[shovey_shop_reset]
+Neuer Tag in %s
+---
+[shovey_shop_chest_unavailable]
+Truhe nicht verfügbar
+---
+[shovey_shop_chest_failed]
+Speichern fehlgeschlagen. Versuch es erneut.
+---
 [shovey_shop_locked]
 Gesperrt
 ---
@@ -945,7 +957,7 @@ Schiebe den Bienenkorb neben die Bienen, um sie zu beruhigen und den Weg zu öff
 ---
 
 [shovey_book]
-Sammlerstücke
+Tagebuch
 ---
 
 [shovey_book_unknown]

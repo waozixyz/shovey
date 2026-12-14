@@ -858,6 +858,18 @@ Dew
 [shovey_shop_today]
 Сегодня
 ---
+[shovey_shop_day]
+День %d
+---
+[shovey_shop_reset]
+До сброса %s
+---
+[shovey_shop_chest_unavailable]
+Сундук недоступен
+---
+[shovey_shop_chest_failed]
+Не удалось сохранить. Попробуйте ещё раз.
+---
 [shovey_shop_locked]
 Закрыто
 ---
@@ -945,7 +957,7 @@ Shovey Island
 ---
 
 [shovey_book]
-Коллекционные предметы
+Дневник
 ---
 
 [shovey_book_unknown]

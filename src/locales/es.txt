@@ -858,6 +858,18 @@ Recogido
 [shovey_shop_today]
 Hoy
 ---
+[shovey_shop_day]
+Día %d
+---
+[shovey_shop_reset]
+Se reinicia en %s
+---
+[shovey_shop_chest_unavailable]
+Cofre no disponible
+---
+[shovey_shop_chest_failed]
+No se pudo guardar. Vuelve a intentarlo.
+---
 [shovey_shop_locked]
 Bloqueado
 ---
@@ -945,7 +957,7 @@ Empuja la colmena junto a las abejas para calmarlas y abrir un camino. Déjala a
 ---
 
 [shovey_book]
-Coleccionables
+Diario
 ---
 
 [shovey_book_unknown]

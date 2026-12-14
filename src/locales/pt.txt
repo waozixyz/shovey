@@ -858,6 +858,18 @@ Resgatado
 [shovey_shop_today]
 Hoje
 ---
+[shovey_shop_day]
+Dia %d
+---
+[shovey_shop_reset]
+Reinicia em %s
+---
+[shovey_shop_chest_unavailable]
+Baú indisponível
+---
+[shovey_shop_chest_failed]
+Não foi possível salvar. Tente de novo.
+---
 [shovey_shop_locked]
 Bloqueado
 ---
@@ -945,7 +957,7 @@ Empurre a colmeia para perto das abelhas para acalmá-las e abrir caminho. Deixe
 ---
 
 [shovey_book]
-Colecionáveis
+Diário
 ---
 
 [shovey_book_unknown]

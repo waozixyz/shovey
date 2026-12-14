@@ -1,5 +1,6 @@
 local wallet = require("./shop_state")
 local chest = require("./daily_chest")
+local track = require("./chest_track")
 local account = require("../profile/account")
 local theme = require("../ui/shovey_theme")
 local text = require("../i18n/locales").text
@@ -28,7 +29,7 @@ local function refresh(view)
 end
 
 function shop.open(view)
-  view.shopConfirm, view.shopNotice = nil, nil
+  view.shopConfirm, view.shopNotice, view.chestFailedDay = nil, nil, nil
   view.shopTab = view.shopTab or "skins"
   view.shopOwner, view.shopDewAt = account.owner(), 0
   refresh(view)
@@ -88,24 +89,13 @@ local function confirm(view, x, y, width)
   theme.choice(view, x, y + 256, width, 44, copy("cancel"), function() shop.back(view) end)
 end
 
-local function daily(view, x, y, width)
+function shop.claim(view)
+  account.pump()
   local today = chest.today()
-  local ready = chest.ready(view.chest, today)
-  local left = x + (width - 130) / 2
-  if ready then theme.rewardGlow(left, y, 130, 112, view.now) end
-  theme.art(art .. (ready and "chest-open.png" or "chest-closed.png"), left, y, 130, 112)
-  if ready then theme.goldSparkles(left, y, 130, 112, view.now) end
-  local action
-  if ready then
-    amount(chest.prizes[chest.day(view.chest, today)], x + (width - 88) / 2, y + 128, 88)
-    action = function()
-      account.pump()
-      if account.owner() ~= view.shopOwner then return end
-      view.shopNotice = chest.claim(chest.today()) and "claimed" or "purchase_failed"
-      refresh(view)
-    end
-  end
-  theme.choice(view, x, y + 180, width, 44, copy(ready and "claim" or "chest_wait"), action, ready)
+  if account.owner() ~= view.shopOwner or not chest.ready(view.chest, today) then return end
+  view.chestFailedDay = nil
+  if not chest.claim(today) then view.chestFailedDay = today end
+  refresh(view)
 end
 
 local function hints(view, x, y, width)
@@ -184,28 +174,44 @@ function shop.draw(view)
     view.shopDew = wallet.dewText(wallet.dewBalance())
     view.shopDewAt = view.now + 1
   end
-  theme.header(view, 56, copy(dailyPage and "chest" or "shop"), function() view:back() end)
-  amount(view.coins, 56, 4, 60, true)
-  amount(view.shopDew, 56, 28, 80, true, true)
   local signedIn = owner ~= nil and owner ~= ""
-  theme.icon(view, view.width - (signedIn and 92 or 48), 5, 40, art .. "profile.png",
+  local profileX = view.width - (signedIn and 100 or 52)
+  local font = theme.font(14)
+  local balanceWidth = 24 + math.max(font:getWidth(tostring(view.coins)), font:getWidth(view.shopDew))
+  local caption = copy(dailyPage and "chest" or "shop")
+  local left, right = 60 + balanceWidth, profileX - 6
+  local inset = math.max(left, view.width - right)
+  local stacked = right - left < theme.font(12):getWidth(caption)
+  local headerHeight = stacked and 86 or 56
+  theme.header(view, headerHeight, "", function() view:back() end)
+  if stacked then
+    theme.text(caption, 8, 50, view.width - 16, 34, 20, "center", nil, true)
+  else
+    if view.width - 2 * inset >= theme.font(20):getWidth(caption) then left, right = inset, view.width - inset end
+    theme.text(caption, left, 0, right - left, 56, 20, "center", nil, true)
+  end
+  amount(view.coins, 56, 4, balanceWidth, true)
+  amount(view.shopDew, 56, 28, balanceWidth, true, true)
+  theme.icon(view, profileX, 4, 44, art .. "profile.png",
     function() view:open("profile") end, true)
   if signedIn then
-    theme.icon(view, view.width - 48, 5, 40, art .. "trophy.png",
+    theme.icon(view, view.width - 52, 4, 44, art .. "trophy.png",
       function() view:open("profile", "leaderboard") end, true)
   end
-  local width = math.min(view.width - 24, 900)
-  local x, y = (view.width - width) / 2, 62
-  if not dailyPage then
-    local tabWidth = (width - 24) / 4
-    for index, tab in ipairs({ "skins", "coins", "dew", "hints" }) do
-      theme.choice(view, x + (index - 1) * (tabWidth + 8), y, tabWidth, 40,
-        tab == "hints" and text("shovey_hint") or copy(tab), function()
-          view.shopTab, view.shopConfirm, view.shopNotice, view.scroll = tab, nil, nil, 0
-        end, view.shopTab == tab)
-    end
-    y = y + 50
+  if dailyPage then
+    track.draw(view, headerHeight, shop.claim)
+    return
   end
+  local width = math.min(view.width - 24, 900)
+  local x, y = (view.width - width) / 2, headerHeight + 6
+  local tabWidth = (width - 24) / 4
+  for index, tab in ipairs({ "skins", "coins", "dew", "hints" }) do
+    theme.choice(view, x + (index - 1) * (tabWidth + 8), y, tabWidth, 40,
+      tab == "hints" and text("shovey_hint") or copy(tab), function()
+        view.shopTab, view.shopConfirm, view.shopNotice, view.scroll = tab, nil, nil, 0
+      end, view.shopTab == tab)
+  end
+  y = y + 50
   if view.shopNotice then
     theme.text(copy(view.shopNotice), x, y, width, 44, 14)
     y = y + 48
@@ -215,8 +221,6 @@ function shop.draw(view)
   local content = math.ceil(8 / columns) * 216
   if view.shopConfirm then
     content = 320
-  elseif dailyPage then
-    content = 232
   elseif view.shopTab == "hints" then
     content = 280
   elseif view.shopTab == "coins" then
@@ -234,8 +238,6 @@ function shop.draw(view)
   y = y - view.scroll
   if view.shopConfirm then
     confirm(view, x, y, width)
-  elseif dailyPage then
-    daily(view, x, y, width)
   elseif view.shopTab == "hints" then
     hints(view, x, y, width)
   elseif view.shopTab == "coins" then

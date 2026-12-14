@@ -858,6 +858,18 @@ Riscattato
 [shovey_shop_today]
 Oggi
 ---
+[shovey_shop_day]
+Giorno %d
+---
+[shovey_shop_reset]
+Si rinnova tra %s
+---
+[shovey_shop_chest_unavailable]
+Forziere non disponibile
+---
+[shovey_shop_chest_failed]
+Salvataggio non riuscito. Riprova.
+---
 [shovey_shop_locked]
 Bloccato
 ---
@@ -945,7 +957,7 @@ Spingi l’alveare accanto alle api per calmarle e aprire un passaggio. Lascialo
 ---
 
 [shovey_book]
-Collezionabili
+Diario
 ---
 
 [shovey_book_unknown]

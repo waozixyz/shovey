@@ -858,6 +858,18 @@ Dewを購入
 [shovey_shop_today]
 今日
 ---
+[shovey_shop_day]
+%d日目
+---
+[shovey_shop_reset]
+更新まで %s
+---
+[shovey_shop_chest_unavailable]
+宝箱は利用できません
+---
+[shovey_shop_chest_failed]
+保存できませんでした。もう一度お試しください。
+---
 [shovey_shop_locked]
 ロック中
 ---
@@ -945,7 +957,7 @@ Dewが足りません。
 ---
 
 [shovey_book]
-コレクション
+冒険ノート
 ---
 
 [shovey_book_unknown]

@@ -41,8 +41,8 @@ account.dew = function(request)
   assert(request == "balance")
   return string.format('{"units":%d}', units)
 end
-local day = 20000
-chest.today = function() return day end
+local day, second = 20000, 86399
+os.time = function() return day * 86400 + second end
 
 local view = require("../game/player")
 view.width, view.height, view.coins = 320, 568, 0
@@ -163,14 +163,24 @@ assert(view.page == "title" and #view.history == 0)
 day = -1
 draw()
 activate("assets/shovey/shop/chest-closed.png")
-assert(view.page == "rewards" and not find(copy("claim")))
+assert(view.page == "rewards" and not find(copy("claim")) and labels[copy("chest_unavailable")])
 day = 20000
 draw()
-assert(pictures[chestIcon] and #view.targets == 4)
+assert(pictures[chestIcon] and #view.targets == 4 and view.scrollMax == 0)
+for index, prize in ipairs(chest.prizes) do
+  assert(labels[string.format(copy("day"), index)] and labels[tostring(prize)])
+end
+store.writable = false
+activate(copy("claim"))
+assert(view.coins == 400 and labels[copy("chest_failed")] and find(copy("claim")))
+store.writable = true
 activate(copy("claim"))
 assert(view.coins == 420 and not find(copy("claim")) and not chest.claim(day))
-assert(pictures["assets/shovey/shop/chest-closed.png"])
+assert(pictures["assets/shovey/shop/chest-closed.png"] and labels[copy("claimed")] and not pictures[chestIcon])
+assert(labels[string.format(copy("reset"), "00:00:01")])
+day, second = 20001, 0
 draw(900, 500)
+assert(labels[string.format(copy("reset"), "24:00:00")] and find(copy("claim")) and view.scrollMax == 0)
 day = 20002
 draw(320, 568)
 assert(chest.day(view.chest, day) == 1 and find(copy("claim")))
@@ -195,7 +205,7 @@ activate(copy("confirm"))
 assert(wallet.hintBank() == bank + 3 and wallet.balance() == balance - 30 and #requests == 1)
 
 local keys = { "shovey_hint", "shovey_hint_pack", "shovey_hint_loot" }
-for key in ([=[confirm cancel wearing purchase_pending purchase_failed claim chest_wait skin_default skin_ember
+for key in ([=[confirm cancel wearing purchase_pending purchase_failed claim claimed today day reset chest_unavailable chest_failed chest_wait skin_default skin_ember
     skin_frost skin_berry skin_night skin_crystal skin_stone skin_gold free owned locked wear buy dew buy_dew
     chest shop skins coins]=]):gmatch("%S+") do
   keys[#keys + 1] = "shovey_shop_" .. key

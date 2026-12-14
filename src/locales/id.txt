@@ -858,6 +858,18 @@ Diambil
 [shovey_shop_today]
 Hari ini
 ---
+[shovey_shop_day]
+Hari %d
+---
+[shovey_shop_reset]
+Direset dalam %s
+---
+[shovey_shop_chest_unavailable]
+Peti tidak tersedia
+---
+[shovey_shop_chest_failed]
+Gagal menyimpan. Coba lagi.
+---
 [shovey_shop_locked]
 Terkunci
 ---
@@ -945,7 +957,7 @@ Dorong sarang ke samping lebah untuk menenangkannya dan membuka jalan. Biarkan d
 ---
 
 [shovey_book]
-Barang koleksi
+Jurnal
 ---
 
 [shovey_book_unknown]

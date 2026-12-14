@@ -858,6 +858,18 @@ Dew
 [shovey_shop_today]
 今天
 ---
+[shovey_shop_day]
+第%d天
+---
+[shovey_shop_reset]
+%s 后刷新
+---
+[shovey_shop_chest_unavailable]
+宝箱暂不可用
+---
+[shovey_shop_chest_failed]
+保存失败，请重试。
+---
 [shovey_shop_locked]
 未解锁
 ---
@@ -945,7 +957,7 @@ Dew 不足。
 ---
 
 [shovey_book]
-收藏品
+日记
 ---
 
 [shovey_book_unknown]
