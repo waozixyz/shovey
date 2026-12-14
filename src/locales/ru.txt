@@ -816,6 +816,10 @@ Dew
 [shovey_shop_coins]
 Монеты
 ---
+
+[shovey_shop_coins_pack]
+%d монет
+---
 [shovey_shop_dew]
 Dew
 ---

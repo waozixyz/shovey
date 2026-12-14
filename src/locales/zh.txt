@@ -816,6 +816,10 @@ Shovey
 [shovey_shop_coins]
 金币
 ---
+
+[shovey_shop_coins_pack]
+%d 金币
+---
 [shovey_shop_dew]
 Dew
 ---

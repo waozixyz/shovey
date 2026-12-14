@@ -816,6 +816,10 @@ Styles
 [shovey_shop_coins]
 Pièces
 ---
+
+[shovey_shop_coins_pack]
+%d pièces
+---
 [shovey_shop_dew]
 Dew
 ---

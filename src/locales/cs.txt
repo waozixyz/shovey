@@ -816,6 +816,10 @@ Vzhledy
 [shovey_shop_coins]
 Mince
 ---
+
+[shovey_shop_coins_pack]
+%d mincí
+---
 [shovey_shop_dew]
 Dew
 ---

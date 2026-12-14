@@ -108,14 +108,17 @@ draw(320, 568)
 activate(stall)
 assert(view.page == "shop" and view.shopDew == "12" and view.coins == 500 and #requests == 0)
 activate(copy("coins"))
-activate(copy("buy"))
+assert(labels["150 coins"] and labels["400 coins"] and labels["900 coins"]
+  and labels["-6%"] and labels["-16%"])
+assert(find("buy-coins-150") and find("buy-coins-400") and find("buy-coins-900"))
+activate("buy-coins-150")
 assert(view.shopConfirm == 1 and find(copy("confirm")) and #requests == 0)
 activate(copy("cancel"))
 assert(not view.shopConfirm and #requests == 0)
-activate(copy("buy"))
+activate("buy-coins-150")
 activate(back)
 assert(view.page == "shop" and not view.shopConfirm and #requests == 0)
-activate(copy("buy"))
+activate("buy-coins-150")
 activate(copy("confirm"))
 assert(requests[1] == "shovey-coins:1" and #requests == 1 and view.shopNotice == "purchase_pending")
 draw(900, 500)
@@ -239,7 +242,7 @@ assert(wallet.skin() == 8)
 local keys = { "shovey_hint", "shovey_hint_single", "shovey_hint_pack", "shovey_hint_loot", "shovey_chest_reminder" }
 for key in ([=[confirm cancel wearing purchase_pending purchase_failed claim claimed today day reset chest_unavailable chest_failed chest_wait skin_default skin_ember
     skin_frost skin_berry skin_night skin_crystal skin_stone skin_gold skin_meadow skin_starlight login free owned locked wear buy dew buy_dew
-    chest shop skins coins]=]):gmatch("%S+") do
+    chest shop skins coins coins_pack]=]):gmatch("%S+") do
   keys[#keys + 1] = "shovey_shop_" .. key
 end
 for _, code in ipairs({ "cs", "de", "en", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "zh" }) do

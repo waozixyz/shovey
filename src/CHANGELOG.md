@@ -5,6 +5,7 @@
 - Web players can claim login rewards before signing in. Creating an account
   keeps your progress. Signing in to an existing account combines progress
   and counts each reward once.
+- Show coin packs as cards with bulk savings and a Dew price button.
 
 ## [0.6.179] - 2026-12-14
 

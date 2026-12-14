@@ -48,13 +48,17 @@ local function hintLabel(pack)
   return string.format(text(pack.count == 1 and "shovey_hint_single" or "shovey_hint_pack"), pack.count)
 end
 
+local function coinLabel(pack)
+  return string.format(text("shovey_shop_coins_pack"), pack.coins)
+end
+
 local function confirm(view, x, y, width)
   local id, owner, tab = view.shopConfirm, view.shopOwner, view.shopTab
   local pack = view.shopTab == "coins" and wallet.packs[id]
   local hints = view.shopTab == "hints" and wallet.hintPacks[id]
   local paid = pack or wallet.paid[id]
   local price = hints and hints.price or wallet.prices[id]
-  local name = hints and hintLabel(hints) or (pack and tostring(pack.coins) or copy("skin_" .. wallet.names[id]))
+  local name = hints and hintLabel(hints) or (pack and coinLabel(pack) or copy("skin_" .. wallet.names[id]))
   theme.art(hints and hintArt or (pack and art .. "coins.png" or preview(id)), x + (width - 104) / 2, y + 8, 104, 104)
   theme.text(name, x, y + 116, width, 32, 22)
   amount(paid and wallet.dewText(paid.units) or price, x + (width - 88) / 2, y + 156, 88, false, paid ~= nil)
@@ -179,15 +183,37 @@ local function skins(view, x, y, width, columns, count)
   end
 end
 
-local function coinPacks(view, x, y, width)
+local function coinPacks(view, x, y, width, cardHeight)
+  local narrow = width < 460
+  local w = narrow and (width - 10) / 2 or (width - 20) / 3
   for index, pack in ipairs(wallet.packs) do
-    local top = y + (index - 1) * 138
-    theme.box(x, top, width, 126, theme.base, theme.border, 16)
-    amount(pack.coins, x + 16, top + 20, width / 2 - 20)
-    amount(wallet.dewText(pack.units), x + width / 2, top + 20, width / 2 - 16, false, true)
-    theme.choice(view, x + 16, top + 66, width - 32, 44, copy("buy"), function()
+    local discount = math.floor(100 * (1 - pack.units * wallet.packs[1].coins / (pack.coins * wallet.packs[1].units)))
+    local wide = narrow and index == 3
+    if wide then y = y + cardHeight + 10 end
+    local cardWidth = wide and width or w
+    local left, top = wide and x or x + (index - 1) * (w + 10), y
+    local edge = index == 3 and 0xba8b39 or theme.border
+    theme.box(left, top, cardWidth, cardHeight + 2, edge, nil, 16)
+    theme.box(left + 1, top + 1, cardWidth - 2, cardHeight - 2, index == 3 and 0xffefc7 or theme.base, nil, 15)
+    theme.text(coinLabel(pack), left + 5, top + 3, cardWidth - 10, 30, 19, "center", nil, true)
+    local cx, size = left + cardWidth / 2, math.min(cardHeight - 96, cardWidth * 0.56)
+    local iconTop = top + 34
+    if index > 1 then
+      local offset = math.min(size * 0.35, (cardWidth - size) / 2 - 4)
+      for side = -1, 1, 2 do
+        theme.art(art .. "coins.png", cx - size * 0.34 + side * offset, iconTop + size * 0.26, size * 0.68, size * 0.68)
+      end
+      theme.box(left + cardWidth - 54, iconTop, 49, 21, 0x865123, nil, 10)
+      theme.text("-" .. discount .. "%", left + cardWidth - 54, iconTop, 49, 21, 14, "center", theme.selectedText)
+    end
+    theme.art(art .. "coins.png", cx - size / 2, iconTop, size, size)
+    local button = top + cardHeight - 52
+    theme.box(left + 8, button, cardWidth - 16, 44, theme.selected, nil, 13)
+    theme.art(art .. "dew.png", cx - 31, button + 8, 28, 28)
+    theme.text(wallet.dewText(pack.units), cx + 2, button, 38, 44, 20, "left", theme.selectedText)
+    theme.hit(view, left + 8, button, cardWidth - 16, 44, function()
       view.shopConfirm, view.scroll, view.shopNotice = index, 0, nil
-    end)
+    end, 13, "buy-coins-" .. pack.coins)
   end
 end
 
@@ -260,7 +286,7 @@ function shop.draw(view)
   elseif view.shopTab == "hints" then
     content = 80 + (width < 460 and 2 * cardHeight + 10 or cardHeight)
   elseif view.shopTab == "coins" then
-    content = 414
+    content = width < 460 and 2 * cardHeight + 10 or cardHeight
   elseif view.shopTab == "dew" then
     content = 180
   end
@@ -277,7 +303,7 @@ function shop.draw(view)
   elseif view.shopTab == "hints" then
     hints(view, x, y, width, cardHeight)
   elseif view.shopTab == "coins" then
-    coinPacks(view, x, y, width)
+    coinPacks(view, x, y, width, cardHeight)
   elseif view.shopTab == "dew" then
     dew(view, x, y, width)
   else

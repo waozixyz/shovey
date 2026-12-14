@@ -816,6 +816,10 @@ Visuais
 [shovey_shop_coins]
 Moedas
 ---
+
+[shovey_shop_coins_pack]
+%d moedas
+---
 [shovey_shop_dew]
 Dew
 ---

@@ -816,6 +816,10 @@ Tampilan
 [shovey_shop_coins]
 Koin
 ---
+
+[shovey_shop_coins_pack]
+%d koin
+---
 [shovey_shop_dew]
 Dew
 ---

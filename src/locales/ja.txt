@@ -816,6 +816,10 @@ Dew報酬を受け取ろう。
 [shovey_shop_coins]
 コイン
 ---
+
+[shovey_shop_coins_pack]
+コイン%d枚
+---
 [shovey_shop_dew]
 Dew
 ---

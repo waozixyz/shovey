@@ -816,6 +816,10 @@ Skins
 [shovey_shop_coins]
 Münzen
 ---
+
+[shovey_shop_coins_pack]
+%d Münzen
+---
 [shovey_shop_dew]
 Dew
 ---

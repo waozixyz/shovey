@@ -816,6 +816,10 @@ Dew 보상을 받으세요.
 [shovey_shop_coins]
 코인
 ---
+
+[shovey_shop_coins_pack]
+코인 %d개
+---
 [shovey_shop_dew]
 Dew
 ---
