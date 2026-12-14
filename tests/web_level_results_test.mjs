@@ -92,6 +92,8 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   await gameButton("assets/shovey/controls/back.png");
   await page("levels");
   assert(inspect().targets.some(({id}) => id === "level-2"));
+  await gameButton("back");
+  await page("title");
   clear();
   await command("Page.reload");
   await page("title");
@@ -100,5 +102,5 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   await gameButton("level-2");
   await play(2);
   assert.deepEqual(await readFile(source), bytes);
-  console.log("Shovey web results: 51 exact checkpoints, three stars, 1000 points, explicit Next and scoped reload passed");
+  console.log("Shovey web results: 51 exact checkpoints, three stars, 1000 points, explicit Next, map Back to title and scoped reload passed");
 }, { width: 400, height: 800 });
