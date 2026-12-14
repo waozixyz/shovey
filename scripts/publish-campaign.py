@@ -35,6 +35,10 @@ def main():
     def verify_route(number, board, route):
         result = subprocess.run([str(args.solver.resolve()), 'verify', '--level', str(number), board, route],
                                 capture_output=True, timeout=10)
+        if result.returncode not in (0, 1):
+            detail = result.stderr.decode(errors='replace').strip()[-2000:]
+            raise RuntimeError(f'Campaign verifier failed at level {number} '
+                               f'(exit {result.returncode}): {detail}')
         return result.returncode == 0
 
     local = dict(publication=dict(id=config['id'], format=config['format'],

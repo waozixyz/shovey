@@ -358,6 +358,15 @@ jobs:
           else
             echo '::notice::A newer master superseded this campaign; its run will publish the levels.'
           fi
+      - name: Install the campaign tools' runtime libraries
+        if: steps.current.outputs.publish == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libopusfile0 libvorbisfile3 libsamplerate0 libpulse0 libsndfile1 \
+            libxcursor1 libxrandr2 libxi6 libx11-6 libegl1 libgles2 libfontconfig1 \
+            libsdl2-2.0-0 libwebp7 libfreetype6 libtheoradec2 libogg0 libjpeg-turbo8 \
+            libcurl4t64 libssl3t64
       - uses: actions/download-artifact@v4
         if: steps.current.outputs.publish == 'true'
         with:
