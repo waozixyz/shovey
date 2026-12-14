@@ -5,20 +5,10 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    paths:
-      - .gitea/workflows/fdroid.yml
-      - packaging/fdroid/**
-      - packaging/android/**
-      - packaging/toolchain.json
-      - packaging/apps-controller.sha256
-      - scripts/fdroid-ci.py
-      - scripts/player*.py
-      - scripts/toolchain.py
-      - scripts/ziran.sh
-      - Makefile
-      - version.json
-      - ziran.lock
-      - ziran.toml
+
+concurrency:
+  group: shovey-fdroid-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -47,7 +37,7 @@ jobs:
           fdroid --version
           test -x "$ANDROID_SDK_ROOT/build-tools/36.0.0/dexdump"
           printf '%s\n' "$NODE_HOME/bin" "$JAVA_HOME/bin" "$ANDROID_SDK_ROOT/build-tools/36.0.0" >> "$GITHUB_PATH"
-          work=$(mktemp -d "$RUNNER_TEMP/shovey-fdroid.XXXXXXXX")
+          work=$(mktemp -d "${RUNNER_TEMP%/}/shovey-fdroid.XXXXXXXX")
           printf 'VERIFY_DIR=%s\nANDROID_HOME=%s\n' "$work" "$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
       - name: Build with fdroidserver and scan the source and APK
         # Fetch the recipe's repository directly from Gitea before the mirror syncs.
@@ -83,3 +73,11 @@ jobs:
           if get_androguard_APK(sys.argv[1]).is_signed():
               raise SystemExit('Expected an unsigned F-Droid APK')
           PY
+      - name: Remove the F-Droid workspace and build caches
+        if: always()
+        run: |
+          set -euo pipefail
+          [[ -n ${VERIFY_DIR:-} ]] || exit 0
+          [[ $RUNNER_TEMP == /* && ${VERIFY_DIR%/*} == "${RUNNER_TEMP%/}" ]]
+          [[ ${VERIFY_DIR##*/} =~ ^shovey-fdroid\.[a-zA-Z0-9]{8}$ && ! -L $VERIFY_DIR ]]
+          rm -rf -- "$VERIFY_DIR"
