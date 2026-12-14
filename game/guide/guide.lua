@@ -66,6 +66,12 @@ function guide.steps(from, to)
   return math.abs(from % width - to % width) + math.abs(math.floor(from / width) - math.floor(to / width))
 end
 
+-- Match the board cliffs, including holes left by collapsed floors. Lava shares
+-- the lesson but has its own edges and must not join an abyss.
+function guide.abyss(game, at)
+  return at >= 0 and (game.tiles[at] == rules.SHOVEY_PIT or game.ground[at] == rules.SHOVEY_PIT)
+end
+
 function guide.focus(game, topic)
   local nearest, best = -1, math.huge
   for at = 0, rules.SHOVEY_CELLS - 1 do
@@ -74,7 +80,8 @@ function guide.focus(game, topic)
       if ground == 18 and object == 0 then
         return at
       end
-    elseif (topic == 0 and rules.ShoveyHome(ground)) or guide.kind(ground) == topic or guide.kind(object) == topic then
+    elseif (topic == 0 and rules.ShoveyHome(ground)) or (topic == 29 and guide.abyss(game, at)) or
+        guide.kind(ground) == topic or guide.kind(object) == topic then
       if topic ~= 28 then
         return at
       end
@@ -96,6 +103,7 @@ function guide.topics(game)
     local floorTopic, objectTopic = guide.kind(ground), guide.kind(object)
     if floorTopic then topics[floorTopic] = true end
     if objectTopic then topics[objectTopic] = true end
+    if guide.abyss(game, at) then topics[29] = true end
     local color = rules.ShoveyBallColor(object)
     if color > 0 and not colors[color] then
       colors[color], colorCount = true, colorCount + 1

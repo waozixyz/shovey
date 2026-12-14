@@ -54,7 +54,7 @@ local pages = {
   profile = profile,
 }
 local view = {
-  edition = "direct", now = 0, tickAt = 1, page = "title", cover = 1, coverFrom = 1, coverPosition = 1, coverAt = 0,
+  edition = "direct", now = 0, tickAt = 1, page = "title",
   targets = {}, sounds = {}, previews = {}, history = {}, scroll = 0, scrollMax = 0,
 }
 
@@ -280,8 +280,7 @@ end
 
 function view:score()
   local result = levelResults.classicScore(self)
-  local stars = { "☆ ☆ ☆", "★ ☆ ☆", "★ ★ ☆", "★ ★ ★" }
-  return result.score, stars[result.stars + 1]
+  return result.score, result.stars
 end
 
 local function loadPlayer()
@@ -552,11 +551,7 @@ function love.keypressed(key)
       view:back()
     end
   elseif view.page == "title" then
-    if key == "right" then
-      title.select(view, 1)
-    elseif key == "left" then
-      title.select(view, -1)
-    elseif key == "return" or key == "space" then
+    if key == "return" or key == "space" then
       title.activate(view)
     end
   elseif view.page == "play" then
@@ -646,10 +641,6 @@ function love.mousereleased(x, y, button, istouch, presses)
     return
   end
   view.pointer = nil
-  if pointer.paging then
-    title.release(view, pointer, x)
-    return
-  end
   if pointer.scrolled then
     if view.page == "levels" and pointer.velocity and love.timer.getTime() - pointer.sampleAt < 0.09 then
       view.levelVelocity = pointer.velocity
@@ -679,9 +670,7 @@ function love.mousemoved(x, y, dx, dy, istouch)
   end
   if not pointer then return end
   if pointer.target and pointer.target.drag then pointer.target.drag(x, y); return end
-  if view.page == "title" then
-    title.drag(view, pointer, x, y)
-  elseif view.page == "play" and not pointer.target then
+  if view.page == "play" and not pointer.target then
     play.move(view, x, y)
   elseif (view.page == "editor_edit" or view.page == "editor_test" or view.page == "editor_export") and editor.move(view, x, y) then
     return
@@ -707,9 +696,7 @@ function love.wheelmoved(x, y)
     ui.wheelmoved(x, y)
     return
   end
-  if view.page == "title" and y ~= 0 and view.now - view.coverAt > 0.18 then
-    title.select(view, y < 0 and 1 or -1)
-  elseif view.page == "island" and not view.island.book then
+  if view.page == "island" and not view.island.book then
     if view.pointer then view.pointer.scrolled = true end
     island.wheel(view, y)
   elseif view.scrollMax > 0 then

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the portable Shovey title and embedded editor lifecycle."""
+"""Check the fixed Shovey title and embedded guest lifecycle."""
 from pathlib import Path
 import struct
 import time
@@ -20,14 +20,11 @@ def standalone_title(args):
                 title(player)
                 windows = xdo('search', '--onlyvisible', '--pid', player.game.process.pid).split()
                 assert windows == [player.game.window], 'The standalone title must use one player window'
-                cover = player.game.screenshot()
                 player.point(width * .8, height * .55, (width * .2, height * .55))
-                player.wait(lambda frame: frame['page'] == 'title' and player.target('Open', frame),
-                            'A real swipe did not open the Editor cover')
-                player.changed_picture(cover, 'Unpacked title did not switch artwork')
-                player.presented()
-                player.click('previous-cover')
-                title(player)
+                frame = title(player)
+                assert not any(player.target(action, frame) for action in ('Open', 'next-cover', 'previous-cover'))
+                assert not any('shovey-editor' in path for path in frame['art'])
+                assert 'assets/shovey/shop/dew.png' in frame['art']
                 player.click('assets/shovey/shop/stall.png')
                 player.page('shop')
                 player.presented()
@@ -52,7 +49,7 @@ def standalone_title(args):
                 player.presented()
                 player.key('Escape')
                 title(player)
-    print('Standalone title: artwork swipe, Dew, daily chest, guest Profile, Play and Back passed in both orientations')
+    print('Standalone title: fixed artwork, Dew, daily chest, guest Profile, Play and Back passed in both orientations')
 
 
 def main():

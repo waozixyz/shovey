@@ -50,6 +50,12 @@ aliases. Neither includes Google libraries. `--gplay` builds the Play APK and
 start a temporary account automatically.
 No build command installs or publishes an app.
 
+`make web` builds the current browser game in `build/web`. Master updates deploy
+that game to https://shovey.xyz for testing independently of Android releases.
+Package it with `python3 scripts/prepare-pages.py build/web` and verify it with
+`python3 tests/pages_browser_test.py build/web` before deploying to Pages.
+Publishing an Android release remains a separate step.
+
 Island is built separately with `python3 scripts/player.py island-package`
 when its private source is available. The output and candidate descriptor go
 in `build/`; this never changes a published Island hash. The public player

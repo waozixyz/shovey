@@ -21,6 +21,7 @@ local secret = require("./secret_travel")
 local rewards = require("../shop/rewards")
 local levels = require("../puzzle/levels")
 local finale = require("./finale")
+local result = require("./result_view")
 local play = {}
 local SLIDE_SECONDS = 0.06
 local audio = { "push", "pit", "goal", "pickup", "door", "teleport", "shot", "won", "lost" }
@@ -311,25 +312,6 @@ local function drawPad(view)
   end
 end
 
-local function drawResult(view)
-  local width, height = view.width, view.height
-  local middle = height / 2
-  local label = tostring(view.game.level)
-  local caption = string.gsub(text("shovey_result_complete"), "%%", label)
-  theme.hit(view, 0, 0, width, height, function() view:resume() end, false, "result-backdrop")
-  theme.icon(view, 16, 16, 48, art .. "levels.png", function() view:open("levels") end, true)
-  theme.text(caption, 16, middle - 140, width - 32, 64, 28)
-  local score, stars = view:score()
-  theme.text(stars, 16, middle - 64, width - 32, 56, 40, "center", 0xb77716)
-  theme.text(text("shovey_result_score") .. " · " .. score .. " / 1000", 16, middle, width - 32, 32, 22)
-  theme.text(text("shovey_result_moves") .. " · " .. view.game.moves, 16, middle + 34, width - 32, 28, 18)
-  if view.reward then
-    theme.art("assets/shovey/shop/coins.png", width / 2 - 30, middle + 64, 24, 30)
-    theme.text(text("shovey_completion_coins"), width / 2 - 2, middle + 64, 44, 30, 18, "left")
-  end
-  theme.action(view, width / 2 - 100, middle + 100, 200, 52, text("shovey_next"), function() view:resume() end, true)
-end
-
 function play.draw(view)
   local width, height = view.width, view.height
   local game = view.game
@@ -338,7 +320,7 @@ function play.draw(view)
   local animating = effects.active(view.effects, view.now)
   if game.level == view.campaign.count and finale.draw(view, view.grid) then return end
   if play.resultVisible(view, animating) then
-    drawResult(view)
+    result.draw(view)
     return
   end
   theme.header(view, 52, "")

@@ -331,7 +331,6 @@ def page_pictures(destination, *, assets=ROOT, icon=None):
                            ("assets/player/shovey-logo.png", "logo.png"),
                            ("assets/branding/shovey-icon.png", "icon-192.png"),
                            ("docs/screenshots/hero.png", "classic-board.png"),
-                           ("docs/screenshots/editor.png", "editor-board.png"),
                            ("src/web/privacy.html", "privacy.html")):
         origin = ROOT / source if source.startswith(("src/", "docs/")) else assets / source
         if target == "icon-192.png" and icon is not None:

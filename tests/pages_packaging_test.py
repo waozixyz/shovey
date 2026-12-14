@@ -171,6 +171,15 @@ else: print(json.dumps(dict(repository=dict(full_name='waozixyz/shovey'),path='.
                            GITHUB_EVENT_NAME='workflow_run', RELEASE_SOURCE=source, RELEASE_RUN='123', TEST_RELEASE_JOB=release_job, TEST_RUN_CONCLUSION=conclusion, GITHUB_OUTPUT=str(result))
                 subprocess.run(['bash','--noprofile','--norc','-eo','pipefail','-c',script],env=env,check=True,stdout=subprocess.DEVNULL)
                 self.assertEqual(result.read_text().splitlines(),['version=0.6.164','publish='+expected])
+            for event in ('push', 'pull_request', 'workflow_dispatch'):
+                result.write_text('')
+                env = dict(os.environ, PATH=str(folder)+os.pathsep+os.defpath,
+                           GITHUB_EVENT_NAME=event, REUSE_RELEASE='', GITHUB_OUTPUT=str(result))
+                subprocess.run(['bash','--noprofile','--norc','-eo','pipefail','-c',script],
+                               cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL)
+                version = json.loads((ROOT/'version.json').read_text())['version']
+                self.assertEqual(result.read_text().splitlines(),
+                                 ['version='+version, 'current=true', 'publish=true'])
 
 
 if __name__ == '__main__': unittest.main()

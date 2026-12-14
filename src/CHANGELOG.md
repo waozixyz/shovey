@@ -2,13 +2,18 @@
 
 ## [Unreleased]
 
+- Refresh level completion with gold stars, a clearer score and reward, and a
+  single Next button. Hide the moves count on the completion screen.
+- Highlight the whole abyss in the guide and draw reliable direction icons in hints.
+- Focus the public start screen on the game, removing the carousel and editor
+  entry. Show Dew beneath coins.
+
 - Keep coins, skins and hints with your account on every device. A level and
   a day's chest count once. Your account node keeps a readable history of
   balance changes, including changes made while offline.
 - Google Play and direct Android downloads save progress to a temporary
   account. Signing in combines unique rewards from both accounts. F-Droid
   waits for you to sign in and then uses your online wallet.
-- Drag the title screens with your finger. The first swipe no longer pauses.
 - Show only your Dew balance on the Dew page.
 
 - Track nine achievements for Classic wins, three-star scores, collectibles and

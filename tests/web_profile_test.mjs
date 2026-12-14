@@ -104,7 +104,7 @@ await withGame(
       "Persisted account was not restored"
     );
     assert.equal(await evaluate(publicAccount), owner);
-    await profileButton((node) => node.name === "Dew" && node.role === "button");
+    await profileButton("entity-dew");
     await until(() => label("Dew balance"), "Profile did not render inline Dew", 10000)
       .catch((error) => {
         error.message += `; profile controls ${JSON.stringify(inspect()?.profileControls.map(({name, role}) => [name, role]))}`;
@@ -209,32 +209,20 @@ await withGame(
     clear();
     await command("Page.reload");
     await page("title");
-    for (let cover = 0; cover < 3 && !inspect().labels.includes("Open"); cover++)
-      await gameButton("next-cover");
-    await gameButton("Open");
-    await page("editor");
-    await gameButton("Levels");
-    await until(
-      () =>
-        inspect()?.page === "editor_levels" && inspect().labels.includes("New level"),
-      "Editor did not offer a new own level"
-    );
-    assert(
-      !inspect().labels.some((text) => /\bStory\b/.test(text)),
-      "Editor offered Classic campaign levels"
-    );
+    assert(!inspect().targets.some(({id}) => ["next-cover", "previous-cover", "Open"].includes(id)));
+    assert(!inspect().art.some(path => path.includes("shovey-editor")));
     assert.equal(
       await evaluate(saveRecord("local.campaign", directory)),
       unlocked,
-      "Editor changed Classic progress"
+      "Returning to the public title changed Classic progress"
     );
     assert.deepEqual(
       await evaluate(classicRecords),
       before,
-      "Editor published device-only unlocks"
+      "Returning to the public title published device-only unlocks"
     );
     console.log(
-      "Shovey browser profile: durable signup, inline Dew, device-only browsing and creator-only Editor passed"
+      "Shovey browser profile: durable signup, inline Dew, device-only browsing and game-only title passed"
     );
   }
 );

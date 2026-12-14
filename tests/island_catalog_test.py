@@ -57,9 +57,9 @@ with tempfile.TemporaryDirectory(prefix='shovey-island-catalog-') as temp:
     with ZipFile(archive) as assets:
         names = assets.namelist()
         assert not any('island' in name.lower() or name.startswith(('src/', 'assets/paid/')) for name in names)
-        for name in ('shovey', 'shovey-editor'):
-            for cover in ('portrait.jpg', 'landscape.jpg', 'logo.png'):
-                assert f'assets/player/{name}-{cover}' in names
+        for cover in ('portrait.jpg', 'landscape.jpg', 'logo.png'):
+            assert f'assets/player/shovey-{cover}' in names
+        assert not any(name.startswith('assets/player/shovey-editor-') for name in names)
     manifest = folder / 'shovey.json'
     manifest.write_text(json.dumps(dict(receipt, island_bundled=True)))
     reject(folder)

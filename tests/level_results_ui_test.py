@@ -25,8 +25,9 @@ def solve(player, route, score):
         player.key(ARROWS[(int(direction) + orientation) % 4])
         frame = player.wait(lambda frame: frame['moves'] == number, f'Route move {number} did not settle')
         player.saved_campaign(frame)
-    labels = {'Level 1 complete', '★ ★ ★', f'Score · {score} / 1000', f'Moves · {len(route)}'}
+    labels = {'Level 1 complete', 'Score', str(score), '/ 1000'}
     result = player.wait(lambda frame: labels <= set(frame['labels']), 'Level 1 result missing')
+    assert not any('Moves' in label or '★' in label or '☆' in label for label in result['labels'])
     assert player.target('Next', result)
     assert player.target(CONTROLS + 'levels.png', result)
     time.sleep(2)

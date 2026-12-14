@@ -2,6 +2,8 @@ local guide = require("./guide")
 local theme = require("../ui/shovey_theme")
 local board = require("../play/shovey_board")
 local engine = require("../puzzle/engine")
+local rules = require("../puzzle/rules")
+local orientation = require("../ui/orientation")
 local progress = require("../profile/progress")
 local text = require("../i18n/locales").text
 local pip = {}
@@ -88,8 +90,80 @@ function pip.replay(view)
   pip.prepare(view)
 end
 
-local function overlaps(x, y, width, height, left, top, size)
-  return x - 8 < left + size and x + width + 4 > left and y - 4 < top + size and y + height + 10 > top
+-- Grow past outside corners, stop flush on straight edges, and pull back at
+-- inside corners so the glow lines meet without crossing.
+local function corner(cell, seen, a, b)
+  if not cell[a] and not cell[b] then return 1 end
+  if (cell[a] and seen[cell[a]][b]) or (cell[b] and seen[cell[b]][a]) then return -1 end
+  return 0
+end
+
+local function focusBounds(game, grid, topic, focus)
+  local left, top = board.cellPosition(grid, focus)
+  local size = grid.cell
+  if topic ~= 29 or not guide.abyss(game, focus) then return left, top, size, size end
+
+  -- Follow only shared sides, keeping neighbors in display order.
+  local right, bottom = left, top
+  local cells = { { at = focus } }
+  local seen = { [focus] = cells[1] }
+  local head = 1
+  while head <= #cells do
+    local cell = cells[head]
+    head = head + 1
+    cell.x, cell.y = board.cellPosition(grid, cell.at)
+    left, top = math.min(left, cell.x), math.min(top, cell.y)
+    right, bottom = math.max(right, cell.x), math.max(bottom, cell.y)
+    for side = 0, 3 do
+      local at = rules.ShoveyNeighbor(cell.at, orientation.BoardEngineDirection(side, grid.landscape))
+      if guide.abyss(game, at) then
+        cell[side] = at
+        if not seen[at] then
+          seen[at] = { at = at }
+          cells[#cells + 1] = seen[at]
+        end
+      end
+    end
+  end
+  local width, height = right - left + size, bottom - top + size
+  if width * height == #cells * size * size then return left, top, width, height end
+  for _, cell in ipairs(cells) do
+    cell.nw, cell.ne = corner(cell, seen, 0, 1), corner(cell, seen, 1, 2)
+    cell.sw, cell.se = corner(cell, seen, 0, 3), corner(cell, seen, 3, 2)
+  end
+  return left, top, width, height, cells
+end
+
+local function overlaps(x, y, width, height, left, top, w, h)
+  return x - 8 < left + w and x + width + 4 > left and y - 4 < top + h and y + height + 10 > top
+end
+
+local function highlight(left, top, width, height, cells, size, pulse)
+  local alpha = (24 + 40 * pulse) / 255
+  if cells then
+    -- On irregular pits leave safe ground clear and omit interior seams.
+    theme.color(0xcff28b, alpha)
+    for _, cell in ipairs(cells) do love.graphics.rectangle("fill", cell.x, cell.y, size, size) end
+  else
+    theme.box(left, top, width, height, 0xcff28b, nil, 6, alpha)
+  end
+  for ring = 0, 4 do
+    local grow = ring * (1.5 + 1.5 * pulse)
+    theme.color(0xcff28b, (1 - ring * 50 / 255) * (0.55 + 0.45 * pulse))
+    if cells then
+      grow = math.min(grow, size * 0.45)
+      for _, cell in ipairs(cells) do
+        local x, y, r, b = cell.x, cell.y, cell.x + size, cell.y + size
+        local nw, ne, sw, se = cell.nw * grow, cell.ne * grow, cell.sw * grow, cell.se * grow
+        if not cell[0] then love.graphics.line(x - grow, y - nw, x - grow, b + sw) end
+        if not cell[1] then love.graphics.line(x - nw, y - grow, r + ne, y - grow) end
+        if not cell[2] then love.graphics.line(r + grow, y - ne, r + grow, b + se) end
+        if not cell[3] then love.graphics.line(x - sw, b + grow, r + se, b + grow) end
+      end
+    else
+      love.graphics.rectangle("line", left - grow, top - grow, width + grow * 2, height + grow * 2, 6 + grow, 6 + grow)
+    end
+  end
 end
 
 function pip.draw(view, hasStatus)
@@ -105,15 +179,9 @@ function pip.draw(view, hasStatus)
   local focus = guide.focus(view.game, topic)
   local pulse = 0.5 + 0.5 * math.sin(view.now * 4)
   if focus >= 0 then
-    local left, top = board.cellPosition(view.grid, focus)
-    local size = view.grid.cell
-    if overlaps(x, y, width, height, left, top, size) and not overlaps(x, clear, width, height, left, top, size) then y = clear end
-    theme.box(left, top, size, size, 0xcff28b, nil, 6, (24 + 40 * pulse) / 255)
-    for ring = 0, 4 do
-      local grow = ring * (1.5 + 1.5 * pulse)
-      theme.color(0xcff28b, (1 - ring * 50 / 255) * (0.55 + 0.45 * pulse))
-      love.graphics.rectangle("line", left - grow, top - grow, size + grow * 2, size + grow * 2, 6 + grow, 6 + grow)
-    end
+    local left, top, w, h, cells = focusBounds(view.game, view.grid, topic, focus)
+    if overlaps(x, y, width, height, left, top, w, h) and not overlaps(x, clear, width, height, left, top, w, h) then y = clear end
+    highlight(left, top, w, h, cells, view.grid.cell, pulse)
   end
   theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
   theme.box(x + 68, y, width - 68, height, theme.base, theme.selected, 18)

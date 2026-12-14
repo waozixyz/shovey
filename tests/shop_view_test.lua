@@ -101,6 +101,8 @@ for _, size in ipairs({ { 320, 568 }, { 900, 500 } }) do
   draw(size[1], size[2])
   local market, daily = assert(find(stall)), assert(find(chestIcon))
   assert(daily.x == market.x and daily.y >= market.y + market.height and labels["0"])
+  assert(pictures["assets/shovey/shop/dew.png"] and labels["12"])
+  assert(not find("next-cover") and not find("previous-cover") and not find("Open"))
 end
 draw(320, 568)
 activate(stall)

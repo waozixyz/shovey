@@ -22,9 +22,9 @@ def one(items, condition):
     return next(item for item in items if condition(item))
 
 
-def cover(player, width, *, editor=False, coins='20'):
+def cover(player, width, *, coins='20'):
     frame = player.wait(lambda frame: frame['page'] == 'title' and coins in frame['labels'] and
-                        any(path.endswith('player/shovey' + ('-editor' if editor else '') + '-logo.png')
+                        any(path.endswith('player/shovey-logo.png')
                             for path in frame['art']), 'Cover and guest balance did not draw')
     stalls = player.target(SHOP + 'stall.png', frame), one(frame['targets'], lambda item: '/chest-' in item['id'])
     market, chest = stalls
@@ -34,17 +34,17 @@ def cover(player, width, *, editor=False, coins='20'):
     balance = one(frame['text'], lambda item: item['label'] == coins)
     assert balance['x'] > market['x'] + market['w'] and all(separate(balance, item) for item in (book, profile))
     assert not any('leader' in item['id'].lower() for item in frame['targets'])
-    path = 'assets/player/shovey' + ('-editor' if editor else '') + '-logo.png'
+    path = 'assets/player/shovey-logo.png'
     logo = one(frame['artBounds'], lambda item: item['path'] == path)
     assert abs(logo['y'] - 120) <= 1 and logo['w'] <= (width * .58 + 1 if width < 600 else 361)
     assert all(separate(logo, item) for item in stalls)
-    if editor:
-        assert 'Editor' not in frame['labels'] and player.target('Open', frame)
-    else:
-        levels = player.target('levels', frame)
-        action = one(frame['targets'], lambda item: item['id'] == 'Play' or re.fullmatch(r'Level \d+', item['id']))
-        assert action['y'] == levels['y'] and action['h'] == levels['h'] == 64
-        assert levels['x'] + levels['w'] + 8 == action['x']
+    dew = one(frame['artBounds'], lambda item: item['path'] == SHOP + 'dew.png')
+    assert dew['y'] >= balance['y'] + balance['h'] and all(separate(dew, item) for item in stalls)
+    assert not any(player.target(action, frame) for action in ('Open', 'next-cover', 'previous-cover'))
+    levels = player.target('levels', frame)
+    action = one(frame['targets'], lambda item: item['id'] == 'Play' or re.fullmatch(r'Level \d+', item['id']))
+    assert action['y'] == levels['y'] and action['h'] == levels['h'] == 64
+    assert levels['x'] + levels['w'] + 8 == action['x']
 
 
 def toolbar(player, width):
@@ -129,9 +129,6 @@ def main():
                 assert player.target('level-1', levels)
                 player.click('back')
                 player.page('title')
-                player.click('next-cover')
-                cover(player, width, editor=True)
-                player.click('previous-cover')
                 cover(player, width)
                 player.click(SHOP + 'stall.png')
                 player.page('shop')

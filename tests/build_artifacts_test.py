@@ -16,7 +16,7 @@ import player
 
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 PUBLIC = ('levels/approved.json', 'assets/shovey/sprites/atlas.json',
-          'assets/player/shovey-editor-portrait.jpg')
+          'assets/player/shovey-portrait.jpg')
 PRIVATE = ('assets/paid/shovey-island.zx', 'assets/shovey-island', 'entity.zx')
 SECRET_LEVELS = 'levels/secret.json'
 PAGES_LIMIT = 25 * 1024 * 1024
@@ -36,6 +36,7 @@ class PlayerArtifactsTest(unittest.TestCase):
             self.assertEqual(player.digest(staged / name), player.digest(ROOT / name))
         for name in PRIVATE:
             self.assertFalse((staged / name).exists(), name)
+        self.assertFalse(any((staged / 'assets/player').glob('shovey-editor-*')))
         original = ROOT / SECRET_LEVELS
         if private and original.is_file():
             self.assertEqual(player.digest(staged / SECRET_LEVELS), player.digest(original))
@@ -79,7 +80,7 @@ class PlayerArtifactsTest(unittest.TestCase):
         self.assertIn(receipt['runtime_entry'], page)
         self.assertEqual(set(receipt['files']), {
             'index.html', 'index.js', '_headers', 'icon-192.png', 'logo.png', 'manifest.webmanifest',
-            'privacy.html', 'title-landscape.jpg', 'title-portrait.jpg', 'classic-board.png', 'editor-board.png',
+            'privacy.html', 'title-landscape.jpg', 'title-portrait.jpg', 'classic-board.png',
             *(prefix + name for name in ('index.js', 'index.wasm', 'index.data', 'index-web.zx'))})
         rewritten = (target / receipt['runtime_entry']).read_text()
         for name in ('index-web.zx', 'index.wasm', 'index.data'):

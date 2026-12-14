@@ -44,7 +44,7 @@ function stationaryCampaign(text) {
 
 await withGame(
   root,
-  async ({ origin, command, evaluate, until, click, key, resize, inspect, clear }) => {
+  async ({ origin, command, evaluate, until, click, key, resize, sendPointer, inspect, clear }) => {
     const shown = (id) =>
       inspect()?.targets.find((item) => item.id === id && item.visible);
     const button = async (id) => {
@@ -79,6 +79,21 @@ await withGame(
     await command("Page.navigate", { url: origin + "/" });
     const initial = await page("title");
     assert(initial.labels.includes("Play"));
+    assert(initial.art.includes("assets/shovey/shop/dew.png"));
+    assert(!initial.art.some(path => path.includes("shovey-editor")));
+    assert(!shown("next-cover") && !shown("previous-cover"));
+    for (const [from, to] of [[0.85, 0.02], [0.02, 0.98]]) {
+      await sendPointer("mousePressed", initial.w * from, initial.h / 2, 1);
+      await sendPointer("mouseMoved", initial.w * to, initial.h / 2, 1);
+      await sendPointer("mouseReleased", initial.w * to, initial.h / 2, 0);
+      await delay(100);
+      assert.equal(inspect().page, "title");
+      const background = inspect().artBounds.find(({path}) => path.includes("shovey-portrait.jpg"));
+      assert.deepEqual([background.x, background.y, background.w, background.h], [0, 0, initial.w, initial.h]);
+    }
+    await key("ArrowRight", 39);
+    await key("ArrowLeft", 37);
+    assert(!inspect().art.some(path => path.includes("shovey-editor")));
     await button("Play");
     await button("Not now");
     await button("Swipe and tap");

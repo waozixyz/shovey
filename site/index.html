@@ -199,13 +199,7 @@
       transform: rotateX(4deg) rotateY(-5deg) rotateZ(2.5deg);
       transition: transform .4s ease;
     }
-    #landing .editor { background: #e1f1cf; }
-    #landing .editor .chapter { grid-template-columns: 1.18fr 1fr; }
-    #landing .editor .label::before { background: radial-gradient(circle at 31% 23%, #fff 0 6%, #8fe0ff 12%, #278eed 49%, #004b9a 80%); }
-    #landing .editor figure { grid-area: 1 / 1; }
-    #landing .editor figure img { transform: rotateX(4deg) rotateY(5deg) rotateZ(-2.5deg); box-shadow: 0 4px #abbf93, 0 12px #c8daae, 0 23px 42px #19412f33; }
     #landing figure:hover img { transform: rotateX(0) rotateY(0) rotateZ(0) scale(1.04); }
-    #landing .editor .action { margin: 1.6rem 0 .5rem; font-size: 1.04rem; }
     #landing .downloads { color: var(--paper); background: radial-gradient(ellipse at 60% 140%, #368359, transparent 70%), var(--forest); }
     #landing .downloads .wrap, #landing footer .wrap { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2rem; }
     #landing .downloads .wrap { padding-block: clamp(3.8rem, 7vw, 7rem); }
@@ -219,8 +213,7 @@
       #landing .vista { max-height: none; height: 55vw; }
     }
     @media (max-width: 56rem) {
-      #landing .chapter, #landing .editor .chapter { grid-template-columns: 1fr; gap: 2.4rem; width: min(100%, 43rem); }
-      #landing .editor figure { grid-area: auto; }
+      #landing .chapter { grid-template-columns: 1fr; gap: 2.4rem; width: min(100%, 43rem); }
       #landing .vista h1 { width: min(68vw, 32rem); }
     }
     @media (max-width: 42rem) {
@@ -295,7 +288,6 @@
       </a>
       <nav aria-label="Main navigation">
         <a href="#landing-classic">How to play</a>
-        <a href="#landing-editor">Editor</a>
         <a href="#landing-downloads">Downloads<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></a>
       </nav>
     </header>
@@ -323,18 +315,6 @@
           </dl>
         </div>
         <figure><img loading="lazy" src="classic-board.png" width="1280" height="800" alt="Shovey among colored balls, crates and garden paths on a Classic board"></figure>
-      </section>
-      <section id="landing-editor" class="editor" aria-labelledby="editor-title">
-        <div class="wrap chapter">
-          <div>
-            <p class="label">Level editor</p>
-            <h2 id="editor-title">Make a puzzle <em>of your own.</em></h2>
-            <p class="copy">Choose Shovey Editor on the start screen. Paint a path, place your crates and press <strong>Play</strong> to try it out.</p>
-            <p class="copy">Start from scratch or remix a Classic board. Drafts save as you work. Solve your puzzle to unlock export.</p>
-            <a class="action" href="?play">Open Shovey <span aria-hidden="true">→</span></a>
-          </div>
-          <figure><img loading="lazy" src="editor-board.png" width="1280" height="800" alt="A custom board in Shovey Editor with its tile palette open"></figure>
-        </div>
       </section>
       <section class="downloads" id="landing-downloads" aria-labelledby="downloads-title">
         <div class="wrap">

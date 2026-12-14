@@ -14,13 +14,6 @@ local function preview(id)
   return "assets/shovey/sprites/" .. (id > 0 and "skin-" .. id .. "-" or "") .. "player-down.png"
 end
 
-local function dewText(units)
-  if units == nil then return "…" end
-  local whole, fraction = math.floor(units / 1000000), units % 1000000
-  if fraction == 0 then return tostring(whole) end
-  return string.gsub(string.format("%d.%06d", whole, fraction), "0+$", "")
-end
-
 local function amount(value, x, y, width, compact, dew)
   local icon = compact and 18 or 26
   theme.art(art .. (dew and "dew.png" or "coins.png"), x, y + 2, icon, icon)
@@ -62,7 +55,7 @@ local function confirm(view, x, y, width)
     theme.art(pack and art .. "coins.png" or preview(id), x + (width - 104) / 2, y + 8, 104, 104)
     theme.text(name, x, y + 116, width, 32, 22)
   end
-  amount(paid and dewText(paid.units) or price, x + (width - 88) / 2, y + (id == "hints" and 120 or 156), 88,
+  amount(paid and wallet.dewText(paid.units) or price, x + (width - 88) / 2, y + (id == "hints" and 120 or 156), 88,
     false, paid ~= nil)
   local action
   if (paid and wallet.canPurchase()) or (not paid and price <= view.coins) then
@@ -138,7 +131,7 @@ local function skins(view, x, y, width, columns)
     theme.art(preview(id), left + (cardWidth - 76) / 2, top + 8, 76, 76)
     theme.text(copy("skin_" .. wallet.names[id]), left + 4, top + 86, cardWidth - 8, 28, 17)
     if not owned and (price > 0 or paid) then
-      amount(paid and dewText(paid.units) or price, left + 12, top + 120, cardWidth - 24, false, paid ~= nil)
+      amount(paid and wallet.dewText(paid.units) or price, left + 12, top + 120, cardWidth - 24, false, paid ~= nil)
     else
       theme.text(copy(id == 0 and "free" or (owned and "owned" or "locked")), left, top + 120, cardWidth, 28, 14)
     end
@@ -168,7 +161,7 @@ local function coinPacks(view, x, y, width)
     local top = y + (index - 1) * 138
     theme.box(x, top, width, 126, theme.base, theme.border, 16)
     amount(pack.coins, x + 16, top + 20, width / 2 - 20)
-    amount(dewText(pack.units), x + width / 2, top + 20, width / 2 - 16, false, true)
+    amount(wallet.dewText(pack.units), x + width / 2, top + 20, width / 2 - 16, false, true)
     theme.choice(view, x + 16, top + 66, width - 32, 44, copy("buy"), function()
       view.shopConfirm, view.scroll, view.shopNotice = index, 0, nil
     end)
@@ -188,7 +181,7 @@ function shop.draw(view)
   wallet.pump(view.now)
   view.coins, view.skin, view.chest = wallet.balance(), wallet.skin(), chest.load()
   if view.now >= view.shopDewAt then
-    view.shopDew = dewText(wallet.dewBalance())
+    view.shopDew = wallet.dewText(wallet.dewBalance())
     view.shopDewAt = view.now + 1
   end
   theme.header(view, 56, copy(dailyPage and "chest" or "shop"), function() view:back() end)

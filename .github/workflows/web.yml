@@ -1,10 +1,8 @@
 name: Play online
 
-# shovey.xyz is the released game: the newest published release's own
-# compiled player, descriptor and public assets, running in the browser
-# with the current Love host (scripts/build-site.py).
-# Pushes rebuild it, and so does each finished Downloads run that published a
-# new version.
+# shovey.xyz follows master so the browser game can be tested before a full
+# Android release. A completed Downloads publication still builds its exact
+# released payload; it alone updates itch.io.
 on:
   push:
     branches: [master]
@@ -15,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       site_only:
-        description: Rebuild and deploy only the released website (no campaign publication)
+        description: Rebuild and deploy only the website (no campaign publication)
         required: false
         type: boolean
         default: false
@@ -166,7 +164,7 @@ jobs:
           retention-days: 1
 
   site:
-    name: Build the site from the newest release
+    name: Build and test the website
     needs: scope
     if: github.event_name != 'push' || needs.scope.outputs.game != 'false'
     runs-on: ubuntu-24.04
@@ -188,7 +186,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SOURCE: ${{ github.event.workflow_run.head_sha }}
           RELEASE_RUN: ${{ github.event.workflow_run.id }}
+          REUSE_RELEASE: ${{ inputs.released_site_run }}
         run: |
+          if [ "$GITHUB_EVENT_NAME" != workflow_run ] && [ -z "$REUSE_RELEASE" ]; then
+            echo "version=$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')" >> "$GITHUB_OUTPUT"
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           tag=$(gh release list --repo waozixyz/shovey --limit 20 --exclude-drafts --json tagName,isPrerelease \
             -q '[.[] | select(.isPrerelease | not) | .tagName | select(startswith("v"))][0]')
           test -n "$tag"
@@ -244,13 +249,18 @@ jobs:
         with:
           version: '6.0.6'
           actions-cache-folder: emsdk-cache
+      - name: Build the current website
+        if: steps.due.outputs.publish == 'true' && steps.due.outputs.current == 'true'
+        run: |
+          python3 scripts/player.py web --output build/web-site
+          PYTHONPATH=scripts python3 -c 'from player import install_browser; install_browser("build/web-site", "build/web-site-check")'
       - name: Build the site from the release
-        if: steps.due.outputs.publish == 'true' && !inputs.released_site_run
+        if: steps.due.outputs.publish == 'true' && !inputs.released_site_run && steps.due.outputs.current != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/build-site.py --tag "v${{ steps.due.outputs.version }}" --output build/web-site
       - name: Build the private browser test host
-        if: steps.due.outputs.publish == 'true' && !inputs.released_site_run
+        if: steps.due.outputs.publish == 'true' && !inputs.released_site_run && steps.due.outputs.current != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/build-site.py --tag "v${{ steps.due.outputs.version }}" --output build/web-site-check
@@ -290,17 +300,17 @@ jobs:
           assert run['repository']['full_name'] == 'waozixyz/shovey'
           assert run['head_sha'] == source and run['path'] == '.github/workflows/web.yml'
           jobs = api('actions/runs/' + run_id + '/jobs?per_page=100')['jobs']
-          assert any(j['name'] == 'Build the site from the newest release' and j['conclusion'] == 'success' for j in jobs)
+          assert any(j['name'] in ('Build the site from the newest release', 'Build and test the website') and j['conclusion'] == 'success' for j in jobs)
           build = json.load(open('build/web-site/build.json'))
           assert build['version'] == os.environ['VERSION'] and build['source_revision'] == source
           PYCODE
           python3 scripts/prepare-pages.py build/web-site
-      - name: Package current release data for Pages
+      - name: Package the website data for Pages
         if: steps.due.outputs.publish == 'true' && !inputs.released_site_run
         run: |
           python3 scripts/prepare-pages.py build/web-site
           python3 scripts/prepare-pages.py build/web-site-check
-      - name: Play the release in a private browser
+      - name: Play the website in a private browser
         if: steps.due.outputs.publish == 'true'
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
@@ -393,7 +403,7 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy build/web-site --project-name=shovey --branch=master --commit-hash=${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
-      - name: Check that shovey.xyz serves the release
+      - name: Check that shovey.xyz serves the build
         run: |
           expected=$(cat build/web-site/build.json)
           for attempt in $(seq 30); do
@@ -403,14 +413,14 @@ jobs:
           done
           echo '::error::shovey.xyz did not serve the deployed build.json'
           exit 1
-      - name: Play the deployed release at shovey.xyz
+      - name: Play the deployed build at shovey.xyz
         run: |
           export CHROMIUM="$(command -v google-chrome || command -v chromium)"
           env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SHOVEY_TEST_URL=https://shovey.xyz/ node tests/web_release_test.mjs
 
   itch:
     name: Publish itch.io
-    if: (github.event_name != 'workflow_dispatch' || !inputs.site_only) && github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.site.outputs.publish == 'true'
+    if: github.event_name == 'workflow_run' && github.ref == 'refs/heads/master' && needs.site.outputs.publish == 'true'
     needs: site
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -1,4 +1,4 @@
-"""Attach the public Classic and editor assets to the Linux executable, or
+"""Attach the public game assets to the Linux executable, or
 stage them for an Android package."""
 
 from functools import cache
@@ -38,9 +38,8 @@ def public_assets():
     yield sprites / "player-down.png"
     for skin in range(1, 8):
         yield sprites / f"skin-{skin}-player-down.png"
-    for cover in ("shovey", "shovey-editor"):
-        for suffix in ("-portrait.jpg", "-landscape.jpg", "-logo.png"):
-            yield Path("assets/player") / (cover + suffix)
+    for suffix in ("-portrait.jpg", "-landscape.jpg", "-logo.png"):
+        yield Path("assets/player") / ("shovey" + suffix)
     for directory, extension in (("controls", "png"), ("shop", "png"), ("collectibles", "png"), ("sounds", "wav")):
         yield from (APP / art / directory).glob(f"*.{extension}")
 

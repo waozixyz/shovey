@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { saveRecord, withGame } from "./web_love_harness.mjs";
 
@@ -52,11 +52,16 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
     const start = frame.campaign.indexOf("P");
     assert(start > 0 && parseInt(frame.campaign.slice(start + 12, start + 20), 16) === moves);
   }
-  for (const label of ["Level 1 complete", "★ ★ ★", "Score · 1000 / 1000", "Moves · 51"]) {
+  for (const label of ["Level 1 complete", "Score", "1000", "/ 1000"]) {
     await until(() => inspect()?.labels.includes(label), `Missing result ${label}`);
   }
   await delay(1800);
   assert(inspect().labels.includes("Level 1 complete"));
+  assert(!inspect().labels.some(label => /Moves|[★☆]/u.test(label)));
+  if (process.env.SHOVEY_RESULTS_CAPTURE) {
+    const image = await command("Page.captureScreenshot", { format: "png" });
+    await writeFile(process.env.SHOVEY_RESULTS_CAPTURE, Buffer.from(image.data, "base64"));
+  }
   const keys = `(async () => await new Promise((resolve, reject) => {
     const request = indexedDB.open('/ziran-save');
     request.onerror = () => reject(request.error);
