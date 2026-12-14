@@ -1,6 +1,6 @@
 # F-Droid
 
-The recipe builds Shovey from source with `make android-fdroid`: Shovey's player (`scripts/player.py`) on the current Ziran Android runtime, from this repository's exact compiler pin in `packaging/toolchain.json` and package graph in `ziran.lock`. The shared `build.yml` recipe provisions SHA-256-pinned Node.js 22 and OpenJDK 21, and selects those tools explicitly for the source build.
+The recipe builds Shovey from source with `make android-fdroid`: Shovey's player (`scripts/player.py`) on the current Ziran Android runtime, from this repository's exact compiler pin in `packaging/toolchain.json` and package graph in `ziran.lock`. The shared `build.yml` recipe installs npm and Node.js 24 from Debian Forky, uses OpenJDK 21 from the builder, and prepares the Android SDK in `prebuild`.
 
 Every release publishes that build, signed, as `shovey-VERSION-fdroid.apk`, on
 the GitHub release, once F-Droid's own builder (`.github/workflows/fdroid.yml`)
@@ -26,14 +26,13 @@ Historical recipes retain their original commits and build dependencies. The
 renderer uses `build.yml` for both the new submission and the independent
 rebuild, preserving the binary URL and certificate pin only in the submission.
 
-For a local F-Droid build, provision the recipe's Node.js 22.23.5, OpenJDK 21
-and native build packages first. Verify the Node archive against the SHA-256
-in `build.yml` before extracting it. Select an SDK root containing only build-tools
+For a local F-Droid build, provision Debian Forky's npm and Node.js 24,
+OpenJDK 21 and the native build packages first. Select an SDK root containing only build-tools
 36.0.0 and platform android-36, with NDK 28.2.13676358 and CMake 3.22.1. Then,
 after committing and pushing the sources, use an explicitly disposable workspace:
 
 ```sh
-python3 scripts/fdroid-ci.py --local-workspace "$HOME/.cache/shovey-fdroid" --sdk /path/to/selected-sdk --node-home /path/to/verified-node-v22.23.5
+python3 scripts/fdroid-ci.py --local-workspace "$HOME/.cache/shovey-fdroid" --sdk /path/to/selected-sdk --node-home /path/to/debian-node24
 ```
 
 F-Droid obtains and cleans its own source checkout outside the working project,
@@ -65,7 +64,7 @@ release verification remains in place.
 
 Build has Debian's `fdroidserver` 2.4.2, OpenJDK 21 and the native packages in
 `build.yml`. Under `/usr/local/lib/gitea-native/shovey-fdroid/`, the runner uses
-`node-v22.23.5-linux-x64/` extracted after checking the recipe's SHA-256 and
+`node24/` containing Debian Forky's Node.js 24 and npm, and
 `android-sdk/` containing only `build-tools/36.0.0`, `platforms/android-36`,
 `ndk/28.2.13676358` and `cmake/3.22.1`. When changing pins, provision the matching
 tools there and update the workflow paths. Jobs run without root access.

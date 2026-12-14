@@ -3,24 +3,19 @@
 sudo:
   - apt-get update
   - apt-get install -y --no-install-recommends build-essential cmake meson ninja-build
-    pkg-config python3-pil python3-numpy libssl-dev ca-certificates curl
-    openjdk-21-jdk-headless sdkmanager xz-utils zip
-  - sdkmanager --sdk_root=/opt/android-sdk 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1'
-  - node_archive=$(mktemp)
-  - trap 'rm -f "$node_archive"' EXIT
-  - curl --fail --show-error --silent --location --retry 3 https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz -o "$node_archive"
-  - printf '%s  %s\n' cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8 "$node_archive" | sha256sum --check -
-  - install -d -m 0755 /opt/shovey-node-v22.23.5
-  - tar --no-same-owner -xJf "$node_archive" -C /opt/shovey-node-v22.23.5 --strip-components=1
+    pkg-config python3-numpy libssl-dev xz-utils zip
+  - echo 'deb https://deb.debian.org/debian forky main' > /etc/apt/sources.list.d/forky.list
+  - apt-get update
+  - apt-get install -y --no-install-recommends -t forky npm nodejs
+prebuild:
+  - sdkmanager --sdk_root="$ANDROID_HOME" 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1'
 output: build/fdroid/shovey.apk
 rm:
   - packaging/compiled/shovey-island.zx
 build:
   - export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"
-  - node_home="${SHOVEY_BUILD_NODE_HOME:-/opt/shovey-node-v22.23.5}"
-  - test -x "$node_home/bin/node"
-  - export PATH="$node_home/bin:$JAVA_HOME/bin:$PATH"
-  - test "$(node --version)" = v22.23.5
+  - export PATH="$JAVA_HOME/bin:$PATH"
+  - test "$(node -p 'process.versions.node.split(".")[0]')" = 24
   - test "$("$JAVA_HOME/bin/java" -version 2>&1 | head -1 | cut -d '"' -f 2 | cut -d . -f 1)" = 21
   - export ZIRAN="$(python3 scripts/toolchain.py --install)"
   - test -x "$ZIRAN"

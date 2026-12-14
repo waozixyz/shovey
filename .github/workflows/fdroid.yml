@@ -72,7 +72,7 @@ jobs:
           persist-credentials: false
       - name: Install the Android SDK parts Ziran's Android runtime needs
         run: sdkmanager --sdk_root=/opt/android-sdk 'ndk;28.2.13676358' 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1'
-      # fdroid-ci.py runs the recipe's checksum-pinned Node.js installation.
+      # fdroid-ci.py installs npm and Node.js 24 from Debian Forky.
       - name: Build with F-Droid
         run: python3 build/xyz.waozi.shovey/scripts/fdroid-ci.py
       # F-Droid's scanner checked the source; its APK must hold no Google

@@ -21,7 +21,7 @@ jobs:
     env:
       JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
       ANDROID_SDK_ROOT: /usr/local/lib/gitea-native/shovey-fdroid/android-sdk
-      NODE_HOME: /usr/local/lib/gitea-native/shovey-fdroid/node-v22.23.5-linux-x64
+      NODE_HOME: /usr/local/lib/gitea-native/shovey-fdroid/node24
       HARMONY_DESKTOP_RECOVERY: '0'
     steps:
       - uses: https://github.com/actions/checkout@11d5960a326750d5838078e36cf38b85af677262

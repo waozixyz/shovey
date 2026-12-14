@@ -46,7 +46,7 @@ def main():
     parser.add_argument('--metadata', type=Path, help='Write submission metadata without building')
     parser.add_argument('--local-workspace', type=Path, help='Disposable F-Droid build workspace outside the project')
     parser.add_argument('--sdk', type=Path, help='Local SDK containing the recipe\'s exact Android tools')
-    parser.add_argument('--node-home', type=Path, help='Verified Node.js 22.23.5 distribution for local builds')
+    parser.add_argument('--node-home', type=Path, help='Debian Forky Node.js 24 prefix for local builds')
     args = parser.parse_args()
     run = lambda *command, **kwargs: subprocess.run(command, check=True, text=True, **kwargs)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -73,11 +73,11 @@ def main():
         if not args.sdk:
             raise SystemExit('--local-workspace requires --sdk with the recipe\'s exact Android tools')
         if not args.node_home:
-            raise SystemExit('--local-workspace requires --node-home with verified Node.js 22.23.5')
+            raise SystemExit('--local-workspace requires --node-home with Debian Forky Node.js 24')
         node_home = args.node_home.expanduser().resolve()
-        if subprocess.check_output([node_home / 'bin/node', '--version'], text=True).strip() != 'v22.23.5':
-            raise SystemExit('Local F-Droid builds require Node.js 22.23.5')
-        os.environ['SHOVEY_BUILD_NODE_HOME'] = str(node_home)
+        if not subprocess.check_output([node_home / 'bin/node', '--version'], text=True).strip().startswith('v24.'):
+            raise SystemExit('Local F-Droid builds require Debian Forky Node.js 24')
+        os.environ['PATH'] = str(node_home / 'bin') + os.pathsep + os.environ['PATH']
         sdk = args.sdk.expanduser().resolve()
         for part in ('ndk/28.2.13676358', 'build-tools/36.0.0', 'platforms/android-36/android.jar', 'cmake/3.22.1'):
             if not (sdk / part).exists():
@@ -98,7 +98,6 @@ def main():
         if (ROOT / 'ziran.local.toml').exists() or (ROOT / 'build').exists():
             raise SystemExit('F-Droid must build committed sources without overrides or caches')
         sdk = Path('/opt/android-sdk')
-        os.environ.pop('SHOVEY_BUILD_NODE_HOME', None)
         run('git', 'config', '--global', '--add', 'safe.directory', str(ROOT))
         run('bash', '-e', '-u', '-o', 'pipefail', '-x', '-c', '; '.join(app['Builds'][0]['sudo']),
             env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
