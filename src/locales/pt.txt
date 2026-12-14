@@ -805,7 +805,10 @@ Conclua e sincronize todos os níveis Classic com pelo menos 10 movimentos por n
 Loja
 ---
 [shovey_shop_chest]
-Baú diário
+Missões
+---
+[shovey_shop_login]
+Login
 ---
 [shovey_shop_skins]
 Visuais
@@ -865,7 +868,7 @@ Dia %d
 Reinicia em %s
 ---
 [shovey_shop_chest_unavailable]
-Baú indisponível
+Recompensa indisponível
 ---
 [shovey_shop_chest_failed]
 Não foi possível salvar. Tente de novo.
@@ -908,6 +911,12 @@ Pedra
 ---
 [shovey_shop_skin_gold]
 Ouro
+---
+[shovey_shop_skin_meadow]
+Prado
+---
+[shovey_shop_skin_starlight]
+Luz estelar
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Sempre aponta para a aventura.
 ---
 
 [shovey_chest_reminder]
-Seu baú diário está esperando. Abra Shovey para coletar sua recompensa.
+Sua recompensa de login está pronta. Abra o Shovey para coletá-la.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Usar dica
 ---
 
 [shovey_hint_pack]
-3 dicas extras
+%d dicas
+---
+[shovey_hint_single]
+%d dica
 ---
 
 [shovey_hint_loot]
-Encontre dicas no chão e em baús. Cada 100 moedas dos baús diários também dá uma dica.
+Ganhe dicas nas fases e nas missões de login.
 ---
 
 [shovey_settings]

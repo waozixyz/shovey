@@ -29,7 +29,9 @@ assert(chest.claim(103))
 check(103, 1, 1, 65)
 for index, total in ipairs({ 90, 120, 155, 195, 245, 345 }) do
   local day = 103 + index
-  assert(chest.day(chest.load(), day) == index + 1 and chest.claim(day))
+  local before = chest.load()
+  assert(chest.day(before, day) == index + 1 and chest.claim(day))
+  assert(chest.load().hints == before.hints + chest.hints[index + 1])
   check(day, index + 1, index + 1, total)
 end
 check(110, 1, 0, 345)
@@ -137,5 +139,23 @@ store.staged[record] = "corrupt"
 reminder.pump(state, 9)
 assert(not state.configured and calls[16].op == "daily-cancel")
 
-print("Daily chest: seven UTC rewards, missed day, wrap, pending flush, owner isolation, and scoped reminder scheduling and retries passed")
+-- A c1 account keeps its earned coins and implicit hints, even when the
+-- first new claim is a hint day. The old day cannot be taken a second time.
+store.staged[record] = "c1:0106006400000006c8000000"
+local old = check(100, 6, 6, 200)
+assert(old.hints == 2 and old.cycles == 0 and not chest.claim(100))
+assert(not chest.claim(101, 1) and chest.claim(101, 7))
+store:reload()
+local first = check(101, 7, 7, 300)
+assert(first.cycles == 1 and first.hints == 3 and chest.skin(first, true) == 8 and chest.skin(first, false) == 9)
+assert(not chest.claim(101) and string.sub(store.staged[record], 1, 3) == "c2:")
+for day = 102, 108 do assert(chest.claim(day)) end
+local second = check(108, 7, 7, 600)
+assert(second.cycles == 2 and second.hints == 6 and chest.skin(second, true) == 9 and not chest.skin(second, false))
+store.staged[record] = store.staged[record] .. "00006c7"
+assert(not chest.load() and not chest.claim(109))
+store:reload()
+assert(not chest.claim(108) and chest.load().hints == 6)
+
+print("Log-in missions: migrated claims, two exclusive skins, seven UTC rewards, missed day, wrap, pending flush, owner isolation, and scoped reminder scheduling and retries passed")
 os.exit(0)

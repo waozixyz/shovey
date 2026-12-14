@@ -805,7 +805,10 @@ Dew 보상을 받으세요.
 상점
 ---
 [shovey_shop_chest]
-일일 상자
+미션
+---
+[shovey_shop_login]
+로그인
 ---
 [shovey_shop_skins]
 스킨
@@ -865,7 +868,7 @@ Dew 구매
 초기화까지 %s
 ---
 [shovey_shop_chest_unavailable]
-상자를 열 수 없습니다
+보상을 받을 수 없습니다
 ---
 [shovey_shop_chest_failed]
 저장하지 못했습니다. 다시 시도하세요.
@@ -908,6 +911,12 @@ Dew 구매
 ---
 [shovey_shop_skin_gold]
 금
+---
+[shovey_shop_skin_meadow]
+초원
+---
+[shovey_shop_skin_starlight]
+별빛
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Classic에서 특별한 물건을 찾아보세요.
 ---
 
 [shovey_chest_reminder]
-일일 상자가 기다리고 있어요. Shovey를 열어 보상을 받으세요.
+로그인 보상이 준비됐어요. Shovey를 열고 받으세요.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Classic에서 특별한 물건을 찾아보세요.
 ---
 
 [shovey_hint_pack]
-추가 힌트 3회
+힌트 %d개
+---
+[shovey_hint_single]
+힌트 %d개
 ---
 
 [shovey_hint_loot]
-바닥과 상자에서 힌트를 찾으세요. 일일 상자에서 동전 100개를 모을 때마다 힌트도 얻습니다.
+레벨과 로그인 미션에서 힌트를 얻으세요.
 ---
 
 [shovey_settings]

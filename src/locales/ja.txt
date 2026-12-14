@@ -805,7 +805,10 @@ Dew報酬を受け取ろう。
 ショップ
 ---
 [shovey_shop_chest]
-毎日の宝箱
+ミッション
+---
+[shovey_shop_login]
+ログイン
 ---
 [shovey_shop_skins]
 スキン
@@ -865,7 +868,7 @@ Dewを購入
 更新まで %s
 ---
 [shovey_shop_chest_unavailable]
-宝箱は利用できません
+報酬を受け取れません
 ---
 [shovey_shop_chest_failed]
 保存できませんでした。もう一度お試しください。
@@ -908,6 +911,12 @@ Dewを購入
 ---
 [shovey_shop_skin_gold]
 金
+---
+[shovey_shop_skin_meadow]
+草原
+---
+[shovey_shop_skin_starlight]
+星明かり
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Classicで特別なアイテムを探そう。
 ---
 
 [shovey_chest_reminder]
-デイリーチェストが待っています。Shoveyを開いて報酬を受け取りましょう。
+ログイン報酬が届きました。Shoveyを開いて受け取りましょう。
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Classicで特別なアイテムを探そう。
 ---
 
 [shovey_hint_pack]
-追加ヒント3回
+ヒント%d回
+---
+[shovey_hint_single]
+ヒント%d回
 ---
 
 [shovey_hint_loot]
-床や宝箱でヒントを見つけよう。デイリー宝箱のコイン100枚ごとにもヒントを獲得できます。
+ステージやログインミッションでヒントを獲得できます。
 ---
 
 [shovey_settings]

@@ -26,7 +26,7 @@ def cover(player, width, *, coins='20'):
     frame = player.wait(lambda frame: frame['page'] == 'title' and coins in frame['labels'] and
                         any(path.endswith('player/shovey-logo.png')
                             for path in frame['art']), 'Cover and guest balance did not draw')
-    stalls = player.target(SHOP + 'stall.png', frame), one(frame['targets'], lambda item: '/chest-' in item['id'])
+    stalls = player.target(SHOP + 'stall.png', frame), player.target('missions', frame)
     market, chest = stalls
     assert market['x'] == chest['x'] and market['y'] + market['h'] <= chest['y']
     book, profile = player.target(BOOK, frame), player.target('profile', frame)
@@ -134,13 +134,15 @@ def main():
                 player.page('shop')
                 player.click(BACK)
                 cover(player, width)
-                player.click(SHOP + 'chest-open.png')
+                player.click('missions')
                 chest = player.page('rewards')
                 assert {f'Day {day}' for day in range(1, 8)}.issubset(chest['labels'])
-                assert chest['labels'].count('25') == 2
+                assert {'Missions', 'Log-in', 'Meadow', '25'}.issubset(chest['labels'])
+                assert chest['art'].count(HINT) == 4 and chest['art'].count(SHOP + 'coins.png') == 8
+                assert all('/chest-' not in path for path in chest['art'])
                 player.click('Claim')
                 claimed = player.wait(lambda frame: 'Claimed' in frame['labels'] and '45' in frame['labels'],
-                                      'Chest did not consume the daily award')
+                                      'Log-in mission did not award 25 coins')
                 assert not player.target('Claim', claimed)
                 assert any(re.fullmatch(r'Resets in \d{2}:\d{2}:\d{2}', label) for label in claimed['labels'])
                 player.click(BACK)

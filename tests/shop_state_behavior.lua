@@ -48,7 +48,7 @@ store.owner = a
 poll()
 assert(shop.names[4] == "night" and shop.names[5] == "crystal")
 assert(shop.paid[4].units == 10000000 and shop.paid[5].units == 30000000)
-assert(#fixture.read("assets/shovey/sprites/skin-7-player-down.png") > 0 and not shop.names[8])
+assert(#fixture.read("assets/shovey/sprites/skin-7-player-down.png") > 0 and shop.names[8] == "meadow" and shop.names[9] == "starlight" and not shop.names[10])
 assert(shop.owned(0) and shop.skin() == 0 and shop.balance() == 0 and #purchases == 0)
 assert(not shop.owned(-1) and not shop.owned(8) and not shop.select(1) and not shop.buy(0) and not shop.buy(8))
 assert(earn(100, 7) == 300 and shop.buy(1) and shop.balance() == 200 and shop.owned(1))
@@ -203,15 +203,38 @@ assert(store.staged["shop.v1.guest"] == store.durable["shop.v1.guest"])
 store.flushable = true
 restart("")
 assert(shop.hintFree(2) == 3 and shop.hintReward(7) and not shop.hintReward(7) and shop.hintBank() == 3)
-assert(shop.buyHints() and shop.hintBank() == 6 and shop.balance() == 270)
+assert(shop.owned(8) and not shop.owned(9) and not shop.buy(8) and not shop.select(9))
+assert(shop.select(8) and shop.skin() == 8)
+store.flushable = false
+assert(not shop.buyHints(2))
+store.flushable = true
 restart("")
-assert(shop.hintBank() == 6 and not shop.hintReward(7) and shop.hintFree(1) == 0)
+assert(shop.skin() == 8 and shop.balance() == 300 and shop.hintBank() == 3)
+assert(shop.buyHints(1) and shop.hintBank() == 4 and shop.balance() == 288)
+assert(shop.buyHints(2) and shop.hintBank() == 9 and shop.balance() == 238)
+assert(shop.buyHints(3) and shop.hintBank() == 19 and shop.balance() == 148)
+assert(not shop.buyHints(0) and not shop.buyHints(4))
+restart("")
+assert(shop.hintBank() == 19 and not shop.hintReward(7) and shop.hintFree(1) == 0)
 store.owner = b
-assert(shop.hintFree(1) == 3 and shop.hintBank() == 0 and shop.hintUse(1))
+assert(shop.hintFree(1) == 3 and shop.hintBank() == 0 and shop.hintUse(1) and not shop.owned(8) and not shop.buyHints(1))
 store.owner = ""
-assert(shop.hintFree(1) == 0 and shop.hintBank() == 6)
-assert(shop.buy(1) and shop.select(1) and shop.hintFree(1) == 0 and shop.hintBank() == 6)
-assert(shop.hintReward(1003) and not shop.hintReward(1003) and shop.hintBank() == 7)
+assert(shop.hintFree(1) == 0 and shop.hintBank() == 19)
+assert(shop.buy(1) and shop.select(1) and shop.hintFree(1) == 0 and shop.hintBank() == 19)
+assert(not shop.buyHints(2) and shop.balance() == 48)
+assert(shop.hintReward(1003) and not shop.hintReward(1003) and shop.hintBank() == 20)
+assert(earn(107, 7) == 600 and shop.select(9) and shop.skin() == 9)
+restart("")
+assert(shop.skin() == 9 and shop.hintBank() == 23 and shop.balance() == 348)
+
+-- An existing three-pack remains three hints for 30, even after buying a new tier.
+local zeros = string.rep("0", 1004)
+store.staged["shop.v1.guest"] = '{"version":1,"owner":"","selected":0,"owned":0,"spent":30,' ..
+  '"hint_packs":1,"hint_used":2,"hint_free":"' .. zeros .. '","hint_loot":"' .. zeros .. '"}'
+assert(shop.load() and shop.hintBank() == 7 and shop.balance() == 570)
+assert(shop.buyHints(2) and shop.balance() == 520)
+restart("")
+assert(shop.hintBank() == 12 and shop.balance() == 520)
 
 print("Shop wallet: real wardrobe debits, verified ledger, owner races, completion coins and durable hints passed")
 os.exit(0)

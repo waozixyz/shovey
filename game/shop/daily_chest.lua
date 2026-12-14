@@ -1,6 +1,10 @@
 local account = require("../profile/account")
 local storage = require("./storage")
-local chest = { prizes = { 20, 25, 30, 35, 40, 50, 100 } }
+local chest = {
+  prizes = { 20, 25, 30, 35, 40, 50, 100 },
+  hints = { 0, 1, 0, 1, 0, 0, 1 },
+  skins = { 8, 9 },
+}
 
 local function record(owner)
   if owner == "" then return "earned.shovey.daily-chest.guest.v1" end
@@ -26,34 +30,62 @@ local function hex(value, length)
   return table.concat(bytes)
 end
 
-local function read(name)
-  local data, missing = storage.read(name)
-  if missing then
-    return { days = 0, last = -1, week = 0, coins = 0 }
-  end
-  if not data or #data ~= 27 or not string.match(data, "^c1:[0-9a-f]+$") then
-    return nil
-  end
+-- Keep the old aggregate separate. Only those coins earned one hint per
+-- hundred. Each new claim records its UTC date and prize slot in the same
+-- write, so the wallet, wardrobe and streak always describe the same save.
+local function decode(data)
+  local old = string.sub(data, 1, 3) == "c1:"
+  if (old and #data ~= 27) or #data < 27 or (#data - 27) % 7 ~= 0 or
+      not string.match(data, "^c[12]:[0-9a-f]+$") then return nil end
   local bytes = {}
   for index = 1, 12 do
     bytes[index] = tonumber(string.sub(data, 2 * index + 2, 2 * index + 3), 16)
   end
   local days = littleEndian(bytes, 2, 2)
   local last = littleEndian(bytes, 4, 4)
-  if last == 4294967295 then
-    last = -1
-  end
+  if last == 4294967295 then last = -1 end
   local week, coins = bytes[8], littleEndian(bytes, 9, 4)
   if bytes[1] ~= 1 or week > 7 or coins < days * 20 or coins > days * 100 or
     (days == 0 and (last ~= -1 or week ~= 0)) or (days > 0 and (last < 0 or last > 4000000 or week == 0)) then
     return nil
   end
-  return { days = days, last = last, week = week, coins = coins }
+  local plan = { days = days, last = last, week = week, coins = coins, hints = math.floor(coins / 100),
+    legacy = { days = days, last = last, week = week, coins = coins }, logins = {}, cycles = 0 }
+  local previous = -1
+  for at = 28, #data, 7 do
+    local day = tonumber(string.sub(data, at, at + 5), 16)
+    local slot = tonumber(string.sub(data, at + 6, at + 6))
+    if day <= previous or day > 4000000 or day == last or not chest.prizes[slot] then return nil end
+    previous, plan.logins[day] = day, slot
+    plan.days = plan.days + 1
+    plan.coins = plan.coins + chest.prizes[slot]
+    plan.hints = plan.hints + chest.hints[slot]
+    if slot == 7 then plan.cycles = plan.cycles + 1 end
+    if day > plan.last then plan.last, plan.week = day, slot end
+  end
+  return plan
+end
+
+-- The title and shop poll the wallet every frame. Reuse only an identical,
+-- successfully read record, never a prior value when storage is unavailable.
+local cachedData, cachedPlan
+local function read(name)
+  local data, missing = storage.read(name)
+  if missing then data = "c1:010000ffffffff0000000000" end
+  if not data then return nil end
+  if data ~= cachedData then cachedData, cachedPlan = data, decode(data) end
+  return cachedPlan
 end
 
 local function encode(plan)
-  return "c1:01" .. hex(plan.days, 2) .. hex(plan.last < 0 and 4294967295 or plan.last, 4) ..
-    hex(plan.week, 1) .. hex(plan.coins, 4)
+  local base = plan.legacy or plan
+  local entries = {}
+  for day, slot in pairs(plan.logins or {}) do
+    entries[#entries + 1] = string.format("%06x%d", day, slot)
+  end
+  table.sort(entries)
+  return "c2:01" .. hex(base.days, 2) .. hex(base.last < 0 and 4294967295 or base.last, 4) ..
+    hex(base.week, 1) .. hex(base.coins, 4) .. table.concat(entries)
 end
 
 function chest.load()
@@ -80,7 +112,7 @@ function chest.today(now)
 end
 
 function chest.ready(plan, today)
-  return plan and today >= 0 and today <= 4000000 and today > plan.last and plan.days < 65535
+  return plan and today >= 0 and today <= 4000000 and today % 1 == 0 and today > plan.last and plan.days < 65535
 end
 
 function chest.day(plan, today)
@@ -94,16 +126,24 @@ function chest.day(plan, today)
   return 1
 end
 
-function chest.claim(today)
+function chest.skin(plan, collected)
+  if not plan then return nil end
+  if collected and plan.week == 7 then
+    if plan.logins[plan.last] == 7 then return chest.skins[plan.cycles] end
+    return nil
+  end
+  return chest.skins[plan.cycles + 1]
+end
+
+function chest.claim(today, expectedSlot)
   local name = record(account.owner())
   local plan = read(name)
   if not chest.ready(plan, today) then
     return false
   end
   local week = chest.day(plan, today)
-  local claimed = { days = plan.days + 1, last = today, week = week, coins = plan.coins + chest.prizes[week] }
-  local durable = storage.write(name, encode(claimed))
-  return durable
+  if expectedSlot and expectedSlot ~= week then return false end
+  return (storage.write(name, encode(plan) .. string.format("%06x%d", today, week)))
 end
 
 function chest.availableAfter()

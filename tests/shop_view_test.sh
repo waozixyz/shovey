@@ -13,14 +13,15 @@ trap 'rm -rf "$work"' EXIT
 output=${SHOVEY_SHOP_FIXTURE_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/shovey-shop-images.XXXXXXXX")}
 mkdir -p "$output"
 ./scripts/ziran.sh build tests/shop_raster_fixture.lua --sdk-from main.lua --target native -o "$work/raster"
-for page in shop chest; do
+for page in shop hints missions wide claimed meadow meadow-wide; do
     env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS \
-        -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 XDG_DATA_HOME="$work/data" \
+        -u SESSION_MANAGER -u GDK_DISPLAY HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy LP_NUM_THREADS=1 \
+        XDG_DATA_HOME="$work/data-$page" \
         SHOVEY_SHOP_FIXTURE="$page" SHOVEY_SHOP_READY="$work/$page.ready" \
-        timeout 25s xvfb-run -a sh -eu -c '
+        timeout 25s xvfb-run -a -n 400 sh -eu -c '
             "$1" &
             player=$!
-            trap '\''kill "$player" 2>/dev/null || :; wait "$player" 2>/dev/null || :'\'' EXIT
+            trap '\''kill -KILL "$player" 2>/dev/null || :; wait "$player" 2>/dev/null || :'\'' EXIT
             until test -f "$SHOVEY_SHOP_READY"; do
                 kill -0 "$player"
                 sleep 0.1
@@ -34,8 +35,11 @@ import sys
 from PIL import Image
 
 folder = Path(sys.argv[1])
-with Image.open(folder / 'shop.png') as shop, Image.open(folder / 'chest.png') as chest:
-    assert shop.size == chest.size == (320, 568)
-    assert shop.tobytes() != chest.tobytes()
-print(f'Shop and chest raster fixtures saved in {folder}')
+pictures = set()
+for page in ('shop', 'hints', 'missions', 'wide', 'claimed', 'meadow', 'meadow-wide'):
+    with Image.open(folder / f'{page}.png') as capture:
+        assert capture.size == ((900, 500) if page in ('wide', 'meadow-wide') else (320, 568))
+        pictures.add(capture.tobytes())
+assert len(pictures) == 7
+print(f'Shop, hints and Log-in missions raster fixtures saved in {folder}')
 PY

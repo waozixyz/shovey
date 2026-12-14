@@ -805,7 +805,10 @@ Dew
 Магазин
 ---
 [shovey_shop_chest]
-Сундук дня
+Задания
+---
+[shovey_shop_login]
+Вход
 ---
 [shovey_shop_skins]
 Облики
@@ -865,7 +868,7 @@ Dew
 До сброса %s
 ---
 [shovey_shop_chest_unavailable]
-Сундук недоступен
+Награда недоступна
 ---
 [shovey_shop_chest_failed]
 Не удалось сохранить. Попробуйте ещё раз.
@@ -908,6 +911,12 @@ Dew
 ---
 [shovey_shop_skin_gold]
 Золото
+---
+[shovey_shop_skin_meadow]
+Луг
+---
+[shovey_shop_skin_starlight]
+Свет звёзд
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Shovey Island
 ---
 
 [shovey_chest_reminder]
-Твой ежедневный сундук ждёт. Открой Shovey и забери награду.
+Награда за вход готова. Открой Shovey, чтобы забрать её.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Shovey Island
 ---
 
 [shovey_hint_pack]
-3 дополнительные подсказки
+%d подсказок
+---
+[shovey_hint_single]
+%d подсказка
 ---
 
 [shovey_hint_loot]
-Ищи подсказки на полу и в сундуках. Каждые 100 монет из ежедневных сундуков также дают подсказку.
+Получай подсказки на уровнях и за вход в игру.
 ---
 
 [shovey_settings]

@@ -805,7 +805,10 @@ Completa y sincroniza todos los niveles Classic con al menos 10 movimientos por 
 Tienda
 ---
 [shovey_shop_chest]
-Cofre diario
+Misiones
+---
+[shovey_shop_login]
+Inicio de sesión
 ---
 [shovey_shop_skins]
 Aspectos
@@ -865,7 +868,7 @@ Día %d
 Se reinicia en %s
 ---
 [shovey_shop_chest_unavailable]
-Cofre no disponible
+Recompensa no disponible
 ---
 [shovey_shop_chest_failed]
 No se pudo guardar. Vuelve a intentarlo.
@@ -908,6 +911,12 @@ Piedra
 ---
 [shovey_shop_skin_gold]
 Oro
+---
+[shovey_shop_skin_meadow]
+Pradera
+---
+[shovey_shop_skin_starlight]
+Luz estelar
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Siempre apunta a la aventura.
 ---
 
 [shovey_chest_reminder]
-Tu cofre diario te espera. Abre Shovey para recoger tu recompensa.
+Tu recompensa por iniciar sesión está lista. Abre Shovey para recogerla.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Usar pista
 ---
 
 [shovey_hint_pack]
-3 pistas extra
+%d pistas
+---
+[shovey_hint_single]
+%d pista
 ---
 
 [shovey_hint_loot]
-Encuentra pistas en el suelo y en cofres. Cada 100 monedas de cofres diarios también da una pista.
+Gana pistas en los niveles y al iniciar sesión.
 ---
 
 [shovey_settings]

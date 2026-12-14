@@ -805,7 +805,10 @@ Complete and sync all Classic levels with at least 10 moves per level to claim t
 Shop
 ---
 [shovey_shop_chest]
-Daily chest
+Missions
+---
+[shovey_shop_login]
+Log-in
 ---
 [shovey_shop_skins]
 Skins
@@ -865,7 +868,7 @@ Day %d
 Resets in %s
 ---
 [shovey_shop_chest_unavailable]
-Chest unavailable
+Reward unavailable
 ---
 [shovey_shop_chest_failed]
 Couldn’t save. Try again.
@@ -908,6 +911,12 @@ Stone
 ---
 [shovey_shop_skin_gold]
 Gold
+---
+[shovey_shop_skin_meadow]
+Meadow
+---
+[shovey_shop_skin_starlight]
+Starlight
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Always pointing to adventure.
 ---
 
 [shovey_chest_reminder]
-Your daily chest is waiting. Open Shovey to collect your reward.
+Your log-in reward is ready. Open Shovey to claim it.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Use hint
 ---
 
 [shovey_hint_pack]
-3 extra hints
+%d hints
+---
+[shovey_hint_single]
+%d hint
 ---
 
 [shovey_hint_loot]
-Find hints on the floor and in chests. Every 100 daily chest coins also earns a hint.
+Earn hints in levels and Log-in missions.
 ---
 
 [shovey_settings]

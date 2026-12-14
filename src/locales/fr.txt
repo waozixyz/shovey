@@ -805,7 +805,10 @@ Termine et synchronise tous les niveaux Classic avec au moins 10 déplacements p
 Boutique
 ---
 [shovey_shop_chest]
-Coffre du jour
+Missions
+---
+[shovey_shop_login]
+Connexion
 ---
 [shovey_shop_skins]
 Styles
@@ -865,7 +868,7 @@ Jour %d
 Demain dans %s
 ---
 [shovey_shop_chest_unavailable]
-Coffre indisponible
+Récompense indisponible
 ---
 [shovey_shop_chest_failed]
 Échec de la sauvegarde. Réessaie.
@@ -908,6 +911,12 @@ Pierre
 ---
 [shovey_shop_skin_gold]
 Or
+---
+[shovey_shop_skin_meadow]
+Prairie
+---
+[shovey_shop_skin_starlight]
+Étoile
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Toujours tournée vers l’aventure.
 ---
 
 [shovey_chest_reminder]
-Ton coffre quotidien t’attend. Ouvre Shovey pour récupérer ta récompense.
+Ta récompense de connexion est prête. Ouvre Shovey pour la récupérer.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Utiliser un indice
 ---
 
 [shovey_hint_pack]
-3 indices bonus
+%d indices
+---
+[shovey_hint_single]
+%d indice
 ---
 
 [shovey_hint_loot]
-Trouvez des indices au sol et dans les coffres. Chaque tranche de 100 pièces des coffres quotidiens offre aussi un indice.
+Gagne des indices en jouant et en te connectant.
 ---
 
 [shovey_settings]

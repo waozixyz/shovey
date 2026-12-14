@@ -47,8 +47,14 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   assert(!journal.art.some(asset => asset.includes("/collectibles/")));
   await gameButton(back);
   await page("title");
-  await gameButton("assets/shovey/shop/chest-open.png");
+  await gameButton("missions");
   const rewards = await page("rewards");
+  for (const label of ["Missions", "Log-in", "Meadow", "20", "25", "30", "35", "40", "50", "100"]) {
+    assert(rewards.labels.includes(label), label);
+  }
+  assert(!rewards.art.some(asset => asset.includes("/chest-")));
+  assert(rewards.art.includes("assets/shovey/controls/hint.png"));
+  assert(rewards.art.includes("assets/shovey/sprites/skin-8-player-down.png"));
   for (let day = 1; day <= 7; day++) assert(rewards.labels.includes(`Day ${day}`));
   assert.equal(rewards.targets.filter(({ id }) => id === "Claim").length, 1);
   await gameButton("Claim");
@@ -60,7 +66,7 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   await command("Page.reload");
   await page("title");
   assert.equal(await evaluate(chestRecord), claimed);
-  await gameButton("assets/shovey/shop/chest-closed.png");
+  await gameButton("missions");
   const reopened = await page("rewards");
   assert(reopened.labels.includes("Claimed") && !reopened.targets.some(({ id }) => id === "Claim"));
   await gameButton(back);
@@ -130,5 +136,5 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
   await gameButton("level-2");
   await play(2);
   assert.deepEqual(await readFile(source), bytes);
-  console.log("Shovey web Journal, seven-day chest, single durable claim across reload, 51 exact checkpoints, three stars, 1000 points, explicit Next, map Back to title and scoped reload passed");
+  console.log("Shovey web Journal, Log-in missions, single durable claim across reload, 51 exact checkpoints, three stars, 1000 points, explicit Next, map Back to title and scoped reload passed");
 }, { width: 400, height: 800 });

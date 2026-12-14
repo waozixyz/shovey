@@ -805,7 +805,10 @@ Selesaikan dan sinkronkan semua level Classic dengan minimal 10 langkah per leve
 Toko
 ---
 [shovey_shop_chest]
-Peti harian
+Misi
+---
+[shovey_shop_login]
+Masuk
 ---
 [shovey_shop_skins]
 Tampilan
@@ -865,7 +868,7 @@ Hari %d
 Direset dalam %s
 ---
 [shovey_shop_chest_unavailable]
-Peti tidak tersedia
+Hadiah tidak tersedia
 ---
 [shovey_shop_chest_failed]
 Gagal menyimpan. Coba lagi.
@@ -908,6 +911,12 @@ Batu
 ---
 [shovey_shop_skin_gold]
 Emas
+---
+[shovey_shop_skin_meadow]
+Padang
+---
+[shovey_shop_skin_starlight]
+Cahaya bintang
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Selalu menunjuk ke petualangan.
 ---
 
 [shovey_chest_reminder]
-Peti harianmu menunggu. Buka Shovey untuk mengambil hadiahmu.
+Hadiah masukmu sudah siap. Buka Shovey untuk mengambilnya.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Gunakan petunjuk
 ---
 
 [shovey_hint_pack]
-3 petunjuk tambahan
+%d petunjuk
+---
+[shovey_hint_single]
+%d petunjuk
 ---
 
 [shovey_hint_loot]
-Temukan petunjuk di lantai dan peti. Setiap 100 koin dari peti harian juga memberi satu petunjuk.
+Dapatkan petunjuk di level dan misi masuk.
 ---
 
 [shovey_settings]

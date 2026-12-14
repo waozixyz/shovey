@@ -805,7 +805,10 @@ Schließe alle Classic-Level mit mindestens 10 Zügen pro Level ab und synchroni
 Laden
 ---
 [shovey_shop_chest]
-Tagesschatz
+Missionen
+---
+[shovey_shop_login]
+Anmeldung
 ---
 [shovey_shop_skins]
 Skins
@@ -865,7 +868,7 @@ Tag %d
 Neuer Tag in %s
 ---
 [shovey_shop_chest_unavailable]
-Truhe nicht verfügbar
+Belohnung nicht verfügbar
 ---
 [shovey_shop_chest_failed]
 Speichern fehlgeschlagen. Versuch es erneut.
@@ -908,6 +911,12 @@ Stein
 ---
 [shovey_shop_skin_gold]
 Gold
+---
+[shovey_shop_skin_meadow]
+Wiese
+---
+[shovey_shop_skin_starlight]
+Sternenlicht
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Zeigt immer zum Abenteuer.
 ---
 
 [shovey_chest_reminder]
-Deine tägliche Truhe wartet. Öffne Shovey und hole deine Belohnung ab.
+Deine Anmeldebelohnung ist bereit. Hol sie dir in Shovey ab.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Hinweis nutzen
 ---
 
 [shovey_hint_pack]
-3 Extra-Hinweise
+%d Hinweise
+---
+[shovey_hint_single]
+%d Hinweis
 ---
 
 [shovey_hint_loot]
-Finde Hinweise am Boden und in Truhen. Je 100 Münzen aus täglichen Truhen gibt es einen weiteren Hinweis.
+Erhalte Hinweise in Leveln und für Anmeldungen.
 ---
 
 [shovey_settings]

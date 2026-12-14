@@ -37,7 +37,7 @@ def standalone_title(args):
                 player.presented()
                 player.click('Back')
                 title(player)
-                player.click('assets/shovey/shop/chest-closed.png')
+                player.click('missions')
                 player.page('rewards')
                 player.presented()
                 player.click(CONTROLS + 'back.png')
@@ -49,7 +49,7 @@ def standalone_title(args):
                 player.presented()
                 player.key('Escape')
                 title(player)
-    print('Standalone title: fixed artwork, Dew, daily chest, guest Profile, Play and Back passed in both orientations')
+    print('Standalone title: fixed artwork, Dew, Missions, guest Profile, Play and Back passed in both orientations')
 
 
 def main():

@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
-- See all seven daily chest rewards, which ones you’ve claimed and when the
-  next day starts.
+- Open Missions to see the coins and hints for each day of the seven-day
+  Log-in streak. Claim day seven to unlock Meadow, then complete another
+  streak for Starlight. Both skins appear in the shop only after you earn them.
+- Buy 1, 5 or 10 hints for 12, 50 or 90 coins. Larger packs cost less per hint.
+- Earn three stars at 900 points and two at 600, based on the displayed score.
 - Browse treasures in the Journal. Select a discovery to read its story.
 - Refresh the title wallet when the account loads and save level results when
   playing immediately after a browser reload.

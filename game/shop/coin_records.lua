@@ -8,7 +8,7 @@ local records = {}
 
 -- Every coin event of an account is a mark in a record that only grows. The
 -- account's devices compare their records and keep the union: a level pays
--- once and a day's chest opens once, whichever device claimed it. Nothing is
+-- once and a login day pays once, whichever device claimed it. Nothing is
 -- ever added on top, and a wallet without an account stays on its device.
 local LEVELS = "shovey.wallet.levels" -- mark n: the coin of level 3n
 local SHOP = "shovey.wallet.shop" -- 1..7 skins, 9..1032 hint packs, 1033..4095 banked hints used
@@ -18,6 +18,10 @@ local HINTS = "shovey.wallet.hints" -- 1..3009 free hints used per level, 3010..
 -- recorded, so its prize is already part of the earlier total.
 local CHEST = "shovey.wallet.chest."
 local BEFORE = "shovey.wallet.chest.before" -- that earlier total, in fives; devices keep the largest
+-- Keep mission dates distinct from old chest coins, which implicitly gave
+-- hints. Seven marks per date encode the slot earned on that device.
+local LOGINS = "shovey.wallet.login."
+local BUNDLES = "shovey.wallet.hint-packs" -- one counter per quantity, independent of old three-packs
 local DAYS, FIRST_WINDOW = 500, 40
 local history = require("./coin_history")
 
@@ -40,14 +44,15 @@ local function unite(left, right)
 end
 
 local function sessions(state)
-  local all = { state.levels, state.before, state.shop, state.hints }
+  local all = { state.levels, state.before, state.shop, state.hints, state.bundles }
   for _, session in pairs(state.chest) do all[#all + 1] = session end
+  for _, session in pairs(state.logins) do all[#all + 1] = session end
   return all
 end
 records.sessions = sessions
 
 function records.new(host)
-  return { host = host, chest = {}, at = 0,
+  return { host = host, chest = {}, logins = {}, at = 0, bundles = shared.new(BUNDLES, host),
     levels = shared.new(LEVELS, host), before = shared.new(BEFORE, host),
     shop = shared.new(SHOP, host), hints = shared.new(HINTS, host) }
 end
@@ -94,12 +99,11 @@ end
 -- The chest file of an account follows its records. What this device claimed
 -- before days were recorded is handed over once as a total. Devices cannot
 -- tell those days apart, so they keep the largest total instead of adding.
-local function mergeChest(state, owner)
-  local plan = chest.read(owner)
-  if not plan then return false end
+local function mergeLegacy(state, owner, plan)
   local session = state.chest[math.floor(plan.last / DAYS)]
   if plan.last >= 0 and not session then return false end
-  local _, fresh = storage.read(imported(owner))
+  local marker, fresh = storage.read(imported(owner))
+  if not marker and not fresh then return nil end
   local known = claims(state)
   if session then
     local at, marks = plan.last % DAYS * 8, ""
@@ -120,14 +124,79 @@ local function mergeChest(state, owner)
     if not storage.write(imported(owner), "1") then return false end
   end
   local total = known.coins + earlier * 5
-  if total < 20 then return false end
+  if total < 20 or total < plan.coins then return plan, known.days end
   local last, week = known.last, known.week
   if plan.last == last and week == 0 then week = plan.week end
   if last < 0 then last = 0 end
   if week == 0 then week = 1 end
   local days = math.min(65535, math.floor(total / 20), math.max(plan.days, known.count, math.ceil(total / 100)))
-  if plan.coins == total and plan.last == last and plan.week == week and plan.days == days then return false end
-  return chest.write(owner, { days = days, last = last, week = week, coins = total })
+  if plan.coins == total and plan.last == last and plan.week == week and plan.days == days then return plan, known.days end
+  return { days = days, last = last, week = week, coins = total }, known.days
+end
+
+-- Publish every missing day, including claims made while the account was
+-- offline. A delayed write or a repeated join adds the same marks again.
+local function publishLogins(state, logins)
+  local pending = {}
+  for day, slot in pairs(logins) do
+    local window = math.floor(day / DAYS)
+    local session = state.logins[window]
+    if not session or not session.durable then return false end
+    local at = day % DAYS * 7 + slot
+    if string.sub(session.record.completed, at, at) ~= "1" then
+      pending[window] = pending[window] or {}
+      local entries = pending[window]
+      entries[#entries + 1] = at
+    end
+  end
+  for window, entries in pairs(pending) do
+    table.sort(entries)
+    local parts, previous = {}, 0
+    for index, at in ipairs(entries) do
+      parts[index] = string.rep("0", at - previous - 1) .. "1"
+      previous = at
+    end
+    if not shared.add(state.logins[window], table.concat(parts)) then return false end
+  end
+  return true
+end
+
+local function mergeChest(state, owner)
+  local plan = chest.read(owner)
+  if not plan then return false end
+  local base, oldDays = mergeLegacy(state, owner, plan.legacy)
+  if not base or not publishLogins(state, plan.logins) then return false end
+  local logins = {}
+  for window, session in pairs(state.logins) do
+    local marks = session.record.completed
+    local at = string.find(marks, "1")
+    while at and at <= DAYS * 7 do
+      local day = window * DAYS + math.floor((at - 1) / 7)
+      -- One payout per date. Keep an existing legacy claim, otherwise the
+      -- highest slot reached across the player's devices wins.
+      if not oldDays[day] and day ~= base.last then logins[day] = (at - 1) % 7 + 1 end
+      at = string.find(marks, "1", at + 1)
+    end
+  end
+  local changed = base ~= plan.legacy
+  for day, slot in pairs(logins) do if plan.logins[day] ~= slot then changed = true end end
+  for day in pairs(plan.logins) do if not logins[day] then changed = true end end
+  return changed and chest.write(owner, { legacy = base, logins = logins })
+end
+
+local function publishBundles(state, bundles)
+  local marks = {}
+  for index, count in ipairs(bundles) do
+    marks[index] = padded(string.rep("1", count), shop.bundleLimit)
+  end
+  return shared.add(state.bundles, table.concat(marks))
+end
+
+-- The player can sign in immediately after claiming, before the next pump
+-- has copied the temporary account's local purchases and dates to its marks.
+function records.join(state, previous)
+  local plan, own = chest.read(previous), shop.read(previous)
+  return plan and own and publishLogins(state, plan.logins) and publishBundles(state, own.bundles)
 end
 
 local function mergeShop(state, owner)
@@ -135,10 +204,12 @@ local function mergeShop(state, owner)
   if not own then return false end
   local seen = state.seen
   if seen and seen.owner == owner and seen.shop == state.shop.record and seen.hints == state.hints.record and
+      seen.bundles == state.bundles.record and seen.counts == table.concat(own.bundles, ",") and
       seen.owned == own.owned and seen.packs == own.packs and seen.used == own.used and
       seen.free == own.free and seen.loot == own.loot then
     return false
   end
+  if not publishBundles(state, own.bundles) then return false end
   local skins, free = {}, {}
   for id = 1, 7 do
     skins[id] = bit.band(own.owned, bit.lshift(1, id)) ~= 0 and "1" or "0"
@@ -153,11 +224,14 @@ local function mergeShop(state, owner)
   local found = table.concat(free) .. string.sub(own.loot, 2, 1004)
   if not shared.add(state.shop, bought) or not shared.add(state.hints, found) then return false end
   bought, found = padded(state.shop.record.completed, 4095), padded(state.hints.record.completed, 4012)
-  local merged = { selected = own.selected, owned = 0, free = { string.sub(own.free, 1, 1) } }
+  local merged = { selected = own.selected, owned = 0, bundles = {}, free = { string.sub(own.free, 1, 1) } }
   for id = 1, 7 do
     if string.sub(bought, id, id) == "1" then merged.owned = merged.owned + bit.lshift(1, id) end
   end
   merged.owned = bit.band(merged.owned, shop.coinSkins)
+  for index = 1, #shop.hintPacks do
+    merged.bundles[index] = ones(state.bundles.record.completed, (index - 1) * shop.bundleLimit + 1, index * shop.bundleLimit)
+  end
   merged.packs = math.max(own.packs, ones(bought, 9, 1032))
   merged.used = math.max(own.used, ones(bought, 1033, 4095))
   for level = 1, 1003 do
@@ -165,10 +239,12 @@ local function mergeShop(state, owner)
   end
   merged.free = table.concat(merged.free)
   merged.loot = string.sub(own.loot, 1, 1) .. string.sub(found, 3010, 4012)
-  local changed = merged.owned ~= own.owned or merged.packs ~= own.packs or merged.used ~= own.used or
+  local changed = table.concat(merged.bundles, ",") ~= table.concat(own.bundles, ",") or
+    merged.owned ~= own.owned or merged.packs ~= own.packs or merged.used ~= own.used or
     merged.free ~= own.free or merged.loot ~= own.loot
   if changed and not shop.write(owner, merged) then return false end
   state.seen = { owner = owner, shop = state.shop.record, hints = state.hints.record, owned = merged.owned,
+    bundles = state.bundles.record, counts = table.concat(merged.bundles, ","),
     packs = merged.packs, used = merged.used, free = merged.free, loot = merged.loot }
   return changed
 end
@@ -188,9 +264,9 @@ local function takeDevice(owner)
     local _, fresh = storage.read(imported(owner))
     if not fresh and not storage.restore(imported(owner), nil) then return false end
   end
-  local spent = own.owned ~= 0 or own.packs > 0 or own.used > 0 or ones(own.loot) > 0 or
+  local spent = own.spent > 0 or own.used > 0 or ones(own.loot) > 0 or
     string.find(own.free, "[1-3]") ~= nil
-  local unused = wallet.owned == 0 and wallet.packs == 0 and wallet.used == 0 and ones(wallet.loot) == 0 and
+  local unused = wallet.spent == 0 and wallet.used == 0 and ones(wallet.loot) == 0 and
     string.find(wallet.free, "[1-3]") == nil
   if spent and unused then
     if not shop.write(owner, own) or not shop.clear("") then return false end
@@ -216,11 +292,12 @@ function records.pump(state, now, playing)
   if account.temporary() and state.taken ~= owner and takeDevice(owner) then state.taken = owner end
   for window = FIRST_WINDOW, math.floor(chest.today() / DAYS) do
     state.chest[window] = state.chest[window] or shared.new(CHEST .. window, state.host)
+    state.logins[window] = state.logins[window] or shared.new(LOGINS .. window, state.host)
   end
   local ready = true
   for _, session in ipairs(sessions(state)) do
     shared.pump(session, now, false, false)
-    if not session.bound or session.owner ~= owner then ready = false end
+    if not session.bound or not session.durable or session.owner ~= owner then ready = false end
   end
   local pulled = false
   if ready then

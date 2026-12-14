@@ -93,13 +93,13 @@ local function activate(id, number)
 end
 
 local stall = "assets/shovey/shop/stall.png"
-local chestIcon = "assets/shovey/shop/chest-open.png"
+local missions = "missions"
 local back = "assets/shovey/controls/back.png"
 local profile = "assets/shovey/shop/profile.png"
 local trophy = "assets/shovey/shop/trophy.png"
 for _, size in ipairs({ { 320, 568 }, { 900, 500 } }) do
   draw(size[1], size[2])
-  local market, daily = assert(find(stall)), assert(find(chestIcon))
+  local market, daily = assert(find(stall)), assert(find(missions))
   assert(daily.x == market.x and daily.y >= market.y + market.height and labels["0"])
   assert(pictures["assets/shovey/shop/dew.png"] and labels["12"])
   assert(not find("next-cover") and not find("previous-cover") and not find("Open"))
@@ -125,12 +125,13 @@ assert(view.shopConfirm == 1 and not wallet.owned(1))
 activate(copy("confirm"))
 assert(wallet.owned(1) and wallet.skin() == 1 and wallet.balance() == 400)
 
-local frames = json.decode(fixture.read("assets/shovey/sprites/atlas.json")).frames
+local atlas = json.decode(fixture.read("assets/shovey/sprites/atlas.json"))
 local actor = { moves = 1, powers = 0, direction = 0 }
 assert(board.PlayerSprite(actor, false, wallet.skin()) == "skin-1-player-left")
 actor.powers, actor.direction = rules.SHOVEY_CHARGED, 3
 assert(board.PlayerSprite(actor, true, wallet.skin()) == "skin-1-charged-down")
-for skin = 1, 7 do
+for skin = 1, 9 do
+  local frames = skin > 7 and atlas.pages[1].frames or atlas.frames
   for _, kind in ipairs({ "player", "charged" }) do
     for _, direction in ipairs({ "left", "up", "right", "down" }) do
       local sprite = ("skin-%d-%s-%s"):format(skin, kind, direction)
@@ -162,11 +163,13 @@ assert(view.page == "title" and #view.history == 0)
 
 day = -1
 draw()
-activate("assets/shovey/shop/chest-closed.png")
+activate(missions)
 assert(view.page == "rewards" and not find(copy("claim")) and labels[copy("chest_unavailable")])
 day = 20000
 draw()
-assert(pictures[chestIcon] and #view.targets == 4 and view.scrollMax == 0)
+assert(labels["Missions"] and labels["Log-in"] and #view.targets == 4 and view.scrollMax == 0)
+assert(pictures["assets/shovey/shop/coins.png"] and pictures["assets/shovey/controls/hint.png"])
+assert(pictures["assets/shovey/sprites/skin-8-player-down.png"] and labels["Meadow"] and not labels["Starlight"])
 for index, prize in ipairs(chest.prizes) do
   assert(labels[string.format(copy("day"), index)] and labels[tostring(prize)])
 end
@@ -176,12 +179,15 @@ assert(view.coins == 400 and labels[copy("chest_failed")] and find(copy("claim")
 store.writable = true
 activate(copy("claim"))
 assert(view.coins == 420 and not find(copy("claim")) and not chest.claim(day))
-assert(pictures["assets/shovey/shop/chest-closed.png"] and labels[copy("claimed")] and not pictures[chestIcon])
+assert(labels[copy("claimed")] and not pictures["assets/shovey/shop/chest-open.png"] and not pictures["assets/shovey/shop/chest-closed.png"])
 assert(labels[string.format(copy("reset"), "00:00:01")])
 day, second = 20001, 0
 draw(900, 500)
 assert(labels[string.format(copy("reset"), "24:00:00")] and find(copy("claim")) and view.scrollMax == 0)
+local stale = assert(find(copy("claim")))
 day = 20002
+stale.action()
+assert(view.coins == 420 and wallet.hintBank() == 0)
 draw(320, 568)
 assert(chest.day(view.chest, day) == 1 and find(copy("claim")))
 activate(profile)
@@ -194,19 +200,45 @@ activate(back)
 assert(view.page == "title" and #view.history == 0)
 
 activate(stall)
+activate(copy("skins"))
+assert(not labels["Meadow"] and not labels["Starlight"])
 activate(text("shovey_hint"))
 local bank, balance = wallet.hintBank(), wallet.balance()
-activate(copy("buy"))
+assert(labels["1 hint"] and labels["5 hints"] and labels["10 hints"] and labels["-16%"] and labels["-25%"])
+assert(find("buy-hints-1") and find("buy-hints-5") and find("buy-hints-10"))
+activate("buy-hints-1")
 activate(copy("cancel"))
 assert(wallet.hintBank() == bank and wallet.balance() == balance)
 draw(900, 500)
-activate(copy("buy"))
+activate("buy-hints-5")
+assert(labels["5 hints"] and labels["50"])
+local confirmHints = assert(find(copy("confirm")))
 activate(copy("confirm"))
-assert(wallet.hintBank() == bank + 3 and wallet.balance() == balance - 30 and #requests == 1)
+confirmHints.action()
+assert(wallet.hintBank() == bank + 5 and wallet.balance() == balance - 50 and #requests == 1)
+activate(back)
+activate(missions)
+for date = 20002, 20008 do
+  day = date
+  draw()
+  activate(copy("claim"))
+end
+assert(labels["Meadow"] and not labels["Starlight"] and wallet.owned(8) and not wallet.owned(9))
+day = 20009
+draw()
+assert(labels["Starlight"] and not labels["Meadow"])
+activate(back)
+activate(stall)
+activate(copy("skins"))
+assert(labels["Meadow"] and not labels["Starlight"])
+view.scroll = view.scrollMax
+draw()
+activate(copy("wear"))
+assert(wallet.skin() == 8)
 
-local keys = { "shovey_hint", "shovey_hint_pack", "shovey_hint_loot" }
+local keys = { "shovey_hint", "shovey_hint_single", "shovey_hint_pack", "shovey_hint_loot", "shovey_chest_reminder" }
 for key in ([=[confirm cancel wearing purchase_pending purchase_failed claim claimed today day reset chest_unavailable chest_failed chest_wait skin_default skin_ember
-    skin_frost skin_berry skin_night skin_crystal skin_stone skin_gold free owned locked wear buy dew buy_dew
+    skin_frost skin_berry skin_night skin_crystal skin_stone skin_gold skin_meadow skin_starlight login free owned locked wear buy dew buy_dew
     chest shop skins coins]=]):gmatch("%S+") do
   keys[#keys + 1] = "shovey_shop_" .. key
 end

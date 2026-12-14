@@ -15,7 +15,7 @@ local function take(view, owner, previous)
   for _, session in ipairs(sessions(view)) do
     if not session.bound or session.owner ~= owner or not shared.join(session, previous) then return false end
   end
-  return true
+  return previous == "" or coinRecords.join(view.coinRecords, previous)
 end
 
 function joined.pump(view)

@@ -7,12 +7,14 @@ local shop = {}
 local mask = 206
 local paidMask = 24576
 local empty = string.rep("0", 1004)
-local names = { [0] = "default", "ember", "frost", "berry", "night", "crystal", "stone", "gold" }
+local names = { [0] = "default", "ember", "frost", "berry", "night", "crystal", "stone", "gold", "meadow", "starlight" }
 local prices = { [0] = 0, 100, 200, 300, 0, 0, 400, 600 }
 local paid = { [4] = { bit = 8192, units = 10000000, request = "shovey.night" },
   [5] = { bit = 16384, units = 30000000, request = "shovey.crystal" } }
 local packs = { { coins = 150, units = 10000000 }, { coins = 400, units = 25000000 },
   { coins = 900, units = 50000000 } }
+-- Existing three-hint purchases retain their original quantity and cost.
+local hintPacks = { { count = 1, price = 12 }, { count = 5, price = 50 }, { count = 10, price = 90 } }
 local state, owner, reportedSkin
 local verified, bought, ready, pollAt = 0, 0, false, 0
 
@@ -20,8 +22,9 @@ local function record(id)
   return "shop.v1." .. (id == "" and "guest" or id)
 end
 
-local function cost(owned, packs)
+local function cost(owned, packs, bundles)
   local total = packs * 30
+  for index, count in ipairs(bundles) do total = total + count * hintPacks[index].price end
   for id = 1, 7 do
     if bit.band(owned, bit.lshift(1, id)) ~= 0 then
       total = total + prices[id]
@@ -42,29 +45,35 @@ end
 local function read(id)
   local data, missing = storage.read(record(id))
   if missing then
-    return { selected = 0, owned = 0, spent = 0, packs = 0, used = 0, free = empty, loot = empty, grants = 0 }
+    return { selected = 0, owned = 0, spent = 0, packs = 0, bundles = { 0, 0, 0 }, used = 0, free = empty, loot = empty, grants = 0 }
   end
   local parsed = decode(data)
   if not parsed or parsed.version ~= 1 or parsed.owner ~= id or
-    not validInt(parsed.selected, 7) or not validInt(parsed.owned, mask) or bit.band(parsed.owned, mask) ~= parsed.owned or
+    not validInt(parsed.selected, #names) or not validInt(parsed.owned, mask) or bit.band(parsed.owned, mask) ~= parsed.owned or
     not validInt(parsed.spent, 1000000000) then
     return nil
   end
-  local hintPacks, used, free, loot = 0, 0, empty, empty
+  local legacyPacks, used, free, loot = 0, 0, empty, empty
   if parsed.hint_packs ~= nil then
-    hintPacks, used, free, loot = parsed.hint_packs, parsed.hint_used, parsed.hint_free, parsed.hint_loot
-    if not validInt(hintPacks, 1000000) or not validInt(used, 1000000000) or type(free) ~= "string" or
+    legacyPacks, used, free, loot = parsed.hint_packs, parsed.hint_used, parsed.hint_free, parsed.hint_loot
+    if not validInt(legacyPacks, 1000000) or not validInt(used, 1000000000) or type(free) ~= "string" or
       #free ~= 1004 or string.find(free, "[^0-3]") or type(loot) ~= "string" or #loot ~= 1004 or string.find(loot, "[^01]") then
       return nil
     end
   end
-  local spent = cost(parsed.owned, hintPacks)
+  local bundles = parsed.hint_bundles
+  if bundles == nil then bundles = { 0, 0, 0 } end
+  if type(bundles) ~= "table" or #bundles ~= 3 then return nil end
+  for index = 1, 3 do
+    if not validInt(bundles[index], shop.bundleLimit) then return nil end
+  end
+  local spent = cost(parsed.owned, legacyPacks, bundles)
   if spent ~= parsed.spent then
     return nil
   end
   local _, grants = string.gsub(loot, "1", "")
   return { selected = parsed.selected, owned = parsed.owned, spent = spent,
-    packs = hintPacks, used = used, free = free, loot = loot, grants = grants }
+    packs = legacyPacks, bundles = bundles, used = used, free = free, loot = loot, grants = grants }
 end
 
 local function bind()
@@ -144,8 +153,9 @@ end
 
 local function store(id, nextState)
   local data = string.format('{"version":1,"owner":"%s","selected":%d,"owned":%d,"spent":%d,' ..
-    '"hint_packs":%d,"hint_used":%d,"hint_free":"%s","hint_loot":"%s"}',
-    id, nextState.selected, nextState.owned, nextState.spent, nextState.packs, nextState.used, nextState.free, nextState.loot)
+    '"hint_packs":%d,"hint_used":%d,"hint_free":"%s","hint_loot":"%s","hint_bundles":[%d,%d,%d]}',
+    id, nextState.selected, nextState.owned, nextState.spent, nextState.packs, nextState.used, nextState.free, nextState.loot,
+    nextState.bundles[1], nextState.bundles[2], nextState.bundles[3])
   local name = record(id)
   local previous, missing = storage.read(name)
   if not previous and not missing then return false end
@@ -170,8 +180,8 @@ end
 
 function shop.write(id, value)
   local _, grants = string.gsub(value.loot, "1", "")
-  return store(id, { selected = value.selected, owned = value.owned, spent = cost(value.owned, value.packs),
-    packs = value.packs, used = value.used, free = value.free, loot = value.loot, grants = grants })
+  return store(id, { selected = value.selected, owned = value.owned, spent = cost(value.owned, value.packs, value.bundles),
+    packs = value.packs, bundles = value.bundles, used = value.used, free = value.free, loot = value.loot, grants = grants })
 end
 
 function shop.clear(id)
@@ -183,13 +193,17 @@ function shop.clear(id)
 end
 
 function shop.cost(value)
-  return cost(value.owned, value.packs)
+  return cost(value.owned, value.packs, value.bundles)
 end
 
 function shop.owned(id)
   bind()
   if id == 0 then return true end
-  if not prices[id] then return false end
+  if not names[id] then return false end
+  if id > 7 then
+    local plan = chest.load()
+    return state ~= nil and plan ~= nil and id <= 7 + plan.cycles
+  end
   if paid[id] then return bit.band(verified, paid[id].bit) ~= 0 end
   return state ~= nil and bit.band(state.owned, bit.lshift(1, id)) ~= 0
 end
@@ -247,7 +261,10 @@ end
 function shop.hintBank()
   bind()
   local plan = chest.load()
-  return state and math.max(0, state.packs * 3 + state.grants + math.floor((plan and plan.coins or 0) / 100) - state.used) or 0
+  if not state then return 0 end
+  local hints = state.packs * 3 + state.grants + (plan and plan.hints or 0)
+  for index, count in ipairs(state.bundles) do hints = hints + count * hintPacks[index].count end
+  return math.max(0, hints - state.used)
 end
 
 function shop.hintFree(level)
@@ -286,15 +303,16 @@ function shop.hintUse(level)
   return save(nextState)
 end
 
-function shop.buyHints()
-  if not shop.load() or shop.balance() < 30 or state.packs >= 1000000 then
-    return false
-  end
+function shop.buyHints(index)
+  local pack = hintPacks[index]
+  if not pack or not shop.load() or shop.balance() < pack.price or state.bundles[index] >= shop.bundleLimit then return false end
   local nextState = change()
-  nextState.packs = state.packs + 1
-  nextState.spent = state.spent + 30
+  nextState.bundles = { state.bundles[1], state.bundles[2], state.bundles[3] }
+  nextState.bundles[index] = nextState.bundles[index] + 1
+  nextState.spent = state.spent + pack.price
   return save(nextState)
 end
 
+shop.hintPacks, shop.bundleLimit = hintPacks, 1365
 shop.names, shop.prices, shop.paid, shop.packs, shop.coinSkins = names, prices, paid, packs, mask
 return shop

@@ -805,7 +805,10 @@ Shovey
 商店
 ---
 [shovey_shop_chest]
-每日宝箱
+任务
+---
+[shovey_shop_login]
+登录
 ---
 [shovey_shop_skins]
 皮肤
@@ -865,7 +868,7 @@ Dew
 %s 后刷新
 ---
 [shovey_shop_chest_unavailable]
-宝箱暂不可用
+暂时无法领取奖励
 ---
 [shovey_shop_chest_failed]
 保存失败，请重试。
@@ -908,6 +911,12 @@ Dew
 ---
 [shovey_shop_skin_gold]
 黄金
+---
+[shovey_shop_skin_meadow]
+草甸
+---
+[shovey_shop_skin_starlight]
+星光
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Dew 不足。
 ---
 
 [shovey_chest_reminder]
-你的每日宝箱正在等你。打开 Shovey 领取奖励。
+登录奖励已就绪，打开 Shovey 领取吧。
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Dew 不足。
 ---
 
 [shovey_hint_pack]
-3次额外提示
+%d 次提示
+---
+[shovey_hint_single]
+%d 次提示
 ---
 
 [shovey_hint_loot]
-在地面和宝箱中寻找提示。每日宝箱每累计100枚金币还可获得一次提示。
+在关卡和登录任务中获取提示。
 ---
 
 [shovey_settings]

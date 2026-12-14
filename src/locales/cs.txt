@@ -805,7 +805,10 @@ Pro získání odměny dokonči a synchronizuj všechny úrovně Classic s alesp
 Obchod
 ---
 [shovey_shop_chest]
-Denní truhla
+Mise
+---
+[shovey_shop_login]
+Přihlášení
 ---
 [shovey_shop_skins]
 Vzhledy
@@ -865,7 +868,7 @@ Den %d
 Obnova za %s
 ---
 [shovey_shop_chest_unavailable]
-Truhla není dostupná
+Odměna není dostupná
 ---
 [shovey_shop_chest_failed]
 Uložení se nezdařilo. Zkus to znovu.
@@ -908,6 +911,12 @@ Kámen
 ---
 [shovey_shop_skin_gold]
 Zlato
+---
+[shovey_shop_skin_meadow]
+Louka
+---
+[shovey_shop_skin_starlight]
+Svit hvězd
 ---
 
 [shovey_completion_coins]
@@ -1105,7 +1114,7 @@ Vždy ukazuje k dobrodružství.
 ---
 
 [shovey_chest_reminder]
-Tvá denní truhla čeká. Otevři Shovey a vyzvedni si odměnu.
+Odměna za přihlášení je připravená. Vyzvedni si ji v Shovey.
 ---
 
 [shovey_result_complete]
@@ -1185,11 +1194,14 @@ Použít nápovědu
 ---
 
 [shovey_hint_pack]
-3 další nápovědy
+%d nápověd
+---
+[shovey_hint_single]
+%d nápověda
 ---
 
 [shovey_hint_loot]
-Hledej nápovědy na zemi a v truhlách. Za každých 100 mincí z denních truhel získáš také nápovědu.
+Získej nápovědy v úrovních a za přihlášení.
 ---
 
 [shovey_settings]
