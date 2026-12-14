@@ -18,7 +18,7 @@ on:
       - scripts/fdroid-ci.py
       - packaging/android/**
       - packaging/apps-controller.sha256
-      - packaging/fdroid/metadata/**
+      - packaging/fdroid/**
       - .github/actions/android/**
       - .github/workflows/fdroid.yml
   workflow_call:

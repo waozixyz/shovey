@@ -1,85 +1,112 @@
 #!/usr/bin/env python3
-"""Run F-Droid's real build of this commit with the current recipe.
+"""Build the current commit with F-Droid, or render its submission metadata.
 
-Actions checks this commit out at WORKSPACE/build/xyz.waozi.shovey inside
-F-Droid's builder image. F-Droid resets and cleans that checkout, so this
-refuses to run anywhere else. The unsigned APK lands in WORKSPACE/tmp.
+CI uses F-Droid's disposable checkout in its official builder image. Local
+runs require an explicit, disposable workspace outside the source checkout.
+F-Droid itself obtains, resets, scans and builds the committed sources there.
 """
+import argparse
 import json
 import os
-import re
 from pathlib import Path
+import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'xyz.waozi.shovey'
-NODE_VERSION = '22.23.5'
-NODE_SHA256 = 'cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8'
 
 
 def current_recipe(commit, version, version_code):
     from fdroidserver import metadata
+    import yaml
 
-    # Keep published entries tied to their original build dependencies.
     app = metadata.parse_metadata(ROOT / 'packaging/fdroid/metadata' / (APP_ID + '.yml'))
-    build = app['Builds'][-1]
-    node_home = f'/opt/shovey-node-v{NODE_VERSION}'
-    node_url = f'https://nodejs.org/dist/v{NODE_VERSION}/node-v{NODE_VERSION}-linux-x64.tar.xz'
+    build = metadata.Build(yaml.safe_load((ROOT / 'packaging/fdroid/build.yml').read_text()))
     build.update(versionName=version, versionCode=version_code, commit=commit)
-    build['sudo'] += [
-        'apt-get install -y --no-install-recommends ca-certificates curl openjdk-21-jdk-headless xz-utils',
-        'node_archive=$(mktemp)',
-        'trap \'rm -f "$node_archive"\' EXIT',
-        f'curl --fail --show-error --silent --location --retry 3 {node_url} -o "$node_archive"',
-        f'printf \'%s  %s\\n\' {NODE_SHA256} "$node_archive" | sha256sum --check -',
-        f'install -d -m 0755 {node_home}',
-        f'tar --no-same-owner -xJf "$node_archive" -C {node_home} --strip-components=1',
-    ]
-    build['build'] = [
-        'export JAVA_HOME="/usr/lib/jvm/java-21-openjdk-$(dpkg --print-architecture)"',
-        f'export PATH="{node_home}/bin:$JAVA_HOME/bin:$PATH"',
-        'export ZIRAN="$(python3 scripts/toolchain.py --install)"',
-        'test -x "$ZIRAN"',
-        # Only the legacy release recipes need the retired Kryon URL remapped.
-        'make android-fdroid',
-    ]
     app.update(Builds=[build], CurrentVersion=version, CurrentVersionCode=version_code)
-    for field in ('Binaries', 'AllowedAPKSigningKeys'):
-        app.pop(field, None)
     return app
 
 
 def main():
-    workspace = Path.cwd().resolve()
-    if os.environ.get('GITHUB_ACTIONS') != 'true' or ROOT != workspace / 'build' / APP_ID:
-        raise SystemExit('Refusing to reset an ordinary checkout; run the F-Droid workflow')
-    if (ROOT / 'ziran.local.toml').exists() or (ROOT / 'build').exists():
-        raise SystemExit('F-Droid must build the committed sources without overrides or caches')
-    for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS',
-                 'ZIRAN', 'ZIRAN_PROJECT_ROOT', 'XDG_CACHE_HOME'):
-        os.environ.pop(name, None)
-    run = lambda *args, **kwargs: subprocess.run(args, check=True, text=True, **kwargs)
-    run('git', 'config', '--global', '--add', 'safe.directory', str(ROOT))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--metadata', type=Path, help='Write submission metadata without building')
+    parser.add_argument('--local-workspace', type=Path, help='Disposable F-Droid build workspace outside the project')
+    parser.add_argument('--sdk', type=Path, help='Local SDK containing the recipe\'s exact Android tools')
+    parser.add_argument('--node-home', type=Path, help='Verified Node.js 22.23.5 distribution for local builds')
+    args = parser.parse_args()
+    run = lambda *command, **kwargs: subprocess.run(command, check=True, text=True, **kwargs)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    version = re.search(r'^## \[([0-9.]+)\]', (ROOT / 'src/CHANGELOG.md').read_text(), re.M)[1]
-    # version.json holds the Android version code (scripts/update_version.sh).
     release = json.loads((ROOT / 'version.json').read_text())
+    version = re.search(r'^## \[([0-9.]+)\]', (ROOT / 'src/CHANGELOG.md').read_text(), re.M)[1]
     if release['version'] != version:
-        raise SystemExit(f'version.json names Shovey {release["version"]}, not {version}: run scripts/update_version.sh')
+        raise SystemExit('version.json and CHANGELOG disagree: run scripts/update_version.sh')
     from fdroidserver import metadata
     version_code = release['version_code']
     app = current_recipe(commit, version, version_code)
-    build = app['Builds'][0]
-    # F-Droid's builder runs the recipe's sudo commands as root; so does this job.
-    run('bash', '-e', '-u', '-o', 'pipefail', '-x', '-c', '; '.join(build['sudo']),
-        env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
+    if args.metadata:
+        metadata.write_metadata(args.metadata, app)
+        print('Wrote F-Droid submission metadata for', commit, 'to', args.metadata)
+        return
+
+    if args.local_workspace:
+        workspace = args.local_workspace.expanduser().resolve()
+        if workspace == ROOT or workspace in ROOT.parents or ROOT in workspace.parents:
+            raise SystemExit('Local F-Droid workspace must be outside the project')
+        marker = workspace / '.shovey-fdroid-workspace'
+        if workspace.exists() and any(workspace.iterdir()) and (
+                not marker.is_file() or marker.read_text().strip() != str(ROOT)):
+            raise SystemExit('Refusing to reuse a directory not created for this project\'s F-Droid build')
+        if not args.sdk:
+            raise SystemExit('--local-workspace requires --sdk with the recipe\'s exact Android tools')
+        if not args.node_home:
+            raise SystemExit('--local-workspace requires --node-home with verified Node.js 22.23.5')
+        node_home = args.node_home.expanduser().resolve()
+        if subprocess.check_output([node_home / 'bin/node', '--version'], text=True).strip() != 'v22.23.5':
+            raise SystemExit('Local F-Droid builds require Node.js 22.23.5')
+        os.environ['SHOVEY_BUILD_NODE_HOME'] = str(node_home)
+        sdk = args.sdk.expanduser().resolve()
+        for part in ('ndk/28.2.13676358', 'build-tools/36.0.0', 'platforms/android-36/android.jar', 'cmake/3.22.1'):
+            if not (sdk / part).exists():
+                raise SystemExit(f'Missing required SDK component: {sdk / part}')
+        if sorted(p.name for p in (sdk / 'build-tools').iterdir()) != ['36.0.0'] or sorted(
+                p.name for p in (sdk / 'platforms').iterdir()) != ['android-36']:
+            raise SystemExit('Use an SDK root selecting only build-tools 36.0.0 and android-36')
+        if subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=ROOT, text=True).strip():
+            raise SystemExit('Commit the source changes before building them with F-Droid')
+        workspace.mkdir(parents=True, exist_ok=True)
+        marker.write_text(str(ROOT) + '\n')
+        # F-Droid local builds skip sudo. Dependencies must already be installed;
+        # the unchanged recipe explicitly checks its pinned Node and Java below.
+    else:
+        workspace = Path.cwd().resolve()
+        if os.environ.get('GITHUB_ACTIONS') != 'true' or ROOT != workspace / 'build' / APP_ID:
+            raise SystemExit('Refusing to reset an ordinary checkout; use the F-Droid workflow or --local-workspace')
+        if (ROOT / 'ziran.local.toml').exists() or (ROOT / 'build').exists():
+            raise SystemExit('F-Droid must build committed sources without overrides or caches')
+        sdk = Path('/opt/android-sdk')
+        os.environ.pop('SHOVEY_BUILD_NODE_HOME', None)
+        run('git', 'config', '--global', '--add', 'safe.directory', str(ROOT))
+        run('bash', '-e', '-u', '-o', 'pipefail', '-x', '-c', '; '.join(app['Builds'][0]['sudo']),
+            env=dict(os.environ, DEBIAN_FRONTEND='noninteractive'))
+        (workspace / 'build' / ('.fdroidvcs-' + APP_ID)).write_text('git https://github.com/waozixyz/shovey.git\n')
+
+    for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS',
+                 'ZIRAN', 'ZIRAN_PROJECT_ROOT', 'XDG_CACHE_HOME', 'ANDROID_NDK_HOME'):
+        os.environ.pop(name, None)
+    os.environ.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), HARMONY_DESKTOP_RECOVERY='0')
+    # This rebuild is unsigned. Submitted metadata retains the public binary URL
+    # and certificate pin so F-Droid can verify the separately signed release.
+    for field in ('Binaries', 'AllowedAPKSigningKeys'):
+        app.pop(field, None)
     (workspace / 'metadata').mkdir(exist_ok=True)
     metadata.write_metadata(workspace / 'metadata' / (APP_ID + '.yml'), app)
-    (workspace / 'build' / ('.fdroidvcs-' + APP_ID)).write_text('git https://github.com/waozixyz/shovey.git\n')
-    (workspace / 'config.yml').write_text('sdk_path: /opt/android-sdk\n')
+    import yaml
+    (workspace / 'config.yml').write_text(yaml.safe_dump({'sdk_path': str(sdk),
+        'ndk_paths': {'28.2.13676358': str(sdk / 'ndk/28.2.13676358')}}))
+    apk = workspace / 'tmp' / f'{APP_ID}_{version_code}.apk'
+    apk.unlink(missing_ok=True)
     run('fdroid', 'build', '--verbose', '--test', '--no-refresh', '--no-tarball', '--scan-binary',
         f'{APP_ID}:{version_code}', cwd=workspace)
-    apk = workspace / 'tmp' / f'{APP_ID}_{version_code}.apk'
     if not apk.is_file():
         raise SystemExit('F-Droid did not produce the expected unsigned APK')
     print('F-Droid built', apk, 'from', commit, flush=True)
