@@ -94,6 +94,11 @@ def main():
                  'ZIRAN', 'ZIRAN_PROJECT_ROOT', 'XDG_CACHE_HOME', 'ANDROID_NDK_HOME'):
         os.environ.pop(name, None)
     os.environ.update(ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk), HARMONY_DESKTOP_RECOVERY='0')
+    if args.local_workspace:
+        (workspace / 'tmp').mkdir(exist_ok=True)
+        os.environ.update(XDG_CACHE_HOME=str(workspace / 'cache'),
+                          npm_config_cache=str(workspace / 'cache/npm'),
+                          TMPDIR=str(workspace / 'tmp'))
     # This rebuild is unsigned. Submitted metadata retains the public binary URL
     # and certificate pin so F-Droid can verify the separately signed release.
     for field in ('Binaries', 'AllowedAPKSigningKeys'):

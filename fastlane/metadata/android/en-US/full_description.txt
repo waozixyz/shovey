@@ -4,9 +4,7 @@ Shovey is a puzzle game about finding a path home. Push balls into matching pits
 
 Play the Classic campaign with swipe controls, an on-screen movement pad or a keyboard. Saved progress and a level chooser let you revisit unlocked puzzles. Portals, levers, gates, pressure buttons and wandering animals change the route.
 
-Make your own boards in the integrated level editor. Paint the ground, objects and decorations, undo a stroke and play your puzzle with the same rules as the campaign. Drafts save as you edit.
-
-Play the Classic campaign and use the level editor without paying or creating an account. Optional online Profile services include Dew, an account-based virtual currency for optional shop purchases such as skins and coin packs. In the F-Droid edition, Dew can be purchased with Monero at https://dew.waozi.xyz.
+Play the Classic campaign without paying or creating an account. Optional online Profile services include Dew, an account-based virtual currency for optional shop purchases such as skins and coin packs. In the F-Droid edition, Dew can be purchased with Monero at https://dew.waozi.xyz.
 
 The optional referral program rewards referrers with 5% in Dew on their referred users' paid purchases. Neither buying Dew nor participating in referrals is required to play.
 

@@ -2,9 +2,6 @@
 
 ## [Unreleased]
 
-- Use the same source-pinned F-Droid recipe for independent rebuilds and
-  submissions, and link the dedicated F-Droid APK.
-
 - Complete guide lessons automatically when you perform their actions, such as
   opening a lever gate or placing a crate on its mark.
 - Show zero Dew while its balance loads.

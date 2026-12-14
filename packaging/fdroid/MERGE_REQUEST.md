@@ -1,25 +1,23 @@
 # New app: Shovey
 
-Shovey is a free puzzle adventure with a campaign and level editor. Listing text and screenshots are maintained upstream in Fastlane.
+Shovey is a free puzzle adventure with a campaign. Listing text and screenshots are maintained upstream in Fastlane.
 
 ## Abstract for new app inclusion
 
 ### Please introduce the functions and usage of your app in summary, and also attach some screenshots.
 
-Shovey is a local puzzle game: push colored balls into matching pits, move crates, collect items and find a path home. It includes a campaign, swipe/pad/keyboard controls, saved progress and an integrated level editor.
+Shovey is a local puzzle game: push colored balls into matching pits, move crates, collect items and find a path home. It includes a campaign, swipe/pad/keyboard controls, saved progress.
 
 ![Campaign](https://raw.githubusercontent.com/waozixyz/shovey/master/docs/screenshots/classic.png)
 ![Game](https://raw.githubusercontent.com/waozixyz/shovey/master/docs/screenshots/hero.png)
-![Editor](https://raw.githubusercontent.com/waozixyz/shovey/master/docs/screenshots/editor.png)
 
 ### Please elaborate why you wrote this app. Please highlight the unique functions it provides over other similar apps in F-Droid.
 
-The author is building a free puzzle adventure with interacting terrain, objects, animals and an editor that tests boards with the game’s own rules. It uses Lua and the open-source Ziran compiler’s LÖVE implementation, sharing portable game bundles across standalone and hosted versions.
+The game combines terrain, objects and wandering animals in puzzles with interacting rules. It uses Lua and the open-source Ziran compiler’s LÖVE implementation, sharing portable game bundles across standalone and hosted versions.
 
 ## Optional paid currency and referrals
 
-The Classic campaign and level editor are playable without payment or an
-account. Optional Profile services include Dew, an account-based virtual
+The Classic campaign is playable without payment or an account. Optional Profile services include Dew, an account-based virtual
 currency for optional shop purchases such as skins and coin packs. The F-Droid
 edition offers Dew purchases with Monero at https://dew.waozi.xyz.
 
