@@ -16,6 +16,20 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_ID = 'xyz.waozi.shovey'
 
 
+def prepare_local_source(workspace, app, commit):
+    from fdroidserver import common
+
+    # fdroidserver reads SOURCE_DATE_EPOCH before prepare_source() creates a
+    # first checkout. Prepare that same checkout with its own VCS implementation.
+    previous = Path.cwd()
+    try:
+        os.chdir(workspace)
+        common.get_config()
+        common.getvcs(app['RepoType'], app['Repo'], f'build/{APP_ID}').gotorevision(commit)
+    finally:
+        os.chdir(previous)
+
+
 def current_recipe(commit, version, version_code):
     from fdroidserver import metadata
     import yaml
@@ -108,6 +122,9 @@ def main():
     import yaml
     (workspace / 'config.yml').write_text(yaml.safe_dump({'sdk_path': str(sdk),
         'ndk_paths': {'28.2.13676358': str(sdk / 'ndk/28.2.13676358')}}))
+    if args.local_workspace:
+        print('Preparing F-Droid source checkout for', commit, flush=True)
+        prepare_local_source(workspace, app, commit)
     apk = workspace / 'tmp' / f'{APP_ID}_{version_code}.apk'
     apk.unlink(missing_ok=True)
     run('fdroid', 'build', '--verbose', '--test', '--no-refresh', '--no-tarball', '--scan-binary',
