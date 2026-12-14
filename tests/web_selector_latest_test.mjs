@@ -132,21 +132,37 @@ await withGame(
         (await evaluate(saveRecord("local.guide.seen", directory))) === "G100000001",
       "Pip acknowledgment was not durable"
     );
-    await evaluate(`new Promise((resolve, reject) => {
+    // Flushes commit the whole in-memory save tree, so a session that is still
+    // running can restore stale records over injected ones. Unload the game on
+    // an inert same-origin document before writing IndexedDB, then start it.
+    const install = async (records) => {
+      await command("Page.navigate", { url: origin + "/fixture-install" });
+      await until(
+        async () => (await evaluate("document.URL")) === origin + "/fixture-install",
+        "Fixture document did not replace the game"
+      );
+      await evaluate(`new Promise((resolve, reject) => {
     const request = indexedDB.open('/ziran-save');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result, tx = db.transaction('FILE_DATA', 'readwrite');
       const store = tx.objectStore('FILE_DATA');
-      for (const [name, value] of Object.entries(${JSON.stringify({ "local.campaign": fixture, "local.guide.seen": "G1ffffffff", controls: "off", "level-updates": "off" })})) {
+      for (const [name, value] of Object.entries(${JSON.stringify(records)})) {
         store.put({ mode: 33206, timestamp: new Date(), contents: new TextEncoder().encode(value) }, ${JSON.stringify(directory)} + '/' + name);
       }
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error); };
     };
   })`);
-    clear();
-    await command("Page.reload");
+      clear();
+      await command("Page.navigate", { url: origin + "/" });
+    };
+    await install({
+      "local.campaign": fixture,
+      "local.guide.seen": "G1ffffffff",
+      controls: "off",
+      "level-updates": "off"
+    });
     await page("title");
     await button("levels");
     await card(74);
@@ -191,21 +207,12 @@ await withGame(
       }
       await button(latest === 74 ? "level-2" : "level-1");
     }
-    await evaluate(`new Promise((resolve, reject) => {
-      const request = indexedDB.open('/ziran-save');
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const db = request.result, tx = db.transaction('FILE_DATA', 'readwrite');
-        const store = tx.objectStore('FILE_DATA');
-        for (const [name, value] of Object.entries(${JSON.stringify({ "local.campaign": leverFixture, "local.guide.seen": "G1ffffffdf", controls: "off", "level-updates": "off" })})) {
-          store.put({ mode: 33206, timestamp: new Date(), contents: new TextEncoder().encode(value) }, ${JSON.stringify(directory)} + '/' + name);
-        }
-        tx.oncomplete = () => { db.close(); resolve(); };
-        tx.onerror = () => { db.close(); reject(tx.error); };
-      };
-    })`);
-    clear();
-    await command("Page.reload");
+    await install({
+      "local.campaign": leverFixture,
+      "local.guide.seen": "G1ffffffdf",
+      controls: "off",
+      "level-updates": "off"
+    });
     await page("title");
     await button("levels");
     await card(7);
@@ -238,5 +245,16 @@ await withGame(
     console.log(
       "Pip art, exact checkpoints, lever auto-completion/reload; selector focus 74, 1 and 2 in portrait and landscape"
     );
+  },
+  {
+    asset: (path, response) => {
+      if (path !== "/fixture-install") {
+        return false;
+      }
+      response
+        .writeHead(200, { "Content-Type": "text/html" })
+        .end("<!doctype html><title>fixture</title>");
+      return true;
+    }
   }
 );
