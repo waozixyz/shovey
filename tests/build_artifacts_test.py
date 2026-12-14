@@ -77,7 +77,19 @@ class PlayerArtifactsTest(unittest.TestCase):
         prefix = 'runtime-' + receipt['runtime_sha256'][:24] + '-'
         self.assertEqual(receipt['runtime_entry'], prefix + 'index.js')
         self.assertEqual(receipt['image'], prefix + 'index-web.zx')
-        self.assertIn(receipt['runtime_entry'], page)
+        # A deploy can still serve the previous fixed-name page and entry, so
+        # they never name the hashed runtime; they resolve the entry from the
+        # no-cache receipt, which deploy and release checks verify fresh.
+        self.assertNotIn(receipt['runtime_entry'], page)
+        self.assertIn('receipt.runtime_entry', page)
+        self.assertIn("fetch(new URL('build.json'", page)
+        boot = (target / 'index.js').read_text()
+        self.assertNotIn(receipt['runtime_entry'], boot)
+        self.assertIn("fetch(new URL('build.json', import.meta.url)", boot)
+        headers = (target / '_headers').read_text()
+        self.assertIn('Access-Control-Allow-Origin: *', headers)
+        for name in ('/', '/index.html', '/index.js', '/build.json'):
+            self.assertIn(name + '\n  Cache-Control: no-cache\n', headers)
         self.assertEqual(set(receipt['files']), {
             'index.html', 'index.js', '_headers', 'icon-192.png', 'logo.png', 'manifest.webmanifest',
             'privacy.html', 'title-landscape.jpg', 'title-portrait.jpg', 'classic-board.png',

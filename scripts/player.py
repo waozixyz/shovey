@@ -254,11 +254,30 @@ def finish_browser(destination, *, assets=ROOT, icon=None, game_sha256=None, run
             path.write_text(text)
         path.rename(destination / new)
     entry = names["index.js"]
-    (destination / "index.js").write_text("await import('./" + entry + "');\n")
+    # Cloudflare Pages can serve a previous deployment's fixed-name files
+    # while it propagates a new deployment. The fixed-name entry page and
+    # bootstrap therefore never name the hashed runtime: they read the
+    # fresh receipt and import its runtime_entry, so a stale page still
+    # starts the deployed build. Hashed runtime files stay immutable.
+    (destination / "index.js").write_text(
+        "const response = await fetch(new URL('build.json', import.meta.url), {cache: 'no-store'});\n"
+        "if (!response.ok) throw Error('Missing Shovey receipt');\n"
+        "const receipt = await response.json();\n"
+        "await import(new URL('./' + receipt.runtime_entry, import.meta.url));\n")
     page_pictures(destination, assets=assets, icon=icon)
-    page = (ROOT / "site/index.html").read_text().replace("__SHOVEY_RUNTIME_ENTRY__", entry).replace("__SHOVEY_RUNTIME_ORIGIN__", json.dumps(runtime_origin)).replace("__SHOVEY_ASSET_BASE__", runtime_origin or "./")
+    page = (ROOT / "site/index.html").read_text().replace("__SHOVEY_RUNTIME_ORIGIN__", json.dumps(runtime_origin)).replace("__SHOVEY_ASSET_BASE__", runtime_origin or "./")
     (destination / "index.html").write_text(page)
-    (destination / "_headers").write_text("/*\n  Access-Control-Allow-Origin: *\n")
+    (destination / "_headers").write_text(
+        "/*\n"
+        "  Access-Control-Allow-Origin: *\n"
+        "/\n"
+        "  Cache-Control: no-cache\n"
+        "/index.html\n"
+        "  Cache-Control: no-cache\n"
+        "/index.js\n"
+        "  Cache-Control: no-cache\n"
+        "/build.json\n"
+        "  Cache-Control: no-cache\n")
     metadata["runtime_entry"] = entry
     metadata["image"] = names["index-web.zx"]
     metadata["runtime_sha256"] = fingerprint

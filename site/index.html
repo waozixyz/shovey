@@ -386,7 +386,13 @@
       const observer = new MutationObserver(ready);
       observer.observe(document.body, {childList:true, subtree:true});
       const runtimeOrigin = __SHOVEY_RUNTIME_ORIGIN__;
-      import(new URL('./__SHOVEY_RUNTIME_ENTRY__', runtimeOrigin || document.baseURI)).then(ready).catch(failed);
+      fetch(new URL('build.json', runtimeOrigin || document.baseURI), {cache: 'no-store'})
+        .then(response => {
+          if (!response.ok) throw Error('Missing Shovey receipt');
+          return response.json();
+        })
+        .then(receipt => import(new URL('./' + receipt.runtime_entry, runtimeOrigin || document.baseURI)))
+        .then(ready).catch(failed);
     }
   </script>
 </body>
