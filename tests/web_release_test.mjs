@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { saveRecord, withGame } from "./web_love_harness.mjs";
+import { saveRecord, temporaryAccount, withGame } from "./web_love_harness.mjs";
 
 const deployed = process.env.SHOVEY_TEST_URL;
 const root =
@@ -126,9 +126,13 @@ await withGame(
       return canvas.getBoundingClientRect().toJSON();
     })()`);
     const clickCanvas = (x, y) => click(canvas.left + x, canvas.top + y);
+    const owner = await until(
+      () => evaluate(temporaryAccount),
+      "Missing temporary account"
+    );
     await until(
-      () => evaluate(saveRecord("earned.shovey.classic.guest.v1")),
-      "The released game did not bind its guest save"
+      () => evaluate(saveRecord(`earned.shovey.classic.account.${owner}.v1`)),
+      "The released game did not bind the temporary account save"
     );
     await clickCanvas(
       canvas.width / 2 + 36,

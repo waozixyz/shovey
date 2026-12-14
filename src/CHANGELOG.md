@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Web players can claim login rewards before signing in. Creating an account
+  keeps your progress. Signing in to an existing account combines progress
+  and counts each reward once.
+
 ## [0.6.179] - 2026-12-14
 
 - Open Missions to see the coins and hints for each day of the seven-day

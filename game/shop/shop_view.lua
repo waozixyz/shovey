@@ -207,7 +207,7 @@ function shop.draw(view)
     view.shopDew = wallet.dewText(wallet.dewBalance())
     view.shopDewAt = view.now + 1
   end
-  local signedIn = owner ~= nil and owner ~= ""
+  local signedIn = owner ~= nil and owner ~= "" and not account.temporary()
   local profileX = view.width - (signedIn and 100 or 52)
   local font = theme.font(14)
   local second = dailyPage and tostring(wallet.hintBank()) or view.shopDew

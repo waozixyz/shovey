@@ -59,6 +59,17 @@ export const publicAccount = entityDocuments(
       ?.text.match(/^public_id=([0-9a-f]{64})$/m)?.[1] || ""
 );
 
+export const temporaryAccount = entityDocuments((rows) => {
+  const document = rows.find(
+    (row) => row.namespace === "entity" && row.name === "account-temporary.json"
+  );
+  const key = rows.find(
+    (row) => row.namespace === "entity" && row.name === "account.key"
+  );
+  const id = key?.text.match(/^public_id=([0-9a-f]{64})$/m)?.[1];
+  return document && id && JSON.parse(document.text).accounts.includes(id) ? id : "";
+});
+
 export async function withGame(
   root,
   test,
@@ -68,9 +79,13 @@ export async function withGame(
   const missing = [];
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
-    if (path === "/favicon.ico") return response.writeHead(204).end();
+    if (path === "/favicon.ico") {
+      return response.writeHead(204).end();
+    }
     try {
-      if (asset && (await asset(path, response))) return;
+      if (asset && (await asset(path, response))) {
+        return;
+      }
       const file = resolve(root, "." + (path === "/" ? "/index.html" : path));
       assert(file.startsWith(root + "/"));
       const body = await readFile(file);
@@ -97,8 +112,9 @@ export async function withGame(
     "DBUS_SESSION_BUS_ADDRESS",
     "SESSION_MANAGER",
     "GDK_DISPLAY"
-  ])
+  ]) {
     delete env[key];
+  }
   const browser = spawn(
     process.env.CHROMIUM || "chromium",
     [
@@ -129,7 +145,9 @@ export async function withGame(
   const until = async (predicate, description, timeout = 30000) => {
     for (let end = Date.now() + timeout; Date.now() < end && !failures.length;) {
       const value = await predicate();
-      if (value) return value;
+      if (value) {
+        return value;
+      }
       await delay(60);
     }
     throw Error(
@@ -143,7 +161,9 @@ export async function withGame(
           "\n"
         )[0];
       } catch {
-        if (browser.exitCode !== null) throw Error(stderr);
+        if (browser.exitCode !== null) {
+          throw Error(stderr);
+        }
       }
     }, "Chromium did not start");
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
@@ -171,14 +191,19 @@ export async function withGame(
         const line = message.params.args
           .map((argument) => argument.value ?? argument.description)
           .join(" ");
-        if (line.startsWith("Shovey test frame ")) frame = JSON.parse(line.slice(18));
+        if (line.startsWith("Shovey test frame ")) {
+          frame = JSON.parse(line.slice(18));
+        }
         if (
           message.params.type === "error" &&
           !line.startsWith("Failed to load resource:")
-        )
+        ) {
           failures.push(line);
+        }
       }
-      for (const listen of listeners) listen(message);
+      for (const listen of listeners) {
+        listen(message);
+      }
     };
     const command = async (method, params = {}) => {
       const id = ++serial;
@@ -202,7 +227,10 @@ export async function withGame(
         returnByValue: true,
         awaitPromise: true
       }).catch((error) => {
-        throw Error(`Browser evaluation failed for ${expression.trim().slice(0, 240)}`, { cause: error });
+        throw Error(
+          `Browser evaluation failed for ${expression.trim().slice(0, 240)}`,
+          { cause: error }
+        );
       });
       assert(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
       return reply.result.value;
@@ -217,7 +245,12 @@ export async function withGame(
         })()`);
       }
       return command("Input.dispatchMouseEvent", {
-        type, x, y, button: "left", buttons, clickCount: 1
+        type,
+        x,
+        y,
+        button: "left",
+        buttons,
+        clickCount: 1
       });
     };
     const click = async (x, y) => {
@@ -227,13 +260,14 @@ export async function withGame(
       await sendPointer("mouseReleased", x, y, 0);
     };
     const key = async (name, code) => {
-      for (const type of ["keyDown", "keyUp"])
+      for (const type of ["keyDown", "keyUp"]) {
         await command("Input.dispatchKeyEvent", {
           type,
           key: name,
           code: name,
           windowsVirtualKeyCode: code
         });
+      }
     };
     const resize = async (width, height) => {
       await command("Emulation.setDeviceMetricsOverride", {
@@ -242,18 +276,29 @@ export async function withGame(
         deviceScaleFactor: 1,
         mobile: false
       });
-      if (frame) await evaluate("window.dispatchEvent(new Event('resize'))");
+      if (frame) {
+        await evaluate("window.dispatchEvent(new Event('resize'))");
+      }
     };
     await command("Runtime.enable");
     await command("Page.enable");
     await resize(width, height);
     const page = async (name) => {
-      const first = await until(() => frame?.page === name && frame, `Missing ${name} page`);
+      const first = await until(
+        () => frame?.page === name && frame,
+        `Missing ${name} page`
+      );
       const [currentWidth, currentHeight] = await evaluate("[innerWidth, innerHeight]");
-      if (first.w === currentWidth && first.h === currentHeight) return first;
+      if (first.w === currentWidth && first.h === currentHeight) {
+        return first;
+      }
       await resize(currentWidth, currentHeight);
       return until(
-        () => frame?.page === name && frame.w === currentWidth && frame.h === currentHeight && frame,
+        () =>
+          frame?.page === name &&
+          frame.w === currentWidth &&
+          frame.h === currentHeight &&
+          frame,
         `Missing ${name} at ${currentWidth}×${currentHeight}`
       );
     };
@@ -290,7 +335,9 @@ export async function withGame(
         await delay(125);
       }
       const visible = frame?.profileControls.map(({ id, name }) => id || name);
-      assert.fail(`Missing visible Entity control ${selector}; current controls ${JSON.stringify(visible)}`);
+      assert.fail(
+        `Missing visible Entity control ${selector}; current controls ${JSON.stringify(visible)}`
+      );
     };
     await test({
       origin,
@@ -314,7 +361,9 @@ export async function withGame(
     });
     assert.deepEqual(failures, []);
   } catch (error) {
-    if (failures.length) error.message += `; Chromium errors ${JSON.stringify(failures)}`;
+    if (failures.length) {
+      error.message += `; Chromium errors ${JSON.stringify(failures)}`;
+    }
     throw error;
   } finally {
     socket?.close();
@@ -332,6 +381,8 @@ export async function withGame(
       clearTimeout(kill);
     }
     await new Promise((done) => server.close(done));
-    if (!profileDirectory) await rm(profile, { recursive: true, force: true });
+    if (!profileDirectory) {
+      await rm(profile, { recursive: true, force: true });
+    }
   }
 }

@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { publicAccount, withGame } from "./web_love_harness.mjs";
+import { publicAccount, temporaryAccount, withGame } from "./web_love_harness.mjs";
 
 const web = process.env.WEB_PLAYER_PROBE;
 assert(web, "Run sh tests/run_web_player_probe.sh referral_web_test");
 const mesh =
   process.env.MESH_SERVER_ROOT ||
   fileURLToPath(new URL("../../../../../mesh-server/", import.meta.url));
-const pageOrigin = "https://shovey.waozi.xyz";
+const pageOrigin = "https://shovey.xyz";
 const nodeOrigin = "https://api.waozi.xyz";
 const work = await mkdtemp(join(tmpdir(), "shovey-referrals-"));
 const report = join(work, "mesh.json");
@@ -40,19 +40,24 @@ let fixtureLog = "",
 child.on("error", (error) => {
   startupError = error;
 });
-for (const output of [child.stdout, child.stderr])
+for (const output of [child.stdout, child.stderr]) {
   output.on("data", (bytes) => {
     fixtureLog = (fixtureLog + bytes).slice(-2500);
   });
+}
 
 async function waitFixture() {
   for (const deadline = Date.now() + 300000; Date.now() < deadline;) {
-    if (startupError) throw startupError;
+    if (startupError) {
+      throw startupError;
+    }
     assert.equal(child.exitCode, null, "Mesh fixture stopped: " + fixtureLog);
     try {
       return JSON.parse(await readFile(report, "utf8"));
     } catch (error) {
-      if (error.code !== "ENOENT") throw error;
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
     }
     await delay(200);
   }
@@ -119,7 +124,9 @@ try {
             api &&
             url.pathname === "/api/v1/referrals/claim" &&
             request.method === "POST";
-          if (claim) claims++;
+          if (claim) {
+            claims++;
+          }
           const headers = Object.fromEntries(
             Object.entries(request.headers).filter(
               ([key]) =>
@@ -139,9 +146,17 @@ try {
           });
           const bytes = Buffer.from(await response.arrayBuffer());
           if (api && request.method !== "OPTIONS") {
-            const reply = { path: url.pathname, search: url.search, status: response.status };
-            if (url.pathname === "/api/v1/referrals/accepted" && response.status === 200)
+            const reply = {
+              path: url.pathname,
+              search: url.search,
+              status: response.status
+            };
+            if (
+              url.pathname === "/api/v1/referrals/accepted" &&
+              response.status === 200
+            ) {
               reply.payload = JSON.parse(bytes.toString());
+            }
             referralReplies.push(reply);
           }
           const pending =
@@ -173,15 +188,19 @@ try {
               !/Invalid InterceptionId|Invalid interception|Invalid requestId/i.test(
                 String(error)
               )
-            )
+            ) {
               throw error;
+            }
           } finally {
-            if (pending) held.completed = true;
+            if (pending) {
+              held.completed = true;
+            }
           }
         }
         onEvent(({ method, params }) => {
-          if (method === "Fetch.requestPaused")
+          if (method === "Fetch.requestPaused") {
             transport.push(forward(params).catch((error) => errors.push(error)));
+          }
         });
         await command("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
         await command("Page.navigate", { url: pageOrigin + "/" + search });
@@ -193,8 +212,9 @@ try {
             await gameButton("profile");
             await page("profile");
           }
-          if (!profileNode("entity-invite-title"))
+          if (!profileNode("entity-invite-title")) {
             await profileButton("entity-invite-code");
+          }
         };
         const create = async () => {
           await referrals();
@@ -238,13 +258,14 @@ try {
           assert(!profileNode("entity-referrals-review"));
         };
         const logout = async () => {
+          const previous = await evaluate(publicAccount);
           await gameButton("Back");
           await profileButton("entity-sign-out");
           await profileButton("entity-account-confirm-action");
-          await until(
-            async () => (await evaluate(publicAccount)) === "",
-            "Sign-out did not remove the saved account"
-          );
+          await until(async () => {
+            const next = await evaluate(temporaryAccount);
+            return next && next !== previous;
+          }, "Sign-out did not start a separate temporary account");
           await find("entity-create-account");
           assert(!profileNode("entity-referrals-gift"));
         };
@@ -274,7 +295,8 @@ try {
             delayAccepted,
             find,
             nameLike,
-            accepted: () => referralReplies.filter((reply) => reply.payload).at(-1)?.payload.accepted,
+            accepted: () =>
+              referralReplies.filter((reply) => reply.payload).at(-1)?.payload.accepted,
             claims: () => claims
           });
           assert.deepEqual(
@@ -283,8 +305,13 @@ try {
             "The package did not deliver all requested resources"
           );
         } catch (error) {
-          const controls = inspect()?.profileControls?.map(({ id, name, value, disabled }) => ({ id, name, value, disabled }));
-          throw new Error(`${error.message}; referral replies ${JSON.stringify(referralReplies)}; controls ${JSON.stringify(controls)}`, { cause: error });
+          const controls = inspect()?.profileControls?.map(
+            ({ id, name, value, disabled }) => ({ id, name, value, disabled })
+          );
+          throw new Error(
+            `${error.message}; referral replies ${JSON.stringify(referralReplies)}; controls ${JSON.stringify(controls)}`,
+            { cause: error }
+          );
         } finally {
           held?.release();
           await Promise.all(transport);
@@ -327,7 +354,8 @@ try {
   );
   await cp(join(work, "friend"), join(work, "friend-device"), {
     recursive: true,
-    filter: (path) => !["SingletonCookie", "SingletonLock", "SingletonSocket"].includes(basename(path))
+    filter: (path) =>
+      !["SingletonCookie", "SingletonLock", "SingletonSocket"].includes(basename(path))
   });
   await application("friend-device", async (driver) => {
     await driver.referrals();
@@ -368,9 +396,13 @@ try {
     assert.notEqual(replacement, inviter);
     assert.notEqual((await driver.find("entity-referrals-own-code")).name, invitation);
     const assertScope = () => {
-      for (const id of ["gift", "bound", "review", "accept"])
+      for (const id of ["gift", "bound", "review", "accept"]) {
         assert(!driver.profileNode("entity-referrals-" + id));
-      assert(!driver.profileNode("entity-referrals-accepted-" + friend), "A’s accepted list appeared under B");
+      }
+      assert(
+        !driver.profileNode("entity-referrals-accepted-" + friend),
+        "A’s accepted list appeared under B"
+      );
       assert(
         !driver.profileNode("entity-referrals-invitation")?.value.includes(upstreamCode)
       );
@@ -402,7 +434,9 @@ try {
       try {
         process.kill(-child.pid, signal);
       } catch (error) {
-        if (error.code !== "ESRCH") throw error;
+        if (error.code !== "ESRCH") {
+          throw error;
+        }
       }
     };
     stop("SIGTERM");

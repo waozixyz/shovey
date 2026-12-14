@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
-import { saveRecord, withGame } from "./web_love_harness.mjs";
+import { saveRecord, temporaryAccount, withGame } from "./web_love_harness.mjs";
 
 const root = process.env.WEB_PLAYER_PROBE;
 assert(root, "Run sh tests/run_web_player_probe.sh web_level_results_test");
@@ -9,94 +9,165 @@ const source = new URL("../levels/approved.json", import.meta.url);
 const bytes = await readFile(source);
 const route = JSON.parse(bytes).levels[0].solution;
 assert.equal(route.length, 51);
-const arrows = [["ArrowLeft", 37], ["ArrowUp", 38], ["ArrowRight", 39], ["ArrowDown", 40]];
+const arrows = [
+  ["ArrowLeft", 37],
+  ["ArrowUp", 38],
+  ["ArrowRight", 39],
+  ["ArrowDown", 40]
+];
 
-await withGame(root, async ({ origin, command, evaluate, until, page, gameButton, key, inspect, clear }) => {
-  await command("Network.enable");
-  await command("Network.setBlockedURLs", { urls: ["https://*"] });
-  const levels = async () => {
+await withGame(
+  root,
+  async ({
+    origin,
+    command,
+    evaluate,
+    until,
+    page,
+    gameButton,
+    key,
+    inspect,
+    clear
+  }) => {
+    await command("Network.enable");
+    await command("Network.setBlockedURLs", { urls: ["https://*"] });
+    const levels = async () => {
+      await page("title");
+      await gameButton("levels");
+      await page("levels");
+      assert(!inspect().art.some((asset) => asset.endsWith("/coins.png")));
+    };
+    const play = (level) =>
+      until(
+        () => inspect()?.page === "play" && inspect().level === level && inspect().grid,
+        `Missing level ${level}`
+      );
+    const open = async () => {
+      await command("Page.navigate", { url: origin + "/?test-preloads=1" });
+      await page("title");
+      assert(
+        inspect().preloads > 0,
+        "Current player did not verify its compiled asset inventory"
+      );
+      const directory = inspect().saveRoot;
+      assert(directory.endsWith("/love/arcade.shovey"), directory);
+      return directory;
+    };
+    const directory = await open();
+    if (process.env.WEB_RESULTS_STARTUP_ONLY) {
+      assert(inspect().targets.some(({ id }) => id === "Play"));
+      console.log("Current browser player initialized and drew its first cover");
+      return;
+    }
+    const owner = await until(
+      () => evaluate(temporaryAccount),
+      "Missing temporary account"
+    );
+    await until(
+      () =>
+        evaluate(saveRecord(`earned.shovey.classic.account.${owner}.v1`, directory)),
+      "The campaign did not bind to the temporary account"
+    );
+    const book = "assets/shovey/shop/book.png";
+    const back = "assets/shovey/controls/back.png";
+    await gameButton(book);
+    const journal = await page("collectibles");
+    assert(journal.labels.includes("Journal") && journal.labels.includes("0 / 16"));
+    assert.equal(journal.labels.filter((label) => label === "?").length, 16);
+    assert(
+      !journal.labels.includes("Lucky pebble") && !journal.labels.includes("Rusty key")
+    );
+    assert(!journal.art.some((asset) => asset.includes("/collectibles/")));
+    await gameButton(back);
     await page("title");
-    await gameButton("levels");
-    await page("levels");
-    assert(!inspect().art.some((asset) => asset.endsWith("/coins.png")));
-  };
-  const play = (level) => until(() => inspect()?.page === "play" && inspect().level === level && inspect().grid, `Missing level ${level}`);
-  const open = async () => {
-    await command("Page.navigate", { url: origin + "/?test-preloads=1" });
+    await gameButton("missions");
+    const rewards = await page("rewards");
+    for (const label of [
+      "Missions",
+      "Log-in",
+      "Meadow",
+      "20",
+      "25",
+      "30",
+      "35",
+      "40",
+      "50",
+      "100"
+    ]) {
+      assert(rewards.labels.includes(label), label);
+    }
+    assert(!rewards.art.some((asset) => asset.includes("/chest-")));
+    assert(rewards.art.includes("assets/shovey/controls/hint.png"));
+    assert(rewards.art.includes("assets/shovey/sprites/skin-8-player-down.png"));
+    for (let day = 1; day <= 7; day++) {
+      assert(rewards.labels.includes(`Day ${day}`));
+    }
+    assert.equal(rewards.targets.filter(({ id }) => id === "Claim").length, 1);
+    await gameButton("Claim");
+    await until(
+      () =>
+        inspect()?.labels.includes("Claimed") &&
+        !inspect().targets.some(({ id }) => id === "Claim"),
+      "Daily reward did not become claimed"
+    );
+    const chestRecord = saveRecord(
+      `earned.shovey.daily-chest.account.${owner}.v1`,
+      directory
+    );
+    const claimed = await until(
+      () => evaluate(chestRecord),
+      "Daily reward was not stored"
+    );
+    clear();
+    await command("Page.reload");
     await page("title");
-    assert(inspect().preloads > 0, "Current player did not verify its compiled asset inventory");
-    const directory = inspect().saveRoot;
-    assert(directory.endsWith("/love/arcade.shovey"), directory);
-    return directory;
-  };
-  const directory = await open();
-  if (process.env.WEB_RESULTS_STARTUP_ONLY) {
-    assert(inspect().targets.some(({ id }) => id === "Play"));
-    console.log("Current browser player initialized and drew its first cover");
-    return;
-  }
-  await until(() => evaluate(saveRecord("earned.shovey.classic.guest.v1", directory)),
-    "The guest campaign did not bind to durable storage");
-  const book = "assets/shovey/shop/book.png";
-  const back = "assets/shovey/controls/back.png";
-  await gameButton(book);
-  const journal = await page("collectibles");
-  assert(journal.labels.includes("Journal") && journal.labels.includes("0 / 16"));
-  assert.equal(journal.labels.filter(label => label === "?").length, 16);
-  assert(!journal.labels.includes("Lucky pebble") && !journal.labels.includes("Rusty key"));
-  assert(!journal.art.some(asset => asset.includes("/collectibles/")));
-  await gameButton(back);
-  await page("title");
-  await gameButton("missions");
-  const rewards = await page("rewards");
-  for (const label of ["Missions", "Log-in", "Meadow", "20", "25", "30", "35", "40", "50", "100"]) {
-    assert(rewards.labels.includes(label), label);
-  }
-  assert(!rewards.art.some(asset => asset.includes("/chest-")));
-  assert(rewards.art.includes("assets/shovey/controls/hint.png"));
-  assert(rewards.art.includes("assets/shovey/sprites/skin-8-player-down.png"));
-  for (let day = 1; day <= 7; day++) assert(rewards.labels.includes(`Day ${day}`));
-  assert.equal(rewards.targets.filter(({ id }) => id === "Claim").length, 1);
-  await gameButton("Claim");
-  await until(() => inspect()?.labels.includes("Claimed") &&
-    !inspect().targets.some(({ id }) => id === "Claim"), "Daily reward did not become claimed");
-  const chestRecord = saveRecord("earned.shovey.daily-chest.guest.v1", directory);
-  const claimed = await until(() => evaluate(chestRecord), "Daily reward was not stored");
-  clear();
-  await command("Page.reload");
-  await page("title");
-  assert.equal(await evaluate(chestRecord), claimed);
-  await gameButton("missions");
-  const reopened = await page("rewards");
-  assert(reopened.labels.includes("Claimed") && !reopened.targets.some(({ id }) => id === "Claim"));
-  await gameButton(back);
-  await page("title");
-  await levels();
-  await gameButton("level-1");
-  await play(1);
-  if (inspect().targets.some(({ id }) => id === "Not now")) await gameButton("Not now");
-  await gameButton("Swipe and tap");
-  await gameButton("guide-continue");
-  let moves = 0;
-  for (const direction of route) {
-    const grid = inspect().grid;
-    await key(...arrows[(Number(direction) + (grid.wide ? 3 : 0)) % 4]);
-    moves++;
-    const frame = await until(() => inspect()?.moves === moves && inspect(), `Authored route failed at move ${moves}`);
-    const start = frame.campaign.indexOf("P");
-    assert(start > 0 && parseInt(frame.campaign.slice(start + 12, start + 20), 16) === moves);
-  }
-  for (const label of ["Level 1 complete", "Score", "1000", "/ 1000"]) {
-    await until(() => inspect()?.labels.includes(label), `Missing result ${label}`);
-  }
-  await delay(1800);
-  assert(inspect().labels.includes("Level 1 complete"));
-  assert(!inspect().labels.some(label => /Moves|[★☆]/u.test(label)));
-  if (process.env.SHOVEY_RESULTS_CAPTURE) {
-    const image = await command("Page.captureScreenshot", { format: "png" });
-    await writeFile(process.env.SHOVEY_RESULTS_CAPTURE, Buffer.from(image.data, "base64"));
-  }
-  const keys = `(async () => await new Promise((resolve, reject) => {
+    assert.equal(await evaluate(temporaryAccount), owner);
+    assert.equal(await evaluate(chestRecord), claimed);
+    await gameButton("missions");
+    const reopened = await page("rewards");
+    assert(
+      reopened.labels.includes("Claimed") &&
+        !reopened.targets.some(({ id }) => id === "Claim")
+    );
+    await gameButton(back);
+    await page("title");
+    await levels();
+    await gameButton("level-1");
+    await play(1);
+    if (inspect().targets.some(({ id }) => id === "Not now")) {
+      await gameButton("Not now");
+    }
+    await gameButton("Swipe and tap");
+    await gameButton("guide-continue");
+    let moves = 0;
+    for (const direction of route) {
+      const grid = inspect().grid;
+      await key(...arrows[(Number(direction) + (grid.wide ? 3 : 0)) % 4]);
+      moves++;
+      const frame = await until(
+        () => inspect()?.moves === moves && inspect(),
+        `Authored route failed at move ${moves}`
+      );
+      const start = frame.campaign.indexOf("P");
+      assert(
+        start > 0 &&
+          parseInt(frame.campaign.slice(start + 12, start + 20), 16) === moves
+      );
+    }
+    for (const label of ["Level 1 complete", "Score", "1000", "/ 1000"]) {
+      await until(() => inspect()?.labels.includes(label), `Missing result ${label}`);
+    }
+    await delay(1800);
+    assert(inspect().labels.includes("Level 1 complete"));
+    assert(!inspect().labels.some((label) => /Moves|[★☆]/u.test(label)));
+    if (process.env.SHOVEY_RESULTS_CAPTURE) {
+      const image = await command("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        process.env.SHOVEY_RESULTS_CAPTURE,
+        Buffer.from(image.data, "base64")
+      );
+    }
+    const keys = `(async () => await new Promise((resolve, reject) => {
     const request = indexedDB.open('/ziran-save');
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -109,32 +180,43 @@ await withGame(root, async ({ origin, command, evaluate, until, page, gameButton
       };
     };
   }))()`;
-  const records = await until(async () => {
-    const value = await evaluate(keys);
-    return value.length && value;
-  }, "The scoped result did not reach IndexedDB");
-  assert.equal(records.length, 1);
-  const record = saveRecord(records[0].split("/").at(-1), directory);
-  const saved = await evaluate(record);
-  assert.deepEqual({ ...JSON.parse(saved), board: undefined }, {
-    pack: "shovey.classic", owner: "", level: 1, moves: 51, board: undefined
-  });
-  assert(Number.isInteger(JSON.parse(saved).board));
-  await gameButton("Next");
-  await play(2);
-  assert(!inspect().labels.includes("Level 1 complete"));
-  await gameButton("assets/shovey/controls/back.png");
-  await page("levels");
-  assert(inspect().targets.some(({id}) => id === "level-2"));
-  await gameButton("back");
-  await page("title");
-  clear();
-  await command("Page.reload");
-  await page("title");
-  assert.equal(await evaluate(record), saved);
-  await levels();
-  await gameButton("level-2");
-  await play(2);
-  assert.deepEqual(await readFile(source), bytes);
-  console.log("Shovey web Journal, Log-in missions, single durable claim across reload, 51 exact checkpoints, three stars, 1000 points, explicit Next, map Back to title and scoped reload passed");
-}, { width: 400, height: 800 });
+    const records = await until(async () => {
+      const value = await evaluate(keys);
+      return value.length && value;
+    }, "The scoped result did not reach IndexedDB");
+    assert.equal(records.length, 1);
+    const record = saveRecord(records[0].split("/").at(-1), directory);
+    const saved = await evaluate(record);
+    assert.deepEqual(
+      { ...JSON.parse(saved), board: undefined },
+      {
+        pack: "shovey.classic",
+        owner,
+        level: 1,
+        moves: 51,
+        board: undefined
+      }
+    );
+    assert(Number.isInteger(JSON.parse(saved).board));
+    await gameButton("Next");
+    await play(2);
+    assert(!inspect().labels.includes("Level 1 complete"));
+    await gameButton("assets/shovey/controls/back.png");
+    await page("levels");
+    assert(inspect().targets.some(({ id }) => id === "level-2"));
+    await gameButton("back");
+    await page("title");
+    clear();
+    await command("Page.reload");
+    await page("title");
+    assert.equal(await evaluate(record), saved);
+    await levels();
+    await gameButton("level-2");
+    await play(2);
+    assert.deepEqual(await readFile(source), bytes);
+    console.log(
+      "Shovey web Journal, Log-in missions, single durable claim across reload, 51 exact checkpoints, three stars, 1000 points, explicit Next, map Back to title and scoped reload passed"
+    );
+  },
+  { width: 400, height: 800 }
+);

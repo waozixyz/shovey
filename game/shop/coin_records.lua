@@ -163,9 +163,9 @@ end
 
 local function mergeChest(state, owner)
   local plan = chest.read(owner)
-  if not plan then return false end
+  if not plan then return nil end
   local base, oldDays = mergeLegacy(state, owner, plan.legacy)
-  if not base or not publishLogins(state, plan.logins) then return false end
+  if not base or not publishLogins(state, plan.logins) then return nil end
   local logins = {}
   for window, session in pairs(state.logins) do
     local marks = session.record.completed
@@ -181,7 +181,8 @@ local function mergeChest(state, owner)
   local changed = base ~= plan.legacy
   for day, slot in pairs(logins) do if plan.logins[day] ~= slot then changed = true end end
   for day in pairs(plan.logins) do if not logins[day] then changed = true end end
-  return changed and chest.write(owner, { legacy = base, logins = logins })
+  if changed and not chest.write(owner, { legacy = base, logins = logins }) then return nil end
+  return changed
 end
 
 local function publishBundles(state, bundles)
@@ -192,23 +193,7 @@ local function publishBundles(state, bundles)
   return shared.add(state.bundles, table.concat(marks))
 end
 
--- The player can sign in immediately after claiming, before the next pump
--- has copied the temporary account's local purchases and dates to its marks.
-function records.join(state, previous)
-  local plan, own = chest.read(previous), shop.read(previous)
-  return plan and own and publishLogins(state, plan.logins) and publishBundles(state, own.bundles)
-end
-
-local function mergeShop(state, owner)
-  local own = shop.read(owner)
-  if not own then return false end
-  local seen = state.seen
-  if seen and seen.owner == owner and seen.shop == state.shop.record and seen.hints == state.hints.record and
-      seen.bundles == state.bundles.record and seen.counts == table.concat(own.bundles, ",") and
-      seen.owned == own.owned and seen.packs == own.packs and seen.used == own.used and
-      seen.free == own.free and seen.loot == own.loot then
-    return false
-  end
+local function publishShop(state, own)
   if not publishBundles(state, own.bundles) then return false end
   local skins, free = {}, {}
   for id = 1, 7 do
@@ -222,8 +207,30 @@ local function mergeShop(state, owner)
   local bought = table.concat(skins) .. "0" .. string.rep("1", packs) .. string.rep("0", 1024 - packs) ..
     string.rep("1", used)
   local found = table.concat(free) .. string.sub(own.loot, 2, 1004)
-  if not shared.add(state.shop, bought) or not shared.add(state.hints, found) then return false end
-  bought, found = padded(state.shop.record.completed, 4095), padded(state.hints.record.completed, 4012)
+  return shared.add(state.shop, bought) and shared.add(state.hints, found)
+end
+
+-- A sign-in can beat the next wallet pump. Include the last committed
+-- changes even if the temporary account never published their marks.
+function records.join(state, previous)
+  local plan, own, marks = chest.read(previous), shop.read(previous), coins.marks(previous)
+  return plan and own and marks and publishLogins(state, plan.logins) and
+    shared.add(state.levels, marks) and publishShop(state, own) and
+    mergeChest(state, state.levels.owner) ~= nil
+end
+
+local function mergeShop(state, owner)
+  local own = shop.read(owner)
+  if not own then return false end
+  local seen = state.seen
+  if seen and seen.owner == owner and seen.shop == state.shop.record and seen.hints == state.hints.record and
+      seen.bundles == state.bundles.record and seen.counts == table.concat(own.bundles, ",") and
+      seen.owned == own.owned and seen.packs == own.packs and seen.used == own.used and
+      seen.free == own.free and seen.loot == own.loot then
+    return false
+  end
+  if not publishShop(state, own) then return false end
+  local bought, found = padded(state.shop.record.completed, 4095), padded(state.hints.record.completed, 4012)
   local merged = { selected = own.selected, owned = 0, bundles = {}, free = { string.sub(own.free, 1, 1) } }
   for id = 1, 7 do
     if string.sub(bought, id, id) == "1" then merged.owned = merged.owned + bit.lshift(1, id) end

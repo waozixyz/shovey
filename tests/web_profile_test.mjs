@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   entityDocuments,
   publicAccount,
+  temporaryAccount,
   saveRecord,
   withGame
 } from "./web_love_harness.mjs";
@@ -40,7 +41,10 @@ await withGame(
       const frame = await page("profile");
       assert.deepEqual(frame.profileFrame, { x: 0, y: 0, w: frame.w, h: frame.h });
       assert(!frame.labels.includes("Profile"), "Game duplicated the Entity title");
-      assert.equal(frame.profileControls.filter(({ name }) => name === "Profile").length, 1);
+      assert.equal(
+        frame.profileControls.filter(({ name }) => name === "Profile").length,
+        1
+      );
       assert.equal(frame.targets.filter(({ id }) => id === "Back").length, 1);
     };
     const start = async () => {
@@ -52,9 +56,13 @@ await withGame(
         "Guest account controls did not appear"
       );
       assert(!label("Name") && !label("Intention"));
-      assert.equal((await evaluate(publicAccount)) || "", "");
+      assert(!profileNode("entity-sign-out"));
+      return until(
+        () => evaluate(temporaryAccount),
+        "Hidden account was not persisted"
+      );
     };
-    await start();
+    const original = await start();
     if (process.env.WEB_FAIL_STORAGE) {
       await evaluate(`(() => {
         window.accountRefusals = 0;
@@ -62,7 +70,7 @@ await withGame(
         IDBObjectStore.prototype.put = function (row, ...args) {
           const request = put.call(this, row, ...args);
           if (this.transaction.db.name === "ziran-documents" && this.name === "documents" &&
-              row?.name === "account.key") {
+              row?.name === "account-temporary.json") {
             this.transaction.addEventListener("abort", () => window.accountRefusals++);
             this.transaction.abort();
           }
@@ -73,21 +81,34 @@ await withGame(
     await profileButton("entity-create-account");
     await profileButton("entity-account-confirm-action");
     if (process.env.WEB_FAIL_STORAGE) {
-      await until(() => evaluate("window.accountRefusals > 0"), "Signup did not attempt to store the account key");
       await until(
-        () => profileNode((node) => node.id === "entity-account-error" && node.role === "alert" &&
-          /could not|couldn't|failed/i.test(node.name)),
+        () => evaluate("window.accountRefusals > 0"),
+        "Signup did not attempt to promote the temporary account"
+      );
+      await until(
+        () =>
+          profileNode(
+            (node) =>
+              node.id === "entity-account-error" &&
+              node.role === "alert" &&
+              /could not|couldn't|failed/i.test(node.name)
+          ),
         "A refused account write was not reported"
       ).catch((error) => {
         error.message += `; controls ${JSON.stringify(inspect()?.profileControls)}`;
         throw error;
       });
-      assert.equal((await evaluate(publicAccount)) || "", "", "Failed signup saved a key");
-      assert(!profileNode("entity-sign-out"), "Failed signup connected the account");
-      assert(profileNode("entity-create-account"), "Failed signup left the guest unable to retry");
-      console.log(
-        "Current browser account storage refused signup without retaining a key"
+      assert.equal(
+        await evaluate(temporaryAccount),
+        original,
+        "Failed signup lost the temporary account"
       );
+      assert(!profileNode("entity-sign-out"), "Failed signup connected the account");
+      assert(
+        profileNode("entity-create-account"),
+        "Failed signup left the guest unable to retry"
+      );
+      console.log("Browser kept the temporary account after refusing signup");
       return;
     }
 
@@ -99,6 +120,8 @@ await withGame(
       () => evaluate(publicAccount),
       "Confirmed account did not commit to IndexedDB"
     );
+    assert.equal(owner, original, "Signup replaced the temporary account");
+    assert.equal(await evaluate(temporaryAccount), "");
     clear();
     await command("Page.reload");
     await page("title");
@@ -109,11 +132,14 @@ await withGame(
     );
     assert.equal(await evaluate(publicAccount), owner);
     await profileButton("entity-dew");
-    await until(() => label("Dew balance"), "Profile did not render inline Dew", 10000)
-      .catch((error) => {
-        error.message += `; profile controls ${JSON.stringify(inspect()?.profileControls.map(({name, role}) => [name, role]))}`;
-        throw error;
-      });
+    await until(
+      () => label("Dew balance"),
+      "Profile did not render inline Dew",
+      10000
+    ).catch((error) => {
+      error.message += `; profile controls ${JSON.stringify(inspect()?.profileControls.map(({ name, role }) => [name, role]))}`;
+      throw error;
+    });
     if (process.env.WEB_VERIFY_NODE) {
       await until(
         () => profileNode((node) => /^\d+(?:\.\d+)? Dew$/.test(node.name)),
@@ -123,11 +149,17 @@ await withGame(
     assert(!profileNode("entity-dew-amount"));
     assert(!profileNode((node) => /Monero|XMR|Refresh/.test(node.name)));
     await profileButton("entity-buy-dew");
-    await until(() => profileNode("entity-dew-amount"), "Buy Dew did not show payment options");
+    await until(
+      () => profileNode("entity-dew-amount"),
+      "Buy Dew did not show payment options"
+    );
     await gameButton("Back");
     await until(() => profileNode("entity-buy-dew"), "Buy Dew did not return to Dew");
     await gameButton("Back");
-    await until(() => profileNode("entity-invite-code"), "Dew did not return to Profile");
+    await until(
+      () => profileNode("entity-invite-code"),
+      "Dew did not return to Profile"
+    );
     const before = await evaluate(classicRecords);
     assert.deepEqual(before, [], "A new account already has Classic progress");
     await gameButton("Back");
@@ -138,14 +170,21 @@ await withGame(
     await page("play");
     await until(() => inspect()?.grid, "Classic did not show its first board");
     for (const modal of ["Not now", "Swipe and tap", "guide-continue"]) {
-      const offered = () => inspect()?.targets.some(({id, visible}) => id === modal && visible);
+      const offered = () =>
+        inspect()?.targets.some(({ id, visible }) => id === modal && visible);
       if (offered()) {
         const frame = inspect();
         await gameButton(modal);
-        await until(() => inspect() !== frame && !offered(), `Classic did not dismiss ${modal}`);
+        await until(
+          () => inspect() !== frame && !offered(),
+          `Classic did not dismiss ${modal}`
+        );
       }
     }
-    await until(() => inspect()?.grid && inspect().topic < 0, "Classic setup still covers the board");
+    await until(
+      () => inspect()?.grid && inspect().topic < 0,
+      "Classic setup still covers the board"
+    );
     await evaluate("document.querySelector('#ziran-love-canvas').focus()");
     await key("ArrowLeft", 37);
     const moved = await until(
@@ -159,7 +198,8 @@ await withGame(
     const state = header + (header === 6 ? 1000 : 175);
     assert.equal(parseInt(campaign.slice(state + 12, state + 20), 16), 1);
     await until(
-      async () => (await evaluate(saveRecord("local.campaign", directory))) === campaign,
+      async () =>
+        (await evaluate(saveRecord("local.campaign", directory))) === campaign,
       "Classic’s move did not commit to IndexedDB"
     );
     assert.equal(parseInt(campaign.slice(2, header), 16), 1);
@@ -172,7 +212,10 @@ await withGame(
     const initialLevels = await page("levels");
     const lastCard = (frame) =>
       Math.max(
-        ...frame.labels.slice(2).filter((label) => /^\d+$/.test(label)).map(Number)
+        ...frame.labels
+          .slice(2)
+          .filter((label) => /^\d+$/.test(label))
+          .map(Number)
       );
     await command("Input.dispatchMouseEvent", {
       type: "mouseWheel",
@@ -201,7 +244,10 @@ await withGame(
       campaign.slice(0, 2) + "2".padStart(header - 2, "0") + campaign.slice(header);
     await command("Page.navigate", { url: origin + "/checkpoint.html" });
     await until(
-      () => evaluate("location.pathname === '/checkpoint.html' && document.readyState === 'complete'"),
+      () =>
+        evaluate(
+          "location.pathname === '/checkpoint.html' && document.readyState === 'complete'"
+        ),
       "Player still holds the previous device checkpoint"
     );
     await evaluate(`new Promise((resolve, reject) => {
@@ -219,8 +265,12 @@ await withGame(
     clear();
     await command("Page.navigate", { url: origin + "/" });
     await page("title");
-    assert(!inspect().targets.some(({id}) => ["next-cover", "previous-cover", "Open"].includes(id)));
-    assert(!inspect().art.some(path => path.includes("shovey-editor")));
+    assert(
+      !inspect().targets.some(({ id }) =>
+        ["next-cover", "previous-cover", "Open"].includes(id)
+      )
+    );
+    assert(!inspect().art.some((path) => path.includes("shovey-editor")));
     assert.equal(
       await evaluate(saveRecord("local.campaign", directory)),
       unlocked,
@@ -231,13 +281,21 @@ await withGame(
       before,
       "Returning to the public title published device-only unlocks"
     );
+    await gameButton("missions");
+    const missions = await page("rewards");
+    assert(
+      missions.targets.some(({ id }) => id === "Claim"),
+      "An unfinished board blocked the login reward after reload"
+    );
     console.log(
       "Shovey browser profile: durable signup, inline Dew, device-only browsing and game-only title passed"
     );
   },
   {
     asset(path, response) {
-      if (path !== "/checkpoint.html") return false;
+      if (path !== "/checkpoint.html") {
+        return false;
+      }
       response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>");
       return true;
     }

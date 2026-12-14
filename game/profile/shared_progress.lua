@@ -206,12 +206,12 @@ end
 -- Takes over what another identity earned in the same game on this device.
 -- Records are compared mark by mark, so nothing counts twice.
 function shared.join(session, previous)
-  if not session.bound then return false end
+  if not session.bound or not session.durable then return false end
   local name = shared.name(previous, session.record.game)
   local text = name and session.host.read(name)
   if not text or text == "" then return name ~= nil and session.host.missing() end
   local saved = decode(text)
-  if not saved or not shared.valid(saved.earned, session.record.game) then return true end
+  if not saved or not shared.valid(saved.earned, session.record.game) then return false end
   local merged = shared.merge(session.record, saved.earned)
   if shared.same(merged, session.record) then return true end
   merged.updated_at = math.floor(session.now * 1000)

@@ -63,6 +63,23 @@ function results.record(host, pack, owner, level, board, moves, won)
     pack, owner, level, board, moves)) and host.flush()
 end
 
+-- Scores are local to a board revision. Carry across only matching boards
+-- and keep the better move count if both identities solved the same level.
+function results.join(view, previous, owner)
+  local host, completed = view.levelResultsHost, view.progressSession.record.completed
+  for level = 1, math.min(view.campaign.count, #completed) do
+    if string.sub(completed, level, level) == "1" then
+      local text = host.read(results.key(CLASSIC, previous, level))
+      if not text and not host.missing() then return false end
+      local old = decode(text, CLASSIC, previous, level)
+      if old and old.board == progress.ShoveyBoardMark(view.campaign, level) and
+        not results.record(host, CLASSIC, owner, level, old.board, old.moves, true) then return false end
+    end
+  end
+  view.levelResults = nil
+  return true
+end
+
 function results.classicBest(view, owner, level)
   if level < 1 or level > view.campaign.count or secret.key(level) or owner == nil then
     return results.score(0, 0)

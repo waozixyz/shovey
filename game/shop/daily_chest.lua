@@ -136,6 +136,8 @@ function chest.skin(plan, collected)
 end
 
 function chest.claim(today, expectedSlot)
+  -- The previous wallet may already contain today’s claim.
+  if account.replaced() then return false end
   local name = record(account.owner())
   local plan = read(name)
   if not chest.ready(plan, today) then

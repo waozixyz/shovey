@@ -293,6 +293,10 @@ end
 
 local function loadPlayer()
   local browser = love.system.getOS() == "Web"
+  -- IndexedDB opens the Entity and Love stores independently. A restored
+  -- board can immediately suspend account polling, so bind it only once
+  -- Entity has committed or restored the key. Network sync runs separately.
+  if browser and (not account.owner() or account.owner() == "") then return end
   view.mini = browser and love.system.getURLParameter("mini") ~= nil
   view.flushCheckpoint = browser and love.filesystem.flush or nil
   if love.mouse.isCursorSupported() then
@@ -337,6 +341,15 @@ local function loadPlayer()
   view.offerControls = browser and not view.mini
   if view.mini then view.pad = false end
   view.rewards = rewards.load()
+  if browser and account.temporary() then
+    -- Adopt the old browser save before Play, Claim or Create can run.
+    rewards.sync(view.rewards, view.now)
+    achievements.pump(view, false)
+    coinRecords.pump(view.coinRecords, view.now, false)
+    joinedAccount.pump(view)
+    shared.restore(view.progress, view.progressSession.record, view.campaign.count)
+    shop.refresh(view)
+  end
   local fill = theme.background
   love.graphics.setBackgroundColor(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255)
   view.loaded = true
@@ -352,9 +365,9 @@ end
 
 function view.load()
   account.install(assert(view.entityProvider, "Entity provider is required"))
-  -- Google Play and direct phone builds keep this device's records under a
-  -- temporary account. F-Droid never makes or signs in to an account by itself.
-  if love.system.getOS() == "Android" and view.edition ~= "fdroid" and view.entityProvider.temporaryAccounts then
+  -- Entity keeps the same key on signup and queues a join on sign-in.
+  local platform = love.system.getOS()
+  if platform == "Web" or (platform == "Android" and view.edition ~= "fdroid") then
     view.entityProvider.temporaryAccounts(true)
   end
   account.pump()
@@ -406,7 +419,7 @@ function love.update(dt)
   local game = view.game
   -- A saved board may be mid-move while Profile is open. Account changes and
   -- achievement reads must still run there, even immediately after a restart.
-  local playing = view.page ~= "profile" and game and (secret.key(game.level) or (game.moves > 0 and not game.won))
+  local playing = view.page == "play" and game and (secret.key(game.level) or (game.moves > 0 and not game.won))
   account.pump(playing)
   if not view.loaded then
     if love.filesystem.isReady() then loadPlayer() end
@@ -450,7 +463,7 @@ function love.update(dt)
   rewards.pump(view.rewards, view.now)
   achievements.pump(view, playing)
   -- A board left unfinished only holds the wallet back while it is on screen.
-  if coinRecords.pump(view.coinRecords, view.now, playing and view.page == "play") then shop.refresh(view) end
+  if coinRecords.pump(view.coinRecords, view.now, playing) then shop.refresh(view) end
   joinedAccount.pump(view)
   if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
     rewards.offer(view.rewards, "campaign")

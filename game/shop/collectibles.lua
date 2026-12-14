@@ -83,6 +83,15 @@ function collectibles.record(index, owner)
   return 1
 end
 
+function collectibles.join(previous, owner)
+  local earned = read(recordName(previous))
+  if not earned then return false end
+  for index = 1, #items do
+    if string.sub(earned, index, index) == "1" and collectibles.record(index, owner) < 0 then return false end
+  end
+  return true
+end
+
 function collectibles.available(level, owner)
   if owner == nil then owner = account.owner() end
   local index = onLevel[level]
