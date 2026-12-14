@@ -12,6 +12,28 @@ function theme.color(rgb, alpha)
     math.floor(rgb / 256) % 256 / 255, rgb % 256 / 255, alpha or 1)
 end
 
+-- Triangles keep the concave stars consistent in native and web renderers.
+local starPoints = {}
+for point = 0, 9 do
+  local angle = -math.pi / 2 + point * math.pi / 5
+  local radius = point % 2 == 0 and 1 or 0.46
+  starPoints[point + 1] = { math.cos(angle) * radius, math.sin(angle) * radius }
+end
+
+function theme.star(x, y, radius, earned)
+  for layer = 1, 2 do
+    local offset = layer == 1 and math.min(3, radius * 0.1) or 0
+    for point = 1, 10 do
+      local a, b = starPoints[point], starPoints[point % 10 + 1]
+      theme.color(earned and (layer == 1 and 0xbb7b25 or (point < 5 and 0xffd46a or 0xf1b83f)) or
+        (layer == 1 and 0xc0b79e or 0xe8e2cf))
+      love.graphics.polygon("fill", x, y + offset,
+        x + a[1] * radius, y + a[2] * radius + offset,
+        x + b[1] * radius, y + b[2] * radius + offset)
+    end
+  end
+end
+
 function theme.box(x, y, width, height, fill, border, radius, alpha)
   theme.color(fill, alpha)
   if radius then

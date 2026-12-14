@@ -37,6 +37,15 @@ await withGame(
       await page("levels");
       assert(!inspect().art.some((asset) => asset.endsWith("/coins.png")));
     };
+    const levelStars = (level) => {
+      const frame = inspect();
+      const tile = frame.targets.find(({ id }) => id === `level-${level}`);
+      assert(tile, `Level ${level} is not visible`);
+      return frame.stars.filter(({ x, y }) =>
+        x > tile.rawX && x < tile.rawX + tile.rawW &&
+        y > tile.rawY && y < tile.rawY + tile.rawH
+      ).map(({ earned }) => earned);
+    };
     const play = (level) =>
       until(
         () => inspect()?.page === "play" && inspect().level === level && inspect().grid,
@@ -132,6 +141,7 @@ await withGame(
     await gameButton(back);
     await page("title");
     await levels();
+    assert.deepEqual(levelStars(1), [false, false, false]);
     await gameButton("level-1");
     await play(1);
     if (inspect().targets.some(({ id }) => id === "Not now")) {
@@ -204,6 +214,8 @@ await withGame(
     await gameButton("assets/shovey/controls/back.png");
     await page("levels");
     assert(inspect().targets.some(({ id }) => id === "level-2"));
+    assert.deepEqual(levelStars(1), [true, true, true]);
+    assert.deepEqual(levelStars(2), [false, false, false]);
     await gameButton("back");
     await page("title");
     clear();
@@ -211,6 +223,11 @@ await withGame(
     await page("title");
     assert.equal(await evaluate(record), saved);
     await levels();
+    assert.deepEqual(levelStars(1), [true, true, true]);
+    if (process.env.SHOVEY_LEVELS_CAPTURE) {
+      const image = await command("Page.captureScreenshot", { format: "png" });
+      await writeFile(process.env.SHOVEY_LEVELS_CAPTURE, Buffer.from(image.data, "base64"));
+    }
     await gameButton("level-2");
     await play(2);
     assert.deepEqual(await readFile(source), bytes);

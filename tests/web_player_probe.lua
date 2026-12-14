@@ -8,6 +8,7 @@ local pip = require("../game/guide/guide_view")
 local json = require("../game/puzzle/json")
 
 local draw, text, renderArt = love.draw, theme.text, theme.art
+local drawStar, stars = theme.star, {}
 local android = love.system.getOS() == "Android"
 local atlasDraws, drewPlayer = 0, false
 if android then
@@ -38,8 +39,14 @@ function theme.art(path, x, y, w, h, ...)
   return renderArt(path, x, y, w, h, ...)
 end
 
+function theme.star(x, y, radius, earned)
+  stars[#stars + 1] = ('{"x":%.2f,"y":%.2f,"earned":%s}'):format(x, y, tostring(earned))
+  return drawStar(x, y, radius, earned)
+end
+
 function love.draw()
   labels, textBounds, art, artBounds = {}, {}, {}, {}
+  stars = {}
   atlasDraws, drewPlayer = 0, false
   draw()
   if not player.loaded then return end
@@ -95,6 +102,7 @@ function love.draw()
       tostring(not not campaignReady), quote(love.filesystem.getSaveDirectory()), table.concat(art, ","), table.concat(artBounds, ","),
       editor and editor.test and editor.test.game.player or -1, verifiedPreloads, profileFrame,
       player.page == "profile" and accessibility.controls() or "[]")
+  snapshot = snapshot:sub(1, -2) .. ',"stars":[' .. table.concat(stars, ",") .. ']}'
   if android then
     local x, y, w, h = love.window.getSafeArea()
     local device = ('{"atlas":%d,"drewPlayer":%s,"sliding":%s,"safe":{"x":%d,"y":%d,"w":%d,"h":%d},'):format(

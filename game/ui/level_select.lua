@@ -1,5 +1,6 @@
 local theme = require("./shovey_theme")
 local progress = require("../profile/progress")
+local results = require("../profile/level_results")
 local engine = require("../puzzle/engine")
 local levels = require("../puzzle/levels")
 local account = require("../profile/account")
@@ -121,14 +122,15 @@ function selector.draw(view)
       love.graphics.draw(view.previews[number], x + 6, y + 6, 0, (cell - 12) / w, previewHeight / h)
       theme.hit(view, x, y, cell, previewHeight + 52, function() view:play(number, true) end, 10, "level-" .. number)
     end
-    theme.text(tostring(number), x + 10, y + previewHeight + 6, cell - 48, 28, 16, "left")
+    theme.text(tostring(number), x + 10, y + previewHeight + 3, cell - 20, 24, 16, "center")
     if not unlocked then
       theme.color(0x737f6f)
       lock(x + cell / 2, y + previewHeight / 2 + 4)
-    elseif completed then
-      local cx, cy = x + cell - 18, y + previewHeight + 20
-      theme.color(theme.selected)
-      love.graphics.line(cx - 4, cy, cx - 1, cy + 3, cx + 5, cy - 3)
+    else
+      local stars = results.classicBest(view, owner, number).stars
+      for index = 1, 3 do
+        theme.star(x + cell / 2 + (index - 2) * 22, y + previewHeight + 36, 9, index <= stars)
+      end
     end
     if completed and view.levelReplay and view.levelReplay:dot(number,
       levels.ShoveyLevelData(view.campaign, number), completed, owner, scrolling) then

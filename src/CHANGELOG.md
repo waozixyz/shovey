@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Show each level's saved star rating on the level map.
+- Include the landscape terrain atlas in clean source builds.
+
 ## [0.6.179] - 2026-12-14
 
 - Web players can claim login rewards before signing in. Creating an account

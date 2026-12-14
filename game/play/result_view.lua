@@ -2,30 +2,6 @@ local theme = require("../ui/shovey_theme")
 local text = require("../i18n/locales").text
 local result = {}
 
--- Draw each wedge from the centre, so the concave star works with both
--- the native and browser polygon renderers and never depends on font glyphs.
-local points = {}
-for point = 0, 9 do
-  local angle = -math.pi / 2 + point * math.pi / 5
-  local radius = point % 2 == 0 and 1 or 0.46
-  points[point + 1] = { math.cos(angle) * radius, math.sin(angle) * radius }
-end
-
-local function star(x, y, radius, earned)
-  for layer = 1, 2 do
-    local offset = layer == 1 and 3 or 0
-    for point = 1, 10 do
-      local a, b = points[point], points[point % 10 + 1]
-      local color = earned and (layer == 1 and 0xbb7b25 or (point < 5 and 0xffd46a or 0xf1b83f)) or
-        (layer == 1 and 0xd2ccb8 or 0xe8e2cf)
-      theme.color(color)
-      love.graphics.polygon("fill", x, y + offset,
-        x + a[1] * radius, y + a[2] * radius + offset,
-        x + b[1] * radius, y + b[2] * radius + offset)
-    end
-  end
-end
-
 local function sparkle(x, y, size)
   theme.color(0xd4a342, 0.65)
   love.graphics.polygon("fill", x, y - size, x + size * 0.22, y, x, y + size)
@@ -61,7 +37,7 @@ function result.draw(view)
     local settle = math.min(1, math.max(0, (elapsed - (index - 1) * 0.08) / 0.3))
     local pop = 1 - (1 - settle) ^ 3
     local radius = (compact and 25 or 32) * (index == 2 and 1.2 or 1)
-    star(width / 2 + (index - 2) * spacing, starY + (index == 2 and -6 or 4),
+    theme.star(width / 2 + (index - 2) * spacing, starY + (index == 2 and -6 or 4),
       radius * (0.7 + 0.3 * pop), index <= stars)
   end
   sparkle(width / 2 - spacing * 1.45, starY - 22, 6)
