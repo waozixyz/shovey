@@ -335,6 +335,7 @@ local function loadPlayer()
   view.completionPath, view.levelReplay = completionPath.new(pathHost), levelReplay.new(pathHost)
   if not view.completionPath:restore(view.game) then view:startCompletionPath() end
   view.sheet = atlas.load()
+  play.loadSounds(view)
   shop.refresh(view)
   collectibles.read()
   settings.load(view)

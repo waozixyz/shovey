@@ -43,10 +43,11 @@ function board.cellPosition(grid, at)
     grid.y + math.floor(display / grid.columns) * grid.cell
 end
 
-local function wallAt(game, at, material)
+local function wallAt(game, at, material, walls)
   if at < 0 then
     return false
   end
+  if walls then return walls[at] end
   local ground = game.ground[at]
   if rules.ShoveyOpenDoor(ground) or (rules.ShoveyMossColor(ground) >= 0 and rules.ShoveyDoorOpen(game, at)) then
     return false
@@ -57,19 +58,19 @@ local function wallAt(game, at, material)
   return wallKinds[ground] or wallKinds[game.tiles[at]]
 end
 
-local function wallMask(game, at, landscape, material)
+local function wallMask(game, at, landscape, material, walls)
   local mask = 0
   local sides = {}
   for side = 0, 3 do
     sides[side] = neighbor(at, engineDirection(side, landscape))
-    if wallAt(game, sides[side], material) then
+    if wallAt(game, sides[side], material, walls) then
       mask = mask + 2 ^ side
     end
   end
   for side = 0, 3 do
     local other = (side + 1) % 4
     if bit.band(mask, 2 ^ side) ~= 0 and bit.band(mask, 2 ^ other) ~= 0 and
-      not wallAt(game, neighbor(sides[side], engineDirection(other, landscape)), material) then
+      not wallAt(game, neighbor(sides[side], engineDirection(other, landscape)), material, walls) then
       mask = mask + 16 * 2 ^ side
     end
   end
@@ -82,22 +83,40 @@ function board.WallOverlay(game, kind, at, landscape)
   end
 end
 
--- A wall mask depends only on the occupied neighbors and orientation. Check
--- occupancy on each layer rebuild, including buttons and doors, so moving a
--- crate can change the edges of a wall anywhere on the board.
-local function wallMasks(game, landscape, walls)
-  local changed = walls.landscape ~= landscape
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    local occupied = (wallKinds[game.ground[at]] or wallKinds[game.tiles[at]]) and wallAt(game, at) or false
-    if walls[at] ~= occupied then
-      walls[at], changed = occupied, true
+-- Changing a wall can only affect its own sprite and the eight cells
+-- touching it, even when a distant plate opened the wall.
+local function invalidateWall(masks, at, dirty)
+  local width = rules.SHOVEY_WIDTH
+  local column = at % width
+  for row = at - width, at + width, width do
+    if row >= 0 and row < rules.SHOVEY_CELLS then
+      for cell = (column > 0 and row - 1 or row), (column < width - 1 and row + 1 or row) do
+        masks[cell] = nil
+        if dirty then dirty[cell] = true end
+      end
     end
   end
-  if changed then walls.masks, walls.landscape = {}, landscape end
-  return walls.masks
 end
 
-function board.KindSprite(game, kind, at, now, landscape, masks)
+local function wallMasks(game, landscape, walls, dirty)
+  local reset = not walls.masks or walls.landscape ~= landscape
+  if reset then walls.masks, walls.landscape = {}, landscape end
+  walls.pressed = rules.ShoveyPressedButtons(game)
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local ground = game.ground[at]
+    local occupied = (wallKinds[ground] or wallKinds[game.tiles[at]]) and not rules.ShoveyOpenDoor(ground) and
+      (rules.ShoveyMossColor(ground) < 0 or not rules.ShoveyDoorOpen(game, at, walls.pressed)) or false
+    if walls[at] ~= occupied then
+      walls[at] = occupied
+      if not reset then invalidateWall(walls.masks, at, dirty) end
+    end
+    if dirty and ground == rules.SHOVEY_LASER_RECEIVER then
+      dirty[at] = true
+    end
+  end
+end
+
+function board.KindSprite(game, kind, at, now, landscape, walls)
   if kind == 0 then return "tile-0" end
   local pattern = floorPatterns[kind]
   if pattern then
@@ -114,15 +133,16 @@ function board.KindSprite(game, kind, at, now, landscape, masks)
     end
   end
   local moss = rules.ShoveyMossColor(kind)
-  if moss >= 0 and at >= 0 and rules.ShoveyDoorOpen(game, at) then
+  if moss >= 0 and at >= 0 and rules.ShoveyDoorOpen(game, at, walls and walls.pressed) then
     return moss == 0 and "door-open" or "moss-lowered-" .. (moss - 1)
   end
   if at >= 0 and wallKinds[kind] then
     -- Moss shares the stone's masonry; a separate material mask tapers its
     -- thin surface at ordinary stone and wraps around inside corners.
+    local masks = walls and walls.masks
     local mask = masks and masks[at]
     if not mask then
-      mask = wallMask(game, at, landscape)
+      mask = wallMask(game, at, landscape, nil, walls)
       if masks then masks[at] = mask end
     end
     return "wall-" .. (kind == 63 and 12 or kind) .. "-" .. mask
@@ -229,19 +249,14 @@ local function onGate(game)
     rules.ShoveyGateColor(game.decorations[at]) >= 0)
 end
 
-function board.sameLayers(before, after)
-  if before.player ~= after.player and (onGate(before) or onGate(after)) then return false end
-  return rules.ShoveySameCells(before, after)
-end
-
 local animated = { [22] = true, [24] = true, [41] = true, [42] = true, [rules.SHOVEY_LAVA] = true }
 for kind = rules.SHOVEY_FISH, rules.SHOVEY_FISH + #fishNames - 1 do animated[kind] = true end
 
-local function cellLayers(layers, game, at, now, landscape, masks)
+local function cellLayers(layers, game, at, now, landscape, walls)
   local floors, grounds, decorations, objects = layers[1], layers[2], layers[3], layers[4]
   local base, ground = game.tiles[at], game.ground[at]
   local decoration, object = game.decorations[at], game.objects[at]
-  floors[at] = base == 0 and "tile-0" or board.KindSprite(game, base, at, now, landscape, masks)
+  floors[at] = base == 0 and "tile-0" or board.KindSprite(game, base, at, now, landscape, walls)
   if base == rules.SHOVEY_PIT or ground == rules.SHOVEY_PIT then
     local edges, corners = cliffs(game, at, landscape, abyss)
     floors[at] = "abyss-edge-" .. edges
@@ -253,7 +268,7 @@ local function cellLayers(layers, game, at, now, landscape, masks)
     grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
   elseif ground ~= 0 and ground ~= base and ground ~= rules.SHOVEY_BOAT and
     not (decoration == ground and rules.ShoveyBlockingDecoration(ground)) and not rules.ShoveyAnimal(ground) then
-    grounds[at] = board.KindSprite(game, ground, at, now, landscape, masks)
+    grounds[at] = board.KindSprite(game, ground, at, now, landscape, walls)
   end
   local arrow = base ~= 0 and rules.ShoveyArrow(base) >= 0
   if arrow or (base ~= 0 and rules.ShoveyPitColor(base) > 0) then
@@ -273,11 +288,38 @@ local function cellLayers(layers, game, at, now, landscape, masks)
 end
 
 function board.layers(game, now, landscape, walls)
-  local masks = walls and wallMasks(game, landscape, walls)
+  walls = walls or {}
+  wallMasks(game, landscape, walls)
   local layers = { {}, {}, {}, {}, animated = {} }
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if cellLayers(layers, game, at, now, landscape, masks) then
+    if cellLayers(layers, game, at, now, landscape, walls) then
       layers.animated[#layers.animated + 1] = at
+    end
+  end
+  return layers
+end
+
+-- A push alone changes the object sprites, any walls held open by objects,
+-- and receivers along redirected beams. Terrain changes can also affect
+-- cliffs, arrows and animation membership, so rebuild those layers normally.
+function board.afterMove(layers, before, game, now, landscape, walls)
+  if before.player ~= game.player and (onGate(before) or onGate(game)) then return nil end
+  local dirty
+  local ag, bg, ao, bo = before.ground, game.ground, before.objects, game.objects
+  local al, bl = before.light_from, game.light_from
+  local atiles, btiles, ad, bd = before.tiles, game.tiles, before.decorations, game.decorations
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if ag[at] ~= bg[at] or al[at] ~= bl[at] or atiles[at] ~= btiles[at] or ad[at] ~= bd[at] then return nil end
+    if ao[at] ~= bo[at] then
+      dirty = dirty or {}
+      dirty[at] = true
+    end
+  end
+  if dirty then
+    wallMasks(game, landscape, walls, dirty)
+    for at in pairs(dirty) do
+      layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
+      cellLayers(layers, game, at, now, landscape, walls)
     end
   end
   return layers

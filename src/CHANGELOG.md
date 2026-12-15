@@ -6,6 +6,7 @@
 
 - Tap or swipe once to move one tile. Hold on the board or pause at the end of a swipe to keep moving. Release to stop.
 - Keep movement smooth by pausing account, reward and reminder checks during puzzles and redrawing only the tiles that change.
+- Update moving pieces and nearby wall edges when a pressure plate switches on or off. Load sound effects before play.
 - Prevent a slow frame from turning a single swipe into several moves.
 
 ## [0.6.179] - 2026-12-14

@@ -554,7 +554,21 @@ function rules.ShoveyLoadData(game, level, data)
   return game.player >= 0
 end
 
-function rules.ShoveyDoorOpen(game, position)
+-- A plate can control several walls. Share its state within one read of the
+-- board, never across moves (pushes and rule ticks mutate the game in place).
+function rules.ShoveyPressedButtons(game)
+  local pressed = {}
+  local objects, ground = game.objects, game.ground
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if objects[at] ~= 0 then
+      local color = rules.ShoveyButtonColor(ground[at])
+      if color >= 0 then pressed[color] = true end
+    end
+  end
+  return pressed
+end
+
+function rules.ShoveyDoorOpen(game, position, pressed)
   if game.objects[position] ~= 0 then
     return true
   end
@@ -562,8 +576,9 @@ function rules.ShoveyDoorOpen(game, position)
   if color < 0 then
     return false
   end
+  if pressed then return pressed[color] == true end
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if rules.ShoveyButtonColor(game.ground[at]) == color and game.objects[at] ~= 0 then
+    if game.objects[at] ~= 0 and rules.ShoveyButtonColor(game.ground[at]) == color then
       return true
     end
   end
@@ -1181,6 +1196,7 @@ rules.SHOVEY_EVENT_WON = 8
 rules.SHOVEY_EVENT_LOST = 9
 function rules.ShoveyCount(game)
   local tally = {balls = 0, apples = 0, closed = 0}
+  local pressed
   for at = 0, rules.SHOVEY_CELLS - 1 do
     local object = game.objects[at]
     local ground = game.ground[at]
@@ -1190,7 +1206,10 @@ function rules.ShoveyCount(game)
     if ground == 21 or ground == 56 then
       tally.apples = tally.apples + 1
     end
-    if ground == 34 or rules.ShoveyClosedDoor(ground) or (rules.ShoveyMossColor(ground) >= 0 and not rules.ShoveyDoorOpen(game, at)) or (rules.ShoveyGateColor(ground) >= 0 and not rules.ShoveyGateOpen(game, at)) then
+    if rules.ShoveyMossColor(ground) >= 0 then
+      pressed = pressed or rules.ShoveyPressedButtons(game)
+      if not rules.ShoveyDoorOpen(game, at, pressed) then tally.closed = tally.closed + 1 end
+    elseif ground == 34 or rules.ShoveyClosedDoor(ground) or (rules.ShoveyGateColor(ground) >= 0 and not rules.ShoveyGateOpen(game, at)) then
       tally.closed = tally.closed + 1
     end
   end

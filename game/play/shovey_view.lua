@@ -35,13 +35,20 @@ local function attemptOwner(view)
   return account.owner()
 end
 
+local function soundSource(view, event)
+  if not view.sounds[event] then
+    view.sounds[event] = love.audio.newSource("assets/shovey/sounds/" .. audio[event] .. ".wav", "static")
+  end
+  return view.sounds[event]
+end
+
+function play.loadSounds(view)
+  for event = 1, #audio do soundSource(view, event) end
+end
+
 function play.sound(view, event)
   if event > 0 and not view.muted then
-    local source = view.sounds[event]
-    if not source then
-      source = love.audio.newSource("assets/shovey/sounds/" .. audio[event] .. ".wav", "static")
-      view.sounds[event] = source
-    end
+    local source = soundSource(view, event)
     if view.sound then
       view.sound:stop()
     end
@@ -147,14 +154,16 @@ function play.act(view, direction)
     view.completionPath:action(before, frames, direction)
   end
   view.game = frames[1]
-  if view.layers and not board.sameLayers(before, view.game) then view.layers = nil end
+  if view.layers then
+    view.layers = board.afterMove(view.layers, before, view.game, view.now, view.boardLandscape, view.walls)
+  end
   if #frames > 1 then
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
   if changed then
     pip.observe(view, before, view.game)
     view.effects = effects.record(view.effects, before, view.game, view.now)
-    play.sound(view, rules.ShoveyEvent(before, frames[#frames]))
+    if not view.muted then play.sound(view, rules.ShoveyEvent(before, frames[#frames])) end
     if not view.slide then
       play.save(view)
     end
