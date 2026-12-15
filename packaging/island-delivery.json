@@ -1,0 +1,19 @@
+{
+  "app_id": "xyz.waozi.shovey-island",
+  "sequence": 4,
+  "version": "0.4.11",
+  "runtime": "kryon-app-v1",
+  "host_api": 43,
+  "module_api": 2,
+  "data_schema": 0,
+  "key_id": "shovey-island-2026-11b",
+  "artifacts": [
+    {
+      "variant": "module",
+      "sha256": "0158b5b84fded1070bd5950a24c13a8cf66619c8ec1f043c6ebb5deb8ab9a716",
+      "size": 13401954
+    }
+  ],
+  "dependencies": [],
+  "signature": "cdd1635d72ec27f1a2fb478fa7eb246962c7b59c0c5cf995af02429c72dfe187cdad0b79ba4feab1f1ab35029dc07e2902dc09492b2d6a477834cf50f9296605"
+}

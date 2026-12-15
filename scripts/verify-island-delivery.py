@@ -12,11 +12,7 @@ ORIGIN = 'https://api.waozi.xyz'
 
 
 def released_descriptor(request=subprocess.run):
-    """Read the descriptor at the published tag's immutable source revision.
-
-    Master can contain a rebuilt, unreleased Island with a different digest.
-    The live catalog must serve the package that released players request.
-    """
+    """Resolve delivery from the published player's immutable catalog."""
     repository = 'repos/waozixyz/shovey/'
 
     def github(path):
@@ -33,6 +29,17 @@ def released_descriptor(request=subprocess.run):
     if not re.fullmatch('[0-9a-f]{40}', revision):
         raise ValueError('Released Shovey source must resolve to a full commit')
     descriptor = github('contents/packaging/island.json?ref=' + revision)
+    catalog = github('contents/apps.json?ref=' + revision)
+    island, = (app for app in catalog['apps'] if app['manifest'] == 'packaging/island.json')
+    # A disabled external guest ships no bytes and makes no download requests.
+    # Existing buyers still depend on the independently published Island release.
+    if island.get('external') is True and island.get('enabled') is False:
+        published = json.loads((ROOT / 'packaging/island-delivery.json').read_bytes())
+        if published['app_id'] != descriptor['package_id']:
+            raise ValueError('Island delivery pin is for a different package')
+        artifact, = published['artifacts']
+        descriptor = dict(package_id=published['app_id'], version=published['version'],
+                          sha256=artifact['sha256'], bytes=artifact['size'], delivery=published)
     return descriptor, tag, revision
 
 
@@ -44,9 +51,9 @@ def verify(descriptor, request=subprocess.run):
                      check=True, capture_output=True)
     value = json.loads(latest.stdout)
     expected = dict(variant='module', sha256=descriptor['sha256'], size=descriptor['bytes'])
-    if value.get('app_id') != descriptor['package_id'] or value.get('version') != descriptor['version'] or \
-            value.get('artifacts') != [expected]:
-        raise ValueError('Live Island catalog differs from packaging/island.json; publish its reviewed compiled package first')
+    if (value.get('app_id') != descriptor['package_id'] or value.get('version') != descriptor['version'] or
+            value.get('artifacts') != [expected] or ('delivery' in descriptor and value != descriptor['delivery'])):
+        raise ValueError('Live Island catalog differs from the expected published package')
     # An absent package returns 404. The existing product gate returns 403;
     # testing just the public catalog would miss the broken buyer download.
     response = request(['curl', '--silent', '--show-error', '--max-time', '30',
@@ -68,7 +75,9 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.released:
         descriptor, tag, revision = released_descriptor()
-        print(f'Checking Island for {tag}: https://github.com/waozixyz/shovey/blob/{revision}/packaging/island.json', flush=True)
+        print(f'Checking Island for {tag}: https://github.com/waozixyz/shovey/blob/{revision}/apps.json', flush=True)
+        if 'delivery' in descriptor:
+            print('Island disabled in this player. Checking independent release sequence', descriptor['delivery']['sequence'])
     else:
         descriptor = json.loads((args.descriptor or ROOT / 'packaging/island.json').read_bytes())
     verify(descriptor)

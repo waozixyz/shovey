@@ -53,6 +53,7 @@ class LiveIslandTest(unittest.TestCase):
 class ReleasedIslandTest(unittest.TestCase):
     def setUp(self):
         self.revision = 'a' * 40
+        self.island = dict(manifest='packaging/island.json', external=True, enabled=True)
         self.release = dict(tag_name='v0.6.169', draft=False, prerelease=False)
         self.descriptor = json.loads((ROOT / 'packaging/island.json').read_bytes())
         # A published player's bytes differ from the unreleased checkout.
@@ -70,6 +71,8 @@ class ReleasedIslandTest(unittest.TestCase):
                 value = self.release
             elif '/commits/' in path:
                 value = dict(sha=self.revision)
+            elif path == 'repos/waozixyz/shovey/contents/apps.json?ref=' + self.revision:
+                value = dict(apps=[self.island])
             else:
                 self.assertEqual(path, 'repos/waozixyz/shovey/contents/packaging/island.json?ref=' + self.revision)
                 self.assertIn('Accept: application/vnd.github.raw+json', command)
@@ -85,8 +88,18 @@ class ReleasedIslandTest(unittest.TestCase):
         self.assertEqual((tag, revision), ('v0.6.169', self.revision))
         self.assertEqual(self.paths, ['repos/waozixyz/shovey/releases/latest',
                                      'repos/waozixyz/shovey/commits/v0.6.169',
-                                     'repos/waozixyz/shovey/contents/packaging/island.json?ref=' + self.revision])
+                                     'repos/waozixyz/shovey/contents/packaging/island.json?ref=' + self.revision,
+                                     'repos/waozixyz/shovey/contents/apps.json?ref=' + self.revision])
         self.assertEqual(delivery.verify(descriptor, self.request), self.live)
+
+    def test_disabled_external_guest_requires_exact_independent_release(self):
+        self.island['enabled'] = False
+        descriptor, _, _ = delivery.released_descriptor(self.request)
+        self.live = json.loads((ROOT / 'packaging/island-delivery.json').read_bytes())
+        self.assertEqual(delivery.verify(descriptor, self.request), self.live)
+        self.live['sequence'] += 1
+        with self.assertRaisesRegex(ValueError, 'catalog differs'):
+            delivery.verify(descriptor, self.request)
 
     def test_new_published_descriptor_still_requires_matching_live_bytes(self):
         self.descriptor['sha256'] = 'c' * 64

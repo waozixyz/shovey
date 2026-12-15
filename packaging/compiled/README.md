@@ -1,16 +1,13 @@
-# Standalone Island build input
+# Island packages
 
-`shovey-island.zx` is the reviewed compiled Island game, included in every
-standalone collection by `scripts/player.py collection`. Downloads and Google
-Play use that same collection build. The packer requires its exact size and
-SHA-256 from `packaging/island.json`; missing or different bytes fail the build.
-No private source or publisher key belongs here.
+`tests/island_catalog_test.py` checks the size and SHA-256 of `shovey-island.zx`
+against `packaging/island.json` and verifies that the public player excludes it.
+Keep private sources and publisher keys outside this directory.
 
-The host makes `assets/paid/shovey-island.zx` available to the game only after
-the account service confirms ownership. The catalog retains its external bundle path so
-Apps cannot open the included game before the host's ownership gate.
-`collection --web` can build a browser collection using protected delivery.
-
-To update this input, build and review Island with `player.py island-package`,
-then copy the matching compiled file here alongside its reviewed descriptor.
-`SHOVEY_ISLAND_BUNDLE` can select another exact compiled input for local builds.
+`python3 scripts/verify-island-delivery.py --released` reads `apps.json` at
+the published Shovey tag. When the external Island entry is disabled, the
+service still delivers the independently published package to existing buyers.
+`packaging/island-delivery.json` pins that signed catalog. Update it only with
+the verified publisher manifest for a new Island delivery. When the entry is
+enabled, the service must match the released player's `packaging/island.json`.
+Both paths require the paid download to deny unauthenticated access with HTTP 403.
