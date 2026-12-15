@@ -66,7 +66,8 @@ def build_image(source, output, image_format="ZX02"):
     return output
 
 
-def asset_archive(directory=OUT):
+def asset_archive(directory=None):
+    directory = Path(directory) if directory is not None else OUT
     output = directory / "shovey-assets.zip"
     with ZipFile(output, "w", compression=ZIP_STORED) as archive:
         archive.comment = b"Ziran love"
@@ -112,7 +113,8 @@ def stage_collection_data(destination, receipt=None):
     checked_collection(destination)
 
 
-def collection(directory=OUT, image_format="ZX02"):
+def collection(directory=None, image_format="ZX02"):
+    directory = Path(directory) if directory is not None else OUT
     image = build_image(ENTRY, directory / "shovey.zx", image_format)
     assets = asset_archive(directory)
     receipt = {
@@ -128,7 +130,8 @@ def collection(directory=OUT, image_format="ZX02"):
     return image
 
 
-def linux(directory=OUT, *, zx03_aot=False):
+def linux(directory=None, *, zx03_aot=False):
+    directory = Path(directory) if directory is not None else OUT
     image = collection(directory, "ZX03" if zx03_aot else "ZX02")
     output = directory / "shovey"
     runtime = directory / "shovey-runtime"

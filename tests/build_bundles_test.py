@@ -48,8 +48,9 @@ class PlayerPayloadTest(unittest.TestCase):
         self.receipt = self.out / 'shovey.json'
 
     def build(self):
-        def compile_image(source, path):
+        def compile_image(source, path, image_format):
             self.assertEqual(source, self.root / 'main.lua')
+            self.assertEqual(image_format, 'ZX02')
             path.write_bytes(b'ZX02current game')
             return path
 
