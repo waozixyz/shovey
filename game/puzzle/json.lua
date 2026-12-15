@@ -42,7 +42,8 @@ local function parse(text, arrayField, rawField)
   end
 
   local function peek()
-    local offset = buffer()
+    if at > chunkEnd then buffer() end
+    local offset = at - chunkStart + 1
     return string.sub(chunk, offset, offset)
   end
 
@@ -51,12 +52,18 @@ local function parse(text, arrayField, rawField)
   end
 
   local function skipSpace()
-    local offset = buffer()
-    local byte = string.byte(chunk, offset)
-    while byte == 32 or byte == 9 or byte == 10 or byte == 13 do
-      at = at + 1
-      offset = buffer()
-      byte = string.byte(chunk, offset)
+    while at <= size do
+      if at > chunkEnd then buffer() end
+      local offset = at - chunkStart + 1
+      while offset <= #chunk do
+        local byte = string.byte(chunk, offset)
+        if byte ~= 32 and byte ~= 9 and byte ~= 10 and byte ~= 13 then
+          at = chunkStart + offset - 1
+          return
+        end
+        offset = offset + 1
+      end
+      at = chunkEnd + 1
     end
   end
 
@@ -71,7 +78,7 @@ local function parse(text, arrayField, rawField)
 
   local function readString()
     at = at + 1
-    local parts = {}
+    local parts
     while true do
       if at > size then
         fail("unterminated string")
@@ -79,6 +86,11 @@ local function parse(text, arrayField, rawField)
       do
         local offset = buffer()
         local stop = string.find(chunk, '["\\%z\001-\031]', offset)
+        if not parts and stop and string.byte(chunk, stop) == 34 then
+          at = chunkStart + stop
+          return string.sub(chunk, offset, stop - 1)
+        end
+        parts = parts or {}
         if not stop then
           parts[#parts + 1] = string.sub(chunk, offset)
           at = chunkEnd + 1
@@ -179,13 +191,13 @@ local function parse(text, arrayField, rawField)
       return readString()
     elseif char == "{" or char == "[" then
       return readContainer(char == "{", depth)
-    elseif sequence(4) == "true" then
+    elseif char == "t" and sequence(4) == "true" then
       at = at + 4
       return true
-    elseif sequence(5) == "false" then
+    elseif char == "f" and sequence(5) == "false" then
       at = at + 5
       return false
-    elseif sequence(4) == "null" then
+    elseif char == "n" and sequence(4) == "null" then
       at = at + 4
       return json.null
     end

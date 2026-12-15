@@ -219,6 +219,21 @@ local function adjacentFloor(game, at, arrow)
   return 0
 end
 
+-- The player is drawn separately, but standing on a gate can also change
+-- the gate sprite and any beams crossing it. Animation and orientation are
+-- invalidated independently by the view.
+local function onGate(game)
+  local at = game.player
+  return at >= 0 and (rules.ShoveyGateColor(game.ground[at]) >= 0 or
+    rules.ShoveyGateColor(game.tiles[at]) >= 0 or rules.ShoveyGateColor(game.objects[at]) >= 0 or
+    rules.ShoveyGateColor(game.decorations[at]) >= 0)
+end
+
+function board.sameLayers(before, after)
+  if before.player ~= after.player and (onGate(before) or onGate(after)) then return false end
+  return rules.ShoveySameCells(before, after)
+end
+
 function board.layers(game, now, landscape, walls)
   local masks = walls and wallMasks(game, landscape, walls)
   local floors, grounds, decorations, objects = {}, {}, {}, {}

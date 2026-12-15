@@ -40,6 +40,18 @@ function rules.ShoveyCopy(game)
   return copy
 end
 
+-- Player position and counters live outside the five board layers.
+function rules.ShoveySameCells(a, b)
+  local ag, bg, ao, bo = a.ground, b.ground, a.objects, b.objects
+  local atiles, btiles, ad, bd = a.tiles, b.tiles, a.decorations, b.decorations
+  local al, bl = a.light_from, b.light_from
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if ag[at] ~= bg[at] or ao[at] ~= bo[at] or atiles[at] ~= btiles[at] or
+      ad[at] ~= bd[at] or al[at] ~= bl[at] then return false end
+  end
+  return true
+end
+
 -- 16-bit limbs keep the full unsigned 32-bit product exact in Lua numbers.
 local function Multiply32(value, factor)
   local low = value % 65536

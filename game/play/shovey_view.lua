@@ -82,7 +82,8 @@ function play.save(view)
     if all and rewards.earn(view.rewards, "campaign", view.now) < 0 then view.saveFailed = true; return end
   end
   -- Persist the same position in the campaign and its completion trace.
-  local checkpoint = engine.ShoveySave(view.campaign, game)
+  view.checkpointCache = view.checkpointCache or {}
+  local checkpoint = engine.ShoveySave(view.campaign, game, view.checkpointCache)
   local campaign = progress.ShoveyCampaignSave(view.campaign, view.progress, game, checkpoint)
   view.saveFailed = not love.filesystem.write("local.campaign", campaign)
   view.checkpointPending = view.saveFailed
@@ -146,7 +147,7 @@ function play.act(view, direction)
     view.completionPath:action(before, frames, direction)
   end
   view.game = frames[1]
-  view.layers = nil
+  if view.layers and not board.sameLayers(before, view.game) then view.layers = nil end
   if #frames > 1 then
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end

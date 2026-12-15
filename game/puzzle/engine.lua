@@ -27,22 +27,11 @@ function engine.ShoveyLoad(campaign, game, level)
   return true
 end
 
-local function hex(value, width)
-  local alphabet = "0123456789abcdef"
-  local digits = {}
-  for at = width, 1, -1 do
-    local digit = value % 16 + 1
-    digits[at] = string.sub(alphabet, digit, digit)
-    value = math.floor(value / 16)
-  end
-  return table.concat(digits)
-end
-
 -- A checkpoint writes three bytes for each of the 240 cells. Reuse their
 -- spellings instead of building a two-element table for every byte.
 local bytes, empty = {}, {}
 for value = 0, 255 do
-  bytes[value] = hex(value, 2)
+  bytes[value] = string.format("%02x", value)
   empty[value] = bytes[value] .. "0004" -- no object and no light direction
 end
 
@@ -59,31 +48,24 @@ local function originalBoard(campaign, level)
   return original
 end
 
-function engine.ShoveySave(campaign, game)
-  local fields = {
-    "P1", bytes[game.level % 256], bytes[game.player % 256], bytes[game.direction % 256],
-    bytes[game.powers % 256], bytes[game.keys % 256], hex(game.moves, 8), hex(game.teleports, 8),
-    game.won and "01" or "00", game.lost and "01" or "00",
-  }
-  local source = originalBoard(campaign, game.level)
+local function cellData(source, game)
+  local fields = {}
   local same = source ~= nil
   local decorated = false
   local ground, objects, light = game.ground, game.objects, game.light_from
   local tiles, decorations = game.tiles, game.decorations
-  local first = #fields + 1
   for at = 0, cells - 1 do
     local object, direction = objects[at], light[at]
     if object == 0 and direction == 4 then
-      fields[first + at] = empty[ground[at]]
+      fields[at + 1] = empty[ground[at]]
     else
-      fields[first + at] = bytes[ground[at]] .. bytes[object] .. bytes[direction]
+      fields[at + 1] = bytes[ground[at]] .. bytes[object] .. bytes[direction]
     end
     same = same and tiles[at] == source.tiles[at] and decorations[at] == source.decorations[at]
     decorated = decorated or decorations[at] ~= 0
   end
   if not same then
-    local nextField = first + cells
-    fields[1] = decorated and "P3" or "P2"
+    local nextField = cells + 1
     for at = 0, cells - 1 do
       fields[nextField + at] = bytes[tiles[at]]
     end
@@ -93,7 +75,24 @@ function engine.ShoveySave(campaign, game)
       end
     end
   end
-  return table.concat(fields)
+  return same and "P1" or decorated and "P3" or "P2", table.concat(fields)
+end
+
+function engine.ShoveySave(campaign, game, cache)
+  local source = originalBoard(campaign, game.level)
+  local version, data
+  if cache and cache.board and cache.source == source and rules.ShoveySameCells(cache.board, game) then
+    version, data = cache.version, cache.data
+  else
+    version, data = cellData(source, game)
+    if cache then
+      cache.board, cache.source = rules.ShoveyCopy(game), source
+      cache.version, cache.data = version, data
+    end
+  end
+  return table.concat({ version, bytes[game.level % 256], bytes[game.player % 256], bytes[game.direction % 256],
+    bytes[game.powers % 256], bytes[game.keys % 256], string.format("%08x%08x", game.moves % 4294967296, game.teleports % 4294967296),
+    game.won and "01" or "00", game.lost and "01" or "00", data })
 end
 
 function engine.ShoveyRestore(campaign, game, text)
