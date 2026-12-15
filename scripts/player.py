@@ -52,21 +52,22 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_image(path):
+def check_image(path, image_format="ZX02"):
     with path.open("rb") as stream:
-        if stream.read(4) != b"ZX02":
+        if stream.read(4) != image_format.encode("ascii"):
             raise SystemExit(f"{path}: expected a current ZX image")
 
 
-def build_image(source, output):
-    OUT.mkdir(exist_ok=True)
-    run([compiler(), "build", source, "-o", output])
-    check_image(output)
+def build_image(source, output, image_format="ZX02"):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    target = "zx03" if image_format == "ZX03" else "zx"
+    run([compiler(), "build", source, "--target", target, "-o", output])
+    check_image(output, image_format)
     return output
 
 
-def asset_archive():
-    output = OUT / "shovey-assets.zip"
+def asset_archive(directory=OUT):
+    output = directory / "shovey-assets.zip"
     with ZipFile(output, "w", compression=ZIP_STORED) as archive:
         archive.comment = b"Ziran love"
         for path in sorted({ROOT / item for item in public_assets()}):
@@ -111,35 +112,42 @@ def stage_collection_data(destination, receipt=None):
     checked_collection(destination)
 
 
-def collection():
-    image = build_image(ENTRY, OUT / "shovey.zx")
-    assets = asset_archive()
+def collection(directory=OUT, image_format="ZX02"):
+    image = build_image(ENTRY, directory / "shovey.zx", image_format)
+    assets = asset_archive(directory)
     receipt = {
         "id": "arcade.shovey-player", "entry": "main.lua",
         "version": json.loads((ROOT / "version.json").read_text())["version"],
-        "format": "ZX02", "sha256": digest(image),
+        "format": image_format, "sha256": digest(image),
         "bytes": image.stat().st_size, "assets_sha256": digest(assets),
         "save_identity": "arcade.shovey", "island_bundled": False,
         "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
     }
-    (OUT / "shovey.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    (directory / "shovey.json").write_text(json.dumps(receipt, indent=2) + "\n")
     print(f"Built {image} from main.lua")
     return image
 
 
-def linux():
-    image = collection()
-    output = OUT / "shovey"
-    runtime = OUT / "shovey-runtime"
+def linux(directory=OUT, *, zx03_aot=False):
+    image = collection(directory, "ZX03" if zx03_aot else "ZX02")
+    output = directory / "shovey"
+    runtime = directory / "shovey-runtime"
     # Package the ZX runner and the exact providers selected by the game. Keep
-    # a single portable image alongside the launcher, also used by the website.
-    with tempfile.TemporaryDirectory(prefix="shovey-linux-", dir=OUT) as scratch:
+    # the linked image beside the launcher and bind compiled code to it.
+    with tempfile.TemporaryDirectory(prefix="shovey-linux-", dir=directory) as scratch:
         ready = Path(scratch) / runtime.name
         run([compiler(), "package", image, "--sdk-from", ENTRY, "-o", ready])
         config = ready / "launch.json"
         launch = json.loads(config.read_text())
         if launch["image"] != image.name or digest(ready / image.name) != digest(image):
             raise ValueError("Packaged game differs from the portable ZX image")
+        if zx03_aot:
+            if launch.get("aot") != "program.so" or not (ready / "program.so").is_file():
+                raise ValueError("Missing ZX03 native application code")
+            receipt = directory / "shovey.json"
+            metadata = json.loads(receipt.read_text())
+            metadata["aot_sha256"] = digest(ready / "program.so")
+            receipt.write_text(json.dumps(metadata, indent=2) + "\n")
         (ready / image.name).unlink()
         launch["image"] = "../" + image.name
         config.write_text(json.dumps(launch, indent=2) + "\n")
@@ -152,14 +160,14 @@ def linux():
         launcher.chmod(0o755)
         launcher.replace(output)
     version = json.loads((ROOT / "version.json").read_text())["version"]
-    downloads = OUT / "downloads"
+    downloads = directory / "downloads"
     downloads.mkdir(exist_ok=True)
     download = downloads / f"shovey-v{version}-linux-x86_64.tar.gz"
     with tarfile.open(download, "w:gz") as archive:
         archive.add(output, arcname="shovey/shovey")
         archive.add(runtime, arcname="shovey/" + runtime.name)
         for name in ("shovey.zx", "shovey.json", "shovey-assets.zip"):
-            archive.add(OUT / name, arcname="shovey/" + name)
+            archive.add(directory / name, arcname="shovey/" + name)
         archive.add(ROOT / "LICENSE", arcname="shovey/LICENSE")
         archive.add(ROOT / "packaging/linux/xyz.waozi.shovey.desktop",
                     arcname="shovey/xyz.waozi.shovey.desktop")
@@ -462,8 +470,11 @@ def android(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("collection", "zx", "linux", "windows", "island-package"):
+    for name in ("collection", "zx", "windows", "island-package"):
         commands.add_parser(name)
+    desktop = commands.add_parser("linux")
+    desktop.add_argument("--zx03-aot", type=Path, metavar="DIRECTORY",
+                         help="build the experimental native Linux player in a separate directory")
     browser = commands.add_parser("web")
     browser.add_argument("--output", type=Path)
     droid = commands.add_parser("android")
@@ -478,7 +489,13 @@ def main():
     if args.command in ("collection", "zx"):
         collection()
     elif args.command == "linux":
-        linux()
+        if args.zx03_aot is None:
+            linux()
+        else:
+            destination = args.zx03_aot.resolve()
+            if destination == OUT.resolve():
+                parser.error("--zx03-aot needs a separate output directory")
+            linux(destination, zx03_aot=True)
     elif args.command == "windows":
         windows()
     elif args.command == "island-package":
