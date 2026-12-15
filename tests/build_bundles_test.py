@@ -50,8 +50,8 @@ class PlayerPayloadTest(unittest.TestCase):
     def build(self):
         def compile_image(source, path, image_format):
             self.assertEqual(source, self.root / 'main.lua')
-            self.assertEqual(image_format, 'ZX02')
-            path.write_bytes(b'ZX02current game')
+            self.assertEqual(image_format, 'ZX03')
+            path.write_bytes(b'ZX03current game')
             return path
 
         with patch.object(player, 'build_image', side_effect=compile_image) as compiler, \
@@ -67,7 +67,7 @@ class PlayerPayloadTest(unittest.TestCase):
         private.write_bytes(b'private build')
         receipt = self.build()
         self.assertEqual(receipt['entry'], 'main.lua')
-        self.assertEqual(receipt['format'], 'ZX02')
+        self.assertEqual(receipt['format'], 'ZX03')
         self.assertEqual(receipt['save_identity'], 'arcade.shovey')
         self.assertFalse(receipt['island_bundled'])
         self.assertEqual(private.read_bytes(), b'private build')
@@ -105,7 +105,7 @@ class PlayerPayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Portable payload changed'):
             native_payloads.restore(cache, 'a' * 40)
         self.assertEqual(self.assets.read_bytes(), original)
-        self.image.write_bytes(b'ZX02corrupt game')
+        self.image.write_bytes(b'ZX03corrupt game')
         with self.assertRaisesRegex(ValueError, 'Portable game image changed'):
             player.checked_collection()
 

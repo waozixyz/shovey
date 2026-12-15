@@ -61,7 +61,7 @@ class PlayerArtifactsTest(unittest.TestCase):
             for name, content in {'index.html': b'<title>Ziran</title>',
                                   'index.js': b"fetch('index-web.zx'); fetch('index.wasm'); fetch('index.data');",
                                   'index.wasm': bytes((0, 97, 115, 109)), 'index.data': b'assets',
-                                  'index-web.zx': b'ZX02fixture'}.items():
+                                  'index-web.zx': b'ZX03fixture'}.items():
                 (compiled / name).write_bytes(content)
 
         with patch.object(player, 'compiler', return_value=compiler), patch.object(player, 'run', side_effect=build):
@@ -200,7 +200,7 @@ def providers(ziran):
             with path.open('rb') as wasm:
                 assert wasm.read(4) == bytes((0, 97, 115, 109))
         player.check_image(browser / receipt['image'])
-        print('Current Shovey ZX02 and WebAssembly provider builds, asset sizes and receipt hashes passed')
+        print('Current Shovey ZX03 and WebAssembly provider builds, asset sizes and receipt hashes passed')
 
 
 if __name__ == '__main__':

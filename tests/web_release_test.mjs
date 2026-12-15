@@ -104,7 +104,7 @@ await withGame(
     const signature = await evaluate(
       `fetch(${JSON.stringify(receipt.image)}).then(response => response.arrayBuffer()).then(bytes => new TextDecoder().decode(bytes.slice(0, 4)))`
     );
-    assert.equal(signature, "ZX02");
+    assert.equal(signature, "ZX03");
     if (!deployed) {
       assert.deepEqual(poisoned, [], "A stale runtime URL was requested");
       const missingType = await evaluate(
@@ -254,7 +254,7 @@ await withGame(
       `The board drew only ${frameCount} frames in three seconds during movement`
     );
     console.log(
-      `Release page loaded its immutable runtime and real ZX02; played level 1 from cell ${initial.cell} to ${after.cell}`
+      `Release page loaded its immutable runtime and real ZX03; played level 1 from cell ${initial.cell} to ${after.cell}`
     );
   },
   settings

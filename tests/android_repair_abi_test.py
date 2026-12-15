@@ -22,7 +22,7 @@ class RepairAbiTest(unittest.TestCase):
             (root / 'src').mkdir()
             (root / 'src/CHANGELOG.md').write_text('## [1.0.0] - 2026-11-21\n')
             apk = root / 'app.apk'
-            payload = b'ZX02collection'
+            payload = b'ZX03collection'
             with zipfile.ZipFile(apk, 'w') as archive:
                 for abi in abis:
                     archive.writestr(f'lib/{abi}/libziran.so', b'native')

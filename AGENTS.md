@@ -33,6 +33,14 @@ workflow (`play-bundle.yml`), which also creates or updates the Dew packs. Do
 not upload to Google Play from a session or a local machine; fix the workflow
 instead.
 
+## F-Droid after each release
+
+After the full release is public on GitHub, check the Shovey merge request in
+GitLab’s `fdroid/fdroiddata` and review its discussions. Update our open request
+in place and address outstanding reviewer comments. Follow
+`packaging/fdroid/README.md` for the signed APK, rebuild verification and
+submission when the previous request has already merged.
+
 ## Web deployment
 
 Owner instruction, 2026-11-27: the playable web game lives at

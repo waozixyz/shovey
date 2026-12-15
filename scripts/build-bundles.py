@@ -98,7 +98,7 @@ def build(ziran=None):
     for app, descriptor in local:
         name = descriptor['name']
         image = output / f'{name}.zx'
-        subprocess.run([executable, 'build', str(ROOT / descriptor['source']), '-o', str(image)], cwd=ROOT, check=True)
+        subprocess.run([executable, 'build', str(ROOT / descriptor['source']), '--target', 'zx02', '-o', str(image)], cwd=ROOT, check=True)
         with image.open('rb') as stream:
             magic = stream.read(4)
         if magic != b'ZX02':
