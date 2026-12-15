@@ -454,6 +454,10 @@ function editor.update(view)
     slide.index, slide.at = slide.index + 1, slide.at + 0.06
     if slide.index > #slide.frames then test.slide = nil; saveProof(view) end
   end
+  if view.editor.gesture and not test.slide and not test.game.won and not test.game.lost then
+    local direction = controls.hold(view.editor.gesture, view.editor.grid, test.game.player, view.now)
+    if direction >= 0 then testAct(view, direction) end
+  end
   if not test.slide and not test.game.won and not test.game.lost and view.now >= test.tickAt then
     test.tickAt = view.now + 1
     local before = rules.ShoveyCopy(test.game)

@@ -245,9 +245,11 @@ function play.update(view)
     end
   end
   local gesture = view.gesture
-  if gesture and gesture.direction and not gesture.outside and view.now >= gesture.nextStep then
-    play.act(view, gesture.direction)
-    gesture.nextStep = view.now + controls.REPEAT_SECONDS
+  if gesture and (pip.active(view) or view.edge or view.game.won or view.game.lost or rewards.card(view.rewards)) then
+    view.gesture = nil
+  elseif gesture and not gesture.outside and (not view.pad or gesture.direction) then
+    local direction = controls.hold(gesture, view.grid, view.game.player, view.now)
+    if direction >= 0 then play.act(view, direction) end
   end
   play.updateLevelChange(view)
 end

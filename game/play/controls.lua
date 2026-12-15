@@ -1,6 +1,7 @@
 local orientation = require("../ui/orientation")
 local board = require("./shovey_board")
 local controls = { REPEAT_SECONDS = 0.16 }
+local HOLD_SECONDS = 0.30
 local keyboard = { left = 0, a = 0, up = 1, w = 1, right = 2, d = 2, down = 3, s = 3 }
 
 function controls.GameKeyDirection(key, landscape)
@@ -34,15 +35,40 @@ function controls.tap(grid, player, x, y)
 end
 
 function controls.drag(gesture, grid, x, y)
-  if gesture.swiped then return -1 end
-  local visible = controls.TouchDirection(x - gesture.x, y - gesture.y, grid.cell * 0.6)
+  if gesture.held then return -1 end
+  local dx, dy = x - gesture.x, y - gesture.y
+  if gesture.direction then
+    -- A continuing swipe is still one move. Start timing the hold once it
+    -- settles, tolerating small movements from a resting finger.
+    if math.max(math.abs(dx), math.abs(dy)) >= grid.cell * 0.15 then
+      gesture.x, gesture.y, gesture.nextStep = x, y, nil
+    end
+    return -1
+  end
+  local visible = controls.TouchDirection(dx, dy, grid.cell * 0.6)
   if visible < 0 then return -1 end
-  gesture.swiped = true
-  return orientation.BoardEngineDirection(visible, grid.landscape)
+  gesture.x, gesture.y, gesture.nextStep = x, y, nil
+  gesture.direction = orientation.BoardEngineDirection(visible, grid.landscape)
+  return gesture.direction
+end
+
+function controls.hold(gesture, grid, player, now)
+  -- Arm on the first update so a slow frame before the press cannot count
+  -- as time held. Schedule from now to avoid replaying missed steps.
+  if not gesture.nextStep then gesture.nextStep = now + HOLD_SECONDS end
+  if now < gesture.nextStep then return -1 end
+  gesture.nextStep = now + controls.REPEAT_SECONDS
+  if not gesture.direction then
+    local direction = controls.tap(grid, player, gesture.x, gesture.y)
+    if direction < 0 then return -1 end
+    gesture.direction = direction
+  end
+  gesture.held = true
+  return gesture.direction
 end
 
 function controls.release(gesture, grid, player, x, y)
-  if gesture.swiped then return -1, false end
+  if gesture.direction then return -1, false end
   -- A quick swipe may cross the threshold only in the release event.
   local direction = controls.drag(gesture, grid, x, y)
   if direction >= 0 then return direction, false end

@@ -4,7 +4,7 @@
 
 - Pause background account, reward and reminder checks during puzzles. Update animated tiles without rebuilding the whole board.
 
-- Each swipe makes one move, even if a frame stalls or you keep dragging. Hold a direction on the movement pad to repeat.
+- Tap or swipe once for a single move. Hold on the board or keep your finger down after a swipe to keep moving in that direction.
 
 ## [0.6.179] - 2026-12-14
 
