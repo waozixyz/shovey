@@ -38,33 +38,59 @@ local function hex(value, width)
   return table.concat(digits)
 end
 
+-- A checkpoint writes three bytes for each of the 240 cells. Reuse their
+-- spellings instead of building a two-element table for every byte.
+local bytes, empty = {}, {}
+for value = 0, 255 do
+  bytes[value] = hex(value, 2)
+  empty[value] = bytes[value] .. "0004" -- no object and no light direction
+end
+
+-- The comparison board is read-only. Key it by the actual level string so a
+-- downloaded replacement or editor change at the same level invalidates it.
+local originalData, originalLevel, original
+local function originalBoard(campaign, level)
+  local data = levels.ShoveyLevelData(campaign, level)
+  if data ~= originalData or level ~= originalLevel then
+    local source = {}
+    original = engine.ShoveyLoad(campaign, source, level) and source or nil
+    originalData, originalLevel = data, level
+  end
+  return original
+end
+
 function engine.ShoveySave(campaign, game)
   local fields = {
-    "P1", hex(game.level, 2), hex(game.player, 2), hex(game.direction, 2),
-    hex(game.powers, 2), hex(game.keys, 2), hex(game.moves, 8), hex(game.teleports, 8),
+    "P1", bytes[game.level % 256], bytes[game.player % 256], bytes[game.direction % 256],
+    bytes[game.powers % 256], bytes[game.keys % 256], hex(game.moves, 8), hex(game.teleports, 8),
     game.won and "01" or "00", game.lost and "01" or "00",
   }
-  for at = 0, cells - 1 do
-    fields[#fields + 1] = hex(game.ground[at], 2) .. hex(game.objects[at], 2) .. hex(game.light_from[at], 2)
-  end
-
-  local source = {}
-  local same = engine.ShoveyLoad(campaign, source, game.level)
+  local source = originalBoard(campaign, game.level)
+  local same = source ~= nil
   local decorated = false
+  local ground, objects, light = game.ground, game.objects, game.light_from
+  local tiles, decorations = game.tiles, game.decorations
+  local first = #fields + 1
   for at = 0, cells - 1 do
-    same = same and game.tiles[at] == source.tiles[at] and game.decorations[at] == source.decorations[at]
-    decorated = decorated or game.decorations[at] ~= 0
+    local object, direction = objects[at], light[at]
+    if object == 0 and direction == 4 then
+      fields[first + at] = empty[ground[at]]
+    else
+      fields[first + at] = bytes[ground[at]] .. bytes[object] .. bytes[direction]
+    end
+    same = same and tiles[at] == source.tiles[at] and decorations[at] == source.decorations[at]
+    decorated = decorated or decorations[at] ~= 0
   end
-  if same then
-    return table.concat(fields)
-  end
-  fields[1] = decorated and "P3" or "P2"
-  for at = 0, cells - 1 do
-    fields[#fields + 1] = hex(game.tiles[at], 2)
-  end
-  if decorated then
+  if not same then
+    local nextField = first + cells
+    fields[1] = decorated and "P3" or "P2"
     for at = 0, cells - 1 do
-      fields[#fields + 1] = hex(game.decorations[at], 2)
+      fields[nextField + at] = bytes[tiles[at]]
+    end
+    if decorated then
+      for at = 0, cells - 1 do
+        fields[nextField + cells + at] = bytes[decorations[at]]
+      end
     end
   end
   return table.concat(fields)

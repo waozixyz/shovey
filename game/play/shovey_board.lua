@@ -82,7 +82,23 @@ function board.WallOverlay(game, kind, at, landscape)
   end
 end
 
-function board.KindSprite(game, kind, at, now, landscape)
+-- A wall mask depends only on the occupied neighbors and orientation. Check
+-- occupancy on each layer rebuild, including buttons and doors, so moving a
+-- crate can change the edges of a wall anywhere on the board.
+local function wallMasks(game, landscape, walls)
+  local changed = walls.landscape ~= landscape
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local occupied = (wallKinds[game.ground[at]] or wallKinds[game.tiles[at]]) and wallAt(game, at) or false
+    if walls[at] ~= occupied then
+      walls[at], changed = occupied, true
+    end
+  end
+  if changed then walls.masks, walls.landscape = {}, landscape end
+  return walls.masks
+end
+
+function board.KindSprite(game, kind, at, now, landscape, masks)
+  if kind == 0 then return "tile-0" end
   local pattern = floorPatterns[kind]
   if pattern then
     local cut = 0
@@ -104,7 +120,12 @@ function board.KindSprite(game, kind, at, now, landscape)
   if at >= 0 and wallKinds[kind] then
     -- Moss shares the stone's masonry; a separate material mask tapers its
     -- thin surface at ordinary stone and wraps around inside corners.
-    return "wall-" .. (kind == 63 and 12 or kind) .. "-" .. wallMask(game, at, landscape)
+    local mask = masks and masks[at]
+    if not mask then
+      mask = wallMask(game, at, landscape)
+      if masks then masks[at] = mask end
+    end
+    return "wall-" .. (kind == 63 and 12 or kind) .. "-" .. mask
   end
   if kind == rules.SHOVEY_LASER_RECEIVER and at >= 0 and rules.ShoveyLaserLit(game, at) then
     return "tile-157"
@@ -198,34 +219,35 @@ local function adjacentFloor(game, at, arrow)
   return 0
 end
 
-function board.layers(game, now, landscape)
+function board.layers(game, now, landscape, walls)
+  local masks = walls and wallMasks(game, landscape, walls)
   local floors, grounds, decorations, objects = {}, {}, {}, {}
   for at = 0, rules.SHOVEY_CELLS - 1 do
     local base, ground = game.tiles[at], game.ground[at]
     local decoration, object = game.decorations[at], game.objects[at]
-    floors[at] = board.KindSprite(game, base, at, now, landscape)
-    if abyss(game, at) then
+    floors[at] = base == 0 and "tile-0" or board.KindSprite(game, base, at, now, landscape, masks)
+    if base == rules.SHOVEY_PIT or ground == rules.SHOVEY_PIT then
       local edges, corners = cliffs(game, at, landscape, abyss)
       floors[at] = "abyss-edge-" .. edges
       grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
-    elseif lava(game, at) then
+    elseif base == rules.SHOVEY_LAVA then
       local edges, corners = cliffs(game, at, landscape, lava)
       local phase = math.floor(now * 1.5) % 4
       floors[at] = "lava-edge-" .. edges .. (phase > 0 and "-" .. phase or "")
       grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
     elseif ground ~= 0 and ground ~= base and ground ~= rules.SHOVEY_BOAT and
       not (decoration == ground and rules.ShoveyBlockingDecoration(ground)) and not rules.ShoveyAnimal(ground) then
-      grounds[at] = board.KindSprite(game, ground, at, now, landscape)
+      grounds[at] = board.KindSprite(game, ground, at, now, landscape, masks)
     end
-    local arrow = rules.ShoveyArrow(base) >= 0
-    if arrow or rules.ShoveyPitColor(base) > 0 then
+    local arrow = base ~= 0 and rules.ShoveyArrow(base) >= 0
+    if arrow or (base ~= 0 and rules.ShoveyPitColor(base) > 0) then
       floors[at] = board.KindSprite(game, adjacentFloor(game, at, arrow), at, now, landscape)
       grounds[at] = board.KindSprite(game, base, at, now, landscape)
     end
     if decoration ~= 0 then
       decorations[at] = board.KindSprite(game, decoration, at, now, landscape)
     end
-    if object == 0 and rules.ShoveyAnimal(ground) then
+    if object == 0 and ground ~= 0 and rules.ShoveyAnimal(ground) then
       object = ground
     end
     if object ~= 0 then
@@ -295,11 +317,17 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
     love.graphics.rectangle("fill", grid.x, grid.y, grid.columns * cell, grid.rows * cell)
   end
   love.graphics.setColor(1, 1, 1, 1)
+  local landscape, left, top = grid.landscape, grid.x, grid.y
+  local width = rules.SHOVEY_WIDTH
   for layer = 1, #layers do
+    local sprites = layers[layer]
+    local surface = layer == 1 and game.tiles or layer == 2 and game.ground
     for at = 0, rules.SHOVEY_CELLS - 1 do
-      local name = layers[layer][at]
+      local name = sprites[at]
       if name then
-        local x, y = board.cellPosition(grid, at)
+        local column, row = at % width, math.floor(at / width)
+        if landscape then column, row = row, width - 1 - column end
+        local x, y = left + column * cell, top + row * cell
         local glide = layer == 4 and glides and glides[at]
         if glide then
           local sx, sy = board.cellPosition(grid, glide.from)
@@ -310,9 +338,10 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
         end
         local low = layer == 3 and lowDecor[game.decorations[at]]
         if not low then atlas.draw(sheet, name, grid.landscape, x, y, cell, cell) end
-        local kind = layer == 1 and game.tiles[at] or layer == 2 and game.ground[at] or 0
-        local overlay = board.WallOverlay(game, kind, at, grid.landscape)
-        if overlay then atlas.draw(sheet, overlay, grid.landscape, x, y, cell, cell) end
+        if surface and surface[at] == 63 then
+          local overlay = board.WallOverlay(game, 63, at, landscape)
+          if overlay then atlas.draw(sheet, overlay, landscape, x, y, cell, cell) end
+        end
         if low then
           for index = 0, 1 + at % 2 do
             local spot = lowSpots[1 + (at + index) % #lowSpots]

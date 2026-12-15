@@ -29,8 +29,12 @@ function progress.ShoveyRecordWin(campaign, state, game)
   end
 end
 
+-- Only the serialized board participates in this hash. Updated campaign
+-- data at the same level must invalidate it immediately.
+local markedData, boardMark
 function progress.ShoveyBoardMark(campaign, level)
   local data = levels.ShoveyLevelData(campaign, level)
+  if markedData == data then return boardMark end
   local mark = 2166136261
   for index = 1, #data do
     local word = bit.bxor(mark, string.byte(data, index)) % 4294967296
@@ -38,15 +42,16 @@ function progress.ShoveyBoardMark(campaign, level)
     local low = word % 65536
     mark = (low * 16777619 + high * 403 * 65536) % 4294967296
   end
+  markedData, boardMark = data, mark
   return mark
 end
 
-function progress.ShoveyCampaignSave(campaign, state, game)
+function progress.ShoveyCampaignSave(campaign, state, game, checkpoint)
   local fields = { "C6", string.format("%04x", state.unlocked) }
   for level = 1, marks do
     fields[level + 2] = state.completed[level] and "1" or "0"
   end
-  fields[marks + 3] = engine.ShoveySave(campaign, game)
+  fields[marks + 3] = checkpoint or engine.ShoveySave(campaign, game)
   fields[marks + 4] = string.format("%08x", progress.ShoveyBoardMark(campaign, game.level))
   return table.concat(fields)
 end

@@ -4,7 +4,7 @@ local directory = "assets/shovey/sprites/"
 
 function atlas.load()
   local description = json.decode(assert(love.filesystem.read(directory .. "atlas.json")))
-  local sheet = { frames = {}, sources = {}, quads = {} }
+  local sheet = { frames = {}, sources = {}, portrait = {}, landscape = {} }
   local function load(page)
     local source = {
       image = love.graphics.newImage(directory .. page.image),
@@ -23,9 +23,10 @@ function atlas.load()
 end
 
 function atlas.draw(sheet, name, landscape, x, y, width, height)
-  local key = (landscape and "landscape/" or "portrait/") .. name
-  local sprite = sheet.quads[key]
+  local quads = landscape and sheet.landscape or sheet.portrait
+  local sprite = quads[name]
   if not sprite then
+    local key = (landscape and "landscape/" or "portrait/") .. name
     local frame = assert(sheet.frames[key], "Unknown Shovey sprite " .. key)
     local source = sheet.sources[key]
     sprite = {
@@ -33,7 +34,7 @@ function atlas.draw(sheet, name, landscape, x, y, width, height)
       quad = love.graphics.newQuad(frame[1], frame[2], frame[3], frame[4], source.width, source.height),
       width = frame[3], height = frame[4],
     }
-    sheet.quads[key] = sprite
+    quads[name] = sprite
   end
   love.graphics.draw(sprite.image, sprite.quad, x, y, 0, width / sprite.width, height / sprite.height)
 end

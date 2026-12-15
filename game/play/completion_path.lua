@@ -102,16 +102,16 @@ end
 function path:metadata(game, checkpoint)
   local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":%s',
     self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), path.quote(self.map_hash))
-  if checkpoint then text = text .. ',"map":' .. path.quote(self.map) .. ',"checkpoint":' .. path.quote(self.host.checkpoint(game)) end
+  if checkpoint then text = text .. ',"map":' .. path.quote(self.map) .. ',"checkpoint":' .. path.quote(checkpoint) end
   return text .. "}"
 end
 
-function path:save(game)
+function path:save(game, checkpoint)
   if self.level ~= game.level or self.map_hash == "" then return true end
   local prefix = "local.path." .. self.bank
   if not path.chunksSave(self.host, prefix, "a", self.actions, self.saved_actions) or
     not path.chunksSave(self.host, prefix, "t", self.trace, self.saved_trace) or
-    not self.host.write("local.path.meta", self:metadata(game, true)) then return false end
+    not self.host.write("local.path.meta", self:metadata(game, checkpoint or self.host.checkpoint(game))) then return false end
   self.saved_actions, self.saved_trace = #self.actions, #self.trace
   return true
 end

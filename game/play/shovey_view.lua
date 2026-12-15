@@ -1,4 +1,5 @@
 local rules = require("../puzzle/rules")
+local engine = require("../puzzle/engine")
 local board = require("./shovey_board")
 local effects = require("./board_effects")
 local replay = require("../puzzle/level_replay")
@@ -80,21 +81,24 @@ function play.save(view)
     end
     if all and rewards.earn(view.rewards, "campaign", view.now) < 0 then view.saveFailed = true; return end
   end
-  view.saveFailed = not love.filesystem.write("local.campaign", progress.ShoveyCampaignSave(view.campaign, view.progress, game))
+  -- Persist the same position in the campaign and its completion trace.
+  local checkpoint = engine.ShoveySave(view.campaign, game)
+  local campaign = progress.ShoveyCampaignSave(view.campaign, view.progress, game, checkpoint)
+  view.saveFailed = not love.filesystem.write("local.campaign", campaign)
   view.checkpointPending = view.saveFailed
   if view.flushCheckpoint and not view.saveFailed then
     view.checkpointFlushAt = view.checkpointFlushAt or view.now + 0.5
   end
   local path = view.completionPath
   if path and path.level == game.level and not view.saveFailed then
-    if not path:save(game) then view.saveFailed, view.checkpointPending = true, true; return end
+    if not path:save(game, checkpoint) then view.saveFailed, view.checkpointPending = true, true; return end
     if game.won then
       if not path:keepBest(game) then view.saveFailed = true; return end
       if view.levelResultsHost and not levelResults.rememberClassic(view) then view.saveFailed = true end
       if view.earnedWin and not view:earnedWin(path.owner) then view.saveFailed = true end
       if view.achievements then view.achievements.dirty = true end
       if path:submit(game) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
-      if not path:save(game) then view.saveFailed = true end
+      if not path:save(game, checkpoint) then view.saveFailed = true end
     end
   end
 end
@@ -345,7 +349,8 @@ function play.draw(view)
   end
   local phase = math.floor(view.now * 10)
   if not view.layers or phase ~= view.boardPhase or landscape ~= view.boardLandscape then
-    view.layers = board.layers(game, view.now, landscape)
+    view.walls = view.walls or {}
+    view.layers = board.layers(game, view.now, landscape, view.walls)
     view.boardPhase, view.boardLandscape = phase, landscape
   end
   if view.edge then
