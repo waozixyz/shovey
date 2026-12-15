@@ -537,7 +537,7 @@ function editor.press(view, x, y)
     state.stroke = { before = edit.copy(state.board), cell = -1 }
     paint(view, board.cellAt(state.grid, x, y))
   elseif view.page == "editor_test" then
-    state.gesture = { x = x, y = y, nextStep = view.now }
+    state.gesture = { x = x, y = y }
   end
 end
 
@@ -551,7 +551,7 @@ function editor.move(view, x, y)
     paint(view, board.cellAt(state.grid, x, y))
     return true
   elseif view.page == "editor_test" and state.gesture then
-    local direction = controls.drag(state.gesture, state.grid, x, y, view.now)
+    local direction = controls.drag(state.gesture, state.grid, x, y)
     if direction >= 0 then testAct(view, direction) end
     return true
   end
@@ -570,10 +570,8 @@ function editor.release(view, x, y)
   elseif view.page == "editor_edit" and state.stroke then
     editor.cancelPointer(view)
   elseif view.page == "editor_test" and state.gesture then
-    if not state.gesture.swiped then
-      local direction = controls.tap(state.grid, state.test.game.player, x, y)
-      if direction >= 0 then testAct(view, direction) end
-    end
+    local direction = controls.release(state.gesture, state.grid, state.test.game.player, x, y)
+    if direction >= 0 then testAct(view, direction) end
     state.gesture = nil
   end
 end

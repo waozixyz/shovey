@@ -33,15 +33,20 @@ function controls.tap(grid, player, x, y)
   return orientation.BoardEngineDirection(visible, grid.landscape), false
 end
 
-function controls.drag(gesture, grid, x, y, now)
+function controls.drag(gesture, grid, x, y)
+  if gesture.swiped then return -1 end
   local visible = controls.TouchDirection(x - gesture.x, y - gesture.y, grid.cell * 0.6)
-  if visible < 0 or now < gesture.nextStep then
-    return -1
-  end
-  gesture.x, gesture.y = x, y
+  if visible < 0 then return -1 end
   gesture.swiped = true
-  gesture.nextStep = now + controls.REPEAT_SECONDS
   return orientation.BoardEngineDirection(visible, grid.landscape)
+end
+
+function controls.release(gesture, grid, player, x, y)
+  if gesture.swiped then return -1, false end
+  -- A quick swipe may cross the threshold only in the release event.
+  local direction = controls.drag(gesture, grid, x, y)
+  if direction >= 0 then return direction, false end
+  return controls.tap(grid, player, x, y)
 end
 
 return controls

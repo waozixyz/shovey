@@ -265,7 +265,7 @@ function play.press(view, x, y)
   if y < 52 or view.game.won or view.game.lost or pip.active(view) or (view.finale and view.finale.walk) then
     return
   end
-  local gesture = { x = x, y = y, nextStep = view.now }
+  local gesture = { x = x, y = y }
   view.gesture = gesture
   if view.pad then
     local direction = padDirection(view, x, y)
@@ -283,7 +283,7 @@ function play.move(view, x, y)
   if view.pad then
     gesture.outside = padDirection(view, x, y) ~= gesture.direction
   else
-    local direction = controls.drag(gesture, view.grid, x, y, view.now)
+    local direction = controls.drag(gesture, view.grid, x, y)
     if direction >= 0 then
       play.act(view, direction)
     end
@@ -293,8 +293,8 @@ end
 function play.release(view, x, y)
   local gesture = view.gesture
   view.gesture = nil
-  if gesture and not view.pad and not gesture.swiped then
-    local direction, fire = controls.tap(view.grid, view.game.player, x, y)
+  if gesture and not view.pad then
+    local direction, fire = controls.release(gesture, view.grid, view.game.player, x, y)
     if direction >= 0 or fire then
       play.act(view, direction)
     end
