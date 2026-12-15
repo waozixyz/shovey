@@ -30,6 +30,13 @@ love.graphics = {
   printf = function(text) assert(text == "…"); drawings = drawings + 1 end,
   setBackgroundColor = function() assert(ready) end,
 }
+love.audio = {
+  newSource = function(path, mode)
+    assert(ready and mode == "static" and path:match("^assets/shovey/sounds/"))
+    assert(fixture.read(path):sub(1, 4) == "RIFF")
+    return { path = path }
+  end,
+}
 love.mouse = { isCursorSupported = function() return false end }
 love.system = { getOS = function() return "Linux" end }
 
@@ -50,6 +57,7 @@ assert(drawings == 30)
 ready = true
 love.update(0)
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
+assert(#player.sounds == 9, "all movement and result sounds are loaded before play")
 assert(player.sheet and images == 3 and player.pad and player.muted and not player.saveFailed)
 for _ = 1, 30 do love.update(0.1) end
 assert(images == 3, "ready frames do not reopen the atlas")
