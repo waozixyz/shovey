@@ -16,6 +16,10 @@ on:
         required: false
         type: boolean
         default: false
+      editions_only:
+        description: Build the Android editions for an already published release
+        type: boolean
+        default: false
   release:
     # A published Shovey release gets its editions attached; editor releases
     # share this repository and are ignored below.
@@ -85,14 +89,14 @@ jobs:
           path: build/fdroid/cache/ziran
           key: shovey-android-ubuntu-24.04-${{ hashFiles('ziran.lock') }}
       - name: Verify the direct APK from the exact release source
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' || inputs.editions_only
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.due.outputs.version }}
           REVISION: ${{ needs.due.outputs.revision }}
         run: python3 scripts/android-release.py reuse build/shovey-direct.apk --version "$VERSION" --revision "$REVISION"
       - name: Build the direct APK for a manual run
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.editions_only
         run: make -j1 android-direct
       - name: Keep Google libraries out of the direct APK
         uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
@@ -114,7 +118,7 @@ jobs:
           retention-days: 7
       - name: Sign and verify the newly built APKs
         env:
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.editions_only }}
           KEYSTORE: ${{ secrets.SHOVEY_ANDROID_KEYSTORE }}
           PASSWORD: ${{ secrets.SHOVEY_ANDROID_KEYSTORE_PASSWORD }}
           VERSION: ${{ needs.due.outputs.version }}
@@ -148,6 +152,11 @@ jobs:
         with:
           ref: ${{ needs.due.outputs.revision }}
       - uses: ./.github/actions/android
+      # Match the locked Android Gradle plugin 8.13.2 on hosted runners.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
       # The build's own Ziran cache (compiler, package checkouts and native
       # libraries) is addressed by what it is built from; reuse it between
       # runs with the same lock instead of rebuilding the compiler each time.
@@ -246,7 +255,7 @@ jobs:
 
   linux:
     needs: due
-    if: github.event_name == 'workflow_dispatch' && needs.due.outputs.build_due == 'true'
+    if: github.event_name == 'workflow_dispatch' && !inputs.editions_only && needs.due.outputs.build_due == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
@@ -328,7 +337,7 @@ jobs:
 
   windows:
     needs: due
-    if: github.event_name == 'workflow_dispatch' && needs.due.outputs.build_due == 'true'
+    if: github.event_name == 'workflow_dispatch' && !inputs.editions_only && needs.due.outputs.build_due == 'true'
     runs-on: ubuntu-24.04
     container: debian:trixie-slim
     timeout-minutes: 60

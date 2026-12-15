@@ -84,23 +84,14 @@ jobs:
             exit 1
           fi
           python3 -c 'import os,re; assert re.fullmatch("[0-9a-f]{40}", os.environ["REVISION"]), "Use a full Shovey commit"'
-      - name: Set up the locked Ziran, its packages and the build tools
+      - name: Prepare the same Android SDK and JDK as the Play APK
         if: ${{ !inputs.products_only }}
-        uses: ./.github/actions/toolchain
-        with:
-          project: .
-          packages: build-essential cmake meson ninja-build pkg-config python3-pil python3-numpy
-      - uses: actions/setup-java@v4
+        uses: ./.github/actions/android
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         if: ${{ !inputs.products_only }}
         with:
-          distribution: temurin
-          java-version: '21'
-      - name: Install Android tools
-        if: ${{ !inputs.products_only }}
-        run: |
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+          gradle-version: '8.13'
+          cache-disabled: true
       - name: Build the Google Play edition bundle
         if: ${{ !inputs.products_only }}
         run: make player-bundle
