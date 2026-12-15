@@ -54,10 +54,14 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_SDK_ROOT/ndk/28.2.13676358"
-          export XDG_CACHE_HOME="$VERIFY_DIR/downloads" npm_config_cache="$VERIFY_DIR/downloads/npm"
+          # Keep the same path length as packaging/fdroid/build.yml and
+          # /home/runner/.cache on GitHub, with an independent empty cache.
+          cache=$(mktemp -d /tmp/shovey.XXXXXXX)
+          trap 'rm -rf "$cache"' EXIT
+          export XDG_CACHE_HOME="$cache" npm_config_cache="$VERIFY_DIR/downloads/npm"
           ziran=$(python3 scripts/toolchain.py --install)
           ZIRAN="$ziran" make android-fdroid
-          echo "ZIRAN=$ziran" >> "$GITHUB_ENV"
+          cp "$(dirname "$ziran")/android/check-google-free.py" "$VERIFY_DIR/check-google-free.py"
       - name: Check for Google libraries and require identical unsigned APKs
         run: |
           set -euo pipefail
@@ -65,7 +69,7 @@ jobs:
           rebuilt="$VERIFY_DIR/fdroid/tmp/xyz.waozi.shovey_$code.apk"
           reference=build/fdroid/shovey.apk
           sha256sum "$rebuilt" "$reference"
-          python3 "$(dirname "$ZIRAN")/android/check-google-free.py" --source . "$rebuilt" "$reference"
+          python3 "$VERIFY_DIR/check-google-free.py" --source . "$rebuilt" "$reference"
           cmp "$rebuilt" "$reference"
           python3 - "$reference" <<'PY'
           import sys

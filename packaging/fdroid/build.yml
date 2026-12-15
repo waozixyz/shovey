@@ -12,6 +12,11 @@ prebuild:
 output: build/fdroid/shovey.apk
 build:
   - test "$(node -p 'process.versions.node.split(".")[0]')" = 24
+  # ARM64 ThinLTO hashes the source offset of inline assembly, including
+  # compiler-injected header paths. Match the 19-byte GitHub cache root.
+  - cache=$(mktemp -d /tmp/shovey.XXXXXXX)
+  - trap 'rm -rf "$cache"' EXIT
+  - export XDG_CACHE_HOME="$cache"
   - export ZIRAN="$(python3 scripts/toolchain.py --install)"
   - test -x "$ZIRAN"
   - make android-fdroid
