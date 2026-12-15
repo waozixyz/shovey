@@ -35,7 +35,7 @@ def embedded_runtime(archive, prefix, version, edition=None):
     receipt = metadata['runtime']
     assert receipt['file'] == 'app.zx', 'Unexpected native runtime image path'
     payload = archive.read(prefix + 'assets/app.zx')
-    assert payload[:4] == b'ZX02', 'The packaged image needs the current format'
+    assert payload[:4] == b'ZX03', 'The packaged image needs the current format'
     assert receipt['bytes'] == len(payload), 'Embedded runtime size differs from its receipt'
     assert receipt['sha256'] == hashlib.sha256(payload).hexdigest(), 'Embedded runtime differs from its receipt'
     return metadata
