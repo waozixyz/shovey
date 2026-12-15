@@ -52,15 +52,15 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_image(path, image_format="ZX02"):
+def check_image(path, image_format="ZX03"):
     with path.open("rb") as stream:
         if stream.read(4) != image_format.encode("ascii"):
             raise SystemExit(f"{path}: expected a current ZX image")
 
 
-def build_image(source, output, image_format="ZX02"):
+def build_image(source, output, image_format="ZX03"):
     output.parent.mkdir(parents=True, exist_ok=True)
-    target = "zx03" if image_format == "ZX03" else "zx"
+    target = "zx" if image_format == "ZX03" else "zx02"
     run([compiler(), "build", source, "--target", target, "-o", output])
     check_image(output, image_format)
     return output
@@ -85,7 +85,7 @@ def checked_collection(folder=None, *, version=None):
     receipt = json.loads((folder / "shovey.json").read_text())
     if receipt.get("id") != "arcade.shovey-player" or receipt.get("version") != (version or release()["version"]):
         raise ValueError("Portable payloads are not this release")
-    if receipt.get("format") != "ZX02" or receipt.get("save_identity") != "arcade.shovey" or receipt.get("island_bundled") is not False:
+    if receipt.get("format") != "ZX03" or receipt.get("save_identity") != "arcade.shovey" or receipt.get("island_bundled") is not False:
         raise ValueError("Portable payload contract differs")
     image, assets = folder / "shovey.zx", folder / "shovey-assets.zip"
     check_image(image)
@@ -113,7 +113,7 @@ def stage_collection_data(destination, receipt=None):
     checked_collection(destination)
 
 
-def collection(directory=None, image_format="ZX02"):
+def collection(directory=None, image_format="ZX03"):
     directory = Path(directory) if directory is not None else OUT
     image = build_image(ENTRY, directory / "shovey.zx", image_format)
     assets = asset_archive(directory)
@@ -130,9 +130,9 @@ def collection(directory=None, image_format="ZX02"):
     return image
 
 
-def linux(directory=None, *, zx03_aot=False):
+def linux(directory=None):
     directory = Path(directory) if directory is not None else OUT
-    image = collection(directory, "ZX03" if zx03_aot else "ZX02")
+    image = collection(directory)
     output = directory / "shovey"
     runtime = directory / "shovey-runtime"
     # Package the ZX runner and the exact providers selected by the game. Keep
@@ -144,13 +144,12 @@ def linux(directory=None, *, zx03_aot=False):
         launch = json.loads(config.read_text())
         if launch["image"] != image.name or digest(ready / image.name) != digest(image):
             raise ValueError("Packaged game differs from the portable ZX image")
-        if zx03_aot:
-            if launch.get("aot") != "program.so" or not (ready / "program.so").is_file():
-                raise ValueError("Missing ZX03 native application code")
-            receipt = directory / "shovey.json"
-            metadata = json.loads(receipt.read_text())
-            metadata["aot_sha256"] = digest(ready / "program.so")
-            receipt.write_text(json.dumps(metadata, indent=2) + "\n")
+        if launch.get("aot") != "program.so" or not (ready / "program.so").is_file():
+            raise ValueError("Missing ZX03 native application code")
+        receipt = directory / "shovey.json"
+        metadata = json.loads(receipt.read_text())
+        metadata["aot_sha256"] = digest(ready / "program.so")
+        receipt.write_text(json.dumps(metadata, indent=2) + "\n")
         (ready / image.name).unlink()
         launch["image"] = "../" + image.name
         config.write_text(json.dumps(launch, indent=2) + "\n")
@@ -378,7 +377,7 @@ def island_package():
     output = build_image(source, OUT / "shovey-island.zx")
     # This is a conversion candidate, not a replacement for any published hash.
     descriptor = json.loads((ROOT / "packaging/island.json").read_text())
-    descriptor.update(format="ZX02", sha256=digest(output), bytes=output.stat().st_size)
+    descriptor.update(format="ZX03", sha256=digest(output), bytes=output.stat().st_size)
     (OUT / "shovey-island.json").write_text(json.dumps(descriptor, indent=2) + "\n")
     print(f"Built private Island candidate {output}; published descriptor unchanged")
 
@@ -477,7 +476,7 @@ def main():
         commands.add_parser(name)
     desktop = commands.add_parser("linux")
     desktop.add_argument("--zx03-aot", type=Path, metavar="DIRECTORY",
-                         help="build the experimental native Linux player in a separate directory")
+                         help="build the native Linux player in a separate directory")
     browser = commands.add_parser("web")
     browser.add_argument("--output", type=Path)
     droid = commands.add_parser("android")
@@ -498,7 +497,7 @@ def main():
             destination = args.zx03_aot.resolve()
             if destination == OUT.resolve():
                 parser.error("--zx03-aot needs a separate output directory")
-            linux(destination, zx03_aot=True)
+            linux(destination)
     elif args.command == "windows":
         windows()
     elif args.command == "island-package":
