@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 APP = "xyz.waozi.shovey-island"
 NAME = "shovey-island"
-NODE_RELEASE = Path(__file__).resolve().parents[3] / "tools/apps/scripts/node_release.py"
+NODE_RELEASE = Path(__file__).resolve().parents[3] / "ziran/tools/apps/scripts/node_release.py"
 PRODUCT = "shovey.island"
 KEY_ID = "shovey-island-2026-11b"
 ORIGIN = "https://api.waozi.xyz"

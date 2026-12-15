@@ -20,7 +20,7 @@ spec = importlib.util.spec_from_file_location("publish_island", ROOT / "scripts/
 publish = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publish)
 CANONICAL = Path(os.environ.get("APPS_NODE_RELEASE",
-    str(ROOT.parents[2] / "tools/apps/scripts/node_release.py")))
+    str(ROOT.parents[1] / "ziran/tools/apps/scripts/node_release.py")))
 
 
 class IslandPublicationTest(unittest.TestCase):

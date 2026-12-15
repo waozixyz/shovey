@@ -56,7 +56,7 @@ def check_apk(apk, apkanalyzer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sdk = Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or Path.home() / 'Android/Sdk')
-    parser.add_argument('--host', type=Path, default=ROOT.parents[2] / 'modules/host')
+    parser.add_argument('--host', type=Path, default=ROOT.parents[1] / 'ziran/modules/host')
     parser.add_argument('--android-jar', type=Path, default=sdk / 'platforms/android-35/android.jar')
     parser.add_argument('--apkanalyzer', type=Path, default=sdk / 'cmdline-tools/latest/bin/apkanalyzer')
     parser.add_argument('--apk', type=Path, action='append', default=[])
