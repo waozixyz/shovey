@@ -380,6 +380,7 @@ function view:earnedWin(owner)
     if session then session.poll_at = 0 end
     return false
   end
+  session.now = self.now
   return shared.save(session, self.game.level, self.game.won)
 end
 
@@ -415,13 +416,17 @@ local function earnedProgress(playing)
   end
 end
 
-function love.update(dt)
+local function playingBoard()
+  if view.page ~= "play" then return false end
   local game = view.game
-  -- A saved board may be mid-move while Profile is open. Account changes and
-  -- achievement reads must still run there, even immediately after a restart.
-  local playing = view.page == "play" and game and (secret.key(game.level) or (game.moves > 0 and not game.won))
-  account.pump(playing)
+  if not game.won or view.slide or secret.key(game.level) then return true end
+  if game.level == view.campaign.count then return not (view.finale and view.finale.endAt) end
+  return not levelChange.continues(levelChange.elapsed(view.now, view.wonAt))
+end
+
+function love.update(dt)
   if not view.loaded then
+    account.pump()
     if love.filesystem.isReady() then loadPlayer() end
     return
   end
@@ -444,6 +449,15 @@ function love.update(dt)
     view.checkpointFlushFailed = not view.flushCheckpoint()
     view.checkpointFlushAt = view.checkpointFlushFailed and view.now + 1 or nil
   end
+  -- Keep service callbacks, account merges and reminder I/O outside the
+  -- playable board, including the wait for the first move and the win fade.
+  local playing = playingBoard()
+  if playing and not rewardCard.active(view) then
+    play.retryRewards(view)
+    play.update(view)
+    return
+  end
+  account.pump(playing)
   if view.chestReminder and chestReminder.active(view.chestReminder, love.window.hasFocus(), view.page) then
     chestReminder.pump(view.chestReminder, os.time())
   end

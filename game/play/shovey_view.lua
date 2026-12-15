@@ -344,16 +344,19 @@ function play.draw(view)
     theme.icon(view, 56, 4, 44, "assets/shovey/shop/book.png", function() view:open("collectibles") end, true)
     theme.icon(view, width - 156, 4, 44, art .. "restart.png", function() view:restart() end, true)
     theme.icon(view, width - 104, 4, 44, art .. "hint.png", function() view:open("hints") end, true)
-    local hintCount = shop.hintFree(game.level) + shop.hintBank()
+    local hintCount = shop.hintFree(game.level) + shop.hintBankFor(view.chest)
     theme.text(tostring(hintCount), width - 81, 29, 19, 15, 12, "right")
     theme.icon(view, width - 52, 4, 44, "assets/shovey/shop/settings.png", function() view:open("settings") end, true)
   end
   local phase = math.floor(view.now * 10)
-  if not view.layers or phase ~= view.boardPhase or landscape ~= view.boardLandscape then
+  if not view.layers or landscape ~= view.boardLandscape then
     view.walls = view.walls or {}
     view.layers = board.layers(game, view.now, landscape, view.walls)
-    view.boardPhase, view.boardLandscape = phase, landscape
+    view.boardLandscape = landscape
+  elseif phase ~= view.boardPhase then
+    board.animate(view.layers, game, view.now, landscape)
   end
+  view.boardPhase = phase
   if view.edge then
     local edge = view.edge
     local slide = math.min(1, (view.now - edge.crossedAt) / 0.55)

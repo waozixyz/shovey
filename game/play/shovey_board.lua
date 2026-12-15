@@ -234,42 +234,61 @@ function board.sameLayers(before, after)
   return rules.ShoveySameCells(before, after)
 end
 
+local animated = { [22] = true, [24] = true, [41] = true, [42] = true, [rules.SHOVEY_LAVA] = true }
+for kind = rules.SHOVEY_FISH, rules.SHOVEY_FISH + #fishNames - 1 do animated[kind] = true end
+
+local function cellLayers(layers, game, at, now, landscape, masks)
+  local floors, grounds, decorations, objects = layers[1], layers[2], layers[3], layers[4]
+  local base, ground = game.tiles[at], game.ground[at]
+  local decoration, object = game.decorations[at], game.objects[at]
+  floors[at] = base == 0 and "tile-0" or board.KindSprite(game, base, at, now, landscape, masks)
+  if base == rules.SHOVEY_PIT or ground == rules.SHOVEY_PIT then
+    local edges, corners = cliffs(game, at, landscape, abyss)
+    floors[at] = "abyss-edge-" .. edges
+    grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
+  elseif base == rules.SHOVEY_LAVA then
+    local edges, corners = cliffs(game, at, landscape, lava)
+    local phase = math.floor(now * 1.5) % 4
+    floors[at] = "lava-edge-" .. edges .. (phase > 0 and "-" .. phase or "")
+    grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
+  elseif ground ~= 0 and ground ~= base and ground ~= rules.SHOVEY_BOAT and
+    not (decoration == ground and rules.ShoveyBlockingDecoration(ground)) and not rules.ShoveyAnimal(ground) then
+    grounds[at] = board.KindSprite(game, ground, at, now, landscape, masks)
+  end
+  local arrow = base ~= 0 and rules.ShoveyArrow(base) >= 0
+  if arrow or (base ~= 0 and rules.ShoveyPitColor(base) > 0) then
+    floors[at] = board.KindSprite(game, adjacentFloor(game, at, arrow), at, now, landscape)
+    grounds[at] = board.KindSprite(game, base, at, now, landscape)
+  end
+  if decoration ~= 0 then
+    decorations[at] = board.KindSprite(game, decoration, at, now, landscape)
+  end
+  if object == 0 and ground ~= 0 and rules.ShoveyAnimal(ground) then
+    object = ground
+  end
+  if object ~= 0 then
+    objects[at] = board.KindSprite(game, object, at, now, landscape)
+  end
+  return animated[base] or animated[ground] or animated[decoration] or animated[object]
+end
+
 function board.layers(game, now, landscape, walls)
   local masks = walls and wallMasks(game, landscape, walls)
-  local floors, grounds, decorations, objects = {}, {}, {}, {}
+  local layers = { {}, {}, {}, {}, animated = {} }
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    local base, ground = game.tiles[at], game.ground[at]
-    local decoration, object = game.decorations[at], game.objects[at]
-    floors[at] = base == 0 and "tile-0" or board.KindSprite(game, base, at, now, landscape, masks)
-    if base == rules.SHOVEY_PIT or ground == rules.SHOVEY_PIT then
-      local edges, corners = cliffs(game, at, landscape, abyss)
-      floors[at] = "abyss-edge-" .. edges
-      grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
-    elseif base == rules.SHOVEY_LAVA then
-      local edges, corners = cliffs(game, at, landscape, lava)
-      local phase = math.floor(now * 1.5) % 4
-      floors[at] = "lava-edge-" .. edges .. (phase > 0 and "-" .. phase or "")
-      grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
-    elseif ground ~= 0 and ground ~= base and ground ~= rules.SHOVEY_BOAT and
-      not (decoration == ground and rules.ShoveyBlockingDecoration(ground)) and not rules.ShoveyAnimal(ground) then
-      grounds[at] = board.KindSprite(game, ground, at, now, landscape, masks)
-    end
-    local arrow = base ~= 0 and rules.ShoveyArrow(base) >= 0
-    if arrow or (base ~= 0 and rules.ShoveyPitColor(base) > 0) then
-      floors[at] = board.KindSprite(game, adjacentFloor(game, at, arrow), at, now, landscape)
-      grounds[at] = board.KindSprite(game, base, at, now, landscape)
-    end
-    if decoration ~= 0 then
-      decorations[at] = board.KindSprite(game, decoration, at, now, landscape)
-    end
-    if object == 0 and ground ~= 0 and rules.ShoveyAnimal(ground) then
-      object = ground
-    end
-    if object ~= 0 then
-      objects[at] = board.KindSprite(game, object, at, now, landscape)
+    if cellLayers(layers, game, at, now, landscape, masks) then
+      layers.animated[#layers.animated + 1] = at
     end
   end
-  return { floors, grounds, decorations, objects }
+  return layers
+end
+
+-- Moves and rule ticks invalidate changed boards. Between those changes only
+-- the sensors, fish and lava need new sprites as the animation clock advances.
+function board.animate(layers, game, now, landscape)
+  for _, at in ipairs(layers.animated) do
+    cellLayers(layers, game, at, now, landscape)
+  end
 end
 
 local BOAT_HOP = 0.08

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pause background account, reward and reminder checks during puzzles. Update animated tiles without rebuilding the whole board.
+
 - Each swipe makes one move, even if a frame stalls or you keep dragging. Hold a direction on the movement pad to repeat.
 
 ## [0.6.179] - 2026-12-14

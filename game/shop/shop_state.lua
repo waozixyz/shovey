@@ -258,13 +258,16 @@ function shop.buyCoins(pack)
   return packs[pack] ~= nil and purchase("shovey-coins:" .. pack)
 end
 
-function shop.hintBank()
+function shop.hintBankFor(plan)
   bind()
-  local plan = chest.load()
   if not state then return 0 end
   local hints = state.packs * 3 + state.grants + (plan and plan.hints or 0)
   for index, count in ipairs(state.bundles) do hints = hints + count * hintPacks[index].count end
   return math.max(0, hints - state.used)
+end
+
+function shop.hintBank()
+  return shop.hintBankFor(chest.load())
 end
 
 function shop.hintFree(level)
