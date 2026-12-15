@@ -332,6 +332,29 @@ local function drawPad(view)
   end
 end
 
+local secretLabels = { [levels.CHEST_LEVEL] = "29a", [levels.SHOVEY_SECRET_UP] = "175a", [levels.SHOVEY_SECRET_DOWN] = "175b" }
+
+local function levelTitle(view, showingHint)
+  local number = secretLabels[view.game.level] or tostring(view.game.level)
+  local label = text("shovey_level") .. " " .. number
+  local gap = view.grid.y - 52
+  if gap < 32 or (showingHint and gap < 90) then
+    local available = view.width - 268
+    theme.text(available < 76 and number or label, 106, 0, available, 52, 20, "center", nil, true)
+    return
+  end
+  local center, y = view.width / 2, 52 + math.floor(gap / 2)
+  local size = math.min(26, math.floor(gap * 0.58))
+  local span = math.min(view.width - 104, theme.font(size):getWidth(label) + 24)
+  theme.text(label, center - span / 2, 52, span, gap, size, "center", nil, true)
+  for side = -1, 1, 2 do
+    local x = center + side * span / 2
+    theme.box(side < 0 and x - 37 or x + 5, y, 32, 1, theme.border)
+    theme.color(theme.warning)
+    love.graphics.polygon("fill", x - 3, y, x, y - 3, x + 3, y, x, y + 3)
+  end
+end
+
 function play.draw(view)
   local width, height = view.width, view.height
   local game = view.game
@@ -343,6 +366,7 @@ function play.draw(view)
     result.draw(view)
     return
   end
+  local showingHint = view.hintFoundAt and view.now - view.hintFoundAt < 2.6
   theme.header(view, 52, "")
   if view.mini then
     local button = math.min(92, (width - 24) / 3)
@@ -351,6 +375,7 @@ function play.draw(view)
       button + 10, 4, width - 2 * (button + 10), 44, 14)
     theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), function() view:restart() end)
   else
+    levelTitle(view, showingHint)
     theme.icon(view, 8, 4, 44, art .. "back.png", function() view:back() end, true)
     theme.icon(view, 56, 4, 44, "assets/shovey/shop/book.png", function() view:open("collectibles") end, true)
     theme.icon(view, width - 156, 4, 44, art .. "restart.png", function() view:restart() end, true)
@@ -368,6 +393,8 @@ function play.draw(view)
     board.animate(view.layers, game, view.now, landscape)
   end
   view.boardPhase = phase
+  if view.layers.ready == nil then view.layers.ready = rules.ShoveyRemaining(game) == 0 end
+  local ready = not game.lost and view.layers.ready
   if view.edge then
     local edge = view.edge
     local slide = math.min(1, (view.now - edge.crossedAt) / 0.55)
@@ -385,7 +412,7 @@ function play.draw(view)
   else
     local pose = effects.playerPose(view.effects, game.player, view.now)
     local glides = effects.glides(view.effects, view.now)
-    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now, nil, pose, glides)
+    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now, nil, pose, glides, ready)
     effects.draw(view.sheet, view.grid, view.effects, game, view.now)
   end
   if game.level == levels.CHEST_LEVEL and not view.edge then
@@ -454,22 +481,13 @@ function play.draw(view)
     atlas.draw(view.sheet, "projectile", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
     theme.hit(view, x, y, size, size, function() play.act(view, -1) end, size / 2, "fire")
   end
-  local ready = not game.lost and rules.ShoveyRemaining(game) == 0
-  if ready then
-    local center = width / 2
-    theme.color(0x7d826d)
-    love.graphics.setLineWidth(1.8)
-    love.graphics.line(center - 6, 62, center - 6, 73, center + 6, 73, center + 6, 62, center - 6, 62)
-    love.graphics.line(center - 4, 62, center - 4, 58, center - 2, 56, center + 2, 56, center + 4, 58, center + 4, 62)
-    love.graphics.setLineWidth(1)
-  end
   if not view.offerControls or view.controlsChosen then pip.draw(view, ready) end
   if view.saveFailed or view.checkpointFlushFailed then
     theme.text(text("shovey_save_failed"), 16, height - 28, width - 32, 24, 14)
   end
   book.toast(view)
-  if view.hintFoundAt and view.now - view.hintFoundAt < 2.6 then
-    theme.text("+1 " .. text("shovey_hint"), 12, 54, width - 24, 44, 20)
+  if showingHint then
+    theme.text("+1 " .. text("shovey_hint"), 12, math.max(54, view.grid.y - 28), width - 24, 28, 18)
   end
 end
 

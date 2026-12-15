@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show the level number above the puzzle, make crate targets clearer on wood, and light up the house with drifting sparks when all tasks are done.
+
 ## [0.6.180] - 2026-12-15
 
 - Tap or swipe once to move one tile. Hold on the board or pause at the end of a swipe to keep moving. Release to stop.

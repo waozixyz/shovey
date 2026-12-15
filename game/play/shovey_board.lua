@@ -1,6 +1,7 @@
 local rules = require("../puzzle/rules")
 local orientation = require("../ui/orientation")
 local atlas = require("../ui/sprite_atlas")
+local theme = require("../ui/shovey_theme")
 local board = {}
 local faces = { [0] = "left", "up", "right", "down" }
 local fishNames = { "gold", "koi", "minnow" }
@@ -316,6 +317,7 @@ function board.afterMove(layers, before, game, now, landscape, walls)
     end
   end
   if dirty then
+    layers.ready = nil
     wallMasks(game, landscape, walls, dirty)
     for at in pairs(dirty) do
       layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
@@ -383,7 +385,44 @@ local lowDecor = { [57] = true, [58] = true, [59] = true, [135] = true,
   [136] = true, [137] = true, [138] = true, [161] = true }
 local lowSpots = { { 0.03, 0.42, 0.38 }, { 0.42, 0.56, 0.32 }, { 0.68, 0.36, 0.28 } }
 
-function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides)
+-- Keep the four corners legible against both pale planks and dark stone.
+local function crateTarget(x, y, cell)
+  theme.box(x + cell * 0.06, y + cell * 0.06, cell * 0.88, cell * 0.88, 0x25180f, nil, cell * 0.15, 0.70)
+  local mark = math.max(1, math.floor(cell * 0.085))
+  local inset, arm = math.floor(cell * 0.14), math.floor(cell * 0.27)
+  theme.color(0xffe487)
+  for side = 0, 1 do
+    for row = 0, 1 do
+      local left = x + (side == 0 and inset or cell - inset - mark)
+      local top = y + (row == 0 and inset or cell - inset - mark)
+      love.graphics.rectangle("fill", left - side * (arm - mark), top, arm, mark)
+      love.graphics.rectangle("fill", left, top - row * (arm - mark), mark, arm)
+    end
+  end
+  love.graphics.setColor(1, 1, 1, 1)
+end
+
+local function homeGlow(x, y, cell, time)
+  local pulse = 0.5 + 0.5 * math.sin(time * 3)
+  for ring = 3, 0, -1 do
+    theme.color(0xffd24b, 0.15 + pulse * 0.08)
+    love.graphics.circle("fill", x + cell / 2, y + cell / 2, cell * (0.54 + 0.1 * ring + pulse * 0.06))
+  end
+  for i = 0, 7 do
+    local t = (time * 0.65 + i * 0.375) % 1
+    local alpha = math.sin(math.pi * t)
+    local px = x + cell * (i % 2 + 0.14 * math.sin(i * 4 + t * 5))
+    local py = y + cell * (1.08 - 1.46 * t)
+    local radius = cell * (0.025 + 0.04 * alpha)
+    theme.color(0xffae21, alpha)
+    love.graphics.circle("fill", px, py, radius * 1.5)
+    theme.color(0xfffee1, alpha)
+    love.graphics.circle("fill", px, py, radius)
+  end
+  love.graphics.setColor(1, 1, 1, 1)
+end
+
+function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready)
   local cell = grid.cell
   if cell <= 0 then
     return
@@ -413,7 +452,17 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
           if not rules.ShoveyFish(game.ground[at]) then y = y - cell * 0.32 * t * (1 - t) end
         end
         local low = layer == 3 and lowDecor[game.decorations[at]]
-        if not low then atlas.draw(sheet, name, grid.landscape, x, y, cell, cell) end
+        if name == "tile-18" and cell >= 12 then
+          crateTarget(x, y, cell)
+        elseif not low then
+          if ready and name == "tile-7" then
+            homeGlow(x, y, cell, time)
+          elseif name == "tile-9" and game.tiles[at] == 102 then
+            theme.box(x + cell * 0.05, y + cell * 0.08, cell * 0.90, cell * 0.91, 0x281608, nil, cell * 0.12, 0.74)
+            love.graphics.setColor(1, 1, 1, 1)
+          end
+          atlas.draw(sheet, name, grid.landscape, x, y, cell, cell)
+        end
         if surface and surface[at] == 63 then
           local overlay = board.WallOverlay(game, 63, at, landscape)
           if overlay then atlas.draw(sheet, overlay, landscape, x, y, cell, cell) end
