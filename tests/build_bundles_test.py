@@ -5,6 +5,7 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,10 @@ bundle_spec.loader.exec_module(builder)
 spec = importlib.util.spec_from_file_location('native_payloads', ROOT / 'scripts/native-payloads.py')
 native_payloads = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native_payloads)
+
+
+def image_bytes(body):
+    return struct.pack('<4sIII', b'ZX03', 3, 16 + len(body), 0) + body
 
 
 class PlayerPayloadTest(unittest.TestCase):
@@ -48,10 +53,9 @@ class PlayerPayloadTest(unittest.TestCase):
         self.receipt = self.out / 'shovey.json'
 
     def build(self):
-        def compile_image(source, path, image_format):
+        def compile_image(source, path):
             self.assertEqual(source, self.root / 'main.lua')
-            self.assertEqual(image_format, 'ZX03')
-            path.write_bytes(b'ZX03current game')
+            path.write_bytes(image_bytes(b'current game'))
             return path
 
         with patch.object(player, 'build_image', side_effect=compile_image) as compiler, \
@@ -105,7 +109,7 @@ class PlayerPayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Portable payload changed'):
             native_payloads.restore(cache, 'a' * 40)
         self.assertEqual(self.assets.read_bytes(), original)
-        self.image.write_bytes(b'ZX03corrupt game')
+        self.image.write_bytes(image_bytes(b'corrupt game'))
         with self.assertRaisesRegex(ValueError, 'Portable game image changed'):
             player.checked_collection()
 
@@ -149,7 +153,7 @@ class BundleCatalogTest(unittest.TestCase):
             self.assertEqual(Path(command[1]).name, 'prepare-guest-resources.py')
             return
         self.commands.append(command)
-        Path(command[command.index('-o') + 1]).write_bytes(b'ZX02fixture')
+        Path(command[command.index('-o') + 1]).write_bytes(image_bytes(b'fixture'))
 
     def build(self):
         builder.build(self.root / 'ziran')
@@ -191,7 +195,7 @@ class BundleCatalogTest(unittest.TestCase):
         packed = json.loads((self.root / 'build/games/public.json').read_text())
         self.assertEqual(packed['host_api'], minimum_host)
         self.assertEqual(packed['source'], 'game.tsx')
-        self.assertEqual(packed['sha256'], hashlib.sha256(b'ZX02fixture').hexdigest())
+        self.assertEqual(packed['sha256'], hashlib.sha256(image_bytes(b'fixture')).hexdigest())
         self.assertEqual(packed['runtime'], catalog['runtime'])
         blocks, values = builder.translations(descriptor)
         self.assertEqual(json.loads(values)['en']['game.title'], 'Public game')

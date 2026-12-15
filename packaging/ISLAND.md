@@ -1,8 +1,9 @@
 # Island packages
 
-`tests/island_catalog_test.py` checks the size and SHA-256 of `shovey-island.zx`
-against `packaging/island.json` and verifies that the public player excludes it.
-Keep private sources and publisher keys outside this directory.
+Build a private ZX03 candidate with `python3 scripts/player.py island-package`.
+Verify it with `python3 tests/island_delivery_test.py --bundle build/shovey-island.zx`.
+Keep the image, private sources and publisher keys out of the public repository.
+Building a candidate leaves the signed delivery and published descriptor unchanged.
 
 `python3 scripts/verify-island-delivery.py --released` reads `apps.json` at
 the published Shovey tag. When the external Island entry is disabled, the

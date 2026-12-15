@@ -18,7 +18,7 @@
   "preview": "assets/shovey-editor/preview.png",
   "command": "hostedCommand",
   "runtime": {
-    "format": "ZX02",
+    "format": "ZX03",
     "contract": "ziran/app/protocol",
     "minimum_api": 1,
     "drawing": "love",

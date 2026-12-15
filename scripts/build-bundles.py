@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
-from player import compiler, digest
+from player import check_image, compiler, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 # A bundle may hold only its own assets/<name>/ folder. A game that draws
@@ -82,7 +82,7 @@ def build(ziran=None):
         for key in ('assets', 'name', 'id', 'source', 'entry', 'command', 'preview', 'runtime'):
             descriptor[key]
         runtime = descriptor['runtime']
-        if (runtime.get('format') != 'ZX02' or runtime.get('contract') != 'ziran/app/protocol'
+        if (runtime.get('format') != 'ZX03' or runtime.get('contract') != 'ziran/app/protocol'
                 or runtime.get('minimum_api') != 1 or runtime.get('drawing') != 'love'
                 or runtime.get('broker') != 'shovey-host'):
             raise ValueError('Hosted Shovey requires its current command drawing adapter')
@@ -98,11 +98,8 @@ def build(ziran=None):
     for app, descriptor in local:
         name = descriptor['name']
         image = output / f'{name}.zx'
-        subprocess.run([executable, 'build', str(ROOT / descriptor['source']), '--target', 'zx02', '-o', str(image)], cwd=ROOT, check=True)
-        with image.open('rb') as stream:
-            magic = stream.read(4)
-        if magic != b'ZX02':
-            raise ValueError(f'Compiler did not produce a current ZX02 image: {image}')
+        subprocess.run([executable, 'build', str(ROOT / descriptor['source']), '-o', str(image)], cwd=ROOT, check=True)
+        check_image(image)
         shutil.copyfile(ROOT / descriptor['preview'], output / f'{name}-preview.png')
         receipt = dict(descriptor, image=image.name, bytes=image.stat().st_size, sha256=digest(image))
         (output / f'{name}.json').write_text(json.dumps(receipt, indent=2) + '\n')

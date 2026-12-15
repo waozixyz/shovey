@@ -119,7 +119,7 @@ local function initialize()
   localDev = os.getenv("SHOVEY_LOCALDEV_ISLAND") == "1"
   if localDev then
     local staged = document(DESCRIPTOR)
-    if staged and staged.format == "ZX02" and packageClient.matches(staged, love.filesystem.read(IMAGE)) then entry = staged end
+    if staged and packageClient.matches(staged, love.filesystem.read(IMAGE)) then entry = staged end
     return
   end
   local included = love.filesystem.read("assets/paid/shovey-island.zx")
@@ -152,7 +152,7 @@ function island.open(view)
       bytes = love.filesystem.read(IMAGE)
       if not packageClient.matches(entry, bytes) then return false end
     else
-      if entry.format ~= "ZX02" or account.owner() ~= package.owner then return false end
+      if not packageClient.valid(entry) or account.owner() ~= package.owner then return false end
       bytes = packageClient.bundle(package, entry)
       if not bytes then return false end
     end
@@ -184,7 +184,7 @@ local function activate(view, command)
   if localDev then return show(view, command) end
   intent = { page = view.page, command = command }
   if unlock.owned then
-    if entry.format ~= "ZX02" then fail(view.now); return end
+    if not packageClient.valid(entry) then fail(view.now); return end
     openWaiting = view.now + 30
     if not packageClient.fetch(package, entry) then fail(view.now) end
   else

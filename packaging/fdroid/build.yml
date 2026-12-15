@@ -10,8 +10,6 @@ sudo:
 prebuild:
   - sdkmanager --sdk_root="$ANDROID_HOME" 'build-tools;36.0.0' 'platforms;android-36' 'cmake;3.22.1'
 output: build/fdroid/shovey.apk
-rm:
-  - packaging/compiled/shovey-island.zx
 build:
   - test "$(node -p 'process.versions.node.split(".")[0]')" = 24
   - export ZIRAN="$(python3 scripts/toolchain.py --install)"

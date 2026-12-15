@@ -14,7 +14,7 @@ def stage_guest(player, bundle, descriptor):
     data = bundle.read_bytes()
     metadata = descriptor.read_bytes()
     receipt = json.loads(metadata)
-    assert receipt['format'] == 'ZX02' and data.startswith(b'ZX02')
+    assert receipt['format'] == 'ZX03' and data.startswith(b'ZX03')
     assert receipt['bytes'] == len(data) and receipt['sha256'] == hashlib.sha256(data).hexdigest()
     files = {
         'build/shovey-island.zx': data,
@@ -39,7 +39,7 @@ def board(player):
 
 def main():
     parser = arguments()
-    parser.add_argument('--bundle', type=Path, required=True, help='Current private Island ZX02 package')
+    parser.add_argument('--bundle', type=Path, required=True, help='Current private Island ZX03 package')
     parser.add_argument('--descriptor', type=Path, help='Descriptor next to the bundle by default')
     args = parser.parse_args()
     with session(args) as player:

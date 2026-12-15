@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check an explicit private ZX02 build and run it in the current Island host."""
+"""Check an explicit private ZX03 build and run it in the current Island host."""
 import argparse
 import hashlib
 import json
@@ -20,10 +20,10 @@ def main():
     descriptor = (args.descriptor or bundle.with_suffix('.json')).resolve(strict=True)
     receipt = json.loads(descriptor.read_text())
     assert receipt['id'] == 'arcade.shovey-island' and receipt['name'] == 'shovey-island', receipt
-    assert receipt['package_id'] == 'xyz.waozi.shovey-island' and receipt['format'] == 'ZX02', receipt
+    assert receipt['package_id'] == 'xyz.waozi.shovey-island' and receipt['format'] == 'ZX03', receipt
     assert bundle.stat().st_size == receipt['bytes'], receipt
     with bundle.open('rb') as stream:
-        assert stream.read(4) == b'ZX02', bundle
+        assert stream.read(4) == b'ZX03', bundle
         stream.seek(0)
         assert hashlib.file_digest(stream, 'sha256').hexdigest() == receipt['sha256'], bundle
     print(f"Verified {receipt['bytes']} authored Island bytes against their current build descriptor", flush=True)

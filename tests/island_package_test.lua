@@ -1,11 +1,15 @@
 local island = require("../game/profile/island_package")
 local sha256 = require("ziran/crypto/sha256").sha256
 local alice, bob = string.rep("a", 64), string.rep("b", 64)
-local payload = "ZX\0\0fixture-owned-island"
+local function header(size)
+  return "ZX03" .. string.char(3, 0, 0, 0, size % 256, math.floor(size / 256), 0, 0, 0, 0, 0, 0)
+end
+local body = "fixture-owned-island"
+local payload = header(16 + #body) .. body
 local token = string.rep("a", 44) .. "." .. string.rep("b", 86)
 local now = 2000000000
 local entry = { id = "arcade.shovey-island", name = "shovey-island", package_id = "fixture.shovey.island",
-  sha256 = sha256(payload), bytes = #payload }
+  format = "ZX03", sha256 = sha256(payload), bytes = #payload }
 local owner, grantStatus, product, grantOwner = "", "idle", "shovey.island", nil
 local expiry = now + 3600
 local starts, grants, stops, status = 0, 0, 0, 200
@@ -115,7 +119,7 @@ bundledOwned = false
 assert(not island.bundle(client, entry), "included access is revoked")
 bundledOwned, owner = true, ""
 assert(not island.bundle(client, entry), "included access ends on logout")
-owner, host.included = alice, "ZX\0\0tampered"
+owner, host.included = alice, header(#payload) .. string.rep("x", #body)
 assert(not island.fetch(client, entry), "bundled content still requires exact digest")
 assert(starts == transfersBefore and grants == grantsBefore, "bundled distribution uses no grant or transfer")
 island.close(client)
@@ -123,7 +127,7 @@ island.close(client)
 -- Exercise the production HTTP adapter with the provider's real reply shape.
 local bytes = {}
 for at = 1, 518 do bytes[at] = (at - 1) % 256 end
-local binary = "ZX02"
+local binary = header(16 + #bytes)
 for _, byte in ipairs(bytes) do binary = binary .. string.char(byte) end
 local index = 0
 local http = {}
@@ -139,7 +143,7 @@ http.readBytes = function(id)
   assert(id == 12)
   index = index + 1
   if index == 1 then
-    return { state = "chunk", bytes = { string.byte("ZX02", 1, 4) }, last = false }
+    return { state = "chunk", bytes = { string.byte(binary, 1, 16) }, last = false }
   elseif index == 2 then
     return { state = "pending" }
   end
@@ -150,7 +154,7 @@ http.cancel = function(id) assert(id == 12) end
 local retained
 local delivery = island.new({ shop = host.shop, now = host.now, read = function() end,
   write = function(_, data) retained = data; return true end, transfer = island.httpTransfer(http) })
-entry.format, entry.sha256, entry.bytes = "ZX02", sha256(binary), #binary
+entry.sha256, entry.bytes = sha256(binary), #binary
 assert(island.fetch(delivery, entry) and not retained, delivery.stage .. " after " .. index .. " HTTP reads")
 island.pump(delivery)
 assert(island.bundle(delivery, entry) == binary and retained == binary)

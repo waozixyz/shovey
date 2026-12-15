@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Check Island isolation against the hosted descriptors and the real Lua player."""
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -23,7 +22,7 @@ for app in declaration['apps']:
         external.append((app, descriptor))
     else:
         local.append(descriptor['id'])
-        assert descriptor['runtime']['format'] == 'ZX02'
+        assert descriptor['runtime']['format'] == 'ZX03'
         assert (ROOT / descriptor['source']).is_file()
 assert local == ['arcade.shovey', 'arcade.shovey-editor']
 ((island, published),) = external
@@ -33,10 +32,8 @@ assert published['id'] == 'arcade.shovey-island'
 assert published['package_id'] == 'xyz.waozi.shovey-island'
 assert published['bytes'] > 0 and re.fullmatch('[a-f0-9]{64}', published['sha256'])
 assert published['version'] and 'source' not in published and 'assets' not in published
-compiled = ROOT / 'packaging/compiled' / island['standalone_bundle']
-assert compiled.stat().st_size == published['bytes']
-with compiled.open('rb') as stream:
-    assert hashlib.file_digest(stream, 'sha256').hexdigest() == published['sha256']
+# Private images are built and verified separately by island_delivery_test.
+assert not any((ROOT / 'packaging').rglob('*.zx'))
 for key in ('portrait', 'landscape', 'logo'):
     assert (ROOT / island['cover'][key]).is_file()
 

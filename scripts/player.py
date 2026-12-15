@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -52,17 +53,16 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_image(path, image_format="ZX03"):
+def check_image(path):
     with path.open("rb") as stream:
-        if stream.read(4) != image_format.encode("ascii"):
+        if stream.read(16) != struct.pack("<4sIII", b"ZX03", 3, path.stat().st_size, 0):
             raise SystemExit(f"{path}: expected a current ZX image")
 
 
-def build_image(source, output, image_format="ZX03"):
+def build_image(source, output):
     output.parent.mkdir(parents=True, exist_ok=True)
-    target = "zx" if image_format == "ZX03" else "zx02"
-    run([compiler(), "build", source, "--target", target, "-o", output])
-    check_image(output, image_format)
+    run([compiler(), "build", source, "-o", output])
+    check_image(output)
     return output
 
 
@@ -113,14 +113,14 @@ def stage_collection_data(destination, receipt=None):
     checked_collection(destination)
 
 
-def collection(directory=None, image_format="ZX03"):
+def collection(directory=None):
     directory = Path(directory) if directory is not None else OUT
-    image = build_image(ENTRY, directory / "shovey.zx", image_format)
+    image = build_image(ENTRY, directory / "shovey.zx")
     assets = asset_archive(directory)
     receipt = {
         "id": "arcade.shovey-player", "entry": "main.lua",
         "version": json.loads((ROOT / "version.json").read_text())["version"],
-        "format": image_format, "sha256": digest(image),
+        "format": "ZX03", "sha256": digest(image),
         "bytes": image.stat().st_size, "assets_sha256": digest(assets),
         "save_identity": "arcade.shovey", "island_bundled": False,
         "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),

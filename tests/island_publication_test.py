@@ -37,7 +37,7 @@ class IslandPublicationTest(unittest.TestCase):
             subprocess.run([str(ROOT / "scripts/ziran.sh"), "build", "tests/island_unlock_test.lua", "-o", guest],
                            cwd=ROOT, check=True)
         cls.data = Path(guest).read_bytes()
-        if not cls.data.startswith(b"ZX02\x02\x00\x00\x00"):
+        if not cls.data.startswith(b"ZX03\x03\x00\x00\x00"):
             raise ValueError("Island publication requires a current Ziran image")
 
     def setUp(self):
@@ -149,7 +149,7 @@ class IslandPacketTest(unittest.TestCase):
         return packet
 
     def test_archive_reads_compiled_release_members(self):
-        payload = b"ZX02 archive fixture"
+        payload = b"ZX03 archive fixture"
         name = sha256(payload).hexdigest() + ".zx"
         receipts = [('latest-v2.json', b'{}'), ('release-1.json', b'{}'), (name + '.release-v2.json', b'{}')]
         contents = [(name, payload), *receipts]

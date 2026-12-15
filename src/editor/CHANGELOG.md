@@ -6,7 +6,7 @@
   private levels, collections, Explore, clipboard import and verified winning routes.
 - Keep private levels with the selected Entity account and retain old device drafts.
 - Support Unicode names, text selection, clipboard editing and input composition.
-- Provide a portable ZX02 module with its own public assets and explicit host services.
+- Provide a portable ZX03 module with its own public assets and explicit host services.
 - Use the modern Classic tiles and characters in board previews and editing.
 
 ## [0.2.150] - 2026-11-14
