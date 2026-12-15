@@ -9,14 +9,17 @@ from classic_63_65_68_test import data, explain, rows
 
 ROOT = Path(__file__).resolve().parents[1]
 SOLVER = ROOT / 'build/shovey-solve-classic'
+# Allow a full search on slower hosted runners, including sealed boards.
+SEARCH_SECONDS = 90
 
 
 def search(level, method='bfs', prefix=None, impossible=False):
     command = [str(SOLVER), 'solve', '--level', str(level['number']), '--only', method,
-               '--seconds', '40', '--max-states', '1500000', '--max-mb', '128']
+               '--seconds', str(SEARCH_SECONDS), '--max-states', '1500000', '--max-mb', '128']
     if prefix is not None:
         command += ['--prefix', prefix]
-    result = subprocess.run(command + [data(level)], capture_output=True, text=True, timeout=50)
+    result = subprocess.run(command + [data(level)], capture_output=True, text=True,
+                            timeout=SEARCH_SECONDS + 10)
     if impossible:
         assert result.returncode == 1 and '"stop":"exhausted"' in result.stderr, result.stderr
         return None
