@@ -14,13 +14,13 @@ at a time.
 · [itch.io](https://waozi.itch.io/shovey)
 · [Android, Linux and Windows](https://github.com/waozixyz/shovey/releases/latest)
 
-- **175 puzzles** through gardens, sand yards and winding rooms.
+- **175 puzzles.** Find your way through gardens, sand yards and winding rooms.
 - **A world that moves:** portals, levers, gates and wandering animals.
 - **Play your way:** swipe, tap or use a keyboard, upright or sideways.
 - **Build your own** boards in the editor and play them right away.
 
 ![Shovey: colored balls, crates and a path home](docs/screenshots/hero.png)
 
-Free, open source, no ads and no account needed.
+Free, open source and no ads.
 [What's new](src/CHANGELOG.md) · [Report a problem](https://github.com/waozixyz/shovey/issues)
 · [Build it yourself](docs/building.md) · [BSD 3-Clause](LICENSE)

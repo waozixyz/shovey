@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Refresh the README with a concise product introduction and links to technical documentation.
+
 - Package current player and hosted images as ZX04 and require revision 4 with zero flags when checking payloads.
 
 - Show the level number above the puzzle, make crate targets clearer on wood, and light up the house with drifting sparks when all tasks are done.
