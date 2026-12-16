@@ -55,13 +55,13 @@ def digest(path):
 
 def check_image(path):
     with path.open("rb") as stream:
-        if stream.read(16) != struct.pack("<4sIII", b"ZX03", 3, path.stat().st_size, 0):
+        if stream.read(16) != struct.pack("<4sIII", b"ZX04", 4, path.stat().st_size, 0):
             raise SystemExit(f"{path}: expected a current ZX image")
 
 
 def build_image(source, output):
     output.parent.mkdir(parents=True, exist_ok=True)
-    run([compiler(), "build", source, "-o", output])
+    run([compiler(), "build", source, "--target", "zx04", "-o", output])
     check_image(output)
     return output
 
@@ -85,7 +85,7 @@ def checked_collection(folder=None, *, version=None):
     receipt = json.loads((folder / "shovey.json").read_text())
     if receipt.get("id") != "arcade.shovey-player" or receipt.get("version") != (version or release()["version"]):
         raise ValueError("Portable payloads are not this release")
-    if receipt.get("format") != "ZX03" or receipt.get("save_identity") != "arcade.shovey" or receipt.get("island_bundled") is not False:
+    if receipt.get("format") != "ZX04" or receipt.get("save_identity") != "arcade.shovey" or receipt.get("island_bundled") is not False:
         raise ValueError("Portable payload contract differs")
     image, assets = folder / "shovey.zx", folder / "shovey-assets.zip"
     check_image(image)
@@ -120,7 +120,7 @@ def collection(directory=None):
     receipt = {
         "id": "arcade.shovey-player", "entry": "main.lua",
         "version": json.loads((ROOT / "version.json").read_text())["version"],
-        "format": "ZX03", "sha256": digest(image),
+        "format": "ZX04", "sha256": digest(image),
         "bytes": image.stat().st_size, "assets_sha256": digest(assets),
         "save_identity": "arcade.shovey", "island_bundled": False,
         "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
@@ -145,7 +145,7 @@ def linux(directory=None):
         if launch["image"] != image.name or digest(ready / image.name) != digest(image):
             raise ValueError("Packaged game differs from the portable ZX image")
         if launch.get("aot") != "program.so" or not (ready / "program.so").is_file():
-            raise ValueError("Missing ZX03 native application code")
+            raise ValueError("Missing ZX04 native application code")
         receipt = directory / "shovey.json"
         metadata = json.loads(receipt.read_text())
         metadata["aot_sha256"] = digest(ready / "program.so")
@@ -377,7 +377,7 @@ def island_package():
     output = build_image(source, OUT / "shovey-island.zx")
     # This is a conversion candidate, not a replacement for any published hash.
     descriptor = json.loads((ROOT / "packaging/island.json").read_text())
-    descriptor.update(format="ZX03", sha256=digest(output), bytes=output.stat().st_size)
+    descriptor.update(format="ZX04", sha256=digest(output), bytes=output.stat().st_size)
     (OUT / "shovey-island.json").write_text(json.dumps(descriptor, indent=2) + "\n")
     print(f"Built private Island candidate {output}; published descriptor unchanged")
 
@@ -475,7 +475,7 @@ def main():
     for name in ("collection", "zx", "windows", "island-package"):
         commands.add_parser(name)
     desktop = commands.add_parser("linux")
-    desktop.add_argument("--zx03-aot", type=Path, metavar="DIRECTORY",
+    desktop.add_argument("--zx04-aot", type=Path, metavar="DIRECTORY",
                          help="build the native Linux player in a separate directory")
     browser = commands.add_parser("web")
     browser.add_argument("--output", type=Path)
@@ -491,12 +491,12 @@ def main():
     if args.command in ("collection", "zx"):
         collection()
     elif args.command == "linux":
-        if args.zx03_aot is None:
+        if args.zx04_aot is None:
             linux()
         else:
-            destination = args.zx03_aot.resolve()
+            destination = args.zx04_aot.resolve()
             if destination == OUT.resolve():
-                parser.error("--zx03-aot needs a separate output directory")
+                parser.error("--zx04-aot needs a separate output directory")
             linux(destination)
     elif args.command == "windows":
         windows()

@@ -82,7 +82,7 @@ def build(ziran=None):
         for key in ('assets', 'name', 'id', 'source', 'entry', 'command', 'preview', 'runtime'):
             descriptor[key]
         runtime = descriptor['runtime']
-        if (runtime.get('format') != 'ZX03' or runtime.get('contract') != 'ziran/app/protocol'
+        if (runtime.get('format') != 'ZX04' or runtime.get('contract') != 'ziran/app/protocol'
                 or runtime.get('minimum_api') != 1 or runtime.get('drawing') != 'love'
                 or runtime.get('broker') != 'shovey-host'):
             raise ValueError('Hosted Shovey requires its current command drawing adapter')
@@ -98,7 +98,7 @@ def build(ziran=None):
     for app, descriptor in local:
         name = descriptor['name']
         image = output / f'{name}.zx'
-        subprocess.run([executable, 'build', str(ROOT / descriptor['source']), '-o', str(image)], cwd=ROOT, check=True)
+        subprocess.run([executable, 'build', str(ROOT / descriptor['source']), '--target', 'zx04', '-o', str(image)], cwd=ROOT, check=True)
         check_image(image)
         shutil.copyfile(ROOT / descriptor['preview'], output / f'{name}-preview.png')
         receipt = dict(descriptor, image=image.name, bytes=image.stat().st_size, sha256=digest(image))

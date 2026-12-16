@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -35,7 +36,7 @@ def embedded_runtime(archive, prefix, version, edition=None):
     receipt = metadata['runtime']
     assert receipt['file'] == 'app.zx', 'Unexpected native runtime image path'
     payload = archive.read(prefix + 'assets/app.zx')
-    assert payload[:4] == b'ZX03', 'The packaged image needs the current format'
+    assert payload[:16] == struct.pack('<4sIII', b'ZX04', 4, len(payload), 0), 'The packaged image needs the current ZX04 format'
     assert receipt['bytes'] == len(payload), 'Embedded runtime size differs from its receipt'
     assert receipt['sha256'] == hashlib.sha256(payload).hexdigest(), 'Embedded runtime differs from its receipt'
     return metadata

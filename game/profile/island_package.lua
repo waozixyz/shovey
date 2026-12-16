@@ -70,7 +70,7 @@ function package.valid(entry)
   return type(entry) == "table" and entry.id == unlock.APP and entry.name == "shovey-island" and
     type(entry.package_id) == "string" and #entry.package_id <= 64 and
     string.match(entry.package_id, "^[a-z0-9][a-z0-9_.-]*$") ~= nil and
-    entry.format == "ZX03" and
+    entry.format == "ZX04" and
     unlock.ownerValid(entry.sha256) and type(entry.bytes) == "number" and entry.bytes >= 16 and
     entry.bytes < downloadLimit and entry.bytes == math.floor(entry.bytes)
 end
@@ -82,7 +82,7 @@ end
 
 function package.matches(entry, bytes)
   return package.valid(entry) and type(bytes) == "string" and #bytes == entry.bytes and
-    string.sub(bytes, 1, 4) == entry.format and word(bytes, 5) == 3 and
+    string.sub(bytes, 1, 4) == entry.format and word(bytes, 5) == 4 and
     word(bytes, 9) == #bytes and word(bytes, 13) == 0 and sha256(bytes) == entry.sha256
 end
 
