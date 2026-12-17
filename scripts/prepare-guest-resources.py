@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Embed the complete public Classic/editor asset set in current ZX04 guests."""
+"""Embed the complete public Classic/editor asset set in current ZX01 guests."""
 import json
 import os
 from pathlib import Path

@@ -1,6 +1,6 @@
 # Island packages
 
-Build a private ZX04 candidate with `python3 scripts/player.py island-package`.
+Build a private ZX01 candidate with `python3 scripts/player.py island-package`.
 Verify it with `python3 tests/island_delivery_test.py --bundle build/shovey-island.zx`.
 Keep the image, private sources and publisher keys out of the public repository.
 Building a candidate leaves the signed delivery and published descriptor unchanged.
