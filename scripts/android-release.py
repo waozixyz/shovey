@@ -36,7 +36,11 @@ def embedded_runtime(archive, prefix, version, edition=None):
     receipt = metadata['runtime']
     assert receipt['file'] == 'app.zx', 'Unexpected native runtime image path'
     payload = archive.read(prefix + 'assets/app.zx')
-    assert payload[:16] == struct.pack('<4sIII', b'ZX01', 1, len(payload), 0), 'The packaged image needs the current ZX01 format'
+    # Revision 2 adds public type descriptors to the same ZX01 program.
+    assert len(payload) >= 16, 'The packaged image needs the current ZX01 format'
+    magic, revision, size, reserved = struct.unpack('<4sIII', payload[:16])
+    assert magic == b'ZX01' and revision in (1, 2) and size == len(payload) and not reserved, \
+        'The packaged image needs the current ZX01 format'
     assert receipt['bytes'] == len(payload), 'Embedded runtime size differs from its receipt'
     assert receipt['sha256'] == hashlib.sha256(payload).hexdigest(), 'Embedded runtime differs from its receipt'
     return metadata

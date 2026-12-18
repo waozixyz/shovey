@@ -54,9 +54,16 @@ def digest(path):
 
 
 def check_image(path):
+    # Revision 2 adds public type descriptors to the same ZX01 program.
     with path.open("rb") as stream:
-        if stream.read(16) != struct.pack("<4sIII", b"ZX01", 1, path.stat().st_size, 0):
-            raise SystemExit(f"{path}: expected a current ZX image")
+        header = stream.read(16)
+    current = len(header) == 16
+    if current:
+        magic, revision, size, reserved = struct.unpack("<4sIII", header)
+        current = (magic == b"ZX01" and revision in (1, 2)
+                   and size == path.stat().st_size and not reserved)
+    if not current:
+        raise SystemExit(f"{path}: expected a current ZX image")
 
 
 def build_image(source, output):
