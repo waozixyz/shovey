@@ -1081,13 +1081,14 @@ function rules.ShoveyMove(game, direction)
   local pushing = ahead >= 0 and ((game.objects[ahead] ~= 0 and game.objects[ahead] ~= 40) or rules.ShoveyLever(game.ground[ahead]))
   local changed = rules.ShoveyStep(game, direction)
   if changed and not pushing then
-    local visited = {}
+    local visited
     -- The slide power keeps him going
     -- so does standing on ice.
-    while not game.won and not game.lost and not visited[game.player] do
+    while not game.won and not game.lost and not (visited and visited[game.player]) do
       if not slide and game.ground[game.player] ~= rules.SHOVEY_ICE then
         break
       end
+      visited = visited or {}
       visited[game.player] = true
       local next = rules.ShoveyNeighbor(game.player, direction)
       local stop = next >= 0 and ((game.objects[next] ~= 0 and game.objects[next] ~= 40) or rules.ShoveyLever(game.ground[next]))
