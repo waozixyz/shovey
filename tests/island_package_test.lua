@@ -2,15 +2,16 @@ local island = require("../game/profile/island_package")
 local sha256 = require("ziran/crypto/sha256").sha256
 local alice, bob = string.rep("a", 64), string.rep("b", 64)
 local function header(size)
-  return "ZX03" .. string.char(3, 0, 0, 0, size % 256, math.floor(size / 256), 0, 0, 0, 0, 0, 0)
+  return "ZX01" .. string.char(1, 0, 0, 0, size % 256, math.floor(size / 256), 0, 0, 0, 0, 0, 0)
 end
 local body = "fixture-owned-island"
 local payload = header(16 + #body) .. body
 local token = string.rep("a", 44) .. "." .. string.rep("b", 86)
 local now = 2000000000
 local entry = { id = "arcade.shovey-island", name = "shovey-island", package_id = "fixture.shovey.island",
-  format = "ZX03", sha256 = sha256(payload), bytes = #payload }
+  format = "ZX01", sha256 = sha256(payload), bytes = #payload }
 local owner, grantStatus, product, grantOwner = "", "idle", "shovey.island", nil
+local origin = "https://api.waozi.xyz"
 local expiry = now + 3600
 local starts, grants, stops, status = 0, 0, 0, 200
 local pending, corrupt, bundledOwned, connected = false, false, false, true
@@ -26,8 +27,8 @@ function host.shop(request)
     grants = grants + 1
     if grantStatus == "idle" then grantStatus = "done" end
   end
-  return string.format('{"product":"%s","owner":"%s","status":"%s","grant":"%s","expires_at":%d}',
-    product, grantOwner or owner, grantStatus, token, expiry)
+  return string.format('{"product":"%s","owner":"%s","status":"%s","grant":"%s","expires_at":%d,"origin":"%s"}',
+    product, grantOwner or owner, grantStatus, token, expiry, origin)
 end
 function host.read(path) return files[path] end
 function host.write(path, bytes) files[path] = bytes; return true end
@@ -68,7 +69,17 @@ files[island.path(client, entry)] = payload
 assert(not island.bundle(client, entry), "account switch invalidates authorization")
 grantStatus, grantOwner = "done", alice
 assert(not island.grantURL(client, entry, host.shop("shovey.island.grant.status"), now) and starts == 2, "grant owner binding")
-grantOwner, product = nil, "another.product"
+origin = "http://127.0.0.1:8080"
+assert(island.grantURL(client, entry, host.shop("shovey.island.grant.status"), now) == nil, "grant owner binding at any node")
+grantOwner = nil
+assert(island.grantURL(client, entry, host.shop("shovey.island.grant.status"), now) ==
+  "http://127.0.0.1:8080/api/v2/packages/fixture.shovey.island/" .. entry.sha256 .. ".zx/" .. token, "grant opens only its own node")
+origin = ""
+assert(not island.fetch(client, entry) and starts == 2, "grant without its node")
+origin = "http://node.example"
+assert(not island.fetch(client, entry) and starts == 2, "grant from a plain-http node")
+origin = "https://api.waozi.xyz"
+product = "another.product"
 assert(not island.fetch(client, entry) and starts == 2, "wrong product")
 product, expiry = "shovey.island", now - 1
 assert(not island.fetch(client, entry) and starts == 2, "expired grant")
@@ -158,4 +169,9 @@ entry.sha256, entry.bytes = sha256(binary), #binary
 assert(island.fetch(delivery, entry) and not retained, delivery.stage .. " after " .. index .. " HTTP reads")
 island.pump(delivery)
 assert(island.bundle(delivery, entry) == binary and retained == binary)
+-- Only the ZX01 revisions the Ziran reader accepts are Island images.
+local future = "ZX01" .. string.char(4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+future = string.sub(future, 1, 8) .. string.char(20, 0, 0, 0, 0, 0, 0, 0) .. "body"
+assert(not island.matches({ id = entry.id, name = entry.name, package_id = entry.package_id, format = "ZX01",
+  sha256 = sha256(future), bytes = #future }, future), "unknown ZX01 revision")
 print("Island package: protected grant, expiry, digest, retry, cache and bundled account isolation passed")

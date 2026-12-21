@@ -1,4 +1,5 @@
 local json = require("../puzzle/json")
+local grants = require("waozi/grants/grants")
 local unlock = { APP = "arcade.shovey-island" }
 
 function unlock.new()
@@ -6,8 +7,9 @@ function unlock.new()
     stage = "idle", retryAt = 0, price = 0, regular = 0, percent = 0, wanted = 0, noticeUntil = 0 }
 end
 
+-- An account id, as the shared Grants checks read it.
 function unlock.ownerValid(owner)
-  return type(owner) == "string" and #owner == 64 and not string.find(owner, "[^0-9a-f]")
+  return type(owner) == "string" and grants.ownerValid(owner)
 end
 
 function unlock.refresh(state)

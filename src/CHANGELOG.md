@@ -4,6 +4,8 @@
 
 - Encode the accessibility test probe with the shared JSON host codec and use the neutral counted-byte string API.
 
+- Check Island grants, package addresses and ZX01 package bytes with the shared Grants checks (waozi/grants) instead of Shovey's own Lua copies, download the package from the node that issued the grant, and accept the ZX01 revisions the Ziran reader accepts.
+
 - Refresh the README with a concise product introduction and links to technical documentation.
 
 - Package current player and hosted images as ZX04 and require revision 4 with zero flags when checking payloads.

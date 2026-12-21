@@ -1,6 +1,7 @@
-local json = require("../puzzle/json")
+-- Island grants, addresses and image checks are the shared Grants checks
+-- (waozi/grants); this file keeps the Island-specific stages and cache.
+local grants = require("waozi/grants/grants")
 local unlock = require("./island_unlock")
-local sha256 = require("ziran/crypto/sha256").sha256
 local http = require("ziran/http/text")
 local package = {}
 local budget = 64 * 1024 * 1024
@@ -71,26 +72,16 @@ function package.valid(entry)
     type(entry.package_id) == "string" and #entry.package_id <= 64 and
     string.match(entry.package_id, "^[a-z0-9][a-z0-9_.-]*$") ~= nil and
     entry.format == "ZX01" and
-    unlock.ownerValid(entry.sha256) and type(entry.bytes) == "number" and entry.bytes >= 16 and
+    grants.ownerValid(entry.sha256) and type(entry.bytes) == "number" and entry.bytes >= 16 and
     entry.bytes < downloadLimit and entry.bytes == math.floor(entry.bytes)
 end
 
-local function word(bytes, offset)
-  local a, b, c, d = bytes:byte(offset, offset + 3)
-  return a + 256 * (b + 256 * (c + 256 * d))
-end
-
 function package.matches(entry, bytes)
-  return package.valid(entry) and type(bytes) == "string" and #bytes == entry.bytes and
-    string.sub(bytes, 1, 4) == entry.format and word(bytes, 5) == 4 and
-    word(bytes, 9) == #bytes and word(bytes, 13) == 0 and sha256(bytes) == entry.sha256
+  return package.valid(entry) and type(bytes) == "string" and
+    grants.imageMatches(bytes, entry.bytes, entry.sha256)
 end
 
-local function parsed(text)
-  local ok, value = pcall(json.decode, text)
-  if ok and type(value) == "table" then return value end
-  return {}
-end
+local nobody = { owner = "", status = "", islandOwned = false, connected = false }
 
 local function cancel(state)
   if state.request then state.transfer.stop(state.request) end
@@ -99,23 +90,23 @@ end
 
 function package.sync(state)
   local included = state.host.included ~= nil
-  local answer = parsed(state.host.shop(included and "status" or "shovey.island.grant.status"))
-  local owner = unlock.ownerValid(answer.owner) and answer.owner or ""
-  if answer.status == "signin" or answer.status == "unowned" then owner = "" end
+  local text = state.host.shop(included and "status" or "shovey.island.grant.status")
+  local answer = type(text) == "string" and grants.islandStatus(text) or nobody
+  local owner = answer.owner
   local changed = state.owner ~= owner
   if changed or answer.status == "unowned" then
     cancel(state)
     state.owner, state.authorized, state.current = owner, false, nil
   end
   if included then
-    state.authorized = owner ~= "" and answer.island_owned == true and (answer.connected == true or state.authorized)
+    state.authorized = answer.islandOwned and (answer.connected or state.authorized)
     if not state.authorized then state.stage = "idle" end
   end
-  return not changed and owner ~= "", answer
+  return not changed and owner ~= "", answer, text
 end
 
 function package.path(state, entry)
-  if unlock.ownerValid(state.owner) and package.valid(entry) then
+  if grants.ownerValid(state.owner) and package.valid(entry) then
     return "island/" .. state.owner .. "/" .. entry.sha256 .. ".zx"
   end
 end
@@ -148,17 +139,16 @@ function package.bundle(state, entry)
   if package.matches(entry, bytes) and retain(state, entry, bytes) then return state.current.bytes end
 end
 
-local function grantURL(state, entry, answer, now)
-  local expires, token = answer.expires_at, answer.grant
-  if answer.status ~= "done" or answer.product ~= "shovey.island" or answer.owner ~= state.owner or
-    type(expires) ~= "number" or expires ~= math.floor(expires) or expires <= now or expires > now + 3600 or
-    type(token) ~= "string" or #token < 88 or #token >= 512 or not string.match(token, "^[A-Za-z0-9_-]+%.[A-Za-z0-9_-]+$") then return end
-  return "https://api.waozi.xyz/api/v2/packages/" .. entry.package_id .. "/" .. entry.sha256 .. ".zx/" .. token
+-- The grant opens the package only on the node that issued it.
+local function grantURL(state, entry, text, now)
+  local granted = type(text) == "string" and grants.islandGrant(text, state.owner, now)
+  if not granted then return end
+  return grants.packUrl(granted.origin, "api/v2/packages/" .. entry.package_id, entry.sha256, granted.grant)
 end
 
 function package.grantURL(state, entry, text, now)
-  if not package.valid(entry) or not unlock.ownerValid(state.owner) then return end
-  return grantURL(state, entry, parsed(text), now)
+  if not package.valid(entry) or not grants.ownerValid(state.owner) then return end
+  return grantURL(state, entry, text, now)
 end
 
 local function fail(state)
@@ -167,12 +157,12 @@ local function fail(state)
 end
 
 function package.pump(state)
-  local stable, answer = package.sync(state)
+  local stable, answer, text = package.sync(state)
   if not stable or state.host.included ~= nil then return end
   local entry = state.entry
   if state.stage == "grant" then
     if answer.status == "pending" then return end
-    local url = grantURL(state, entry, answer, state.host.now())
+    local url = grantURL(state, entry, text, state.host.now())
     if not url then fail(state); return end
     local bytes = state.host.read(package.path(state, entry))
     if package.matches(entry, bytes) then state.cached = bytes end
