@@ -154,12 +154,13 @@ http.readBytes = function(id)
   assert(id == 12)
   index = index + 1
   if index == 1 then
-    return { state = "chunk", bytes = { string.byte(binary, 1, 16) }, last = false }
+    -- ziran/http hands chunks over as ZX byte arrays.
+    return { state = "chunk", bytes = table.array(string.byte(binary, 1, 16)), last = false }
   elseif index == 2 then
     return { state = "pending" }
   end
   assert(index == 3)
-  return { state = "chunk", bytes = bytes, last = true }
+  return { state = "chunk", bytes = table.array(unpack(bytes)), last = true }
 end
 http.cancel = function(id) assert(id == 12) end
 local retained

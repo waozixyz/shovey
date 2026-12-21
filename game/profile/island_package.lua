@@ -11,14 +11,16 @@ function package.httpTransfer(http)
   local transfer = {}
 
   function transfer.start(method, url, maxBytes, timeout)
+    -- ziran/http takes typed ZX records: table.torecord and table.array hand
+    -- the request and its header list across as a record and an array.
     local request = { url = url, timeout = timeout, maxBytes = maxBytes,
-      headers = { { name = "Accept", value = "application/octet-stream" } } }
+      headers = table.array(table.torecord({ name = "Accept", value = "application/octet-stream" })) }
     local started
     if method == "HEAD" then
       request.method, request.body, request.maxBytes = "HEAD", "", 1
-      started = http.start(request)
+      started = http.start(table.torecord(request))
     else
-      started = http.startBytes(request)
+      started = http.startBytes(table.torecord(request))
     end
     if started.state == "started" then return { id = started.id, head = method == "HEAD", limit = maxBytes } end
   end
@@ -44,9 +46,10 @@ function package.httpTransfer(http)
       local bytes = result.bytes
       request.length = request.length + #bytes
       if request.length >= request.limit then return false end
-      for at = 1, #bytes, 256 do
-        request.parts[#request.parts + 1] = string.char(unpack(bytes, at, math.min(at + 255, #bytes)))
-      end
+      -- The chunk is a ZX byte array; Grants joins it into one byte string.
+      local part = grants.byteString(bytes)
+      if not part or #part ~= #bytes then return false end
+      request.parts[#request.parts + 1] = part
       if result.last then
         if request.length ~= request.limit - 1 then return false end
         return 200, table.concat(request.parts)
