@@ -1,6 +1,5 @@
 #include "accessibility.h"
-#include "zx/json.h"
-#include "zx/lua/library.h"
+#include "ziran/json/host.h"
 #include "zx/sha256.h"
 #include "zx/ui/internal.h"
 #include <stdlib.h>
@@ -50,16 +49,19 @@ static ZxValue controls(ZxRuntime *runtime, ZxValue self, const ZxValue *args,
     persistent[2] = zx_object(runtime, keys, values, sizeof keys / sizeof keys[0]);
     zx_method(runtime, persistent[0], persistent[1], &persistent[2], 1);
   }
-  ZxValue result = zx_json_stringify(runtime, persistent[0]);
+  ZiranJsonHostResult result = ziran_json_host_write(runtime, persistent[0]);
   runtime->roots = roots.parent;
-  return result;
+  if (result.error) {
+    zx_error("cannot encode accessibility controls: %s", result.error);
+  }
+  return result.value;
 }
 
 static ZxValue sha256(ZxRuntime *runtime, ZxValue self, const ZxValue *args,
                       size_t count) {
   (void)self;
   size_t size;
-  char *bytes = lua_check_bytes(runtime, args, count, 0, &size, "sha256");
+  char *bytes = zx_check_string(runtime, args, count, 0, &size, "sha256");
   char digest[65];
   zx_sha256_hex(bytes, size, digest);
   free(bytes);

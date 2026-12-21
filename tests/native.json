@@ -1,5 +1,6 @@
 {
   "register": "zx_shovey_test_register",
+  "dependencies": ["json"],
   "native": { "sources": ["web_player_accessibility.c"] },
   "android": { "sources": ["web_player_accessibility.c"] },
   "web": { "sources": ["web_player_accessibility.c"] }
