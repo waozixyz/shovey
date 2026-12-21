@@ -5,10 +5,10 @@ run-name: Shovey downloads ${{ github.sha }}
 # from the exact commit with the tools that machine has, and publishes only
 # after all of it passed. No container or VM: the jobs run one at a time as
 # the lane's account and hand their files on through its private state
-# (~/handoff), which no other repository's jobs can read. The F-Droid and
-# Google Play editions belong to the GitHub workflows: GitHub's Downloads
-# attaches them to the mirrored release and play-bundle.yml uploads the
-# bundle to Google Play.
+# (~/handoff), which no other repository's jobs can read. Windows never
+# builds here: GitHub's Downloads builds, plays and attaches the Windows
+# download to the mirrored release, together with the F-Droid and Google Play
+# editions, and play-bundle.yml uploads the bundle to Google Play.
 on:
   workflow_dispatch:
     inputs:
@@ -194,52 +194,9 @@ jobs:
             python3 tests/chest_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
             --fixture build/chest-fixture.txt --probe "$RUNNER_TEMP/shovey-player-probe"
 
-  windows:
-    name: Windows download, played under Wine on a private display
-    needs: [due, linux]
-    if: ${{ !cancelled() && needs.due.outputs.build == 'true' }}
-    runs-on: build-native-shovey
-    timeout-minutes: 90
-    defaults:
-      run:
-        working-directory: waozixyz/shovey
-    steps:
-      - uses: https://github.com/actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          # This runner and Gitea share Build; keep source traffic on loopback.
-          github-server-url: http://127.0.0.1:3000
-          path: waozixyz/shovey
-          persist-credentials: false
-      - name: Build the locked compiler and fetch the locked packages
-        run: bash scripts/native-ci.sh desktop
-      - name: Cross-build and pack the Windows download
-        run: |
-          set -euo pipefail
-          make -j1 levels landscape
-          if python3 scripts/native-payloads.py restore; then
-            python3 scripts/player.py windows
-          else
-            status=$?
-            # A failed Linux build may leave no handoff. Corruption is an error.
-            test "$status" = 3
-            make -j1 player-windows
-          fi
-          cp build/downloads/shovey-v*-windows-x86_64.zip "$HANDOFF/downloads/"
-      - name: Play the unpacked download under Wine on a private display
-        run: |
-          set -euo pipefail
-          rm -rf build/windows-check
-          mkdir -p build/windows-check
-          unzip -q build/downloads/shovey-v*-windows-x86_64.zip -d build/windows-check
-          sh tests/build_native_player_probe.sh "$RUNNER_TEMP/shovey-player-probe"
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            HARMONY_DESKTOP_RECOVERY=0 LIBGL_ALWAYS_SOFTWARE=1 WINEPREFIX="$RUNNER_TEMP/wine" timeout 900s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
-            python3 tests/shovey_windows_ui_test.py --program "$PWD/build/windows-check/Shovey/shovey.exe" \
-            --probe "$RUNNER_TEMP/shovey-player-probe"
-
   release:
     name: Verify every download and publish the release
-    needs: [due, android, linux, windows]
+    needs: [due, android, linux]
     if: needs.due.outputs.build == 'true'
     runs-on: build-native-shovey
     timeout-minutes: 60

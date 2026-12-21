@@ -336,11 +336,14 @@ jobs:
           retention-days: 7
 
   windows:
+    name: Build, play and attach the Windows download
     needs: due
-    if: github.event_name == 'workflow_dispatch' && !inputs.editions_only && needs.due.outputs.build_due == 'true'
+    if: needs.due.outputs.build_due == 'true' && !inputs.editions_only
     runs-on: ubuntu-24.04
     container: debian:trixie-slim
     timeout-minutes: 60
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: waozixyz/shovey
@@ -389,3 +392,26 @@ jobs:
             HARMONY_DESKTOP_RECOVERY=0 LIBGL_ALWAYS_SOFTWARE=1 WINEPREFIX="$RUNNER_TEMP/wine" timeout 900s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/shovey_windows_ui_test.py --program "$PWD/build/windows-check/Shovey/shovey.exe" \
             --probe "$RUNNER_TEMP/shovey-player-probe"
+      - name: Attach the played Windows download to the mirrored release
+        if: ${{ !inputs.rehearse }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.due.outputs.version }}
+        run: |
+          set -euo pipefail
+          apt-get install -y --no-install-recommends gh
+          tag="v$VERSION"
+          file="build/downloads/shovey-v$VERSION-windows-x86_64.zip"
+          test -f "$file"
+          state=$(gh release view "$tag" --json isDraft --jq .isDraft) || {
+            echo "::error::GitHub release $tag is not published yet; run this after Gitea publishes and mirrors it." >&2
+            exit 1
+          }
+          test "$state" = false || { echo "::error::GitHub release $tag is still a draft." >&2; exit 1; }
+          name=$(basename "$file")
+          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qxF "$name"; then
+            echo "$name is already attached to $tag"
+          else
+            gh release upload "$tag" "$file"
+          fi

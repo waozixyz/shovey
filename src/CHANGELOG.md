@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Build, play and attach the Windows download in the GitHub workflow for each published release, so Windows never builds on the self-hosted Gitea machines; Gitea publishes the APK and the Linux download.
+
 - Encode the accessibility test probe with the shared JSON host codec and use the neutral counted-byte string API.
 
 - Check Island grants, package addresses and ZX01 package bytes with the shared Grants checks (waozi/grants) instead of Shovey's own Lua copies, download the package from the node that issued the grant, and accept the ZX01 revisions the Ziran reader accepts.

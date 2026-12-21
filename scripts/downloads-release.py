@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Publish the downloads Gitea's native jobs built, signed and verified.
 
-Only Shovey's own edition is built here: the normal APK and the Linux and
-Windows downloads. The F-Droid and Google Play editions are produced by the
-GitHub workflows and attached to the mirrored GitHub release.
+Only Shovey's own edition is built here: the normal APK and the Linux
+download. The Windows download and the F-Droid and Google Play editions are
+produced by the GitHub workflows and attached to the mirrored GitHub release.
 """
 import hashlib
 import http.client
@@ -47,8 +47,7 @@ def digest(path):
 
 def names(version):
     return {f'shovey-v{version}.apk',
-            f'shovey-v{version}-linux-x86_64.tar.gz',
-            f'shovey-v{version}-windows-x86_64.zip'}
+            f'shovey-v{version}-linux-x86_64.tar.gz'}
 
 
 def download(url, destination, token=None):
@@ -73,7 +72,7 @@ def collect(build, revision, version):
     downloads = build / 'downloads'
     found = {p.name for p in downloads.iterdir()}
     if found != names(version) or any(p.is_symlink() or not p.is_file() for p in downloads.iterdir()):
-        raise ValueError('Release must contain exactly the three expected downloads')
+        raise ValueError('Release must contain exactly the two expected downloads')
     return downloads
 
 
