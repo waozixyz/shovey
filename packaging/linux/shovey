@@ -1,4 +1,7 @@
 #!/bin/sh
 set -eu
 base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -x "$base/shovey-runtime/ziran-ui" ]; then
+  exec "$base/shovey-runtime/ziran-ui" --config "$base/shovey-runtime/launch.json" "$base/shovey.zx" "$@"
+fi
 exec "$base/shovey-runtime/ziran-run" --config "$base/shovey-runtime/launch.json" "$base/shovey.zx" "$@"
