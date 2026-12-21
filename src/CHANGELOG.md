@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Encode the accessibility test probe with the shared JSON host codec and use the neutral counted-byte string API.
+
 - Refresh the README with a concise product introduction and links to technical documentation.
 
 - Package current player and hosted images as ZX04 and require revision 4 with zero flags when checking payloads.
