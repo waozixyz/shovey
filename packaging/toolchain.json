@@ -1,5 +1,5 @@
 {
-  "compiler": "495b71f1417fea6c1f98b890a7402cfd0a5e8595",
+  "compiler": "c394698eb8637e17832ebda760590309b2383be7",
   "support": {
     "ziran/assets": "f7c87d1db78a982ee22811ed4423da8ed3cd7668",
     "ziran/avif": "41faca400cf69bc6777af322a016052c4f332c05",
@@ -86,7 +86,7 @@
     "ziran/icons": "bf628faeeea67feef7842e1532be5962d2a1b453",
     "ziran/javascript": "158716dcf1b895cc66e12e4cba2edc549e6bc055",
     "ziran/json": "6a65096726a205d848f3cee6206cf96b1e5e4d49",
-    "ziran/love": "e4bfbf2134d576b0303d2d8ef8e180d014806f91",
+    "ziran/love": "c3121379dcbb20cf3c82975cf00020834c89c5bb",
     "ziran/lua": "07a3aa0fe32acdc1f5cf1c4d7fed76390a679bf6",
     "ziran/math": "095a106eb26374bc05d6890c568d4f57707eee48",
     "ziran/mesh": "1e4ed25298c7286101c008ad5181bc517016b65a",
