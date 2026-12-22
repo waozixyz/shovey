@@ -7,6 +7,9 @@
 - The open house glows softly instead of sparkling.
 - Create your account with a username and password in one window.
 - Text fields and buttons in the account windows have clear edges.
+- Faint texts are easier to read.
+- Buying Dew with Monero shows the amount at every exchange rate and how far each payment is.
+- Known: stars stay on the device where you earned them; your level progress moves with your account.
 
 ## [0.6.180] - 2026-12-15
 
