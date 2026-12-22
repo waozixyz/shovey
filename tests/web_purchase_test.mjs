@@ -33,10 +33,16 @@ const link = (dew) =>
   `monero:${address}?tx_amount=${decimal(atomic(dew))}&tx_description=Dew`;
 
 const requests = [];
+let addresses = 0,
+  refuse = false;
 function answers({ method, url }, account) {
   const { pathname } = new URL(url);
   requests.push(`${method} ${pathname}`);
   if (pathname.endsWith("/monero/address")) {
+    // Nodes answer 60 of these an hour; the whole test is shorter than that.
+    if (++addresses > 60 || refuse) {
+      return [refuse ? 503 : 429, { error: "refused" }];
+    }
     return {
       account_id: account,
       asset_id: "waozi:token",
@@ -90,6 +96,27 @@ async function purchase(browser) {
     }
     return { ...shot, rgba, code: jsQR(rgba, shot.width, shot.height) };
   };
+  await command("Page.addScriptToEvaluateOnNewDocument", {
+    source: `{
+      const now = Date.now.bind(Date);
+      let ahead = 0;
+      Date.now = () => now() + ahead;
+      globalThis.clock = {
+        run: (minutes) =>
+          new Promise((done) => {
+            let left = minutes * 60;
+            const timer = setInterval(() => {
+              ahead += 6000;
+              left -= 6;
+              if (left <= 0) {
+                clearInterval(timer);
+                done();
+              }
+            }, 100);
+          })
+      };
+    }`
+  });
   await command("Page.navigate", { url: origin + "/" });
   await until(inspect, "The game did not start", 120000);
   await settle();
@@ -157,6 +184,29 @@ async function purchase(browser) {
     "The amount line was not compared"
   );
   assert.deepEqual(mixed, [], "An old code stood beside a new amount");
+
+  // Half an hour with the window open, on a clock that runs 60 times faster:
+  // the receipts keep up and the address stays, within the node's limit.
+  const asked = (what) => requests.filter((request) => request.endsWith(what)).length;
+  const later = async (minutes) => {
+    for (; minutes > 0; minutes -= 10) {
+      await evaluate(`clock.run(${Math.min(minutes, 10)})`);
+    }
+  };
+  const receipts = asked("/monero/deposits");
+  await later(30);
+  await settle();
+  assert(asked("/monero/deposits") - receipts >= 60, "Receipts do not refresh");
+  assert(addresses <= 8, `The address was asked for ${addresses} times`);
+  assert.equal((await picture()).code?.data, link(5000), "The address went away");
+
+  // A renewal that fails leaves the address of this account in place.
+  refuse = true;
+  const known = addresses;
+  await later(11);
+  await settle();
+  assert(addresses > known, "The address was never renewed");
+  assert.equal((await picture()).code?.data, link(5000), "A failed renewal hid it");
 
   // Below the minimum there is nothing to pay to: neither code nor address.
   await profileButton("entity-dew-amount");

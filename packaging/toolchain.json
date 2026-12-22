@@ -63,12 +63,12 @@
     "ziran/tkinter": "5be7e4339f836b2fae6ea62ed0a80f77c333952e",
     "ziran/tray": "82e336851e8578f0291455297c60f31c2c21b51f",
     "ziran/wasm4": "174c322a12553965a4b3e3564687713941cd434e",
-    "ziran/ziran-compiler": "0bbb11a1f4350f37fd2851d31e21c1dc92f46d2c",
+    "ziran/ziran-compiler": "83e6a2add054c262bcb91abdac2c674f96d7911d",
     "ziran/zx-runtime": "32b0cc3d72dc5851b1339b349a61ffa06e21eb9e",
     "ziran/zx-spec": "c85069b501d576d9bc4e171179cec67136a44f85"
   },
   "providers": {
-    "waozi/entity": "44495d951c8be3f15a6b17c805577cdb1fd5f80e",
+    "waozi/entity": "f5e6bfe2a07badcca53935aa11ef28769dad6d8f",
     "waozi/grants": "698a0f512e1f0d8ccad13a6684c9fd1fac3bd370",
     "ziran/app": "eb5348fc77197dc6d8b3dd3405ddeb9a12cb17f9",
     "ziran/argon2id": "aaf58321fca967051e7a34f8c945054f896b1533",

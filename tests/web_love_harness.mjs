@@ -73,8 +73,8 @@ export const temporaryAccount = entityDocuments((rows) => {
 const accountNode = "https://api.waozi.xyz";
 
 // Answer the account server's sign-up inside the test, so that no request
-// reaches a live server. `more` may answer other requests with an object; what
-// it leaves out is refused.
+// reaches a live server. `more` may answer other requests with an object, or
+// with a status and an object; what it leaves out is refused.
 export async function answerSignUp({ command, onEvent }, more = () => undefined) {
   const seen = [];
   const answer = (request) => {
@@ -108,6 +108,9 @@ export async function answerSignUp({ command, onEvent }, more = () => undefined)
       ];
     }
     const body = more(request);
+    if (Array.isArray(body)) {
+      return body;
+    }
     return body ? [200, body] : [503, { error: "unavailable in this test" }];
   };
   onEvent(({ method, params }) => {
