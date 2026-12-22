@@ -1,5 +1,5 @@
 #include "accessibility.h"
-#include "ziran/json/host.h"
+#include "host.h" /* ziran/json, a native dependency in native.json */
 #include "zx/sha256.h"
 #include "zx/ui/internal.h"
 #include <stdlib.h>

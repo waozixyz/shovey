@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the pinned Ziran compiler and install Shovey's source providers."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -32,25 +33,52 @@ def source(directory, package, revision):
         (Path(temporary) / package.split("/")[1]).replace(directory)
 
 
+# The SDK repositories that are not modules, and where the SDK keeps them.
+PARTS = {"ziran/ziran-compiler": "src/compiler", "ziran/zx-runtime": "zx-runtime",
+         "ziran/zx-spec": "spec/zx-spec"}
+
+
 def provider_path(root, name):
     owner, slug = name.split("/")
+    if name in PARTS:
+        return root / PARTS[name]
     return root / "modules" / slug if owner == "ziran" else root / "apps" / name
 
 
+def pin(sdk):
+    """Record the commits of an SDK checkout and of this project's lock."""
+    def git(*arguments):
+        return subprocess.check_output(["git", "-C", sdk, *arguments], text=True)
+
+    links = {line.split()[3]: line.split()[2] for line in git("ls-tree", "-r", "HEAD").splitlines()
+             if line.startswith("160000")}
+    support = {name: links.pop(path) for name, path in PARTS.items()}
+    support |= {"ziran/" + path.removeprefix("modules/"): revision for path, revision in links.items()}
+    locked = json.loads((ROOT / "ziran.lock").read_text())["packages"]
+    providers = {name: package["commit"] for name, package in sorted(locked.items())}
+    for name in providers.keys() & support.keys():
+        if providers[name] != support.pop(name):
+            raise SystemExit(f"{name}: ziran.lock and the SDK name different commits")
+    pins = {"compiler": git("rev-parse", "HEAD").strip(), "support": dict(sorted(support.items())),
+            "providers": providers}
+    MANIFEST.write_text(json.dumps(pins, indent=2) + "\n")
+
+
 def prepare(cache):
-    pins = MANIFEST.read_bytes()
-    pin = json.loads(pins)
+    manifest = MANIFEST.read_bytes()
+    pins = json.loads(manifest)
     cache = Path(cache).expanduser().resolve() / "shovey-toolchain"
     if cache.is_relative_to(ROOT):
         raise ValueError("Toolchain build cache must be outside the project")
-    target = cache / hashlib.sha256(pins).hexdigest()
+    target = cache / hashlib.sha256(manifest).hexdigest()
     if not target.exists():
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=cache) as temporary:
             root = Path(temporary) / "compiler"
-            source(root, "ziran/ziran", pin["compiler"])
-            for name, revision in {**pin["support"], **pin["providers"]}.items():
-                source(provider_path(root, name), name, revision)
+            source(root, "ziran/ziran", pins["compiler"])
+            with ThreadPoolExecutor(8) as downloads:
+                sources = {**pins["support"], **pins["providers"]}
+                list(downloads.map(lambda item: source(provider_path(root, item[0]), *item), sources.items()))
             subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=root, check=True, stdout=sys.stderr)
             subprocess.run(["make", "-j2", "build/ziran-compile"], cwd=root, check=True, stdout=sys.stderr)
             root.rename(target)
@@ -58,9 +86,9 @@ def prepare(cache):
 
 
 def install(tool):
-    pin = json.loads(MANIFEST.read_text())
+    pins = json.loads(MANIFEST.read_text())
     locked = set(json.loads((ROOT / "ziran.lock").read_text())["packages"])
-    providers = set(pin["providers"])
+    providers = set(pins["providers"])
     if providers != locked:
         raise SystemExit(
             "packaging/toolchain.json must pin every locked package from source:"
@@ -88,7 +116,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))))
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--pin", metavar="SDK", type=Path,
+                        help="record the commits of this SDK checkout and of ziran.lock")
     options = parser.parse_args()
+    if options.pin:
+        pin(options.pin)
+        raise SystemExit
     tool = prepare(options.cache)
     if options.install:
         install(tool)
