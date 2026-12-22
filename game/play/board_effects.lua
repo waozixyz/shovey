@@ -19,7 +19,7 @@ end
 
 function effects.wander(state, game, now)
   if game.won or game.lost or game.level == game.finale_level then return state, false end
-  local moved = false
+  local moved, steps = false, nil
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if rules.ShoveyAnimal(game.ground[at]) then
       state = state or { list = {}, glides = {} }
@@ -33,12 +33,13 @@ function effects.wander(state, game, now)
         if to >= 0 then
           state.animalDue[to] = now + 0.5 + 1.5 * (animalRoll() % 1000) / 1000
           state.glides[to] = { from = at, start = now }
-          moved = true
+          steps = steps or {}
+          moved, steps[to] = true, at
         end
       end
     end
   end
-  return state, moved
+  return state, moved, steps
 end
 
 local function add(state, kind, at, start, extra)

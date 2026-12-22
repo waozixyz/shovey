@@ -84,7 +84,7 @@ function board.WallOverlay(game, kind, at, landscape)
   end
 end
 
--- The moss edge of a cell stays the same until a move or a new set of layers.
+-- The moss edge of a cell stays the same until the board changes.
 function board.mossEdge(layers, game, at, landscape)
   local moss = layers.moss or {}
   layers.moss = moss
@@ -314,7 +314,6 @@ end
 -- and receivers along redirected beams. Terrain changes can also affect
 -- cliffs, arrows and animation membership, so rebuild those layers normally.
 function board.afterMove(layers, before, game, now, landscape, walls)
-  layers.moss = nil
   if before.player ~= game.player and (onGate(before) or onGate(game)) then return nil end
   local dirty
   local ag, bg, ao, bo = before.ground, game.ground, before.objects, game.objects
@@ -328,7 +327,7 @@ function board.afterMove(layers, before, game, now, landscape, walls)
     end
   end
   if dirty then
-    layers.ready = nil
+    layers.ready, layers.moss = nil, nil
     if layers.changes then layers.changes = layers.changes + 1 end
     wallMasks(game, landscape, walls, dirty)
     for at in pairs(dirty) do
@@ -337,6 +336,35 @@ function board.afterMove(layers, before, game, now, landscape, walls)
     end
   end
   return layers
+end
+
+-- An animal that swims or walks on changes the cell it leaves and the one it
+-- enters, and the receivers of a beam it may have blocked.
+function board.afterAnimals(layers, steps, game, now, landscape, walls)
+  local dirty = {}
+  for to, from in pairs(steps) do dirty[to], dirty[from] = true, true end
+  local cells = {}
+  for at in pairs(dirty) do cells[at] = true end
+  wallMasks(game, landscape, walls, dirty)
+  local more = false
+  for at in pairs(dirty) do
+    more = more or not cells[at]
+    layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
+    cells[at] = cellLayers(layers, game, at, now, landscape, walls) or false
+  end
+  local animated = {}
+  for _, at in ipairs(layers.animated) do
+    if cells[at] == nil then animated[#animated + 1] = at end
+  end
+  for at, moving in pairs(cells) do
+    if moving then animated[#animated + 1] = at end
+  end
+  layers.animated = animated
+  if more then
+    layers.moss = nil
+    if layers.changes then layers.changes = layers.changes + 1 end
+  end
+  layers.steps = (layers.steps or 0) + 1
 end
 
 -- Moves and rule ticks invalidate changed boards. Between those changes only
@@ -522,7 +550,7 @@ local function collect(kept, sheet, game, grid, layers)
       end
     end
   end
-  kept.edges = layers.moss
+  kept.edges, kept.steps = layers.moss, layers.steps
 end
 
 local function current(kept, game, grid, layers)
@@ -546,7 +574,15 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
     kept = { batches = { {}, {}, {}, {}, {}, {} } }
     sheet.kept = kept
   end
-  if not current(kept, game, grid, layers) then collect(kept, sheet, game, grid, layers) end
+  if not current(kept, game, grid, layers) then
+    collect(kept, sheet, game, grid, layers)
+  elseif kept.steps ~= layers.steps then
+    local alone = {}
+    for at = 0, rules.SHOVEY_CELLS - 1 do
+      if layers[4][at] then alone[#alone + 1] = at end
+    end
+    kept.alone[4], kept.steps = alone, layers.steps
+  end
   for layer = 1, 4 do
     if layer < 4 then
       for slot = 2 * layer - 1, 2 * layer do

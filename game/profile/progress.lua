@@ -48,11 +48,16 @@ end
 
 function progress.ShoveyCampaignSave(campaign, state, game, checkpoint)
   local fields = { "C6", string.format("%04x", state.unlocked) }
-  for level = 1, marks do
+  local last = 0
+  for level, won in pairs(state.completed) do
+    if won and level > last and level <= marks then last = level end
+  end
+  for level = 1, last do
     fields[level + 2] = state.completed[level] and "1" or "0"
   end
-  fields[marks + 3] = checkpoint or engine.ShoveySave(campaign, game)
-  fields[marks + 4] = string.format("%08x", progress.ShoveyBoardMark(campaign, game.level))
+  fields[last + 3] = string.rep("0", marks - last)
+  fields[last + 4] = checkpoint or engine.ShoveySave(campaign, game)
+  fields[last + 5] = string.format("%08x", progress.ShoveyBoardMark(campaign, game.level))
   return table.concat(fields)
 end
 

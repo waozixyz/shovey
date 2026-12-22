@@ -233,9 +233,11 @@ function play.update(view)
       if rules.ShoveyBlocksTick(view.game) then view.layers = nil end
       view.tickAt = view.now + 1
     end
-    local moved
-    view.effects, moved = effects.wander(view.effects, view.game, view.now)
-    if moved then view.layers = nil end
+    local moved, steps
+    view.effects, moved, steps = effects.wander(view.effects, view.game, view.now)
+    if moved and view.layers then
+      board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls)
+    end
   end
   if not view.game.lost then
     local owner = attemptOwner(view)
