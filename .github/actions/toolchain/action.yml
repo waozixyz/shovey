@@ -25,6 +25,7 @@ runs:
           libx11-dev libxft-dev libxrender-dev libxrandr-dev libfontconfig1-dev \
           libpango1.0-dev libcairo2-dev libsqlite3-dev libegl1-mesa-dev libgles2-mesa-dev \
           libwebp-dev libjpeg-dev libtheora-dev libvorbis-dev libopusfile-dev libogg-dev libsndfile1-dev libsamplerate0-dev libpulse-dev \
+          libsdl2-dev libfreetype-dev libxcursor-dev libxi-dev libgtk-3-dev libsecret-1-dev \
           libssl-dev libcurl4-openssl-dev $EXTRA_PACKAGES
     - name: Build the pinned compiler and restore exact dependencies
       shell: bash

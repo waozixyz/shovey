@@ -256,7 +256,8 @@ jobs:
   linux:
     needs: due
     if: github.event_name == 'workflow_dispatch' && !inputs.editions_only && needs.due.outputs.build_due == 'true'
-    runs-on: ubuntu-24.04
+    # The native modules need OpenSSL 3.5, as in web.yml.
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     defaults:
       run:
@@ -278,8 +279,8 @@ jobs:
         id: native-cache
         with:
           path: ~/.cache/ziran/artifacts
-          key: shovey-native-linux-ubuntu-24.04-${{ hashFiles('waozixyz/shovey/ziran.lock') }}
-          restore-keys: shovey-native-linux-ubuntu-24.04-
+          key: shovey-native-linux-ubuntu-26.04-${{ hashFiles('waozixyz/shovey/ziran.lock') }}
+          restore-keys: shovey-native-linux-ubuntu-26.04-
       - name: Build and pack the Linux download
         run: make player-linux
       # Preserve successful compilation even if a later play-test fails.
