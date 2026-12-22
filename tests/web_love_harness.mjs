@@ -70,6 +70,83 @@ export const temporaryAccount = entityDocuments((rows) => {
   return document && id && JSON.parse(document.text).accounts.includes(id) ? id : "";
 });
 
+const accountNode = "https://api.waozi.xyz";
+
+// Answer the account server's sign-up inside the test, so that no request
+// reaches a live server. Every other request to it is refused.
+export async function answerSignUp({ command, onEvent }) {
+  const seen = [];
+  const answer = ({ method, url, postData }) => {
+    const { pathname, searchParams } = new URL(url);
+    if (method === "OPTIONS") {
+      return [204, ""];
+    }
+    if (method === "GET" && pathname === "/api/v1/node") {
+      return [200, { status: "ok", capabilities: ["sync", "account-password-v1"] }];
+    }
+    if (method === "GET" && pathname === "/api/v1/sync/challenge") {
+      const nonce = "5c".repeat(32);
+      return [200, { user_id_hash: searchParams.get("user_id"), nonce }];
+    }
+    if (method === "POST" && pathname === "/api/v1/account/password") {
+      const body = JSON.parse(postData);
+      seen.push(body);
+      const now = Math.floor(Date.now() / 1000);
+      return [
+        200,
+        {
+          status: "ok",
+          account_id: body.user_id_hash,
+          auth_token: "test-token",
+          expires_in_seconds: 3600,
+          server_time: now,
+          account_alias: body.username,
+          profile_icon: 0
+        }
+      ];
+    }
+    return [503, { error: "unavailable in this test" }];
+  };
+  onEvent(({ method, params }) => {
+    if (method !== "Fetch.requestPaused") {
+      return;
+    }
+    const [responseCode, body] = answer(params.request);
+    command("Fetch.fulfillRequest", {
+      requestId: params.requestId,
+      responseCode,
+      responseHeaders: [
+        { name: "Content-Type", value: "application/json" },
+        { name: "Access-Control-Allow-Origin", value: "*" },
+        { name: "Access-Control-Allow-Headers", value: "*, Authorization" },
+        {
+          name: "Access-Control-Allow-Methods",
+          value: "GET, POST, PUT, DELETE"
+        }
+      ],
+      body: Buffer.from(body && JSON.stringify(body)).toString("base64")
+    }).catch(() => {});
+  });
+  await command("Fetch.enable", {
+    patterns: [{ urlPattern: accountNode + "/*" }]
+  });
+  return seen;
+}
+
+/** Fill in the sign-up dialog of a guest and send it. */
+export async function signUp({ command, until, profileNode, profileButton }, name) {
+  await profileButton("entity-create-account");
+  for (const [field, text] of [
+    ["entity-server-username", name],
+    ["entity-server-new-password", "only for this test"]
+  ]) {
+    await until(() => profileNode(field), `Sign-up has no ${field}`);
+    await profileButton(field);
+    await command("Input.insertText", { text });
+  }
+  await profileButton("entity-server-sign-up");
+}
+
 export async function withGame(
   root,
   test,

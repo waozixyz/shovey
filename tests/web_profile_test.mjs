@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import {
+  answerSignUp,
   entityDocuments,
   publicAccount,
   temporaryAccount,
   saveRecord,
+  signUp,
   withGame
 } from "./web_love_harness.mjs";
 
@@ -22,19 +24,21 @@ const classicRecords = entityDocuments((rows) =>
 
 await withGame(
   root,
-  async ({
-    origin,
-    command,
-    evaluate,
-    until,
-    page,
-    gameButton,
-    key,
-    profileNode,
-    profileButton,
-    inspect,
-    clear
-  }) => {
+  async (browser) => {
+    const {
+      origin,
+      command,
+      evaluate,
+      until,
+      page,
+      gameButton,
+      key,
+      profileNode,
+      profileButton,
+      inspect,
+      clear
+    } = browser;
+    const signUps = await answerSignUp(browser);
     const label = (text) => profileNode((node) => node.name === text);
     const open = async () => {
       await gameButton("profile");
@@ -78,8 +82,7 @@ await withGame(
         };
       })()`);
     }
-    await profileButton("entity-create-account");
-    await profileButton("entity-account-confirm-action");
+    await signUp(browser, "shoveytest");
     if (process.env.WEB_FAIL_STORAGE) {
       await until(
         () => evaluate("window.accountRefusals > 0"),
@@ -87,12 +90,8 @@ await withGame(
       );
       await until(
         () =>
-          profileNode(
-            (node) =>
-              node.id === "entity-account-error" &&
-              node.role === "alert" &&
-              /could not|couldn't|failed/i.test(node.name)
-          ),
+          profileNode("entity-server-error") &&
+          label("Could not save the account change."),
         "A refused account write was not reported"
       ).catch((error) => {
         error.message += `; controls ${JSON.stringify(inspect()?.profileControls)}`;
@@ -105,7 +104,7 @@ await withGame(
       );
       assert(!profileNode("entity-sign-out"), "Failed signup connected the account");
       assert(
-        profileNode("entity-create-account"),
+        profileNode("entity-server-sign-up")?.disabled === false,
         "Failed signup left the guest unable to retry"
       );
       console.log("Browser kept the temporary account after refusing signup");
@@ -121,6 +120,11 @@ await withGame(
       "Confirmed account did not commit to IndexedDB"
     );
     assert.equal(owner, original, "Signup replaced the temporary account");
+    assert.deepEqual(
+      signUps.map((sent) => [sent.user_id_hash, sent.username]),
+      [[original, "shoveytest"]]
+    );
+    assert(!JSON.stringify(signUps).includes("only for this test"));
     assert.equal(await evaluate(temporaryAccount), "");
     clear();
     await command("Page.reload");
