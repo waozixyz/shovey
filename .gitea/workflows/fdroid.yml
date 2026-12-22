@@ -31,6 +31,9 @@ jobs:
       - name: Select the recipe tools and a fresh workspace
         run: |
           set -euo pipefail
+          # A cancelled check leaves its cache in the lane's own small /tmp. The
+          # lane runs one job at a time, so no other job uses these.
+          find /tmp -maxdepth 1 -type d -user "$(id -u)" -name 'shovey.???????' -exec rm -rf -- {} +
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test ! -e ziran.local.toml
           test ! -e build/fdroid/shovey.apk
