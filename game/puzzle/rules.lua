@@ -1226,6 +1226,18 @@ function rules.ShoveyEvent(before, after)
   if after.lost and not before.lost then
     return rules.SHOVEY_EVENT_LOST
   end
+
+  -- A step that changes no cell is heard only by what Shovey carries, unless
+  -- he holds a gate open.
+  if rules.ShoveyGateColor(before.ground[before.player] or 0) < 0 and rules.ShoveyGateColor(after.ground[after.player] or 0) < 0 and
+    rules.ShoveySameCells(before, after) then
+    if after.teleports > before.teleports then return rules.SHOVEY_EVENT_TELEPORT end
+    if after.keys > before.keys or bit.band(after.powers, bit.bnot(before.powers)) ~= 0 then return rules.SHOVEY_EVENT_PICKUP end
+    if bit.band(before.powers, rules.SHOVEY_AMMO) ~= 0 and bit.band(after.powers, rules.SHOVEY_AMMO) == 0 then
+      return rules.SHOVEY_EVENT_SHOT
+    end
+    return rules.SHOVEY_EVENT_NONE
+  end
   local was = rules.ShoveyCount(before)
   local now = rules.ShoveyCount(after)
   if now.balls < was.balls then

@@ -59,6 +59,7 @@ end
 
 function play.save(view)
   local game = view.game
+  view.saveDue = nil
   local pending = view.pendingCompletionCoin
   if not pending and game.won and game.level >= 1 and game.level <= view.campaign.count and game.level % 3 == 0 and
     not view.progress.completed[game.level] and progress.ShoveyLevelUnlocked(view.campaign, view.progress, game.level) then
@@ -164,10 +165,17 @@ function play.act(view, direction)
     pip.observe(view, before, view.game)
     view.effects = effects.record(view.effects, before, view.game, view.now)
     if not view.muted then play.sound(view, rules.ShoveyEvent(before, frames[#frames])) end
+    -- The picture of a step has enough to do. Save it with the next one.
     if not view.slide then
-      play.save(view)
+      view.saveDue = true
+      if not view.secretParent then view.checkpointPending = true end
+      if view.game.won then play.save(view) end
     end
   end
+end
+
+function play.saveStep(view)
+  if view.saveDue and not view.slide then play.save(view) end
 end
 
 function play.updateSecretWin(view)

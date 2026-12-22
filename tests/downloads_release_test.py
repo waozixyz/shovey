@@ -92,11 +92,11 @@ class ReleaseTests(unittest.TestCase):
                 if path.startswith('/tags/'):
                     return {'commit': {'sha': '2' * 40 if wrong_tag else revision}}
                 if path == '/releases/3':
-                    self.assertEqual(len(uploads), 3)
-                    self.assertEqual(len(readbacks), 3)
+                    self.assertEqual(len(uploads), len(release.names('1.2.3')))
+                    self.assertEqual(len(readbacks), len(release.names('1.2.3')))
                     return {}
                 if path == '/releases/9':
-                    self.assertEqual(len(github_uploads), 3)
+                    self.assertEqual(len(github_uploads), len(release.names('1.2.3')))
                     return {}
                 self.fail('Unexpected API operation: ' + path)
             uploads, github_uploads, readbacks = [], [], []

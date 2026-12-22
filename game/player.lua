@@ -445,6 +445,7 @@ function love.update(dt)
     end
   end
   view.now = view.now + dt
+  play.saveStep(view)
   if view.page == "levels" and view.levelVelocity then selector.coast(view, dt) end
   if view.checkpointFlushAt and view.now >= view.checkpointFlushAt then
     view.checkpointFlushFailed = not view.flushCheckpoint()
@@ -618,6 +619,7 @@ end
 function love.focus(focused)
   if not view.loaded then return end
   if not focused then
+    play.saveStep(view)
     view:cancelPointer()
     view.mouseX, view.mouseY = nil, nil
   end
