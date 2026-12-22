@@ -1,5 +1,5 @@
 {
-  "compiler": "9521d6479a1f1fb0ebba2ddaf7f681fbcf5230b1",
+  "compiler": "1efad37a285e52515e70a506ad6353ad3414b44b",
   "support": {
     "ziran/assets": "f7c87d1db78a982ee22811ed4423da8ed3cd7668",
     "ziran/avif": "41faca400cf69bc6777af322a016052c4f332c05",
@@ -63,12 +63,12 @@
     "ziran/tkinter": "5be7e4339f836b2fae6ea62ed0a80f77c333952e",
     "ziran/tray": "82e336851e8578f0291455297c60f31c2c21b51f",
     "ziran/wasm4": "174c322a12553965a4b3e3564687713941cd434e",
-    "ziran/ziran-compiler": "541c0aed77a37325022fc9354fac36224216e075",
+    "ziran/ziran-compiler": "2d29bc9016b06b4aaed585a62d1998403ef229b8",
     "ziran/zx-runtime": "32b0cc3d72dc5851b1339b349a61ffa06e21eb9e",
     "ziran/zx-spec": "c85069b501d576d9bc4e171179cec67136a44f85"
   },
   "providers": {
-    "waozi/entity": "d1ffff918aacaf7b4d784c398b5739c8871f719a",
+    "waozi/entity": "174893a14b923c06b600a9c474206bb5b7415e2e",
     "waozi/grants": "f1154c6887723cc438abccfbe9878591f7b72f4d",
     "ziran/app": "eb5348fc77197dc6d8b3dd3405ddeb9a12cb17f9",
     "ziran/argon2id": "aaf58321fca967051e7a34f8c945054f896b1533",
@@ -86,7 +86,7 @@
     "ziran/icons": "bf628faeeea67feef7842e1532be5962d2a1b453",
     "ziran/javascript": "158716dcf1b895cc66e12e4cba2edc549e6bc055",
     "ziran/json": "6a65096726a205d848f3cee6206cf96b1e5e4d49",
-    "ziran/love": "04f190433685b0f902763568eab5cb7d6e79f8f2",
+    "ziran/love": "09389a3151f07b43c5aaf2b934b445633a627847",
     "ziran/lua": "07a3aa0fe32acdc1f5cf1c4d7fed76390a679bf6",
     "ziran/math": "095a106eb26374bc05d6890c568d4f57707eee48",
     "ziran/mesh": "1e4ed25298c7286101c008ad5181bc517016b65a",
