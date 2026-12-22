@@ -1,6 +1,8 @@
 """Pack the login-exclusive skins without rebuilding the existing atlas."""
 import hashlib
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -63,4 +65,5 @@ if __name__ == '__main__':
     path = ROOT / 'assets/shovey/sprites/atlas.json'
     description = pack(json.loads(path.read_text()))
     path.write_text(json.dumps(description, indent=2) + '\n')
+    subprocess.run([sys.executable, ROOT / 'scripts/sprite_frames.py'], check=True)
     describe()

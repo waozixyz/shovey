@@ -14,7 +14,7 @@ profile = work / 'profile'
 (profile / 'levels').mkdir(parents=True, exist_ok=True)
 (profile / 'assets/shovey/sprites').mkdir(parents=True, exist_ok=True)
 (profile / 'backup/editor-drafts').mkdir(parents=True, exist_ok=True)
-shutil.copyfile(root / 'assets/shovey/sprites/atlas.json', profile / 'assets/shovey/sprites/atlas.json')
+shutil.copyfile(root / 'assets/shovey/sprites/atlas.frames', profile / 'assets/shovey/sprites/atlas.frames')
 (profile / 'scripts').mkdir()
 shutil.copyfile(root / 'scripts/editor_store.py', profile / 'scripts/editor_store.py')
 (profile / 'levels/approved.json').write_text('{"levels":[]}')

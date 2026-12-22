@@ -1,29 +1,50 @@
-local json = require("../puzzle/json")
 local atlas = {}
 local directory = "assets/shovey/sprites/"
 
+-- atlas.frames is written by scripts/sprite_frames.py: a header, one line for
+-- each page, then a sorted line of equal length for each sprite.
+local NAME, LINE = 30, 53
+
 function atlas.load()
-  local description = json.decode(assert(love.filesystem.read(directory .. "atlas.json")))
+  local text = assert(love.filesystem.read(directory .. "atlas.frames"))
+  local at = 1
+  local function line()
+    local stop = assert(string.find(text, "\n", at, true), "the sprite file ends early")
+    local found = string.sub(text, at, stop - 1)
+    at = stop + 1
+    return found
+  end
+  local count = tonumber(string.match(line(), "^SPRITES 1 (%d)$"))
+  assert(count, "expected a Shovey sprite file")
   local pages = {}
-  local function load(page)
+  for number = 1, count do
+    local image, width, height = string.match(line(), "^(%S+) (%d+) (%d+)$")
     local source = {
-      image = love.graphics.newImage(directory .. page.image),
-      width = page.size[1], height = page.size[2],
+      image = love.graphics.newImage(directory .. image),
+      width = tonumber(width), height = tonumber(height),
     }
     source.image:setFilter("nearest", "nearest")
-    pages[#pages + 1] = { frames = page.frames, source = source }
+    pages[number] = source
   end
-  load(description)
-  for _, page in ipairs(description.pages or {}) do load(page) end
-  -- A sprite is found on its page when first asked for, which also records its
-  -- source. tests/sprite_atlas_test.py checks that no name is on two pages.
+  -- A sprite is read when first asked for, which also records its source.
   local sources = {}
   local frames = setmetatable({}, { __index = function(found, key)
-    for index = 1, #pages do
-      local frame = pages[index].frames[key]
-      if frame then
-        found[key], sources[key] = frame, pages[index].source
+    local name = key .. string.rep(" ", NAME - #key)
+    local low, high = 0, math.floor((#text - at + 1) / LINE) - 1
+    while low <= high do
+      local middle = math.floor((low + high) / 2)
+      local start = at + middle * LINE
+      local here = string.sub(text, start, start + NAME - 1)
+      if here == name then
+        local page, x, y, width, height =
+          string.match(string.sub(text, start + NAME, start + LINE - 2), "^ (%d) (%d+) (%d+) (%d+) (%d+)$")
+        local frame = { tonumber(x), tonumber(y), tonumber(width), tonumber(height) }
+        found[key], sources[key] = frame, pages[tonumber(page)]
         return frame
+      elseif here < name then
+        low = middle + 1
+      else
+        high = middle - 1
       end
     end
   end })

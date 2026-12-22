@@ -34,7 +34,7 @@ def public_assets():
     yield art / "pip.png"
     for name in ("common.otf", "ja.otf", "ko.otf", "zh.otf", "LICENSE.txt"):
         yield art / "fonts" / name
-    yield sprites / "atlas.json"
+    yield sprites / "atlas.frames"
     yield sprites / "atlas.png"
     description = json.loads((APP / sprites / "atlas.json").read_text())
     for page in description.get("pages", []):

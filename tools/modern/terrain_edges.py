@@ -2,6 +2,7 @@
 """Pack modular moss transitions without repacking the shared sprite atlas."""
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -81,4 +82,5 @@ def describe():
 if __name__ == '__main__':
     path = ROOT / 'assets/shovey/sprites/atlas.json'
     path.write_text(json.dumps(pack(json.loads(path.read_text())), indent=2)+'\n')
+    subprocess.run([sys.executable, ROOT / 'scripts/sprite_frames.py'], check=True)
     describe()

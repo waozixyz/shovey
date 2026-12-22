@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import player
 
 ANDROID = '{http://schemas.android.com/apk/res/android}'
-PUBLIC = ('levels/approved.json', 'assets/shovey/sprites/atlas.json',
+PUBLIC = ('levels/approved.json', 'assets/shovey/sprites/atlas.frames',
           'assets/player/shovey-portrait.jpg')
 PRIVATE = ('assets/paid/shovey-island.zx', 'assets/shovey-island', 'entity.zx')
 SECRET_LEVELS = 'levels/secret.json'

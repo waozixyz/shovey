@@ -14,7 +14,7 @@ local secret = require("../../game/play/secret_travel")
 local app = {}
 local function rootDirectory()
   local function usable(root)
-    return data.read(root .. "/assets/shovey/sprites/atlas.json") and
+    return data.read(root .. "/assets/shovey/sprites/atlas.frames") and
       (data.read(root .. "/levels/classic.json") or data.read(root .. "/levels/approved.json"))
   end
   local root = os.getenv("SHOVEY_EDITOR_ROOT") or love.filesystem.getWorkingDirectory()
