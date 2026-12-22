@@ -1,5 +1,5 @@
 {
-  "compiler": "217d158c642e2cf176eb2dd86318118360985c8a",
+  "compiler": "db603027ede2248d8dd252d2665211c00af48d5b",
   "support": {
     "ziran/assets": "f7c87d1db78a982ee22811ed4423da8ed3cd7668",
     "ziran/avif": "41faca400cf69bc6777af322a016052c4f332c05",
@@ -68,8 +68,8 @@
     "ziran/zx-spec": "c85069b501d576d9bc4e171179cec67136a44f85"
   },
   "providers": {
-    "waozi/entity": "dfb630be0a50d28246f0a82ffadb5d135c262b17",
-    "waozi/grants": "f1154c6887723cc438abccfbe9878591f7b72f4d",
+    "waozi/entity": "44495d951c8be3f15a6b17c805577cdb1fd5f80e",
+    "waozi/grants": "698a0f512e1f0d8ccad13a6684c9fd1fac3bd370",
     "ziran/app": "eb5348fc77197dc6d8b3dd3405ddeb9a12cb17f9",
     "ziran/argon2id": "aaf58321fca967051e7a34f8c945054f896b1533",
     "ziran/audio": "61da00549c506f2d2a4a728a5d22ad9783a14f6b",
@@ -77,7 +77,7 @@
     "ziran/clipboard": "3105f91d8fd0d51409252e8e27a22124773c8e6f",
     "ziran/color": "3dbd532f4f78ef99bf6d5a51490e8ee04f580c99",
     "ziran/crypto": "55b463914959715ebf53c34fd13e7d298a7218f8",
-    "ziran/device-secret": "fbeaaac41196ef218abbd9d3b244a9c81afdbca2",
+    "ziran/device-secret": "efa6362db2c9677f1377b5edb2300fcea09bfc19",
     "ziran/embedded-app": "6512088686b69b72e58738ddf6a68c94865b95d3",
     "ziran/files": "3ef165fe37285e061197cf7f41b502306365f64a",
     "ziran/host": "03235a6052a729981b13ee430c2c4f823735571c",
@@ -89,7 +89,7 @@
     "ziran/love": "b54573b2eab105e1429a53951ff142603ea0c97c",
     "ziran/lua": "07a3aa0fe32acdc1f5cf1c4d7fed76390a679bf6",
     "ziran/math": "095a106eb26374bc05d6890c568d4f57707eee48",
-    "ziran/mesh": "1e4ed25298c7286101c008ad5181bc517016b65a",
+    "ziran/mesh": "cbfa45cc13e613014f174293c77408cd850a84e5",
     "ziran/mldsa44": "ba1d205283c493b35f4c6f802fff59b88858635c",
     "ziran/mui": "ed8da26bc2c2a0c26b6490325d6b257124a60cb7",
     "ziran/namespace": "961da92b70f27b30a866dee251f2fbc57750dd45",
