@@ -1,6 +1,7 @@
 /* The app's C search calls the production Lua rules through this adapter.
    No compiler or runtime sources are copied into the application. */
 #include "classic_api.h"
+#include "tables.h"
 #include "zx/runtime.h"
 #include <stdlib.h>
 #include <string.h>
@@ -65,7 +66,7 @@ static const char *const copy_names[15] = {
     "tiles", "decorations", "ground",    "objects",      "light_from"};
 
 static int call(int index, const ZxValue *args, size_t count) {
-  ZxValue result = zx_call(runtime, callbacks[index], args, count);
+  ZxValue result = rule_call(runtime, callbacks[index], args, count);
   if (result.type == ZX_BOOLEAN) {
     return result.number != 0;
   }
@@ -95,12 +96,12 @@ int ClassicApiFacings(void) {
 
 int ClassicApiLoad(const uint8_t *hex, int level) {
   ZxValue args[] = {
-      zx_lua_string(runtime, (const char *)hex, strlen((const char *)hex)),
+      zx_byte_string(runtime, (const char *)hex, strlen((const char *)hex)),
       zx_number(level)};
   int loaded = call(LOAD, args, 2);
   if (loaded) {
-    boards[0] = zx_call(runtime, callbacks[BASE_STATE], NULL, 0);
-    boards[1] = zx_call(runtime, callbacks[STATE], NULL, 0);
+    boards[0] = rule_call(runtime, callbacks[BASE_STATE], NULL, 0);
+    boards[1] = rule_call(runtime, callbacks[STATE], NULL, 0);
     actor_flags = call(ACTOR_FLAGS, NULL, 0);
   }
   return loaded;
@@ -111,11 +112,11 @@ int ClassicApiEncode(uint8_t *out) {
      temporary one-byte Lua strings on every explored edge. */
   ZxValue state = boards[1];
   for (size_t layer = 0; layer < 3; layer++) {
-    ZxValue cells = zx_table_get(state, copy_keys[12 + layer]);
+    ZxValue cells = table_get(state, copy_keys[12 + layer]);
     for (size_t at = 0; at < 240; at++) {
-      ZxValue value = at > 0 && cells.type == ZX_TABLE && at <= cells.heap->length
-                          ? cells.heap->items[at - 1]
-                          : zx_table_get(cells, zx_number((double)at));
+      ZxValue value = at > 0 && at <= table_span(cells)
+                          ? table_cells(cells)[at - 1]
+                          : table_get(cells, zx_number((double)at));
       int limit = layer == 2 ? 4 : 255;
       if (value.type != ZX_NUMBER || value.number < 0 || value.number > limit) {
         return 0;
@@ -125,7 +126,7 @@ int ClassicApiEncode(uint8_t *out) {
   }
   static const int scalars[] = {1, 2, 4, 5};
   for (size_t i = 0; i < 4; i++) {
-    ZxValue value = zx_table_get(state, copy_keys[scalars[i]]);
+    ZxValue value = table_get(state, copy_keys[scalars[i]]);
     int limit = i == 0 ? 239 : i == 1 ? 3 : 255;
     if (value.type != ZX_NUMBER || value.number < 0 || value.number > limit) {
       return 0;
@@ -135,8 +136,8 @@ int ClassicApiEncode(uint8_t *out) {
   if (!(out[722] & 8)) {
     out[721] = 0;
   }
-  out[724] = (uint8_t)(zx_truth(zx_table_get(state, copy_keys[8])) +
-                       2 * zx_truth(zx_table_get(state, copy_keys[9])));
+  out[724] = (uint8_t)(zx_truth(table_get(state, copy_keys[8])) +
+                       2 * zx_truth(table_get(state, copy_keys[9])));
   return 1;
 }
 
@@ -183,27 +184,26 @@ int ClassicApiAct(int action) {
 }
 
 int ClassicApiWon(void) {
-  return zx_truth(zx_table_get(boards[1], copy_keys[8]));
+  return zx_truth(table_get(boards[1], copy_keys[8]));
 }
 
 int ClassicApiLost(void) {
-  return zx_truth(zx_table_get(boards[1], copy_keys[9]));
+  return zx_truth(table_get(boards[1], copy_keys[9]));
 }
 
 int ClassicApiPlayer(void) {
-  return (int)zx_table_get(boards[1], copy_keys[1]).number;
+  return (int)table_get(boards[1], copy_keys[1]).number;
 }
 
 int ClassicApiWalker(void) {
-  int facing = (int)zx_table_get(boards[1], copy_keys[4]).number & 8
-                   ? (int)zx_table_get(boards[1], copy_keys[2]).number
+  int facing = (int)table_get(boards[1], copy_keys[4]).number & 8
+                   ? (int)table_get(boards[1], copy_keys[2]).number
                    : 0;
   return ClassicApiPlayer() * 4 + facing;
 }
 
 int ClassicApiGround(int at) {
-  return (int)zx_table_get(zx_table_get(boards[1], copy_keys[12]), zx_number(at))
-      .number;
+  return (int)table_get(table_get(boards[1], copy_keys[12]), zx_number(at)).number;
 }
 
 int ClassicApiWalkerFree(int action) {
@@ -217,8 +217,8 @@ int ClassicApiPlainStep(int direction) {
 }
 
 void ClassicApiSetWalker(int walker) {
-  zx_table_set(runtime, boards[0], copy_keys[1], zx_number(walker / 4));
-  zx_table_set(runtime, boards[0], copy_keys[2], zx_number(walker % 4));
+  table_set(runtime, boards[0], copy_keys[1], zx_number(walker / 4));
+  table_set(runtime, boards[0], copy_keys[2], zx_number(walker % 4));
 }
 
 int ClassicApiNeighbor(int at, int direction) {
@@ -232,35 +232,35 @@ int ClassicApiNeighbor(int at, int direction) {
 static ZxValue copy_state(ZxRuntime *r, ZxValue self, const ZxValue *args,
                           size_t count) {
   (void)self;
-  if ((count != 1 && count != 2) || args[0].type != ZX_TABLE) {
+  if ((count != 1 && count != 2) || !zlua_is_table(args[0])) {
     zx_error("Shovey state copy requires a game");
   }
   ZxValue values[] = {
-      count == 2 && args[1].type == ZX_TABLE ? args[1] : zx_table(r, 0, 24), zx_void()};
+      count == 2 && zlua_is_table(args[1]) ? args[1] : zlua_table(r, 0, 24), zx_void()};
   ZxRoots roots = {r->roots, values, 2};
   r->roots = &roots;
   for (int i = 0; i < 10; i++) {
-    zx_table_set(r, values[0], copy_keys[i], zx_table_get(args[0], copy_keys[i]));
+    table_set(r, values[0], copy_keys[i], table_get(args[0], copy_keys[i]));
   }
   for (int i = 10; i < 15; i++) {
-    ZxValue source = zx_table_get(args[0], copy_keys[i]);
-    values[1] = zx_table_get(values[0], copy_keys[i]);
-    if (values[1].type != ZX_TABLE) {
-      values[1] = zx_table(r, 239, 2);
-      zx_table_set(r, values[0], copy_keys[i], values[1]);
+    ZxValue source = table_get(args[0], copy_keys[i]);
+    values[1] = table_get(values[0], copy_keys[i]);
+    if (!zlua_is_table(values[1])) {
+      values[1] = zlua_table(r, 239, 2);
+      table_set(r, values[0], copy_keys[i], values[1]);
     }
-    if (source.heap->length == 239 && values[1].heap->length == 239) {
+    if (table_span(source) == 239 && table_span(values[1]) == 239) {
       /* Shovey layers have numeric keys 0..239. Lua stores 1..239 in
          the array part and zero in the hash part. These cells contain
          only numbers, so an existing snapshot needs no new allocations. */
       if (values[1].heap != source.heap) {
-        memcpy(values[1].heap->items, source.heap->items, 239 * sizeof(ZxValue));
+        memcpy(table_cells(values[1]), table_cells(source), 239 * sizeof(ZxValue));
       }
-      zx_table_set(r, values[1], zx_number(0), zx_table_get(source, zx_number(0)));
+      table_set(r, values[1], zx_number(0), table_get(source, zx_number(0)));
     } else {
       for (int at = 0; at < 240; at++) {
         ZxValue key = zx_number(at);
-        zx_table_set(r, values[1], key, zx_table_get(source, key));
+        table_set(r, values[1], key, table_get(source, key));
       }
     }
   }
@@ -272,20 +272,20 @@ static ZxValue copy_state(ZxRuntime *r, ZxValue self, const ZxValue *args,
    through a text string would require byte-to-text conversion for each state. */
 static ZxValue restore_state(ZxRuntime *r, ZxValue self, const ZxValue *args,
                              size_t count) {
-  if (count != 2 || args[0].type != ZX_TABLE ||
+  if (count != 2 || !zlua_is_table(args[0]) ||
       args[1].heap != self.heap->items[0].heap) {
     zx_error("Shovey search restore requires its board and vector");
   }
   SearchVector *vector = zx_userdata_data(args[1], &vector_class);
   int flags = 0;
   for (int layer = 0; layer < 3; layer++) {
-    ZxValue cells = zx_table_get(args[0], copy_keys[12 + layer]);
+    ZxValue cells = table_get(args[0], copy_keys[12 + layer]);
     for (int at = 0; at < 240; at++) {
       ZxValue value = zx_number(vector->bytes[layer * 240 + at]);
-      if (at > 0 && cells.type == ZX_TABLE && (size_t)at <= cells.heap->length) {
-        cells.heap->items[at - 1] = value;
+      if (at > 0 && (size_t)at <= table_span(cells)) {
+        table_cells(cells)[at - 1] = value;
       } else {
-        zx_table_set(r, cells, zx_number(at), value);
+        table_set(r, cells, zx_number(at), value);
       }
     }
   }
@@ -297,17 +297,17 @@ static ZxValue restore_state(ZxRuntime *r, ZxValue self, const ZxValue *args,
   }
   static const int scalars[] = {1, 2, 4, 5};
   for (int i = 0; i < 4; i++) {
-    zx_table_set(r, args[0], copy_keys[scalars[i]], zx_number(vector->bytes[720 + i]));
+    table_set(r, args[0], copy_keys[scalars[i]], zx_number(vector->bytes[720 + i]));
   }
-  zx_table_set(r, args[0], copy_keys[8], zx_boolean(vector->bytes[724] & 1));
-  zx_table_set(r, args[0], copy_keys[9], zx_boolean(vector->bytes[724] & 2));
+  table_set(r, args[0], copy_keys[8], zx_boolean(vector->bytes[724] & 1));
+  table_set(r, args[0], copy_keys[9], zx_boolean(vector->bytes[724] & 2));
   return zx_number(flags);
 }
 
 static ZxValue bind_restore(ZxRuntime *r, ZxValue self, const ZxValue *args,
                             size_t count) {
   (void)self;
-  if (count != 1 || args[0].type != ZX_TABLE) {
+  if (count != 1 || !zlua_is_table(args[0])) {
     zx_error("Shovey search restore requires production kind flags");
   }
   SearchVector *vector = calloc(1, sizeof *vector);
@@ -315,7 +315,7 @@ static ZxValue bind_restore(ZxRuntime *r, ZxValue self, const ZxValue *args,
     zx_error("out of memory");
   }
   for (int kind = 0; kind < 256; kind++) {
-    vector->kind_flags[kind] = (uint8_t)zx_table_get(args[0], zx_number(kind)).number;
+    vector->kind_flags[kind] = (uint8_t)table_get(args[0], zx_number(kind)).number;
   }
   native_vector = zx_userdata(r, &vector_class, vector, zx_void());
   return zx_native_closure(r, restore_state, &native_vector, 1);
@@ -327,7 +327,7 @@ ZxValue shovey_bind_checks(ZxRuntime *, ZxValue, const ZxValue *, size_t);
 
 static ZxValue run(ZxRuntime *r, ZxValue self, const ZxValue *args, size_t count) {
   (void)self;
-  if (count != 2 || args[0].type != ZX_TABLE || args[1].type != ZX_ARRAY) {
+  if (count != 2 || !zlua_is_table(args[0]) || args[1].type != ZX_ARRAY) {
     zx_error("Shovey solver requires its Lua adapter and process arguments");
   }
   runtime = r;
@@ -341,25 +341,25 @@ static ZxValue run(ZxRuntime *r, ZxValue self, const ZxValue *args, size_t count
   for (int i = 0; i < 15; i++) {
     copy_keys[i] = zx_utf8(r, copy_names[i]);
   }
-  ZxValue install_copy = zx_table_get_text(r, args[0], "useCopy");
+  ZxValue install_copy = table_text(r, args[0], "useCopy");
   ZxValue copy_functions[] = {zx_void(), zx_void()};
   ZxRoots function_roots = {r->roots, copy_functions, 2};
   r->roots = &function_roots;
   copy_functions[0] = zx_native_closure(r, copy_state, NULL, 0);
   copy_functions[1] = zx_native_closure(r, bind_restore, NULL, 0);
-  zx_call(r, install_copy, copy_functions, 2);
+  rule_call(r, install_copy, copy_functions, 2);
   r->roots = function_roots.parent;
-  ZxValue install_queries = zx_table_get_text(r, args[0], "useQueries");
+  ZxValue install_queries = table_text(r, args[0], "useQueries");
   ZxValue queries = zx_native_closure(r, shovey_bind_queries, NULL, 0);
-  zx_call(r, install_queries, &queries, 1);
-  ZxValue install_checks = zx_table_get_text(r, args[0], "useChecks");
+  rule_call(r, install_queries, &queries, 1);
+  ZxValue install_checks = table_text(r, args[0], "useChecks");
   ZxValue checks = zx_native_closure(r, shovey_bind_checks, NULL, 0);
-  zx_call(r, install_checks, &checks, 1);
-  ZxValue install_distances = zx_table_get_text(r, args[0], "useDistances");
+  rule_call(r, install_checks, &checks, 1);
+  ZxValue install_distances = table_text(r, args[0], "useDistances");
   ZxValue distances = zx_native_closure(r, shovey_bind_distances, NULL, 0);
-  zx_call(r, install_distances, &distances, 1);
+  rule_call(r, install_distances, &distances, 1);
   for (size_t i = 0; i < CALLBACK_COUNT; i++) {
-    callbacks[i] = zx_table_get_text(r, args[0], names[i]);
+    callbacks[i] = table_text(r, args[0], names[i]);
     if (callbacks[i].type != ZX_FUNCTION) {
       zx_error("Shovey solver adapter has no %s", names[i]);
     }

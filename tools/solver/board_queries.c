@@ -1,6 +1,7 @@
 /* Fixed-board queries used by the native search. Classifications come from
    the production rules. Stateful shadow and shooter actions still use those
    rules after a fast scan proves that the action has an actor to update. */
+#include "tables.h"
 #include "zx/runtime.h"
 #include <stddef.h>
 #include <stdbool.h>
@@ -59,18 +60,18 @@ static const char *const game_names[KEY_COUNT] = {
     "tiles", "decorations", "ground",    "objects",      "light_from"};
 
 static ZxValue game_key(ZxValue fn, int key) {
-  return fn.heap->items[GAME_KEYS].heap->items[key];
+  return table_cells(fn.heap->items[GAME_KEYS])[key];
 }
 
 static ZxValue game_property(ZxValue fn, ZxValue game, int key) {
-  return zx_table_get(game, game_key(fn, key));
+  return table_get(game, game_key(fn, key));
 }
 
 static int integer(ZxValue table, int key) {
-  if (key > 0 && table.type == ZX_TABLE && (size_t)key <= table.heap->length) {
-    return (int)table.heap->items[key - 1].number;
+  if (key > 0 && (size_t)key <= table_span(table)) {
+    return (int)table_cells(table)[key - 1].number;
   }
-  return (int)zx_table_get(table, zx_number(key)).number;
+  return (int)table_get(table, zx_number(key)).number;
 }
 
 static ZxValue levers_active(ZxRuntime *r, ZxValue fn, const ZxValue *args,
@@ -123,7 +124,7 @@ static ZxValue shadow_step(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   ZxValue objects = game_property(fn, args[0], OBJECTS);
   for (int at = 0; at < CELLS; at++) {
     if (integer(objects, at) == 40) {
-      return zx_call(r, fn.heap->items[SHADOW_STEP], args, count);
+      return rule_call(r, fn.heap->items[SHADOW_STEP], args, count);
     }
   }
   return zx_void();
@@ -138,7 +139,7 @@ static ZxValue shooters_step(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   ZxValue ground = game_property(fn, args[0], GROUND);
   for (int at = 0; at < CELLS; at++) {
     if (data->shooter[integer(ground, at)]) {
-      return zx_call(r, fn.heap->items[SHOOTERS_STEP], args, count);
+      return rule_call(r, fn.heap->items[SHOOTERS_STEP], args, count);
     }
   }
   return zx_void();
@@ -157,7 +158,7 @@ static ZxValue floor_allows(ZxRuntime *r, ZxValue fn, const ZxValue *args,
   int kind = integer(ground, at), object = (int)args[2].number;
   Queries *data = query_data(fn);
   if (kind < 0 || kind > 255 || object < 0 || object > 255) {
-    return zx_call(r, fn.heap->items[FLOOR_ALLOWS], args, count);
+    return rule_call(r, fn.heap->items[FLOOR_ALLOWS], args, count);
   }
   if (kind == 26) {
     return zx_boolean(object == 10 &&
@@ -184,7 +185,7 @@ static ZxValue floor_allows(ZxRuntime *r, ZxValue fn, const ZxValue *args,
     return zx_boolean(data->gate_starts_open[kind] != active);
   }
   if (data->dynamic_floor[kind]) {
-    return zx_call(r, fn.heap->items[FLOOR_ALLOWS], args, count);
+    return rule_call(r, fn.heap->items[FLOOR_ALLOWS], args, count);
   }
   return zx_boolean(data->floor_permissions[kind][object]);
 }
@@ -301,26 +302,26 @@ static int property(ZxValue fn, ZxValue game, int key) {
 }
 
 static void set_cell(ZxRuntime *r, ZxValue layer, int at, int value) {
-  if (at > 0 && layer.type == ZX_TABLE && (size_t)at <= layer.heap->length) {
-    layer.heap->items[at - 1] = zx_number(value);
+  if (at > 0 && (size_t)at <= table_span(layer)) {
+    table_cells(layer)[at - 1] = zx_number(value);
   } else {
-    zx_table_set(r, layer, zx_number(at), zx_number(value));
+    table_set(r, layer, zx_number(at), zx_number(value));
   }
 }
 
 static void set_property(ZxRuntime *r, ZxValue fn, ZxValue game, int key, int value) {
-  zx_table_set(r, game, game_key(fn, key), zx_number(value));
+  table_set(r, game, game_key(fn, key), zx_number(value));
 }
 
 static void set_flag(ZxRuntime *r, ZxValue fn, ZxValue game, int key, bool value) {
-  zx_table_set(r, game, game_key(fn, key), zx_boolean(value));
+  table_set(r, game, game_key(fn, key), zx_boolean(value));
 }
 
 static ZxValue effect(ZxRuntime *r, ZxValue fn, const char *name, ZxValue game,
                       int argument, size_t count) {
   ZxValue args[] = {game, zx_number(argument)};
-  ZxValue callback = zx_table_get_text(r, fn.heap->items[ACTION_CONFIG], name);
-  return zx_call(r, callback, args, count);
+  ZxValue callback = table_text(r, fn.heap->items[ACTION_CONFIG], name);
+  return rule_call(r, callback, args, count);
 }
 
 static ZxValue remaining(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
@@ -613,47 +614,46 @@ ZxValue shovey_bind_queries(ZxRuntime *r, ZxValue self, const ZxValue *args,
   }
   for (int kind = 0; kind < 256; kind++) {
     data->lever_color[kind] = integer(args[0], kind);
-    data->lever_active[kind] = zx_truth(zx_table_get(args[1], zx_number(kind)));
+    data->lever_active[kind] = zx_truth(table_get(args[1], zx_number(kind)));
     data->moss_color[kind] = integer(args[2], kind);
     data->button_color[kind] = integer(args[3], kind);
-    data->shooter[kind] = zx_truth(zx_table_get(args[4], zx_number(kind)));
+    data->shooter[kind] = zx_truth(table_get(args[4], zx_number(kind)));
     static const char *const bool_names[] = {
         "movable", "crate", "colorBlock", "closedDoor", "home", "drop", "portal"};
     bool *bool_fields[] = {data->movable,     data->crate, data->color_block,
                            data->closed_door, data->home,  data->drop,
                            data->portal};
     for (size_t field = 0; field < 7; field++) {
-      bool_fields[field][kind] = zx_truth(zx_table_get(
-          zx_table_get_text(r, args[12], bool_names[field]), zx_number(kind)));
+      bool_fields[field][kind] = zx_truth(
+          table_get(table_text(r, args[12], bool_names[field]), zx_number(kind)));
     }
-    data->gate_color[kind] = integer(zx_table_get_text(r, args[12], "gateColor"), kind);
-    data->gate_starts_open[kind] = zx_truth(zx_table_get(
-        zx_table_get_text(r, args[12], "gateStartsOpen"), zx_number(kind)));
-    data->arrow[kind] = integer(zx_table_get_text(r, args[12], "arrow"), kind);
-    data->color_goal[kind] = zx_truth(
-        zx_table_get(zx_table_get_text(r, args[12], "colorGoal"), zx_number(kind)));
+    data->gate_color[kind] = integer(table_text(r, args[12], "gateColor"), kind);
+    data->gate_starts_open[kind] =
+        zx_truth(table_get(table_text(r, args[12], "gateStartsOpen"), zx_number(kind)));
+    data->arrow[kind] = integer(table_text(r, args[12], "arrow"), kind);
+    data->color_goal[kind] =
+        zx_truth(table_get(table_text(r, args[12], "colorGoal"), zx_number(kind)));
     if (data->color_goal[kind]) {
-      ZxValue done =
-          zx_table_get(zx_table_get_text(r, args[12], "goalDone"), zx_number(kind));
+      ZxValue done = table_get(table_text(r, args[12], "goalDone"), zx_number(kind));
       for (int object = 0; object < 256; object++) {
-        data->goal_done[kind][object] = zx_truth(zx_table_get(done, zx_number(object)));
+        data->goal_done[kind][object] = zx_truth(table_get(done, zx_number(object)));
       }
     }
-    data->pit[kind] = integer(zx_table_get_text(r, args[12], "pit"), kind);
-    data->ball[kind] = integer(zx_table_get_text(r, args[12], "ball"), kind);
-    data->paint[kind] = integer(zx_table_get_text(r, args[12], "paint"), kind);
-    data->decor_floor[kind] = zx_truth(zx_table_get(args[10], zx_number(kind)));
-    data->lever[kind] = zx_truth(zx_table_get(args[11], zx_number(kind)));
-    data->dynamic_floor[kind] = zx_truth(zx_table_get(args[8], zx_number(kind)));
+    data->pit[kind] = integer(table_text(r, args[12], "pit"), kind);
+    data->ball[kind] = integer(table_text(r, args[12], "ball"), kind);
+    data->paint[kind] = integer(table_text(r, args[12], "paint"), kind);
+    data->decor_floor[kind] = zx_truth(table_get(args[10], zx_number(kind)));
+    data->lever[kind] = zx_truth(table_get(args[11], zx_number(kind)));
+    data->dynamic_floor[kind] = zx_truth(table_get(args[8], zx_number(kind)));
     if (!data->dynamic_floor[kind]) {
-      ZxValue permissions = zx_table_get(args[7], zx_number(kind));
+      ZxValue permissions = table_get(args[7], zx_number(kind));
       for (int object = 0; object < 256; object++) {
         data->floor_permissions[kind][object] =
-            zx_truth(zx_table_get(permissions, zx_number(object)));
+            zx_truth(table_get(permissions, zx_number(object)));
       }
     }
   }
-  ZxValue ball_kinds = zx_table_get_text(r, args[12], "ballForColor");
+  ZxValue ball_kinds = table_text(r, args[12], "ballForColor");
   for (int color = 1; color <= 6; color++) {
     data->ball_kind[color] = integer(ball_kinds, color);
   }
@@ -661,10 +661,10 @@ ZxValue shovey_bind_queries(ZxRuntime *r, ZxValue self, const ZxValue *args,
   ZxRoots roots = {r->roots, values, 4};
   r->roots = &roots;
   values[2] = zx_userdata(r, &query_class, data, zx_void());
-  values[0] = zx_table(r, 0, 10);
-  values[3] = zx_table(r, KEY_COUNT, 0);
+  values[0] = zlua_table(r, 0, 10);
+  values[3] = zlua_table(r, KEY_COUNT, 0);
   for (int key = 0; key < KEY_COUNT; key++) {
-    zx_table_set(r, values[3], zx_number(key + 1), zx_utf8(r, game_names[key]));
+    table_set(r, values[3], zx_number(key + 1), zx_utf8(r, game_names[key]));
   }
   ZxValue captures[] = {values[2], args[5], args[6], args[9], args[12], values[3]};
   static const char *const names[] = {"ShoveyLeversActive",  "ShoveyDoorOpen",
@@ -677,7 +677,7 @@ ZxValue shovey_bind_queries(ZxRuntime *r, ZxValue self, const ZxValue *args,
                           move_action,   remaining};
   for (size_t i = 0; i < 10; i++) {
     values[1] = zx_native_closure(r, functions[i], captures, CAPTURE_COUNT);
-    zx_table_set(r, values[0], zx_utf8(r, names[i]), values[1]);
+    table_set(r, values[0], zx_utf8(r, names[i]), values[1]);
   }
   r->roots = roots.parent;
   return values[0];

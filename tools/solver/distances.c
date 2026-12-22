@@ -1,5 +1,6 @@
 /* Search priorities for Shovey's fixed board. All floor permissions still
    come from the production rules; these fields never reject a real move. */
+#include "tables.h"
 #include "zx/runtime.h"
 #include <stdbool.h>
 #include <stdlib.h>
@@ -54,7 +55,7 @@ static const char *const distance_names[DISTANCE_KEY_COUNT] = {
     "goalDone", "areas",   "switch", "open",   "shut",  "shotStops", "remaining"};
 
 static ZxValue cached_property(ZxValue fn, ZxValue table, int key) {
-  return zx_table_get(table, fn.heap->items[6].heap->items[key]);
+  return table_get(table, table_cells(fn.heap->items[6])[key]);
 }
 
 static int neighbor(int at, int side) {
@@ -77,10 +78,10 @@ static int neighbor(int at, int side) {
 }
 
 static int cell(ZxValue layer, int at) {
-  if (at > 0 && layer.type == ZX_TABLE && (size_t)at <= layer.heap->length) {
-    return (int)layer.heap->items[at - 1].number;
+  if (at > 0 && (size_t)at <= table_span(layer)) {
+    return (int)table_cells(layer)[at - 1].number;
   }
-  return (int)zx_table_get(layer, zx_number(at)).number;
+  return (int)table_get(layer, zx_number(at)).number;
 }
 
 static bool allows(Field *field, int at, int walker) {
@@ -126,7 +127,7 @@ static bool allows(Field *field, int at, int walker) {
     count = 4;
   }
   if (!*cached) {
-    bool passable = zx_truth(zx_call(field->runtime, callback, args, count));
+    bool passable = zx_truth(rule_call(field->runtime, callback, args, count));
     if (!field->dynamic) {
       passable = !passable;
     }
@@ -203,18 +204,18 @@ static void push_costs(Field *field, const int *sources, const int *starts,
 }
 
 static ZxValue push_field(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
-  if ((count != 6 && count != 7) || args[0].type != ZX_TABLE ||
-      args[2].type != ZX_TABLE) {
+  if ((count != 6 && count != 7) || !zlua_is_table(args[0]) ||
+      !zlua_is_table(args[2])) {
     zx_error("Shovey push field requires a board and destinations");
   }
   Field field = field_for(r, fn, args[0]);
   field.piece = (int)args[1].number;
-  field.dynamic = args[3].type == ZX_TABLE;
+  field.dynamic = zlua_is_table(args[3]);
   field.shut = args[4];
   field.bridges = args[5];
   field.spare = count == 7 && zx_truth(args[6]);
   int costs[CELLS], sources[CELLS], starts[CELLS];
-  size_t source_count = zx_table_length(args[2]);
+  size_t source_count = zlua_table_length(args[2]);
   if (source_count > CELLS) {
     zx_error("too many Shovey destinations");
   }
@@ -226,12 +227,12 @@ static ZxValue push_field(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t 
     starts[index] = field.dynamic ? cell(args[3], (int)index + 1) : 0;
   }
   push_costs(&field, sources, field.dynamic ? starts : NULL, (int)source_count, costs);
-  ZxValue result = zx_table(r, 239, 2);
+  ZxValue result = zlua_table(r, 239, 2);
   ZxRoots roots = {r->roots, &result, 1};
   r->roots = &roots;
   for (int at = 0; at < CELLS; at++) {
     if (costs[at] < FAR) {
-      zx_table_set(r, result, zx_number(at), zx_number(costs[at]));
+      table_set(r, result, zx_number(at), zx_number(costs[at]));
     }
   }
   r->roots = roots.parent;
@@ -274,10 +275,11 @@ static void walk_costs(Field *field, int player, int blockage, int costs[CELLS],
             *cached = field->classifications->floor_permissions[kind][10] ? 1 : -1;
           } else {
             ZxValue permission_args[] = {field->game, zx_number(to), zx_number(10)};
-            *cached = zx_truth(zx_call(field->runtime, field->callbacks.heap->items[0],
-                                       permission_args, 3))
-                          ? 1
-                          : -1;
+            *cached =
+                zx_truth(rule_call(field->runtime, field->callbacks.heap->items[0],
+                                   permission_args, 3))
+                    ? 1
+                    : -1;
           }
         }
         field->actual[to] = *cached;
@@ -299,7 +301,7 @@ static void walk_costs(Field *field, int player, int blockage, int costs[CELLS],
 }
 
 static ZxValue walk_field(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
-  if (count != 2 || args[0].type != ZX_TABLE) {
+  if (count != 2 || !zlua_is_table(args[0])) {
     zx_error("Shovey walk field requires a board");
   }
   Field field = field_for(r, fn, args[0]);
@@ -312,18 +314,18 @@ static ZxValue walk_field(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t 
   ZxRoots roots = {r->roots, values, 3};
   r->roots = &roots;
   for (int i = 0; i < 3; i++) {
-    values[i] = zx_table(r, 239, 2);
+    values[i] = zlua_table(r, 239, 2);
   }
   for (int at = 0; at < CELLS; at++) {
     if (costs[at] < FAR) {
-      zx_table_set(r, values[1], zx_number(at), zx_number(costs[at]));
+      table_set(r, values[1], zx_number(at), zx_number(costs[at]));
     }
     if (previous[at] >= 0) {
-      zx_table_set(r, values[2], zx_number(at), zx_number(previous[at]));
+      table_set(r, values[2], zx_number(at), zx_number(previous[at]));
     }
   }
-  zx_table_set(r, values[0], zx_number(1), values[1]);
-  zx_table_set(r, values[0], zx_number(2), values[2]);
+  table_set(r, values[0], zx_number(1), values[1]);
+  table_set(r, values[0], zx_number(2), values[2]);
   r->roots = roots.parent;
   return values[0];
 }
@@ -362,22 +364,22 @@ static int nearest_cell(int from, const CellList *list) {
 }
 
 static int distance_at(ZxValue table, int at) {
-  ZxValue value = zx_table_get(table, zx_number(at));
+  ZxValue value = table_get(table, zx_number(at));
   return value.type == ZX_NUMBER ? (int)value.number : FAR;
 }
 
 static int area_at(ZxValue areas, int at) {
-  ZxValue value = zx_table_get(areas, zx_number(at));
+  ZxValue value = table_get(areas, zx_number(at));
   return value.type == ZX_NUMBER ? (int)value.number : -1;
 }
 
 static bool goal_done(ZxRuntime *r, ZxValue callback, int ground, int object) {
   ZxValue args[] = {zx_number(ground), zx_number(object)};
-  return zx_truth(zx_call(r, callback, args, 2));
+  return zx_truth(rule_call(r, callback, args, 2));
 }
 
 static ZxValue score(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
-  if (count != 2 || args[0].type != ZX_TABLE || args[1].type != ZX_TABLE) {
+  if (count != 2 || !zlua_is_table(args[0]) || !zlua_is_table(args[1])) {
     zx_error("Shovey priorities require a board and prepared terrain");
   }
   ZxValue game = args[0], terrain = args[1], config = fn.heap->items[4];
@@ -424,7 +426,7 @@ static ZxValue score(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
     if (crate && floor != 18) {
       append(&crates, at);
     }
-    if (!crate && floor == 18 && zx_truth(zx_table_get(plate_fields, zx_number(at)))) {
+    if (!crate && floor == 18 && zx_truth(table_get(plate_fields, zx_number(at)))) {
       append(&plates, at);
     }
     if (classes[COLOR_BLOCK][object] != 0 && !color_goal) {
@@ -485,7 +487,7 @@ static ZxValue score(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
     for (int i = 0; i < balls[color].count; i++) {
       int at = balls[color].values[i], pushes = costs[at];
       if (pushes == FAR && doors) {
-        pushes = distance_at(zx_table_get(ball_fields, zx_number(color + 1)), at);
+        pushes = distance_at(table_get(ball_fields, zx_number(color + 1)), at);
         if (shut) {
           append(&door_pieces, at);
         }
@@ -503,7 +505,7 @@ static ZxValue score(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
       if (used_plate[i]) {
         continue;
       }
-      ZxValue field = zx_table_get(plate_fields, zx_number(plates.values[i]));
+      ZxValue field = table_get(plate_fields, zx_number(plates.values[i]));
       ZxValue open = cached_property(fn, field, DISTANCE_OPEN),
               closed = cached_property(fn, field, DISTANCE_SHUT);
       for (int j = 0; j < crates.count; j++) {
@@ -523,7 +525,7 @@ static ZxValue score(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
     used_plate[best_plate] = true;
     used_crate[best_crate] = true;
     total += GOAL_COST + (best < FAR ? best : 100);
-    ZxValue field = zx_table_get(plate_fields, zx_number(plates.values[best_plate]));
+    ZxValue field = table_get(plate_fields, zx_number(plates.values[best_plate]));
     if (shut && best < FAR &&
         distance_at(cached_property(fn, field, DISTANCE_SHUT),
                     crates.values[best_crate]) == FAR) {
@@ -621,12 +623,12 @@ static ZxValue score(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
         int at = neighbor(target, side);
         while (at >= 0) {
           ZxValue shot_args[] = {game, zx_number(at)};
-          if (zx_truth(zx_call(r, stops, shot_args, 2))) {
+          if (zx_truth(rule_call(r, stops, shot_args, 2))) {
             break;
           }
           ZxValue floor_args[] = {game, zx_number(at), zx_number(10)};
           if (!seen[at] && !cell(objects, at) &&
-              zx_truth(zx_call(r, fn.heap->items[0], floor_args, 3))) {
+              zx_truth(rule_call(r, fn.heap->items[0], floor_args, 3))) {
             seen[at] = true;
             append(&ammunition, at);
           }
@@ -723,7 +725,7 @@ static void mark_pushes(Field *field, bool focused[CELLS], const int walking[CEL
 }
 
 static ZxValue focus(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count) {
-  if (count != 2 || args[0].type != ZX_TABLE || args[1].type != ZX_TABLE) {
+  if (count != 2 || !zlua_is_table(args[0]) || !zlua_is_table(args[1])) {
     zx_error("Shovey focus requires a board and prepared terrain");
   }
   if (!zx_truth(cached_property(fn, args[1], DISTANCE_SPARE))) {
@@ -742,7 +744,8 @@ static ZxValue focus(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
   int crate_count = 0, plate_count = 0, switch_count = 0, rest_count = 0,
       target_count = 0;
   int remaining =
-      (int)zx_call(r, cached_property(fn, config, DISTANCE_REMAINING), &game, 1).number;
+      (int)rule_call(r, cached_property(fn, config, DISTANCE_REMAINING), &game, 1)
+          .number;
   for (int at = 0; at < CELLS; at++) {
     int ground = walking_field.ground[at], object = walking_field.objects[at];
     if (ground == 21 || ground == 56 || object == 19 || object == 40 ||
@@ -805,12 +808,12 @@ static ZxValue focus(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
           int at = neighbor(targets[i], side);
           while (at >= 0) {
             ZxValue shot_args[] = {game, zx_number(at)};
-            if (zx_truth(zx_call(r, stops, shot_args, 2))) {
+            if (zx_truth(rule_call(r, stops, shot_args, 2))) {
               break;
             }
             ZxValue floor_args[] = {game, zx_number(at), zx_number(10)};
             if (!seen[at] && !walking_field.objects[at] &&
-                zx_truth(zx_call(r, fn.heap->items[0], floor_args, 3))) {
+                zx_truth(rule_call(r, fn.heap->items[0], floor_args, 3))) {
               seen[at] = true;
               mark_walk(focused, walking, previous, at);
             }
@@ -844,12 +847,12 @@ static ZxValue focus(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t count
                   destination_count);
     }
   }
-  ZxValue result = zx_table(r, 239, 2);
+  ZxValue result = zlua_table(r, 239, 2);
   ZxRoots roots = {r->roots, &result, 1};
   r->roots = &roots;
   for (int at = 0; at < CELLS; at++) {
     if (focused[at]) {
-      zx_table_set(r, result, zx_number(at), zx_boolean(true));
+      table_set(r, result, zx_number(at), zx_boolean(true));
     }
   }
   r->roots = roots.parent;
@@ -867,49 +870,49 @@ ZxValue shovey_bind_distances(ZxRuntime *r, ZxValue self, const ZxValue *args,
     zx_error("out of memory");
   }
   for (int classification = 0; classification < CLASS_COUNT; classification++) {
-    ZxValue kinds = zx_table_get_text(r, args[4], class_names[classification]);
+    ZxValue kinds = table_text(r, args[4], class_names[classification]);
     for (int kind = 0; kind < 256; kind++) {
       data->classes[classification][kind] = cell(kinds, kind);
     }
   }
-  ZxValue ball_kinds = zx_table_get_text(r, args[4], "ballForColor");
+  ZxValue ball_kinds = table_text(r, args[4], "ballForColor");
   for (int color = 0; color < 6; color++) {
     data->ball_kinds[color] = cell(ball_kinds, color + 1);
   }
-  ZxValue optimistic = zx_table_get_text(r, args[4], "optimistic");
-  ZxValue dynamic_floor = zx_table_get_text(r, args[4], "dynamicFloor");
-  ZxValue floor_permissions = zx_table_get_text(r, args[4], "floorPermissions");
+  ZxValue optimistic = table_text(r, args[4], "optimistic");
+  ZxValue dynamic_floor = table_text(r, args[4], "dynamicFloor");
+  ZxValue floor_permissions = table_text(r, args[4], "floorPermissions");
   for (int kind = 0; kind < 256; kind++) {
-    data->dynamic_floor[kind] = zx_truth(zx_table_get(dynamic_floor, zx_number(kind)));
+    data->dynamic_floor[kind] = zx_truth(table_get(dynamic_floor, zx_number(kind)));
     if (!data->dynamic_floor[kind]) {
-      ZxValue permissions = zx_table_get(floor_permissions, zx_number(kind));
+      ZxValue permissions = table_get(floor_permissions, zx_number(kind));
       for (int piece = 0; piece < 256; piece++) {
         data->floor_permissions[kind][piece] =
-            zx_truth(zx_table_get(permissions, zx_number(piece)));
+            zx_truth(table_get(permissions, zx_number(piece)));
       }
     }
-    data->positional[kind] = zx_truth(zx_table_get(args[3], zx_number(kind)));
-    data->optimistic[kind] = zx_truth(zx_table_get(optimistic, zx_number(kind)));
+    data->positional[kind] = zx_truth(table_get(args[3], zx_number(kind)));
+    data->optimistic[kind] = zx_truth(table_get(optimistic, zx_number(kind)));
   }
   ZxValue values[4] = {zx_void(), zx_void(), zx_void(), zx_void()};
   ZxRoots roots = {r->roots, values, 4};
   r->roots = &roots;
   values[2] = zx_userdata(r, &classifications_class, data, zx_void());
-  values[0] = zx_table(r, 0, 4);
-  values[3] = zx_table(r, DISTANCE_KEY_COUNT, 0);
+  values[0] = zlua_table(r, 0, 4);
+  values[3] = zlua_table(r, DISTANCE_KEY_COUNT, 0);
   for (int key = 0; key < DISTANCE_KEY_COUNT; key++) {
-    zx_table_set(r, values[3], zx_number(key + 1), zx_utf8(r, distance_names[key]));
+    table_set(r, values[3], zx_number(key + 1), zx_utf8(r, distance_names[key]));
   }
   ZxValue captures[] = {args[0], args[1],   args[2],  args[3],
                         args[4], values[2], values[3]};
   values[1] = zx_native_closure(r, push_field, captures, 7);
-  zx_table_set(r, values[0], zx_utf8(r, "pushField"), values[1]);
+  table_set(r, values[0], zx_utf8(r, "pushField"), values[1]);
   values[1] = zx_native_closure(r, walk_field, captures, 7);
-  zx_table_set(r, values[0], zx_utf8(r, "walkField"), values[1]);
+  table_set(r, values[0], zx_utf8(r, "walkField"), values[1]);
   values[1] = zx_native_closure(r, score, captures, 7);
-  zx_table_set(r, values[0], zx_utf8(r, "score"), values[1]);
+  table_set(r, values[0], zx_utf8(r, "score"), values[1]);
   values[1] = zx_native_closure(r, focus, captures, 7);
-  zx_table_set(r, values[0], zx_utf8(r, "focus"), values[1]);
+  table_set(r, values[0], zx_utf8(r, "focus"), values[1]);
   r->roots = roots.parent;
   return values[0];
 }

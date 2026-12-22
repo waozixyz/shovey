@@ -1,5 +1,6 @@
 /* The fixed-board implementation of classic_deadlocks.lua. The production
    predicates build every classification table before the search starts. */
+#include "tables.h"
 #include "zx/runtime.h"
 #include <stdbool.h>
 #include <stdlib.h>
@@ -23,14 +24,14 @@ typedef struct {
 } Board;
 
 static int cell(ZxValue table, int at) {
-  if (at > 0 && table.type == ZX_TABLE && (size_t)at <= table.heap->length) {
-    return (int)table.heap->items[at - 1].number;
+  if (at > 0 && (size_t)at <= table_span(table)) {
+    return (int)table_cells(table)[at - 1].number;
   }
-  return (int)zx_table_get(table, zx_number(at)).number;
+  return (int)table_get(table, zx_number(at)).number;
 }
 
 static bool flag(ZxValue table, int at) {
-  return zx_truth(zx_table_get(table, zx_number(at)));
+  return zx_truth(table_get(table, zx_number(at)));
 }
 
 static int neighbor(int at, int side) {
@@ -125,12 +126,12 @@ static ZxValue blocked(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t cou
   ZxValue game = args[0], map = args[1];
   Board board = {0};
   board.kinds = zx_userdata_data(fn.heap->items[0], &classifications_class);
-  board.crate_live = zx_table_get(map, fn.heap->items[1]);
-  board.water = zx_truth(zx_table_get(map, fn.heap->items[2]));
+  board.crate_live = table_get(map, fn.heap->items[1]);
+  board.water = zx_truth(table_get(map, fn.heap->items[2]));
   board.walls = board.kinds->walls[board.water ? 1 : 0];
-  ZxValue ground = zx_table_get(game, fn.heap->items[3]),
-          objects = zx_table_get(game, fn.heap->items[4]);
-  int powers = (int)zx_table_get(game, fn.heap->items[5]).number;
+  ZxValue ground = table_get(game, fn.heap->items[3]),
+          objects = table_get(game, fn.heap->items[4]);
+  int powers = (int)table_get(game, fn.heap->items[5]).number;
   bool current_crates = false;
   for (int at = 0; at < CELLS; at++) {
     board.ground[at] = cell(ground, at);
@@ -162,7 +163,7 @@ static ZxValue blocked(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t cou
           (wall(&board, at, 1) || wall(&board, at, 3))) {
         return zx_boolean(1);
       }
-    } else if (board.crate_live.type == ZX_TABLE && board.kinds->crate[object] &&
+    } else if (zlua_is_table(board.crate_live) && board.kinds->crate[object] &&
                floor != 18) {
       if (!flag(board.crate_live, at) ||
           (frozen(&board, at, 0, true) && frozen(&board, at, 1, true))) {
@@ -187,19 +188,18 @@ static ZxValue blocked(ZxRuntime *r, ZxValue fn, const ZxValue *args, size_t cou
 ZxValue shovey_bind_checks(ZxRuntime *r, ZxValue self, const ZxValue *args,
                            size_t count) {
   (void)self;
-  if (count != 1 || args[0].type != ZX_TABLE) {
+  if (count != 1 || !zlua_is_table(args[0])) {
     zx_error("Shovey deadlocks require production classifications");
   }
   Classifications *data = calloc(1, sizeof *data);
   if (!data) {
     zx_error("out of memory");
   }
-  ZxValue balls = zx_table_get_text(r, args[0], "ball"),
-          pits = zx_table_get_text(r, args[0], "pit");
-  ZxValue paint = zx_table_get_text(r, args[0], "paint"),
-          crates = zx_table_get_text(r, args[0], "crate");
-  ZxValue movable = zx_table_get_text(r, args[0], "movable"),
-          portals = zx_table_get_text(r, args[0], "portal");
+  ZxValue balls = table_text(r, args[0], "ball"), pits = table_text(r, args[0], "pit");
+  ZxValue paint = table_text(r, args[0], "paint"),
+          crates = table_text(r, args[0], "crate");
+  ZxValue movable = table_text(r, args[0], "movable"),
+          portals = table_text(r, args[0], "portal");
   for (int kind = 0; kind < 256; kind++) {
     data->ball[kind] = cell(balls, kind);
     data->pit[kind] = cell(pits, kind);
@@ -208,11 +208,11 @@ ZxValue shovey_bind_checks(ZxRuntime *r, ZxValue self, const ZxValue *args,
     data->movable[kind] = flag(movable, kind);
     data->portal[kind] = flag(portals, kind);
   }
-  ZxValue wall_sets = zx_table_get_text(r, args[0], "walls");
+  ZxValue wall_sets = table_text(r, args[0], "walls");
   for (int water = 0; water < 2; water++) {
-    ZxValue walls = zx_table_get(wall_sets, zx_number(water));
+    ZxValue walls = table_get(wall_sets, zx_number(water));
     for (int layer = 0; layer < 3; layer++) {
-      ZxValue kinds = zx_table_get(walls, zx_number(layer + 1));
+      ZxValue kinds = table_get(walls, zx_number(layer + 1));
       for (int kind = 0; kind < 256; kind++) {
         data->walls[water][layer][kind] = flag(kinds, kind);
       }
