@@ -73,10 +73,12 @@ export const temporaryAccount = entityDocuments((rows) => {
 const accountNode = "https://api.waozi.xyz";
 
 // Answer the account server's sign-up inside the test, so that no request
-// reaches a live server. Every other request to it is refused.
-export async function answerSignUp({ command, onEvent }) {
+// reaches a live server. `more` may answer other requests with an object; what
+// it leaves out is refused.
+export async function answerSignUp({ command, onEvent }, more = () => undefined) {
   const seen = [];
-  const answer = ({ method, url, postData }) => {
+  const answer = (request) => {
+    const { method, url, postData } = request;
     const { pathname, searchParams } = new URL(url);
     if (method === "OPTIONS") {
       return [204, ""];
@@ -105,7 +107,8 @@ export async function answerSignUp({ command, onEvent }) {
         }
       ];
     }
-    return [503, { error: "unavailable in this test" }];
+    const body = more(request);
+    return body ? [200, body] : [503, { error: "unavailable in this test" }];
   };
   onEvent(({ method, params }) => {
     if (method !== "Fetch.requestPaused") {
