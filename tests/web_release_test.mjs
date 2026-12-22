@@ -12,7 +12,8 @@ const root =
 const poisoned = [];
 let damage;
 
-const settings = { width: 720, height: 1280 };
+// The check of the published site opens that site and says so here.
+const settings = { width: 720, height: 1280, live: deployed !== undefined };
 if (!deployed) {
   settings.asset = async (path, response) => {
     if (damage && path === damage.path) {

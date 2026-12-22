@@ -16,6 +16,11 @@ const types = {
   ".json": "application/json"
 };
 
+// Every page a test opens may reach this machine only. The game signs a temporary
+// account up by itself, and live servers accept pages from 127.0.0.1.
+export const localOnly =
+  "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost";
+
 export function saveRecord(name, directory = "/ziran-save/love/arcade.shovey") {
   return `(async () => {
     if (!(await indexedDB.databases()).some(({name}) => name === '/ziran-save')) return null;
@@ -156,7 +161,13 @@ export async function signUp({ command, until, profileNode, profileButton }, nam
 export async function withGame(
   root,
   test,
-  { width = 390, height = 844, asset = null, profileDirectory = null } = {}
+  {
+    width = 390,
+    height = 844,
+    asset = null,
+    profileDirectory = null,
+    live = false
+  } = {}
 ) {
   root = resolve(root);
   const missing = [];
@@ -210,6 +221,7 @@ export async function withGame(
       "--no-first-run",
       "--remote-debugging-port=0",
       `--user-data-dir=${profile}`,
+      ...(live ? [] : [localOnly]),
       "about:blank"
     ],
     { env, detached: true, stdio: ["ignore", "ignore", "pipe"] }

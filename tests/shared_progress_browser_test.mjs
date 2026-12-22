@@ -5,6 +5,7 @@ import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, extname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { localOnly } from "./web_love_harness.mjs";
 
 const root = resolve(process.argv[2]);
 const types = {
@@ -64,6 +65,7 @@ const browser = spawn(
     "--no-sandbox",
     "--disable-dev-shm-usage",
     "--no-first-run",
+    localOnly,
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     "about:blank"

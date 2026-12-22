@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { localOnly } from "./web_love_harness.mjs";
 
 const root =
   process.env.WEB_TEST_ROOT || new URL("../build/web/", import.meta.url).pathname;
@@ -68,6 +69,7 @@ const browser = spawn(
     "--mute-audio",
     "--disable-dev-shm-usage",
     "--no-first-run",
+    localOnly,
     "--no-default-browser-check",
     "--remote-debugging-port=0",
     "--user-data-dir=" + profile,
