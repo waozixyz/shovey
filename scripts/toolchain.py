@@ -10,8 +10,8 @@ import re
 import subprocess
 import sys
 import tarfile
-import tomllib
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "packaging/toolchain.json"
@@ -31,6 +31,30 @@ def source(directory, package, revision):
                 raise ValueError(f"Unexpected source revision for {package}")
             tar.extractall(temporary, filter="data")
         (Path(temporary) / package.split("/")[1]).replace(directory)
+
+
+def checkout(directory, package, revision):
+    """Fetch one commit; ziran install reads each [sources] package from Git."""
+    def git(*arguments):
+        subprocess.run(["git", "-C", directory, *arguments], check=True, stdout=sys.stderr)
+
+    new = not directory.exists()
+    if new:
+        directory.mkdir(parents=True)
+        git("init", "--quiet")
+    elif not subprocess.run(["git", "-C", directory, "cat-file", "-e", revision + "^{commit}"],
+                            stderr=subprocess.DEVNULL).returncode:
+        return
+    depth = ["--depth", "1"] if new else []
+    for attempt in range(3):
+        try:
+            git("fetch", "--quiet", *depth, f"https://git.waozi.xyz/{package}.git", revision)
+            break
+        except subprocess.CalledProcessError:
+            if attempt == 2:
+                raise
+    if new:
+        git("-c", "advice.detachedHead=false", "checkout", "--quiet", revision)
 
 
 # The SDK repositories that are not modules, and where the SDK keeps them.
@@ -96,21 +120,12 @@ def install(tool):
             + "".join(f"\n  missing source pin: {name}" for name in sorted(locked - providers))
             + "".join(f"\n  source pin without locked package: {name}" for name in sorted(providers - locked))
         )
-    # Keep the registry lock portable. The Lua host and Entity adapters need
-    # source revisions newer than the published SDK's binary packages.
+    # [sources] names the repositories next to this checkout. Install takes the
+    # locked commits from them and never changes their files.
+    paths = tomllib.loads((ROOT / "ziran.toml").read_text())["sources"]
+    with ThreadPoolExecutor(8) as downloads:
+        list(downloads.map(lambda item: checkout(ROOT / item[1], item[0], pins["providers"][item[0]]), paths.items()))
     subprocess.run([tool, "install"], cwd=ROOT, check=True, stdout=sys.stderr)
-    for name in sorted(providers):
-        subprocess.run([tool, "link", name, provider_path(tool.parent, name)],
-                       cwd=ROOT, check=True, stdout=sys.stderr)
-    links = tomllib.loads((ROOT / "ziran.local.toml").read_text()).get("links", {})
-    stale = sorted(set(links) - providers)
-    unwired = sorted(providers - set(links))
-    if stale or unwired:
-        raise SystemExit(
-            "ziran.local.toml must link exactly the pinned source providers:"
-            + "".join(f"\n  unexpected link: {name}" for name in stale)
-            + "".join(f"\n  missing link: {name}" for name in unwired)
-        )
 
 
 if __name__ == "__main__":

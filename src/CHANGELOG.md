@@ -2,21 +2,11 @@
 
 ## [Unreleased]
 
-- Start faster: read the campaign from a prebuilt level file and look sprites up when first drawn.
-
-- Build, play and attach the Windows download in the GitHub workflow for each published release, so Windows never builds on the self-hosted Gitea machines; Gitea publishes the APK and the Linux download.
-
-- Encode the accessibility test probe with the shared JSON host codec and use the neutral counted-byte string API.
-
-- Check Island grants, package addresses and ZX01 package bytes with the shared Grants checks (waozi/grants) instead of Shovey's own Lua copies, download the package from the node that issued the grant, and accept the ZX01 revisions the Ziran reader accepts.
-
-- Refresh the README with a concise product introduction and links to technical documentation.
-
-- Package current player and hosted images as ZX04 and require revision 4 with zero flags when checking payloads.
-
-- Show the level number above the puzzle, make crate targets clearer on wood, and light up the house with a soft glow when all tasks are done.
-
-- Run smoothly on slower phones: floors, walls and plants are drawn in one go.
+- Shovey moves smoothly on slower phones, and the game starts faster.
+- The level number stands above the puzzle, and crate targets are easier to see on wood.
+- The open house glows softly instead of sparkling.
+- Create your account with a username and password in one window.
+- Text fields and buttons in the account windows have clear edges.
 
 ## [0.6.180] - 2026-12-15
 
