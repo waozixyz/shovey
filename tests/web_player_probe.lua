@@ -6,6 +6,8 @@ local catalog = require("../game/i18n/catalogs").catalog
 local accessibility = require("./web_player_accessibility")
 local pip = require("../game/guide/guide_view")
 local json = require("../game/puzzle/json")
+local fieldView = require("../game/editor/field_view")
+local dialogs = require("./dialog_states")
 
 local draw, text, renderArt = love.draw, theme.text, theme.art
 local drawStar, stars = theme.star, {}
@@ -21,6 +23,7 @@ if android then
   end
 end
 local labels, textBounds, art, artBounds, previous, verifiedPreloads = {}, {}, {}, {}, nil, nil
+local covered, fields = 0, {}
 local function quote(value)
   return '"' .. tostring(value):gsub('[%z\1-\31\\"]', function(char)
     return string.format("\\u%04x", string.byte(char))
@@ -31,6 +34,19 @@ function theme.text(label, x, y, w, h, ...)
   labels[#labels + 1] = quote(label)
   textBounds[#textBounds + 1] = ('{"label":%s,"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}'):format(quote(label), x, y, w, h)
   return text(label, x, y, w, h, ...)
+end
+
+-- A dimmed page lies under a dialog: only what comes after it is to be read.
+local box = theme.box
+function theme.box(x, y, w, h, fill, edge, radius, opacity)
+  if x == 0 and y == 0 and w == player.width and h == player.height and opacity then covered = #textBounds end
+  return box(x, y, w, h, fill, edge, radius, opacity)
+end
+
+local drawField = fieldView.draw
+function fieldView.draw(view, value, x, y, w, h, ...)
+  fields[#fields + 1] = ('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}'):format(x, y, w, h)
+  return drawField(view, value, x, y, w, h, ...)
 end
 
 function theme.art(path, x, y, w, h, ...)
@@ -46,8 +62,9 @@ end
 
 function love.draw()
   labels, textBounds, art, artBounds = {}, {}, {}, {}
-  stars = {}
+  stars, covered, fields = {}, 0, {}
   atlasDraws, drewPlayer = 0, false
+  local shown = dialogs.show()
   draw()
   if not player.loaded then return end
   if verifiedPreloads == nil then
@@ -102,7 +119,8 @@ function love.draw()
       tostring(not not campaignReady), quote(love.filesystem.getSaveDirectory()), table.concat(art, ","), table.concat(artBounds, ","),
       editor and editor.test and editor.test.game.player or -1, verifiedPreloads, profileFrame,
       player.page == "profile" and accessibility.controls() or "[]")
-  snapshot = snapshot:sub(1, -2) .. ',"stars":[' .. table.concat(stars, ",") .. ']}'
+  snapshot = snapshot:sub(1, -2) .. ',"stars":[' .. table.concat(stars, ",") .. '],"shown":' .. quote(shown or "") ..
+    ',"states":"' .. table.concat(dialogs.names, ",") .. '","covered":' .. covered .. ',"fields":[' .. table.concat(fields, ",") .. ']}'
   if android then
     local x, y, w, h = love.window.getSafeArea()
     local device = ('{"atlas":%d,"drewPlayer":%s,"sliding":%s,"safe":{"x":%d,"y":%d,"w":%d,"h":%d},'):format(

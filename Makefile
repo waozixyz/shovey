@@ -153,7 +153,7 @@ referral-web-test:
 
 # The profile and the live campaign run on the ZX player's web edition.
 web-zx-test:
-	sh tests/run_web_player_probe.sh web_profile_test web_live_campaign_test web_selector_latest_test web_level_results_test
+	sh tests/run_web_player_probe.sh web_profile_test web_live_campaign_test web_selector_latest_test web_level_results_test web_dialog_colors_test
 
 previews:
 	python3 tools/levels/levels.py previews
