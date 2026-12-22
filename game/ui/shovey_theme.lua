@@ -2,7 +2,8 @@ local locales = require("../i18n/locales")
 local theme = {
   background = 0xf5ecd9, base = 0xfff7e5, textColor = 0x283b2c,
   selected = 0x3e6e46, selectedText = 0xfff8e9, border = 0xc7b692,
-  danger = 0xad3932, warning = 0xb77716,
+  danger = 0xa0302a, warning = 0xb77716, primary = 0x447f2e, disabled = 0x676750,
+  field = 0x8f7d50,
 }
 local images, fonts = {}, {}
 local localizedFonts = { ja = true, ko = true, zh = true }
@@ -163,7 +164,7 @@ end
 function theme.action(view, x, y, width, height, label, callback, primary)
   theme.box(x - 2, y + 2, width + 4, height + 4, primary and 0x244926 or 0x776646, nil, 17)
   theme.box(x - 2, y - 2, width + 4, height + 4, 0xfffbe6, 0x415e31, 17)
-  theme.box(x, y, width, height, primary and 0x589c3e or 0xffedc5, nil, 15, callback and 1 or 0.55)
+  theme.box(x, y, width, height, primary and theme.primary or 0xffedc5, nil, 15, callback and 1 or 0.55)
   theme.box(x + 17, y + 6, width - 34, 2, 0xffeb64, nil, 1)
   theme.text(label, x + 16, y, width - 32, height, height >= 60 and 26 or 20, "center",
     primary and 0xfffbef or 0x283b2c, true)
@@ -173,10 +174,10 @@ function theme.action(view, x, y, width, height, label, callback, primary)
 end
 
 function theme.choice(view, x, y, width, height, label, callback, selected, filled, code)
-  local fill = selected and (filled and 0x557f5c or 0xd8d8c1) or 0xd6d5bf
+  local fill = selected and (filled and 0x4f7956 or 0xd8d8c1) or 0xd6d5bf
   if not callback then fill = 0xeae6d1 end
   theme.box(x, y, width, height, fill, nil, height / 2)
-  local color = selected and filled and theme.selectedText or (not callback and 0x9eb295 or nil)
+  local color = selected and filled and theme.selectedText or (not callback and theme.disabled or nil)
   theme.text(label, x + 8, y, width - 16, height, 16, "center", color, true, code)
   if callback then theme.hit(view, x, y, width, height, callback, height / 2, label) end
 end

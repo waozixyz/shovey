@@ -2,7 +2,7 @@ local field = require("./field")
 local theme = require("../ui/shovey_theme")
 local widget = {}
 function widget.draw(view, value, x, y, width, height, hint, focused, focus)
-  theme.box(x, y, width, height, theme.base, focused and theme.selected or theme.border, 8)
+  theme.box(x, y, width, height, theme.base, focused and theme.selected or theme.field, 8)
   local font = theme.font(16)
   local caret, first, last = field.layout(value, font, width - 20)
   theme.clip(view, x + 8, y + 2, width - 16, height - 4)

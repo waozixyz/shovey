@@ -44,11 +44,11 @@ function result.draw(view)
   sparkle(width / 2 + spacing * 1.43, starY + 16, 4)
 
   theme.text(text("shovey_result_score"), x + 24, y + (compact and 126 or 182),
-    panelWidth - 48, 22, compact and 13 or 15, "center", 0x78816b)
+    panelWidth - 48, 22, compact and 13 or 15, "center", 0x6b745f)
   theme.text(tostring(score), x + 24, y + (compact and 146 or 204),
     panelWidth - 48, compact and 42 or 56, compact and 36 or 48)
   theme.text("/ 1000", x + 24, y + (compact and 188 or 260),
-    panelWidth - 48, 20, 14, "center", 0x78816b)
+    panelWidth - 48, 20, 14, "center", 0x6b745f)
   if reward then
     local rewardY = y + (compact and 212 or 291)
     theme.box(width / 2 - 49, rewardY, 98, 30, 0xf5e8bd, nil, 15)

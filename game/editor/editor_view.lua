@@ -36,7 +36,7 @@ end
 local function button(view, x, y, width, height, label, action, selected, id)
   theme.box(x, y, width, height, selected and theme.selected or theme.base, theme.border, 9)
   theme.text(label, x + 6, y, width - 12, height, 16, "center",
-    selected and theme.selectedText or (action and theme.textColor or 0x8e8269), true)
+    selected and theme.selectedText or (action and theme.textColor or theme.disabled), true)
   if action then theme.hit(view, x, y, width, height, action, 9, id or label) end
 end
 

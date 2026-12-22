@@ -11,7 +11,7 @@ function title.activate(view)
 end
 
 local function levelsButton(view, x, y)
-  theme.box(x, y, 64, 64, 0x589c3e, nil, 16)
+  theme.box(x, y, 64, 64, theme.primary, nil, 16)
   theme.color(0xfffbef)
   love.graphics.setLineWidth(2)
   for row = 0, 1 do
@@ -60,12 +60,12 @@ function title.draw(view)
   theme.icon(view, width - 104, 12, 44, shopArt .. "book.png", function() view:open("collectibles") end)
   profile.portrait(view, width - 56, 12)
   theme.art(shopArt .. "coins.png", 60, 14, 24, 24)
-  theme.text(tostring(view.coins or 0), 88, 16, 64, 24, 15, "left")
+  theme.text(tostring(view.coins or 0), 88, 16, 64, 24, 15, "left", 0x1c2a1f)
   if view.now >= (view.dewAt or 0) then
     view.dew, view.dewAt = wallet.dewText(wallet.dewBalance()), view.now + 1
   end
   theme.art(shopArt .. "dew.png", 60, 44, 18, 18)
-  theme.text(view.dew, 82, 46, 80, 22, 14, "left")
+  theme.text(view.dew, 82, 46, 80, 22, 14, "left", 0x1c2a1f)
 end
 
 return title

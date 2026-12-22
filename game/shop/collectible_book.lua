@@ -29,7 +29,7 @@ local function entry(view, index, x, y, size)
   local item = collectibles.items[index]
   if not collectibles.found(index) then
     theme.box(x, y, size, size, 0xe7d9bb, theme.border, 12)
-    theme.text("?", x, y, size, size, math.floor(size * 0.58), "center", 0x947a53)
+    theme.text("?", x, y, size, size, math.floor(size * 0.58), "center", 0x6f5a36)
     return
   end
   local selected = view.journalItem == index
