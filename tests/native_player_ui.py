@@ -72,7 +72,8 @@ class Window:
             self.environment.update(WINEPREFIX=str(prefix), WINEDEBUG='-all')
             subprocess.run(['wineboot', '--init'], env=self.environment, check=True, timeout=180)
             users = prefix / 'drive_c/users'
-            user = next(path for path in users.iterdir() if path.name == os.environ['USER'])
+            # Wine makes one user of its own; a container may not name one.
+            user, = (path for path in users.iterdir() if path.name != 'Public')
             appdata = user / 'AppData/Roaming'
             self.records = appdata / RECORDS
             self.entity = appdata / 'ziran/entity'
