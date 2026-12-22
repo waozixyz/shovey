@@ -206,7 +206,7 @@ try {
           db.close();
           if (!get.result) { resolve(-1); return; }
           const text = new TextDecoder().decode(get.result.contents);
-          resolve(text.startsWith('C6') && text.slice(1006, 1010) === 'P101' ? parseInt(text.slice(1018, 1026), 16) : -1);
+          resolve(text.startsWith('C6') && /^P[123]01$/.test(text.slice(1006, 1010)) ? parseInt(text.slice(1018, 1026), 16) : -1);
         };
       };
     });
