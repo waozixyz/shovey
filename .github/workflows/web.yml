@@ -394,7 +394,8 @@ jobs:
           python3 scripts/publish-campaign.py --key-file "$key" --solver build/campaign-publisher/shovey-solve-classic
 
   deploy:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && needs.site.outputs.publish == 'true'
+    # A push updates the levels only; a release or a run started by hand publishes the site.
+    if: github.ref == 'refs/heads/master' && github.event_name != 'push' && github.event_name != 'pull_request' && needs.site.outputs.publish == 'true'
     needs: site
     runs-on: ubuntu-24.04
     environment:
