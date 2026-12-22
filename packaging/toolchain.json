@@ -1,5 +1,5 @@
 {
-  "compiler": "c394698eb8637e17832ebda760590309b2383be7",
+  "compiler": "fd666f624a3a648b0114224b36a6f113cae05e29",
   "support": {
     "ziran/assets": "f7c87d1db78a982ee22811ed4423da8ed3cd7668",
     "ziran/avif": "41faca400cf69bc6777af322a016052c4f332c05",
@@ -63,7 +63,7 @@
     "ziran/tkinter": "5be7e4339f836b2fae6ea62ed0a80f77c333952e",
     "ziran/tray": "82e336851e8578f0291455297c60f31c2c21b51f",
     "ziran/wasm4": "174c322a12553965a4b3e3564687713941cd434e",
-    "ziran/ziran-compiler": "2d29bc9016b06b4aaed585a62d1998403ef229b8",
+    "ziran/ziran-compiler": "5e791156336278b176d622a163c34fba6a045efa",
     "ziran/zx-runtime": "32b0cc3d72dc5851b1339b349a61ffa06e21eb9e",
     "ziran/zx-spec": "c85069b501d576d9bc4e171179cec67136a44f85"
   },
