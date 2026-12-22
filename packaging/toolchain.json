@@ -68,7 +68,7 @@
     "ziran/zx-spec": "c85069b501d576d9bc4e171179cec67136a44f85"
   },
   "providers": {
-    "waozi/entity": "174893a14b923c06b600a9c474206bb5b7415e2e",
+    "waozi/entity": "441cd9a1bb316faa35ffe6c5f990cf76c7e62917",
     "waozi/grants": "f1154c6887723cc438abccfbe9878591f7b72f4d",
     "ziran/app": "eb5348fc77197dc6d8b3dd3405ddeb9a12cb17f9",
     "ziran/argon2id": "aaf58321fca967051e7a34f8c945054f896b1533",
