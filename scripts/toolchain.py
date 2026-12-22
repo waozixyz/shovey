@@ -53,7 +53,8 @@ def pin(sdk):
     links = {line.split()[3]: line.split()[2] for line in git("ls-tree", "-r", "HEAD").splitlines()
              if line.startswith("160000")}
     support = {name: links.pop(path) for name, path in PARTS.items()}
-    support |= {"ziran/" + path.removeprefix("modules/"): revision for path, revision in links.items()}
+    support |= {"ziran/" + path.removeprefix("modules/"): revision for path, revision in links.items()
+                if path.startswith("modules/")}
     locked = json.loads((ROOT / "ziran.lock").read_text())["packages"]
     providers = {name: package["commit"] for name, package in sorted(locked.items())}
     for name in providers.keys() & support.keys():
