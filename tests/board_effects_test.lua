@@ -153,6 +153,17 @@ local function wallPictures()
   game.ground[center], game.tiles[center], game.ground[right], game.tiles[right] = 63, 63, 63, 63
   assert(board.WallOverlay(game, 63, center, false) == "moss-edge-4", "moss connects to matching material")
   assert(board.WallOverlay(game, 63, center, true) == "moss-edge-2", "moss material mask follows landscape")
+  local walls = {}
+  local layers = board.layers(game, 0, false, walls)
+  assert(board.mossEdge(layers, game, center, false) == "moss-edge-4", "a drawn board keeps its moss edges")
+  local before = copy(game)
+  game.ground[right], game.tiles[right] = 12, 12
+  layers = board.afterMove(layers, before, game, 0, false, walls) or board.layers(game, 0, false, walls)
+  assert(board.mossEdge(layers, game, center, false) == "moss-edge-0", "a changed wall renews its moss edges")
+  before.ground, before.tiles = copy(game).ground, copy(game).tiles
+  layers.moss[center] = "stale"
+  layers = assert(board.afterMove(layers, before, game, 0, false, walls), "an unchanged board keeps its layers")
+  assert(board.mossEdge(layers, game, center, false) == "moss-edge-0", "every move renews the moss edges")
   game.ground[center], game.tiles[center], game.ground[right], game.tiles[right] = 12, 12, 14, 14
   assert(board.KindSprite(game, 12, center, 0, false) == "wall-12-4", "closed button wall joins")
   game.ground[150], game.objects[150] = 13, 9

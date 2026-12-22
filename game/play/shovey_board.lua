@@ -84,6 +84,16 @@ function board.WallOverlay(game, kind, at, landscape)
   end
 end
 
+-- The moss edge of a cell stays the same until a move or a new set of layers.
+function board.mossEdge(layers, game, at, landscape)
+  local moss = layers.moss or {}
+  layers.moss = moss
+  if moss[at] == nil then
+    moss[at] = board.WallOverlay(game, 63, at, landscape) or false
+  end
+  return moss[at]
+end
+
 -- Changing a wall can only affect its own sprite and the eight cells
 -- touching it, even when a distant plate opened the wall.
 local function invalidateWall(masks, at, dirty)
@@ -304,6 +314,7 @@ end
 -- and receivers along redirected beams. Terrain changes can also affect
 -- cliffs, arrows and animation membership, so rebuild those layers normally.
 function board.afterMove(layers, before, game, now, landscape, walls)
+  layers.moss = nil
   if before.player ~= game.player and (onGate(before) or onGate(game)) then return nil end
   local dirty
   local ag, bg, ao, bo = before.ground, game.ground, before.objects, game.objects
@@ -464,7 +475,7 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
           atlas.draw(sheet, name, grid.landscape, x, y, cell, cell)
         end
         if surface and surface[at] == 63 then
-          local overlay = board.WallOverlay(game, 63, at, landscape)
+          local overlay = board.mossEdge(layers, game, at, landscape)
           if overlay then atlas.draw(sheet, overlay, landscape, x, y, cell, cell) end
         end
         if low then
