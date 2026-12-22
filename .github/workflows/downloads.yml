@@ -350,6 +350,8 @@ jobs:
         working-directory: waozixyz/shovey
     steps:
       - name: Prepare the Debian cross-build environment
+        # The project folder exists only after the checkout below.
+        working-directory: /
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
