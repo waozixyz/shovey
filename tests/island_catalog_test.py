@@ -22,7 +22,7 @@ for app in declaration['apps']:
         external.append((app, descriptor))
     else:
         local.append(descriptor['id'])
-        assert descriptor['runtime']['format'] == 'ZX03'
+        assert descriptor['runtime']['format'] == 'ZX01'
         assert (ROOT / descriptor['source']).is_file()
 assert local == ['arcade.shovey', 'arcade.shovey-editor']
 ((island, published),) = external

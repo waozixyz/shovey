@@ -4,7 +4,9 @@ local alice, bob = string.rep("a", 64), string.rep("b", 64)
 local function header(size)
   return "ZX01" .. string.char(1, 0, 0, 0, size % 256, math.floor(size / 256), 0, 0, 0, 0, 0, 0)
 end
-local body = "fixture-owned-island"
+-- Like a real image, the body is not text: Lua hands valid UTF-8 to other
+-- languages as text and everything else as bytes.
+local body = "fixture-owned-island" .. string.char(255, 0)
 local payload = header(16 + #body) .. body
 local token = string.rep("a", 44) .. "." .. string.rep("b", 86)
 local now = 2000000000
