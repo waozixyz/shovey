@@ -8,7 +8,7 @@ local progress = require("../game/profile/progress")
 
 local document = fixture.read("levels/approved.json")
 local approved = json.decode(document)
-local shipped = levels.ReadCampaign(document)
+local shipped = levels.ReadCampaign(fixture.read("levels/approved.boards"))
 local state = live.new(shipped)
 local records, boards = {}, {}
 for level = 1, shipped.count do boards[level] = shipped.boards[level] end

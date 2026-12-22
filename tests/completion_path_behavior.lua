@@ -86,7 +86,7 @@ assert(anonymousHost.read("local.path.best.6.index") == "")
 
 local levels = require("../game/puzzle/levels")
 local verify = require("../game/puzzle/level_replay").ShoveyRulesVerify
-local file = assert(io.open("levels/approved.json", "r"))
+local file = assert(io.open("levels/approved.boards", "r"))
 local campaign = levels.ReadCampaign(file:read("*a")); file:close()
 local campaignHost = fixture.new()
 for index = 1, campaign.count + 1 do

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Start faster: read the campaign from a prebuilt level file and look sprites up when first drawn.
+
 - Build, play and attach the Windows download in the GitHub workflow for each published release, so Windows never builds on the self-hosted Gitea machines; Gitea publishes the APK and the Linux download.
 
 - Encode the accessibility test probe with the shared JSON host codec and use the neutral counted-byte string API.

@@ -102,7 +102,7 @@ function path(value: unknown): value is string {
 function asset(name: string): boolean {
   return (
     name.indexOf("assets/") === 0 ||
-    name === "levels/approved.json" ||
+    name === "levels/approved.boards" ||
     name === "levels/secret.json"
   );
 }

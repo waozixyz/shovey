@@ -27,6 +27,13 @@ def verify(edition, level, board, route):
     return level, result.returncode == 0
 
 
+boards_spec = importlib.util.spec_from_file_location('level_boards', ROOT / 'scripts/level_boards.py')
+level_boards = importlib.util.module_from_spec(boards_spec)
+boards_spec.loader.exec_module(level_boards)
+assert (ROOT / 'levels/approved.boards').read_text() == level_boards.render(
+    json.loads((ROOT / 'levels/approved.json').read_text())), \
+    'levels/approved.boards is stale: run scripts/level_boards.py'
+
 spec = importlib.util.spec_from_file_location('levels_tool', ROOT / 'tools/levels/levels.py')
 levels_tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(levels_tool)

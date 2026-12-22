@@ -234,6 +234,7 @@ public-test: hints-loading-test barrels-test solver laws game-maps-test level-se
 	python3 tools/levels/levels.py validate
 	python3 tools/levels/landscape.py --check
 	python3 tests/levels_test.py
+	python3 tests/sprite_atlas_test.py
 	python3 tests/classic_difficulty_test.py
 	python3 tests/classic_63_65_68_test.py
 	python3 tests/classic_73_74_test.py
@@ -260,6 +261,7 @@ test: hints-loading-test barrels-test solver laws game-maps-test shop-test fores
 	sh tests/rewards_test.sh
 	python3 tools/levels/levels.py validate
 	python3 tests/levels_test.py
+	python3 tests/sprite_atlas_test.py
 	python3 tests/classic_difficulty_test.py
 	python3 tests/classic_63_65_68_test.py
 	python3 tests/classic_73_74_test.py

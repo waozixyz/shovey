@@ -29,7 +29,7 @@ def approved_previews():
 def public_assets():
     art = Path("assets/shovey")
     sprites = art / "sprites"
-    yield Path("levels/approved.json")
+    yield Path("levels/approved.boards")
     yield from approved_previews()
     yield art / "pip.png"
     for name in ("common.otf", "ja.otf", "ko.otf", "zh.otf", "LICENSE.txt"):

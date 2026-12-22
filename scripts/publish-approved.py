@@ -150,7 +150,7 @@ def push_release(receipt, output):
     Shovey's Downloads workflow builds, checks and publishes that version,
     then starts Arcade's game update, so Arcade follows the release."""
     count = len(json.loads((ROOT / 'levels/approved.json').read_text())['levels'])
-    receipt['release_commit'] = commit_paths(ROOT, ['levels/approved.json', 'src/CHANGELOG.md',
+    receipt['release_commit'] = commit_paths(ROOT, ['levels/approved.json', 'levels/approved.boards', 'src/CHANGELOG.md',
         'src/editor/CHANGELOG.md', 'version.json'],
         f'Release Shovey {receipt["versions"]["shovey"]} with approved Classic levels 1-{count}', output)
 

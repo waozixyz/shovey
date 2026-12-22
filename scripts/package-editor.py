@@ -33,7 +33,8 @@ def main():
         with binary.open('rb') as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data:
             for item in levels.load('classic'):
                 assert data.find(''.join(item['cells']).encode()) < 0, 'Story data was compiled into the authoring package'
-    for name in ('editor_actions.py', 'editor_store.py', 'level_rules.py', 'publication_queue.py', 'editor_check.py'):
+    for name in ('editor_actions.py', 'editor_store.py', 'level_rules.py', 'publication_queue.py', 'editor_check.py',
+                 'level_boards.py'):
         shutil.copyfile(ROOT / 'scripts' / name, payload / 'scripts' / name)
     for edition in ('shovey', 'shovey-landscape'):
         target = payload / 'assets' / edition

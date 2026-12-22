@@ -8,7 +8,7 @@ local updates = require("../game/profile/campaign_updates")
 local replay = require("../game/puzzle/level_replay")
 
 local document = fixture.read("levels/approved.json")
-local shipped = levels.ReadCampaign(document)
+local shipped = levels.ReadCampaign(fixture.read("levels/approved.boards"))
 local state = live.new(shipped)
 local records = {}
 local function read(key) return records[key] end

@@ -14,7 +14,11 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import level_boards
 
 ROOT = Path(__file__).resolve().parents[1]
 LAYERS = ('cells', 'tiles', 'decorations')
@@ -269,6 +273,8 @@ def save(root, args):
         if path.read_text() != text:
             raise ValueError('Level file changed during save')
         atomic(path, output)
+        if path.name == 'approved.json':
+            level_boards.write(root)
         if insert:
             waiting.remove(args.place)
             atomic(root / 'backup/redesign/stuck.txt', ''.join(f'classic {n}\n' for n in sorted(waiting)))

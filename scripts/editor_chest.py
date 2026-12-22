@@ -6,7 +6,11 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import level_boards
 
 
 def save(root):
@@ -45,6 +49,7 @@ def save(root):
             temporary.replace(path)
         finally:
             temporary.unlink(missing_ok=True)
+        level_boards.write(root)
     generator = root / 'tools/levels/levels.py'
     if generator.exists():
         # The saved document is already durable. Unrelated private campaign

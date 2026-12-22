@@ -15,7 +15,7 @@ love.filesystem = {
   read = function(path)
     assert(ready, "the player cannot read records while browser storage is mounting")
     reads = reads + 1
-    if path == "levels/approved.json" or path == "assets/shovey/sprites/atlas.json" then return fixture.read(path) end
+    if path == "levels/approved.boards" or path == "assets/shovey/sprites/atlas.json" then return fixture.read(path) end
     return stored[path]
   end,
   write = function(path, value) assert(ready); stored[path] = value; return true end,

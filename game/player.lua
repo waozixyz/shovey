@@ -302,7 +302,7 @@ local function loadPlayer()
   if love.mouse.isCursorSupported() then
     view.handCursor, view.handActive = love.mouse.getSystemCursor("hand"), false
   end
-  local campaignData = assert(love.filesystem.read("levels/approved.json"))
+  local campaignData = assert(love.filesystem.read("levels/approved.boards"))
   view.campaign = levels.ReadCampaign(campaignData, love.filesystem.read("levels/secret.json"))
   if os.getenv("SHOVEY_VERIFY_ROUTES") == "1" then
     require("./puzzle/level_replay").verifyCampaign(view.campaign)

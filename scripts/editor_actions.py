@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from publication_queue import Queue
 from level_rules import validate_star_spacing
+import level_boards
 DRAFTS = ROOT / 'backup/editor-drafts'
 SOLVER = ROOT / 'build/shovey-solve-classic'
 LAYERS = ('cells', 'tiles', 'decorations')
@@ -81,6 +82,7 @@ def approve(number):
         data['levels'] = [approved[n] for n in sorted(approved)]
         data['pending'] = pending
         atomic(path, json.dumps(data, indent=1) + '\n')
+        level_boards.write(ROOT)
         atomic(DRAFTS / f'{number:03}.approved', request[0])
     if not (ROOT / 'backup/editor-publish.json').is_file():
         atomic(DRAFTS / 'publish-status', 'Approved')
@@ -123,6 +125,7 @@ def cancel(number):
         data['levels'] = [approved[n] for n in sorted(approved)]
         data['pending'] = pending
         atomic(path, json.dumps(data, indent=1) + '\n')
+        level_boards.write(ROOT)
     Queue(ROOT).cancel(number)
     atomic(DRAFTS / 'publish-status', f'Level {number}: approval cancelled')
 

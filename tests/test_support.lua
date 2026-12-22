@@ -10,7 +10,7 @@ function fixture.read(path)
 end
 
 function fixture.campaign(secretText)
-  return levels.ReadCampaign(fixture.read("levels/approved.json"), secretText)
+  return levels.ReadCampaign(fixture.read("levels/approved.boards"), secretText)
 end
 
 function fixture.board(player, level)

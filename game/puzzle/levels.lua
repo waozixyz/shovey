@@ -32,30 +32,33 @@ function levels.LevelData(level)
   return data, variant.solution or level.solution or ""
 end
 
+-- The two private levels beside the campaign, which stay JSON.
+local function readSecret(campaign, secretText)
+  if not secretText then return end
+  local secret = json.decode(secretText).levels
+  for side = 1, 2 do
+    campaign.boards[1000 + side], campaign.solutions[1000 + side] = levels.LevelData(secret[side])
+  end
+end
+
+-- levels/approved.boards, written and checked by scripts/level_boards.py: a
+-- header and the level count, then a board line and a solution line for each
+-- level, then the same two for the hidden level 29a after its name.
 function levels.ReadCampaign(text, secretText)
-  local document = json.decode(text)
-  assert(document.edition == "classic", "expected a Classic campaign")
-  assert(not document.width or document.width == rules.SHOVEY_WIDTH, "invalid campaign width")
-  assert(not document.height or document.height == rules.SHOVEY_HEIGHT, "invalid campaign height")
-  local entries = document.levels
-  assert(#entries > 0 and #entries <= levels.SHOVEY_LIVE_MAX, "invalid campaign size")
-  local campaign = { boards = {}, solutions = {}, count = #entries }
-  for number = 1, #entries do
-    local entry = entries[number]
-    assert(entry.number == number, "campaign levels must be numbered sequentially")
-    campaign.boards[number], campaign.solutions[number] = levels.LevelData(entry)
+  local line = string.gmatch(text, "([^\n]*)\n")
+  assert(line() == "SHOVEYBOARDS 1", "expected a Shovey level file")
+  local count = tonumber(line())
+  assert(count and count > 0 and count <= levels.SHOVEY_LIVE_MAX, "invalid campaign size")
+  local campaign = { boards = {}, solutions = {}, count = count }
+  for number = 1, count do
+    local board, solution = line(), line()
+    if not solution then error("the level file ends early") end
+    campaign.boards[number], campaign.solutions[number] = board, solution
   end
-  for _, entry in ipairs(document.hidden_levels or {}) do
-    if entry.name == "29a" then
-      campaign.boards[levels.CHEST_LEVEL], campaign.solutions[levels.CHEST_LEVEL] = levels.LevelData(entry)
-    end
+  if line() == "29a" then
+    campaign.boards[levels.CHEST_LEVEL], campaign.solutions[levels.CHEST_LEVEL] = line(), line()
   end
-  if secretText then
-    local secret = json.decode(secretText).levels
-    for side = 1, 2 do
-      campaign.boards[1000 + side], campaign.solutions[1000 + side] = levels.LevelData(secret[side])
-    end
-  end
+  readSecret(campaign, secretText)
   return campaign
 end
 
