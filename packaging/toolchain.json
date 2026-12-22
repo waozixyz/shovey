@@ -1,5 +1,5 @@
 {
-  "compiler": "2339863205b1afae35fc10b32fa7758fea2c3535",
+  "compiler": "217d158c642e2cf176eb2dd86318118360985c8a",
   "support": {
     "ziran/assets": "f7c87d1db78a982ee22811ed4423da8ed3cd7668",
     "ziran/avif": "41faca400cf69bc6777af322a016052c4f332c05",
@@ -68,7 +68,7 @@
     "ziran/zx-spec": "c85069b501d576d9bc4e171179cec67136a44f85"
   },
   "providers": {
-    "waozi/entity": "441cd9a1bb316faa35ffe6c5f990cf76c7e62917",
+    "waozi/entity": "dfb630be0a50d28246f0a82ffadb5d135c262b17",
     "waozi/grants": "f1154c6887723cc438abccfbe9878591f7b72f4d",
     "ziran/app": "eb5348fc77197dc6d8b3dd3405ddeb9a12cb17f9",
     "ziran/argon2id": "aaf58321fca967051e7a34f8c945054f896b1533",
@@ -86,7 +86,7 @@
     "ziran/icons": "bf628faeeea67feef7842e1532be5962d2a1b453",
     "ziran/javascript": "158716dcf1b895cc66e12e4cba2edc549e6bc055",
     "ziran/json": "6a65096726a205d848f3cee6206cf96b1e5e4d49",
-    "ziran/love": "c3121379dcbb20cf3c82975cf00020834c89c5bb",
+    "ziran/love": "b54573b2eab105e1429a53951ff142603ea0c97c",
     "ziran/lua": "07a3aa0fe32acdc1f5cf1c4d7fed76390a679bf6",
     "ziran/math": "095a106eb26374bc05d6890c568d4f57707eee48",
     "ziran/mesh": "1e4ed25298c7286101c008ad5181bc517016b65a",
