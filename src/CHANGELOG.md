@@ -12,7 +12,9 @@
 
 - Package current player and hosted images as ZX04 and require revision 4 with zero flags when checking payloads.
 
-- Show the level number above the puzzle, make crate targets clearer on wood, and light up the house with drifting sparks when all tasks are done.
+- Show the level number above the puzzle, make crate targets clearer on wood, and light up the house with a soft glow when all tasks are done.
+
+- Run smoothly on slower phones: floors, walls and plants are drawn in one go.
 
 ## [0.6.180] - 2026-12-15
 

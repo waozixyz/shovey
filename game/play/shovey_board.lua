@@ -329,6 +329,7 @@ function board.afterMove(layers, before, game, now, landscape, walls)
   end
   if dirty then
     layers.ready = nil
+    if layers.changes then layers.changes = layers.changes + 1 end
     wallMasks(game, landscape, walls, dirty)
     for at in pairs(dirty) do
       layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
@@ -413,24 +414,151 @@ local function crateTarget(x, y, cell)
   love.graphics.setColor(1, 1, 1, 1)
 end
 
+-- One soft glow and a few faint sparks show that the house is open.
 local function homeGlow(x, y, cell, time)
-  local pulse = 0.5 + 0.5 * math.sin(time * 3)
-  for ring = 3, 0, -1 do
-    theme.color(0xffd24b, 0.15 + pulse * 0.08)
-    love.graphics.circle("fill", x + cell / 2, y + cell / 2, cell * (0.54 + 0.1 * ring + pulse * 0.06))
-  end
-  for i = 0, 7 do
-    local t = (time * 0.65 + i * 0.375) % 1
-    local alpha = math.sin(math.pi * t)
-    local px = x + cell * (i % 2 + 0.14 * math.sin(i * 4 + t * 5))
-    local py = y + cell * (1.08 - 1.46 * t)
-    local radius = cell * (0.025 + 0.04 * alpha)
-    theme.color(0xffae21, alpha)
-    love.graphics.circle("fill", px, py, radius * 1.5)
-    theme.color(0xfffee1, alpha)
-    love.graphics.circle("fill", px, py, radius)
+  local pulse = 0.5 + 0.5 * math.sin(time * 2)
+  theme.color(0xffd24b, 0.16 + pulse * 0.08)
+  love.graphics.circle("fill", x + cell / 2, y + cell / 2, cell * (0.56 + pulse * 0.04))
+  for i = 0, 2 do
+    local t = (time * 0.35 + i / 3) % 1
+    theme.color(0xffe9a3, 0.6 * math.sin(math.pi * t))
+    love.graphics.circle("fill", x + cell * (0.1 + 0.4 * i), y + cell * (0.9 - 0.95 * t), cell * 0.03)
   end
   love.graphics.setColor(1, 1, 1, 1)
+end
+
+local function cellCorner(grid, at)
+  local width = rules.SHOVEY_WIDTH
+  local column, row = at % width, math.floor(at / width)
+  if grid.landscape then column, row = row, width - 1 - column end
+  return grid.x + column * grid.cell, grid.y + row * grid.cell
+end
+
+local function drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+  local name = layers[layer][at]
+  if not name then return end
+  local cell, landscape = grid.cell, grid.landscape
+  local x, y = cellCorner(grid, at)
+  local glide = layer == 4 and glides and glides[at]
+  if glide then
+    local sx, sy = board.cellPosition(grid, glide.from)
+    local t = glide.progress
+    local eased = t * t * (3 - 2 * t)
+    x, y = sx + (x - sx) * eased, sy + (y - sy) * eased
+    if not rules.ShoveyFish(game.ground[at]) then y = y - cell * 0.32 * t * (1 - t) end
+  end
+  local low = layer == 3 and lowDecor[game.decorations[at]]
+  if name == "tile-18" and cell >= 12 then
+    crateTarget(x, y, cell)
+  elseif not low then
+    if ready and name == "tile-7" then
+      homeGlow(x, y, cell, time)
+    elseif name == "tile-9" and game.tiles[at] == 102 then
+      theme.box(x + cell * 0.05, y + cell * 0.08, cell * 0.90, cell * 0.91, 0x281608, nil, cell * 0.12, 0.74)
+      love.graphics.setColor(1, 1, 1, 1)
+    end
+    atlas.draw(sheet, name, landscape, x, y, cell, cell)
+  end
+  local surface = layer == 1 and game.tiles or layer == 2 and game.ground
+  if surface and surface[at] == 63 then
+    local overlay = board.mossEdge(layers, game, at, landscape)
+    if overlay then atlas.draw(sheet, overlay, landscape, x, y, cell, cell) end
+  end
+  if low then
+    for index = 0, 1 + at % 2 do
+      local spot = lowSpots[1 + (at + index) % #lowSpots]
+      atlas.draw(sheet, name, landscape, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell, spot[3] * cell)
+    end
+  end
+end
+
+-- Floors, walls and plants stay put between changes of the board. A kept board
+-- collects them once and draws each layer with one call per picture.
+local drawnAlone = { ["tile-7"] = true, ["tile-9"] = true, ["tile-18"] = true }
+
+local function addSprite(kept, slot, sheet, name, landscape, x, y, size)
+  local sprite = atlas.sprite(sheet, name, landscape)
+  local batches = kept.batches[slot]
+  local batch = batches[sprite.image]
+  if not batch then
+    batch = love.graphics.newSpriteBatch(sprite.image, rules.SHOVEY_CELLS)
+    batches[sprite.image] = batch
+  end
+  batch:add(sprite.quad, x, y, 0, size / sprite.width, size / sprite.height)
+end
+
+local function collect(kept, sheet, game, grid, layers)
+  local cell, landscape = grid.cell, grid.landscape
+  kept.layers, kept.changes = layers, layers.changes
+  kept.x, kept.y, kept.cell, kept.landscape = grid.x, grid.y, cell, landscape
+  kept.moss, kept.alone = {}, { {}, {}, {}, {} }
+  for slot = 1, 6 do
+    for _, batch in pairs(kept.batches[slot]) do batch:clear() end
+  end
+  local moving = {}
+  for _, at in ipairs(layers.animated) do moving[at] = true end
+  for layer = 1, 4 do
+    local alone = kept.alone[layer]
+    local surface = layer == 1 and game.tiles or layer == 2 and game.ground
+    for at = 0, rules.SHOVEY_CELLS - 1 do
+      local name = layers[layer][at]
+      if layer == 4 or moving[at] or drawnAlone[name] then
+        if name or moving[at] then alone[#alone + 1] = at end
+      elseif name then
+        local x, y = cellCorner(grid, at)
+        if layer == 3 and lowDecor[game.decorations[at]] then
+          for index = 0, 1 + at % 2 do
+            local spot = lowSpots[1 + (at + index) % #lowSpots]
+            addSprite(kept, 2 * layer - 1, sheet, name, landscape, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell)
+          end
+        else
+          addSprite(kept, 2 * layer - 1, sheet, name, landscape, x, y, cell)
+        end
+        if surface and surface[at] == 63 then
+          local overlay = board.mossEdge(layers, game, at, landscape)
+          kept.moss[at] = overlay
+          if overlay then addSprite(kept, 2 * layer, sheet, overlay, landscape, x, y, cell) end
+        end
+      end
+    end
+  end
+  kept.edges = layers.moss
+end
+
+local function current(kept, game, grid, layers)
+  if kept.layers ~= layers or kept.changes ~= layers.changes or kept.x ~= grid.x or kept.y ~= grid.y or
+    kept.cell ~= grid.cell or kept.landscape ~= grid.landscape then
+    return false
+  end
+  if kept.edges ~= layers.moss or not layers.moss then
+    for at, overlay in pairs(kept.moss) do
+      if board.mossEdge(layers, game, at, grid.landscape) ~= overlay then return false end
+    end
+    layers.moss = layers.moss or {}
+    kept.edges = layers.moss
+  end
+  return true
+end
+
+local function drawKept(sheet, game, grid, layers, time, glides, ready)
+  local kept = sheet.kept
+  if not kept then
+    kept = { batches = { {}, {}, {}, {}, {}, {} } }
+    sheet.kept = kept
+  end
+  if not current(kept, game, grid, layers) then collect(kept, sheet, game, grid, layers) end
+  for layer = 1, 4 do
+    if layer < 4 then
+      for slot = 2 * layer - 1, 2 * layer do
+        for _, batch in pairs(kept.batches[slot]) do
+          if batch:getCount() > 0 then love.graphics.draw(batch) end
+        end
+      end
+    end
+    for _, at in ipairs(kept.alone[layer]) do
+      drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+    end
+  end
 end
 
 function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready)
@@ -443,47 +571,12 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
     love.graphics.rectangle("fill", grid.x, grid.y, grid.columns * cell, grid.rows * cell)
   end
   love.graphics.setColor(1, 1, 1, 1)
-  local landscape, left, top = grid.landscape, grid.x, grid.y
-  local width = rules.SHOVEY_WIDTH
-  for layer = 1, #layers do
-    local sprites = layers[layer]
-    local surface = layer == 1 and game.tiles or layer == 2 and game.ground
-    for at = 0, rules.SHOVEY_CELLS - 1 do
-      local name = sprites[at]
-      if name then
-        local column, row = at % width, math.floor(at / width)
-        if landscape then column, row = row, width - 1 - column end
-        local x, y = left + column * cell, top + row * cell
-        local glide = layer == 4 and glides and glides[at]
-        if glide then
-          local sx, sy = board.cellPosition(grid, glide.from)
-          local t = glide.progress
-          local eased = t * t * (3 - 2 * t)
-          x, y = sx + (x - sx) * eased, sy + (y - sy) * eased
-          if not rules.ShoveyFish(game.ground[at]) then y = y - cell * 0.32 * t * (1 - t) end
-        end
-        local low = layer == 3 and lowDecor[game.decorations[at]]
-        if name == "tile-18" and cell >= 12 then
-          crateTarget(x, y, cell)
-        elseif not low then
-          if ready and name == "tile-7" then
-            homeGlow(x, y, cell, time)
-          elseif name == "tile-9" and game.tiles[at] == 102 then
-            theme.box(x + cell * 0.05, y + cell * 0.08, cell * 0.90, cell * 0.91, 0x281608, nil, cell * 0.12, 0.74)
-            love.graphics.setColor(1, 1, 1, 1)
-          end
-          atlas.draw(sheet, name, grid.landscape, x, y, cell, cell)
-        end
-        if surface and surface[at] == 63 then
-          local overlay = board.mossEdge(layers, game, at, landscape)
-          if overlay then atlas.draw(sheet, overlay, landscape, x, y, cell, cell) end
-        end
-        if low then
-          for index = 0, 1 + at % 2 do
-            local spot = lowSpots[1 + (at + index) % #lowSpots]
-            atlas.draw(sheet, name, grid.landscape, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell, spot[3] * cell)
-          end
-        end
+  if layers.changes then
+    drawKept(sheet, game, grid, layers, time, glides, ready)
+  else
+    for layer = 1, #layers do
+      for at = 0, rules.SHOVEY_CELLS - 1 do
+        drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
       end
     end
   end

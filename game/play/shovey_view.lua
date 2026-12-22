@@ -388,6 +388,7 @@ function play.draw(view)
   if not view.layers or landscape ~= view.boardLandscape then
     view.walls = view.walls or {}
     view.layers = board.layers(game, view.now, landscape, view.walls)
+    view.layers.changes = 0
     view.boardLandscape = landscape
   elseif phase ~= view.boardPhase then
     board.animate(view.layers, game, view.now, landscape)

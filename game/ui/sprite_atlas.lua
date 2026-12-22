@@ -22,7 +22,7 @@ function atlas.load()
   return sheet
 end
 
-function atlas.draw(sheet, name, landscape, x, y, width, height)
+function atlas.sprite(sheet, name, landscape)
   local quads = landscape and sheet.landscape or sheet.portrait
   local sprite = quads[name]
   if not sprite then
@@ -36,6 +36,11 @@ function atlas.draw(sheet, name, landscape, x, y, width, height)
     }
     quads[name] = sprite
   end
+  return sprite
+end
+
+function atlas.draw(sheet, name, landscape, x, y, width, height)
+  local sprite = atlas.sprite(sheet, name, landscape)
   love.graphics.draw(sprite.image, sprite.quad, x, y, 0, width / sprite.width, height / sprite.height)
 end
 
