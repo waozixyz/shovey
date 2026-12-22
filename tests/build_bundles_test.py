@@ -27,7 +27,7 @@ spec.loader.exec_module(native_payloads)
 
 
 def image_bytes(body):
-    return struct.pack('<4sIII', b'ZX03', 3, 16 + len(body), 0) + body
+    return struct.pack('<4sIII', b'ZX01', 1, 16 + len(body), 7) + body
 
 
 class PlayerPayloadTest(unittest.TestCase):
@@ -71,7 +71,7 @@ class PlayerPayloadTest(unittest.TestCase):
         private.write_bytes(b'private build')
         receipt = self.build()
         self.assertEqual(receipt['entry'], 'main.lua')
-        self.assertEqual(receipt['format'], 'ZX03')
+        self.assertEqual(receipt['format'], 'ZX01')
         self.assertEqual(receipt['save_identity'], 'arcade.shovey')
         self.assertFalse(receipt['island_bundled'])
         self.assertEqual(private.read_bytes(), b'private build')
