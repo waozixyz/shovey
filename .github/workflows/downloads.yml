@@ -362,7 +362,7 @@ jobs:
         with:
           project: waozixyz/shovey
           packages: >-
-            build-essential cmake meson ninja-build pkg-config python3-pil python3-numpy libisl23 libmpc3 libmpfr6 libgmp10 libzstd1 zstd
+            build-essential clang lld llvm cmake meson ninja-build pkg-config python3-pil python3-numpy libisl23 libmpc3 libmpfr6 libgmp10 libzstd1 zstd
             nasm wine wine64 xvfb xauth unzip xdotool imagemagick fonts-dejavu-core xfwm4 dbus x11-utils
             libgl1 libglx-mesa0 libgl1-mesa-dri
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
