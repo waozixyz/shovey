@@ -194,9 +194,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  editions-start:
+    name: Start the F-Droid and Google Play editions
+    needs: [due, android, android-gplay]
+    if: needs.due.outputs.build_due == 'true'
+    # The native modules need OpenSSL 3.5, as in web.yml.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: waozixyz/shovey
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.due.outputs.revision }}
+          path: waozixyz/shovey
+      - name: Set up the locked Ziran, its packages and the build tools
+        uses: ./waozixyz/shovey/.github/actions/toolchain
+        with:
+          project: waozixyz/shovey
+          packages: >-
+            build-essential cmake meson ninja-build pkg-config python3-pil python3-numpy libsdl2-dev libcairo2-dev
+            libfreetype-dev libfontconfig-dev libpango1.0-dev libgtk-3-dev libcurl4-openssl-dev
+            libx11-dev nasm xvfb xauth xdotool imagemagick
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shovey-android*
+          path: waozixyz/shovey/build/editions
+          merge-multiple: true
+      - name: Require a drawn title that stays, from each signed APK
+        env:
+          VERSION: ${{ needs.due.outputs.version }}
+        run: |
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
+            HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 1800s xvfb-run -a -n 400 -s '-screen 0 1000x1000x24' python3 tests/editions_start_ui_test.py \
+            "main-fdroid.lua=build/editions/shovey-$VERSION-fdroid.apk" \
+            "main-gplay.lua=build/editions/shovey-v$VERSION-gplay.apk"
+
   editions:
     name: Attach the F-Droid and Google Play editions
-    needs: [due, android, android-gplay, fdroid]
+    needs: [due, android, android-gplay, editions-start, fdroid]
     if: needs.due.outputs.build_due == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

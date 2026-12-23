@@ -191,6 +191,14 @@ jobs:
             SDL_AUDIODRIVER=dummy timeout 300s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/shovey_standalone_ui_test.py --binary "$PWD/build/linux-check/shovey/shovey" \
             --probe "$RUNNER_TEMP/shovey-player-probe"
+      # The F-Droid and Google Play editions start from entry files of their own.
+      # GitHub builds them only after this release, so an entry that ends at once
+      # has to stop it here.
+      - name: Start the direct, F-Droid and Google Play entries
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+        run: |
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
+            HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 900s xvfb-run -a -n 400 -s '-screen 0 1000x1000x24' python3 tests/editions_start_ui_test.py
       - name: Open local Classic and Profile with downloads off
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |

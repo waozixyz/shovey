@@ -71,6 +71,13 @@ jobs:
           ziran=$(python3 scripts/toolchain.py --install)
           ZIRAN="$ziran" make android-fdroid
           cp "$(dirname "$ziran")/android/check-google-free.py" "$VERIFY_DIR/check-google-free.py"
+          # The scan never starts the app. Its PC modules get a cache outside the lane's small /tmp.
+          export XDG_CACHE_HOME="$VERIFY_DIR/start-cache" ZIRAN="$ziran" ZIRAN_CLANG=clang-18
+          mkdir -p "$XDG_CACHE_HOME"
+          "$ziran" install
+          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
+            SDL_AUDIODRIVER=dummy timeout 1200s xvfb-run -a -n 400 -s '-screen 0 1000x1000x24' python3 tests/editions_start_ui_test.py \
+            main-fdroid.lua=build/fdroid/shovey.apk
       - name: Check for Google libraries and require identical unsigned APKs
         run: |
           set -euo pipefail

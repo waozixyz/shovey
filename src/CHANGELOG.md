@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Google Play and F-Droid versions open again instead of closing right after the start.
 - Buy Dew with Bitcoin, in any amount.
 - Your stars come back: the best result of every level now reaches all devices of your account.
 - Shovey starts up to a second faster on slower Android phones.
