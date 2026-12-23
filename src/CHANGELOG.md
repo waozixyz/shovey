@@ -2,14 +2,15 @@
 
 ## [Unreleased]
 
+## [0.6.181] - 2026-12-22
+
 - Shovey moves smoothly on slower phones, and the game starts faster.
 - The level number stands above the puzzle, and crate targets are easier to see on wood.
 - The open house glows softly instead of sparkling.
 - Create your account with a username and password in one window.
-- Text fields and buttons in the account windows have clear edges.
-- Faint texts are easier to read.
-- Buying Dew with Monero shows the amount at every exchange rate and how far each payment is.
-- Known: stars stay on the device where you earned them; your level progress moves with your account.
+- Account windows have clear edges, and faint texts are easier to read.
+- Buying Dew shows the exact amount and the state of each payment.
+- Known: stars stay on the device where you earned them.
 
 ## [0.6.180] - 2026-12-15
 
