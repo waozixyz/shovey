@@ -419,6 +419,8 @@ export async function withGame(
             await click(x, y);
             return;
           }
+          // The page under the mouse scrolls.
+          await sendPointer("mouseMoved", panel.x + panel.w / 2, panel.y + panel.h / 2, 0);
           await command("Input.dispatchMouseEvent", {
             type: "mouseWheel",
             x: panel.x + panel.w / 2,

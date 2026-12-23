@@ -151,6 +151,11 @@ web-test: web
 referral-web-test:
 	sh tests/run_web_player_probe.sh referral_web_test
 
+# Deletes and restores accounts in the browser. MESH_SERVER names a built server.
+.PHONY: deleted-account-web-test
+deleted-account-web-test:
+	sh tests/run_web_player_probe.sh deleted_account_web_test
+
 # The profile and the live campaign run on the ZX player's web edition.
 web-zx-test:
 	sh tests/run_web_player_probe.sh web_profile_test web_live_campaign_test web_selector_latest_test web_level_results_test web_dialog_colors_test

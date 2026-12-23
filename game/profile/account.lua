@@ -40,7 +40,7 @@ function account.pump(playing)
   local changed = currentOwner ~= owner
   currentOwner = owner
   temporary = owner ~= "" and value.temporary == true
-  if owner ~= "" and not temporary and identity(value.join) and value.join ~= owner then replaced = value.join end
+  if owner ~= "" and identity(value.join) and value.join ~= owner then replaced = value.join end
   return changed
 end
 
@@ -48,7 +48,8 @@ end
 -- into the player's own account once they sign in.
 function account.temporary() return temporary end
 
--- The temporary account the signed-in one replaced, until its records are taken over.
+-- The account this one replaced, until its records are taken over: the temporary one
+-- before a sign-in, or a deleted one before the account that stays on the device.
 function account.replaced() return replaced end
 
 function account.joined(previous)
