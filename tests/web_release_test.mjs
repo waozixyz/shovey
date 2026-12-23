@@ -50,6 +50,9 @@ await withGame(
   root,
   async ({ origin, command, evaluate, until, click, key, missing }) => {
     const target = new URL(deployed || origin + "/");
+    // The published game would sign up an account on the live server at every check.
+    await command("Network.enable");
+    await command("Network.setBlockedURLs", { urls: ["https://api.waozi.xyz/*"] });
     const navigate = await command("Page.navigate", { url: target.href });
     assert(!navigate.errorText, navigate.errorText);
     if (!target.search) {
