@@ -94,6 +94,9 @@ jobs:
           cache-disabled: true
       - name: Build the Google Play edition bundle
         if: ${{ !inputs.products_only }}
+        env:
+          # Gradle's own 512 MiB ran out while packing the edition, and its report didn't say so.
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.logging.stacktrace=all
         run: make player-bundle
       - name: Save the Play bundle's build dependencies before uploading
         if: ${{ !inputs.products_only && steps.android-cache.outputs.cache-hit != 'true' }}

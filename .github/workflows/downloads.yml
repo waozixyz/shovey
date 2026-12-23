@@ -165,6 +165,9 @@ jobs:
           path: build/fdroid/cache/ziran
           key: shovey-android-gplay-ubuntu-24.04-${{ hashFiles('ziran.lock') }}
       - name: Build the Google Play edition's APK
+        env:
+          # Gradle's own 512 MiB ran out while packing the edition, and its report didn't say so.
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx3g -Dorg.gradle.logging.stacktrace=all
         run: make android-gplay
       # The Google check must still recognise Play Billing, or its passes on
       # the other editions prove nothing.
