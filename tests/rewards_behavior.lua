@@ -43,6 +43,25 @@ local function reopen(now)
   rewards.open(state, "chest", now)
 end
 
+-- As shipped: the chest opens and stays opened, but nothing is offered or requested.
+assert(rewards.claimable == false)
+signedIn = true
+reopen(1)
+rewards.retry(state, "chest", 1)
+pump(1)
+assert(card().reward == "chest" and not card().empty and not card().signin and not card().failed)
+rewards.close(state)
+rewards.earn(state, "campaign", 2)
+rewards.offer(state, "campaign")
+rewards.retry(state, "campaign", 2)
+pump(2)
+assert(not card() and not pending and requests.chest == 0 and requests.campaign == 0 and records.rewards == "r1:11")
+records, signedIn = {}, false
+state = rewards.new(host)
+
+-- Once the server can pay.
+rewards.claimable = true
+
 rewards.earn(state, "chest", 1)
 assert(records.rewards == "r1:10")
 pump(1)

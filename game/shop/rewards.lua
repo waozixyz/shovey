@@ -1,6 +1,8 @@
 local json = require("../puzzle/json")
 local shared = require("../profile/shared_progress")
-local rewards = {}
+-- The server refuses every claim for these two rewards today. Until it can pay,
+-- the game keeps what was opened but neither offers nor requests the Dew.
+local rewards = { claimable = false }
 local order, indices = { "chest", "campaign" }, { chest = 1, campaign = 2 }
 local names = { chest = "shovey.secret-chest", campaign = "shovey.campaign-complete" }
 local function flag(reward, suffix) return "reward." .. reward .. "." .. suffix end
@@ -96,7 +98,7 @@ function rewards.retry(state, reward, now)
   state.fresh[reward], state.asked[reward], state.nextAt = true, true, now or 0
 end
 function rewards.offer(state, reward)
-  if reward ~= "campaign" or state.offered[reward] or state.modal or state[reward] ~= 1 then return end
+  if not rewards.claimable or reward ~= "campaign" or state.offered[reward] or state.modal or state[reward] ~= 1 then return end
   state.offered[reward], state.modal = true, { reward = reward }
 end
 function rewards.card(state) return state.modal end
@@ -133,6 +135,7 @@ function rewards.pump(state, now)
     state.nextAt = now
     return
   end
+  if not rewards.claimable then return end
   for _, reward in ipairs(order) do
     if state[reward] == 1 and (reward ~= "campaign" or state.asked[reward]) then
       local answer = decode(state.host.dew("claim:" .. names[reward])) or {}

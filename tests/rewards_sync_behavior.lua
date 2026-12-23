@@ -1,4 +1,6 @@
 local rewards = require("../game/shop/rewards")
+-- The game ships with claims off; this checks syncing once the server can pay.
+rewards.claimable = true
 local shared = require("../game/profile/shared_progress")
 local json = require("../game/puzzle/json")
 local first, second = string.rep("a", 64), string.rep("b", 64)

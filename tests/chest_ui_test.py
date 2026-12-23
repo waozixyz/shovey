@@ -48,8 +48,9 @@ def visit(player, route, state):
     if not player.target('Back'):
         player.click(CHEST)
     if state == '10':
-        result = player.wait(lambda frame: title in frame['labels'] and player.target('Connect account', frame),
-                             'The unclaimed chest did not offer to connect an account')
+        result = player.wait(lambda frame: title in frame['labels'], 'The open chest dialog is missing')
+        assert not any('Dew' in label for label in result['labels']), result['labels']
+        assert all(target['id'] not in ('Connect account', 'Claim reward') for target in result['targets'])
     else:
         result = player.wait(lambda frame: title in frame['labels'], 'Empty chest dialog missing')
         assert 'You have already claimed this chest’s Dew.' in result['labels']
