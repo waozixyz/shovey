@@ -52,11 +52,11 @@ def check_package():
     descriptor = json.loads(DESCRIPTOR.read_text())
     manifest = json.loads(published)
     assert all(descriptor[key] == manifest[key] for key in ('id', 'name', 'package_id', 'version'))
-    assert descriptor['format'] == 'ZX03' and PACKAGE.stat().st_size == descriptor['bytes']
+    assert descriptor['format'] == 'ZX01' and PACKAGE.stat().st_size == descriptor['bytes']
     assert digest(PACKAGE) == descriptor['sha256']
     sample = (ART / MAP).read_bytes()
     with PACKAGE.open('rb') as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as image:
-        assert image[:4] == b'ZX03'
+        assert image[:4] == b'ZX01'
         start = image.find(sample)
         assert start >= 0 and image.find(sample, start + len(sample)) == -1
         assert image.find(b'world-map/island-map-portrait.webp') == -1

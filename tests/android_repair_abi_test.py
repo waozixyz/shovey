@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,7 +23,7 @@ class RepairAbiTest(unittest.TestCase):
             (root / 'src').mkdir()
             (root / 'src/CHANGELOG.md').write_text('## [1.0.0] - 2026-11-21\n')
             apk = root / 'app.apk'
-            payload = b'ZX03collection'
+            payload = struct.pack('<4sIII', b'ZX01', 2, 26, 7) + b'collection'
             with zipfile.ZipFile(apk, 'w') as archive:
                 for abi in abis:
                     archive.writestr(f'lib/{abi}/libziran.so', b'native')

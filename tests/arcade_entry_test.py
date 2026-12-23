@@ -11,7 +11,7 @@ from shovey_standalone_ui_test import open_levels
 def image(receipt, path):
     assert path.stat().st_size == receipt['bytes'], path
     with path.open('rb') as stream:
-        assert stream.read(4) == b'ZX03', path
+        assert stream.read(4) == b'ZX01', path
         stream.seek(0)
         assert hashlib.file_digest(stream, 'sha256').hexdigest() == receipt['sha256'], path
 
@@ -19,7 +19,7 @@ def image(receipt, path):
 def check_packages(collection, guests):
     player = json.loads((collection / 'shovey.json').read_text())
     assert player['id'] == 'arcade.shovey-player' and player['save_identity'] == 'arcade.shovey', player
-    assert player['entry'] == 'main.lua' and player['format'] == 'ZX03' and not player['island_bundled'], player
+    assert player['entry'] == 'main.lua' and player['format'] == 'ZX01' and not player['island_bundled'], player
     image(player, collection / 'shovey.zx')
     catalog = json.loads((ROOT / 'apps.json').read_text())
     assert catalog['id'] == player['id']
@@ -31,7 +31,7 @@ def check_packages(collection, guests):
         assert child['id'] == expected['id'] == 'arcade.' + name
         assert child['source'] == expected['source']
         assert child['runtime'] == {
-            'format': 'ZX03', 'contract': 'ziran/app/protocol', 'minimum_api': 1,
+            'format': 'ZX01', 'contract': 'ziran/app/protocol', 'minimum_api': 1,
             'drawing': 'love', 'broker': 'shovey-host', 'adapter': 'game/player_host.lua'}
         assert child['image'] == name + '.zx'
         image(child, guests / child['image'])

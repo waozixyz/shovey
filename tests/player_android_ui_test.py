@@ -216,7 +216,7 @@ def verify_apk(apk):
         receipt = json.loads(archive.read('assets/shovey.json'))
         assert receipt['entry'] == PROBE and receipt['save_identity'] == 'arcade.shovey' and not receipt['island_bundled']
         image = archive.read('assets/app.zx')
-        assert image[:4] == b'ZX03' and sha256(image).hexdigest() == receipt['runtime']['sha256']
+        assert image[:4] == b'ZX01' and sha256(image).hexdigest() == receipt['runtime']['sha256']
     sdk = Path(os.environ.get('ANDROID_HOME', Path.home() / 'Android/Sdk'))
     aapt = sdk / 'build-tools/36.0.0/aapt'
     badging = subprocess.check_output([aapt, 'dump', 'badging', apk], text=True)
