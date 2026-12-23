@@ -15,24 +15,36 @@
 <main>
   <a href="/">Play Shovey</a>
   <h1>Shovey Privacy Policy</h1>
-  <p>Updated 14 December 2026. This policy covers the Shovey game for Android, desktop and the web, made by Waozi. Privacy contact: <a href="mailto:waozi@proton.me">waozi@proton.me</a>.</p>
+  <p>Updated 23 December 2026. This policy covers the Shovey game for Android, desktop and the web, made by Waozi. Privacy contact: <a href="mailto:waozi@proton.me">waozi@proton.me</a>.</p>
 
   <h2>Playing on your device</h2>
   <p>You can play the included puzzles without signing in. Shovey stores preferences, unlocked puzzles, completed levels, unfinished boards, editor drafts and locally earned reward status on your device or in your browser. A local completion history can include the puzzle version, moves and route used to solve it. Shovey includes no advertising or analytics SDK.</p>
   <p>Your device or browser may include app data in its own backup system. Those copies are governed by that system's settings. Exported levels and account backups you choose to save are also under your control.</p>
+
+  <h2>The account made at the first start</h2>
+  <p>When you start Shovey for the first time in a browser, or in the Android version from Google Play or from our own download, the game creates an account without a name on our server, <a href="https://api.waozi.xyz">https://api.waozi.xyz</a>. It does this without asking, so that your progress is saved. You don't enter a name, email address or password. The F-Droid version and the versions for Windows and Linux don't do this.</p>
+  <p>Our server stores for this account:</p>
+  <ul>
+    <li>a random account number and its public key;</li>
+    <li>a random number for your browser or device, and the times when the account was created, last used and last synced;</li>
+    <li>your profile settings, unlocked and completed levels, best results and the levels you make in the editor. Your device encrypts these before sending them, and we can't read them.</li>
+  </ul>
+  <p>Your coin history, the solutions of your levels and purchases are not sent while the account has no name.</p>
+  <p>The secret key of the account stays in your browser or on your device. If you clear the browser data or remove the app before you create an account with a name, we can't restore the progress.</p>
+  <p>If you create an account with a name, the same account goes on with your progress. If you sign in to another account, your progress is added to that one; the account without a name stays on our server until it is deleted.</p>
 
   <h2>Online features and connection information</h2>
   <p>Fetching campaign updates or shared levels, connecting an account and using node services require a network connection. The receiving service and its hosting providers can process connection information such as your IP address and request time to deliver the request and protect the service. The website is hosted on Cloudflare Pages.</p>
   <p>The default Waozi node is <a href="https://api.waozi.xyz">https://api.waozi.xyz</a>. Where the app lets you select another node, that node has its own operator and privacy practices. Selecting a node alone does not create an account or enable account synchronization.</p>
 
   <h2>Accounts, progress and rewards</h2>
-  <p>The web game, direct Android download and Google Play edition automatically create a temporary account to sync progress and login rewards with the selected node. Your browser or device stores the account key. Creating an account keeps that key and your progress. Signing in to an existing account combines progress and counts each login date and level reward once. Clearing browser data before saving your account can remove access to it. F-Droid does not sign you in automatically. If you sign in without a temporary account, Shovey uses your online wallet and leaves the guest wallet on the device.</p>
+  <p>Signing in to an existing account combines progress and counts each login date and level reward once. If you sign in without a temporary account, Shovey uses your online wallet and leaves the guest wallet on the device.</p>
   <p>Shovey keeps a history of coin balances on your device. When you sign in, it sends your account’s history to the selected node, including changes recorded offline. The node can read the event identifier, time, reason, amount and resulting balance. Guest and temporary account histories stay on the device.</p>
   <p>When you connect an account, the account service uses your public account identifier and alias, if set, to provide account, device-connection and synchronization features. The native host manages account keys and recovery. Do not send private keys, passwords or recovery codes to support.</p>
   <p>On hosts that support account synchronization, earned unlocks and completion marks can be synchronized with your connected account. Supported editor records can also be synchronized. The unfinished board and movement saves stay on the device. Synced private records can be encrypted by the host before upload; public identifiers and requests to use a service are still visible to its operator.</p>
   <p>To verify completed puzzles and optional Dew rewards, the account service may submit completion evidence, including the game and level identifier, puzzle version, moves or solution route, and the account claiming the completion. The node uses this information to validate earned progress and prevent duplicate or invalid reward claims.</p>
   <p>If you use the optional Dew services in Profile, the selected node processes your account identifier, balance, reward claims, funding-address requests and storage-plan purchases. Funding and payments are handled by the node and the applicable payment network. Local puzzles do not require a payment or a connected account.</p>
-  <p>In the Google Play version, Dew is bought through Google Play. Google processes the payment; the Waozi node receives the Dew pack and Google's purchase token, confirms the purchase with Google and adds the Dew to your account. Waozi never receives your payment details. The direct download and F-Droid versions buy Dew with Monero at <a href="https://dew.waozi.xyz/">dew.waozi.xyz</a>.</p>
+  <p>In the Google Play version, Dew is bought through Google Play. Google processes the payment; the Waozi node receives the Dew pack and Google's purchase token, confirms the purchase with Google and adds the Dew to your account. Waozi never receives your payment details. The other versions sell Dew for Monero or Bitcoin in Profile. Our server then stores the payment address made for your account and the payments received there. Payments in both currencies also pass through their public networks.</p>
 
   <h2>Sharing levels</h2>
   <p>If you choose to publish a level collection through a supported host, the selected node receives the collection, its title, puzzle data, winning routes, visibility setting and your public account identifier or alias. Public collections and their author details can be seen by other users. Choose the offered visibility setting before sharing; unpublishing does not remove copies that other people have already downloaded.</p>
@@ -43,9 +55,9 @@
 
   <h2 id="delete-account">Retention and deleting account data</h2>
   <p>Local saves remain until you remove them using the app or your operating system's app-data controls. Browser saves can be removed through the browser's site-data controls. Back up anything you want to keep before clearing data.</p>
-  <p>Profile's account-management screen offers remote-data clearing on supported hosts and logout. Synced content remains on the selected node until removed through those controls or its operator. Logging out alone does not delete remote data.</p>
-  <p>You can request deletion of your account and associated data held by Waozi's node without reinstalling Shovey. Email <a href="mailto:waozi@proton.me?subject=Shovey%20account%20deletion">waozi@proton.me</a> with the subject <strong>Shovey account deletion</strong>, your public account ID and the node address. We must verify that you control the account before acting. Never send a private account key, password or sign-in code. For a different node, contact that node's operator.</p>
-  <p>Remote-data clearing or an account-deletion request does not erase local saves, exported files, device backups or other people's copies of shared levels. If service, security or legal requirements prevent removal of particular records, the operator must explain what remains and why when handling the request.</p>
+  <p>Signing out, clearing browser data or removing the app does not delete the account on our server. To delete it, write to <a href="mailto:waozi@proton.me?subject=Shovey%20account%20deletion">waozi@proton.me</a> with the subject <strong>Shovey account deletion</strong> and your account ID, which Profile shows once your account has a name. If your account has no name, choose Create account in Profile first; it is the same account. We will check that the account is yours. Never send us a key, password or recovery code.</p>
+  <p>After deletion, the account stops working at once. We keep its data for 30 days in case you change your mind, and then delete it. We keep a note that the account number was deleted, and records of Dew and payments, which we need for our accounts. For a different server, write to whoever runs it.</p>
+  <p>Deleting the account does not erase local saves, exported files, device backups or other people's copies of shared levels. If service, security or legal requirements prevent removal of particular records, the operator must explain what remains and why when handling the request.</p>
 
   <h2>Questions and updates</h2>
   <p>For privacy questions, account-data requests or questions about a child's data, contact <a href="mailto:waozi@proton.me">waozi@proton.me</a>. This page will be updated when Shovey's data handling changes. Its date shows the latest revision.</p>
