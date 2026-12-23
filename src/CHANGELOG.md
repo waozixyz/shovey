@@ -1,6 +1,6 @@
 # Shovey changelog
 
-## [Unreleased]
+## [0.7.0] - 2026-12-23
 
 - The Google Play and F-Droid versions open again instead of closing right after the start.
 - Buy Dew with Bitcoin, in any amount.
