@@ -5,6 +5,12 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
+    # A release commit changes only these two files, and its Downloads run needs the
+    # lane. The push before it checked the same source; GitHub builds the F-Droid
+    # edition of the release itself.
+    paths-ignore:
+      - version.json
+      - src/CHANGELOG.md
 
 concurrency:
   group: shovey-fdroid-${{ github.ref }}

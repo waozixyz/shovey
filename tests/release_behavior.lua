@@ -12,17 +12,18 @@ assert(shipped.count == last and levels.ShoveyLevelData(shipped, last + 1) == ""
 
 for _, row in ipairs({
   { 0, 10, 0, 0 }, { -1, 10, 0, 0 }, { 10, 10, 3, 1000 }, { 9, 10, 3, 1000 },
-  { 15, 10, 2, 666 }, { 16, 10, 1 }, { 5, 3, 2 }, { 6, 3, 1 }, { 1, 0, 1, 0 },
+  { 15, 10, 2, 666 }, { 16, 10, 2, 625 }, { 17, 10, 1, 588 }, { 5, 3, 2 }, { 6, 3, 1 }, { 1, 0, 1, 0 },
   { 1, -1, 1, 0 }, { 2147483647, 2147483647, 3, 1000 }, { 11, 10, 3 }, { 12, 10, 2 },
   { 51, 51, 3, 1000 }, { 55, 51, 3, 927 }, { 56, 51, 3 }, { 57, 51, 2 }, { 77, 51, 2 },
-  { 78, 51, 1 }, { 2147483647, 2000000000, 3 }, { 2147483647, 1400000000, 1 },
+  { 78, 51, 2 }, { 85, 51, 2, 600 }, { 86, 51, 1 }, { 2147483647, 2000000000, 3 }, { 2147483647, 1400000000, 2 }, { 2147483647, 1200000000, 1 },
 }) do
   local score = results.score(row[1], row[2])
   assert(score.stars == row[3] and (not row[4] or score.score == row[4]))
 end
-for target = 1, 9 do
+for target = 1, 8 do
   assert(results.score(target, target).stars == 3 and results.score(target + 1, target).stars < 3)
 end
+assert(results.score(10, 9).stars == 3) -- exactly 900
 
 local game = {}
 assert(not engine.ShoveyLoad(shipped, game, last + 1))
