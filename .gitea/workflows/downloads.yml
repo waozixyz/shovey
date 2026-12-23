@@ -34,6 +34,11 @@ env:
 jobs:
   due:
     name: Decide whether this version needs its downloads
+    # A release goes first: it stops a running F-Droid check, which holds this
+    # lane for long. GitHub repeats that check before it attaches the edition.
+    concurrency:
+      group: ${{ github.event_name == 'push' && format('shovey-fdroid-{0}', github.ref) || format('shovey-due-{0}', github.run_id) }}
+      cancel-in-progress: true
     runs-on: build-native-shovey
     timeout-minutes: 10
     outputs:

@@ -3,8 +3,12 @@ run-name: Shovey build ${{ inputs.revision || github.sha }}
 
 # Gitea publishes the direct download. F-Droid has its own signed entry
 # because only the direct and Google Play editions start temporary accounts.
-# play-bundle.yml sends the bundle to Google Play.
+# play-bundle.yml sends the bundle to Google Play. A pushed version starts these
+# builds next to Gitea's own; only attaching them waits for the release.
 on:
+  push:
+    branches: [master]
+    paths: [version.json]
   workflow_dispatch:
     inputs:
       revision:
@@ -20,10 +24,6 @@ on:
         description: Build the Android editions for an already published release
         type: boolean
         default: false
-  release:
-    # A published Shovey release gets its editions attached; editor releases
-    # share this repository and are ignored below.
-    types: [published]
 
 permissions:
   contents: read
@@ -34,7 +34,6 @@ concurrency:
 
 jobs:
   due:
-    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -88,17 +87,11 @@ jobs:
         with:
           path: build/fdroid/cache/ziran
           key: shovey-android-ubuntu-24.04-${{ hashFiles('ziran.lock') }}
-      - name: Verify the direct APK from the exact release source
-        if: github.event_name == 'release' || inputs.editions_only
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.due.outputs.version }}
-          REVISION: ${{ needs.due.outputs.revision }}
-        run: python3 scripts/android-release.py reuse build/shovey-direct.apk --version "$VERSION" --revision "$REVISION"
       - name: Build the direct APK for a manual run
         if: github.event_name == 'workflow_dispatch' && !inputs.editions_only
         run: make -j1 android-direct
       - name: Keep Google libraries out of the direct APK
+        if: github.event_name == 'workflow_dispatch' && !inputs.editions_only
         uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
         with:
           packages: build/shovey-direct.apk
@@ -234,9 +227,41 @@ jobs:
             "main-fdroid.lua=build/editions/shovey-$VERSION-fdroid.apk" \
             "main-gplay.lua=build/editions/shovey-v$VERSION-gplay.apk"
 
+  released:
+    name: Wait for the published release
+    needs: due
+    if: needs.due.outputs.build_due == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.due.outputs.revision }}
+      - name: Wait until Gitea's release is copied here
+        if: ${{ !inputs.rehearse }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.due.outputs.version }}
+        run: |
+          until [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; do sleep 60; done
+      - name: Verify the direct APK from the exact release source
+        if: ${{ !inputs.rehearse }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.due.outputs.version }}
+          REVISION: ${{ needs.due.outputs.revision }}
+        run: python3 scripts/android-release.py reuse build/shovey-direct.apk --version "$VERSION" --revision "$REVISION"
+      - name: Keep Google libraries out of the direct APK
+        if: ${{ !inputs.rehearse }}
+        uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
+        with:
+          packages: build/shovey-direct.apk
+          source: ''
+
   editions:
     name: Attach the F-Droid and Google Play editions
-    needs: [due, android, android-gplay, editions-start, fdroid]
+    needs: [due, android, android-gplay, editions-start, fdroid, released]
     if: needs.due.outputs.build_due == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -377,14 +402,12 @@ jobs:
           retention-days: 7
 
   windows:
-    name: Build, play and attach the Windows download
+    name: Build and play the Windows download
     needs: due
     if: needs.due.outputs.build_due == 'true' && !inputs.editions_only
     runs-on: ubuntu-24.04
     container: debian:trixie-slim
     timeout-minutes: 60
-    permissions:
-      contents: write
     defaults:
       run:
         working-directory: waozixyz/shovey
@@ -435,6 +458,19 @@ jobs:
             HARMONY_DESKTOP_RECOVERY=0 LIBGL_ALWAYS_SOFTWARE=1 WINEPREFIX="$RUNNER_TEMP/wine" timeout 900s xvfb-run -a -n 400 -s '-screen 0 2560x1400x24' \
             python3 tests/shovey_windows_ui_test.py --program "$PWD/build/windows-check/Shovey/shovey.exe" \
             --probe "$RUNNER_TEMP/shovey-player-probe"
+
+  windows-attach:
+    name: Attach the Windows download
+    needs: [due, windows, released]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shovey-windows
+          path: build/downloads
       - name: Attach the played Windows download to the mirrored release
         if: ${{ !inputs.rehearse }}
         env:
@@ -443,7 +479,6 @@ jobs:
           VERSION: ${{ needs.due.outputs.version }}
         run: |
           set -euo pipefail
-          apt-get install -y --no-install-recommends gh
           tag="v$VERSION"
           file="build/downloads/shovey-v$VERSION-windows-x86_64.zip"
           test -f "$file"

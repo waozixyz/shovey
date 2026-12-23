@@ -48,19 +48,18 @@ its independent builder image to reproduce the Downloads APK byte for byte.
 In [Gitea Actions](https://git.waozi.xyz/waozi/shovey/actions), select
 **F-Droid verification** and run it on `master` to check the latest pushed
 commit. Re-run an existing job to check its original commit. Every push to
-`master` triggers verification; a newer push cancels stale verification runs.
+`master` triggers verification; a newer push or a release cancels it.
 Disposable checkouts and build caches are removed after each job.
 
-One job runs both builds in sequence on `build-native-shovey`. F-Droid fetches
-its own disposable checkout from Gitea over loopback. The Git URL rewrite is
-limited to this step, so the public recipe stays unchanged. `scripts/fdroid-ci.py`
-runs `fdroid build --test --scan-binary` with source scanning enabled. The job
-checks both checkout revisions against the event SHA, then independently runs
-`make android-fdroid` in the Actions checkout with a separate empty build cache.
-The final step prints both SHA-256 hashes, checks the Gradle sources and both
-APKs for Google libraries, requires byte equality with `cmp` and rejects a
-signed result. This workflow never signs or publishes. GitHub's independent
-release verification remains in place.
+One job builds on `build-native-shovey`. F-Droid fetches its own disposable
+checkout from Gitea over loopback. The Git URL rewrite is limited to this step,
+so the public recipe stays unchanged. `scripts/fdroid-ci.py` runs
+`fdroid build --test --scan-binary` with source scanning enabled. The job checks
+the checkout revision against the event SHA, starts the built APK on a private
+display, checks the Gradle sources and the APK for Google libraries and rejects
+a signed result. This workflow never signs or publishes. GitHub's release
+workflow makes two independent builds and requires them to be equal byte for
+byte before it attaches the signed edition.
 
 Build has Debian's `fdroidserver` 2.4.2, OpenJDK 21 and the native packages in
 `build.yml`. Under `/usr/local/lib/gitea-native/shovey-fdroid/`, the runner uses
