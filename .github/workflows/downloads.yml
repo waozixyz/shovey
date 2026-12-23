@@ -1,5 +1,6 @@
 name: Downloads
-run-name: Shovey build ${{ inputs.revision || github.sha }}
+# web.yml reads the source from this title.
+run-name: Shovey build ${{ inputs.revision || github.sha }}${{ inputs.rehearse && ' (rehearsal)' || '' }}
 
 # Gitea publishes the direct download. F-Droid has its own signed entry
 # because only the direct and Google Play editions start temporary accounts.
