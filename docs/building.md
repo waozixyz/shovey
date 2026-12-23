@@ -52,6 +52,11 @@ Both use the original `xyz.waozi.shovey` package, version code and launcher
 aliases. Neither includes Google libraries. `--gplay` builds the Play APK and
 `--bundle` builds its AAB with Play Billing. The direct and Play editions
 start a temporary account automatically.
+
+Test on a phone with `python3 scripts/player.py android --offline`. It builds
+`build/shovey-offline.apk` with the release's content as the separate app
+`xyz.waozi.shovey.offline`. That app has no internet permission, so it creates no
+account on the live server and leaves an installed Shovey alone.
 No build command installs or publishes an app.
 
 `make web` builds the current browser game in `build/web`. Master updates deploy

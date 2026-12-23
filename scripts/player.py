@@ -418,6 +418,8 @@ def android(args):
     version = json.loads((ROOT / "version.json").read_text())
     edition = "gplay" if args.gplay or args.bundle else "fdroid" if args.fdroid else "direct"
     development = edition == "direct" and not args.release
+    # The release's content under its own name, unable to reach a server.
+    offline = args.offline
     source = ROOT / ("main-" + edition + ".lua") if edition != "direct" else ENTRY
     if args.output:
         output = Path(args.output).resolve()
@@ -429,6 +431,8 @@ def android(args):
         output = OUT / "fdroid/shovey.apk"
     elif args.release:
         output = OUT / "shovey-direct.apk"
+    elif offline:
+        output = OUT / "shovey-offline.apk"
     else:
         output = OUT / "shovey.apk"
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -437,7 +441,7 @@ def android(args):
     cache.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="shovey-assets-", dir=cache) as temporary:
         assets = Path(temporary) / "assets"
-        stage(assets, private=development)
+        stage(assets, private=development and not offline)
         (assets / "shovey.json").write_text(json.dumps({
             "id": "arcade.shovey-player", "entry": source.name,
             "version": version["version"], "edition": edition,
@@ -449,10 +453,18 @@ def android(args):
             XML.register_namespace("android", namespace)
             tree = XML.parse(manifest)
             tree.getroot().find("application").set("{" + namespace + "}debuggable", "true")
+            if offline:
+                # The marker also stops Ziran from adding what a module asks for.
+                tools = "http://schemas.android.com/tools"
+                XML.register_namespace("tools", tools)
+                for permission in tree.getroot().findall("uses-permission"):
+                    if permission.get("{" + namespace + "}name") == "android.permission.INTERNET":
+                        permission.set("{" + tools + "}node", "remove")
             manifest = Path(temporary) / "AndroidManifest.xml"
             tree.write(manifest, encoding="utf-8", xml_declaration=True)
         env = dict(os.environ, ZIRAN_ANDROID_ASSETS=str(assets),
-                   ZIRAN_ANDROID_PACKAGE=args.application_id or "xyz.waozi.shovey",
+                   ZIRAN_ANDROID_PACKAGE=args.application_id or
+                   ("xyz.waozi.shovey.offline" if offline else "xyz.waozi.shovey"),
                    ZIRAN_ANDROID_MANIFEST=str(manifest),
                    ZIRAN_ANDROID_RES=str(ROOT / "packaging/android/res"),
                    ZIRAN_ANDROID_VERSION_CODE=str(version["version_code"]),
@@ -491,6 +503,8 @@ def main():
     editions = droid.add_mutually_exclusive_group()
     for name in ("release", "fdroid", "gplay", "bundle"):
         editions.add_argument("--" + name, action="store_true")
+    editions.add_argument("--offline", action="store_true",
+                          help="build a test app beside the real one, without internet access")
     droid.add_argument("--application-id")
     droid.add_argument("--output")
     droid.add_argument("--abis", default="arm64-v8a,armeabi-v7a")

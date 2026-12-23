@@ -32,6 +32,18 @@ const decimal = (value) => {
 const link = (dew) =>
   `monero:${address}?tx_amount=${decimal(atomic(dew))}&tx_description=Dew`;
 
+// The receiving address of the BIP 84 test vectors; never used for payment.
+const bitcoinAddress = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+const bitcoinRate = { btc_atomic_units: 35291, token_units: 918734500 };
+const bitcoinLink = (dew) => {
+  const units = BigInt(bitcoinRate.token_units);
+  const satoshi =
+    (BigInt(dew) * 1000000n * BigInt(bitcoinRate.btc_atomic_units) + units - 1n) / units;
+  const digits = String(satoshi).padStart(9, "0");
+  const amount = (digits.slice(0, -8) + "." + digits.slice(-8)).replace(/\.?0+$/, "");
+  return `bitcoin:${bitcoinAddress}?amount=${amount}&label=Dew`;
+};
+
 const requests = [];
 let addresses = 0,
   refuse = false;
@@ -52,6 +64,20 @@ function answers({ method, url }, account) {
       confirmations_required: 10,
       minimum_atomic_amount: Number(minimum)
     };
+  }
+  if (pathname.endsWith("/bitcoin/address")) {
+    return {
+      account_id: account,
+      asset_id: "waozi:token",
+      network: "mainnet",
+      address: bitcoinAddress,
+      rate: bitcoinRate,
+      confirmations_required: 3,
+      minimum_atomic_amount: 1
+    };
+  }
+  if (pathname.endsWith("/bitcoin/deposits")) {
+    return { deposits: [] };
   }
   if (pathname.endsWith("/monero/deposits")) {
     return {
@@ -137,7 +163,7 @@ async function purchase(browser) {
   await profileButton("entity-buy-dew");
   await until(() => profileNode("entity-dew-amount"), "Dew shows no amounts");
   const names = inspect().profileControls.map(({ name }) => name);
-  assert(!names.includes("Bitcoin"), "Bitcoin is offered");
+  assert(names.includes("Bitcoin"), "Bitcoin is not offered");
   assert(names.includes("Monero"), "Monero is not offered");
 
   // Each amount: the code on the screen holds this address and this amount.
@@ -227,11 +253,27 @@ async function purchase(browser) {
     "An address is offered below the minimum"
   );
   await picture("receipts");
+
+  // Bitcoin has no minimum: one Dew has its code too, and none is named.
+  await profileButton(({ name }) => name === "Bitcoin");
+  for (const dew of [1, 500, 10, 5000]) {
+    if (dew > 1) await choose(dew);
+    await settle();
+    await settle();
+    const shot = await picture("bitcoin-" + dew);
+    assert.equal(shot.code?.data, bitcoinLink(dew), `The code of ${dew} Dew is wrong`);
+  }
+  assert(
+    !inspect().profileControls.some(({ name }) => /minimum/i.test(name)),
+    "A minimum is named for Bitcoin"
+  );
+  // Coming back, Monero shows its own address again.
+  refuse = false;
+  await profileButton(({ name }) => name === "Monero");
+  await settle();
+  await settle();
+  assert.equal((await picture()).code?.data, link(5000), "Monero lost its address");
 }
 
 await withGame(root, purchase, { height: 1500 });
-assert(
-  !requests.some((request) => request.includes("bitcoin")),
-  "Bitcoin was asked for"
-);
 console.log("The purchase shows one exact amount and its code");
