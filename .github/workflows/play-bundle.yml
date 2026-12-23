@@ -144,7 +144,9 @@ jobs:
           import os, re
           text = open('src/CHANGELOG.md').read()
           section = re.search(r'^## \[' + re.escape(os.environ['VERSION']) + r'\] - .*?\n(.*?)(?=^## |\Z)', text, re.M | re.S)
-          notes = section[1].strip()
+          # This edition sells Dew only through Google Play: never advertise another way to pay there.
+          notes = ''.join(line for line in section[1].splitlines(True)
+                          if not re.search(r'bitcoin|monero|crypto', line, re.I)).strip()
           # Play keeps at most 500 characters of notes per language.
           print(notes if len(notes) <= 500 else notes[:499] + '…', end='')
           PY

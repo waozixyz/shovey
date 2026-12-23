@@ -27,9 +27,13 @@ def load(path, name):
 
 
 def notes(version, changelog):
-    """This version's changelog section; Play keeps at most 500 characters per language."""
+    """This version's changelog section without other ways to pay than Google Play's.
+
+    Play keeps at most 500 characters per language.
+    """
     section = re.search(r'^## \[' + re.escape(version) + r'\] - .*?\n(.*?)(?=^## |\Z)', changelog, re.M | re.S)
-    text = section[1].strip()
+    text = ''.join(line for line in section[1].splitlines(True)
+                   if not re.search(r'bitcoin|monero|crypto', line, re.I)).strip()
     return text if len(text) <= 500 else text[:499] + '…'
 
 

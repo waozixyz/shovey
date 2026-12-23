@@ -54,6 +54,9 @@ class PlayReleaseNotesTest(unittest.TestCase):
         self.assertEqual(self.generated_file(multibyte), 'é' * 499 + '…')
         self.assertEqual(len(self.generated_file(multibyte)), 500)
 
+    def test_no_other_way_to_pay_reaches_google_play(self):
+        self.assertEqual(self.generated_file('- One.\n- Buy Dew with Bitcoin.\n- Pay in Monero.\n- Two.'), '- One.\n- Two.')
+
     def test_actual_retry_input_validation_and_step_conditions(self):
         workflow = (ROOT / '.github/workflows/play-bundle.yml').read_text()
         self.assertRegex(workflow, r'      bundle_only:\n        description: [^\n]+\n        type: boolean\n        default: false')
