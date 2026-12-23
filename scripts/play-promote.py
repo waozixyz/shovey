@@ -93,6 +93,50 @@ def promote(play, version, code, inspect_only=False):
         play.call('DELETE', f'/edits/{verification}')
 
 
+def without_other_payments(tracks, version, code):
+    """The testing tracks whose notes for this version name other ways to pay, without those lines."""
+    changed = []
+    for name in ('internal', CLOSED_TRACK):
+        if name in ('production', 'beta'):
+            raise ValueError('Only testing notes may be corrected')
+        track = copy.deepcopy(next((t for t in tracks if t['track'] == name), {}))
+        found = False
+        for release in track.get('releases', []):
+            if release.get('name') != version or release.get('versionCodes') != [code]:
+                continue
+            for note in release.get('releaseNotes', []):
+                lines = note['text'].splitlines()
+                kept = [line for line in lines if not re.search(r'bitcoin|monero|crypto', line, re.I)]
+                if len(kept) < len(lines):
+                    note['text'] = '\n'.join(kept).strip()
+                    found = True
+        if found:
+            changed.append({'track': name, 'releases': track['releases']})
+    return changed
+
+
+def clean_notes(play, version, code):
+    edit = call(play, 'POST', '/edits', {})['id']
+    committed = False
+    try:
+        updates = without_other_payments(state(play, edit, 'before'), version, code)
+        for update in updates:
+            call(play, 'PUT', f'/edits/{edit}/tracks/{update["track"]}', update)
+        if updates:
+            call(play, 'POST', f'/edits/{edit}:validate', {})
+            call(play, 'POST', f'/edits/{edit}:commit', {})
+            committed = True
+    finally:
+        if not committed:
+            play.call('DELETE', f'/edits/{edit}')
+    verification = call(play, 'POST', '/edits', {})['id']
+    try:
+        if without_other_payments(state(play, verification, 'after'), version, code):
+            raise RuntimeError('Fresh API read still shows the old notes')
+    finally:
+        play.call('DELETE', f'/edits/{verification}')
+
+
 def seal_credential(public_key, credential):
     import base64
     import ctypes
@@ -120,6 +164,10 @@ def main():
         key.flush()
         inspect_only = os.environ.get('INSPECT_ONLY') == 'true'
         packages = ('xyz.waozi.shovey', 'xyz.waozi.wurm') if inspect_only else (os.environ['PLAY_PACKAGE'],)
+        if os.environ.get('CLEAN_NOTES') == 'true' and not inspect_only:
+            clean_notes(provider.Play(key.name, 'xyz.waozi.shovey'),
+                        os.environ['VERSION'], os.environ['VERSION_CODE'])
+            return
         for package in packages:
             promote(provider.Play(key.name, package),
                     os.environ.get('VERSION', ''), os.environ.get('VERSION_CODE', ''), inspect_only)

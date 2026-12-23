@@ -56,6 +56,42 @@ class Play:
         return 200, {}
 
 
+class NotesPlay(Play):
+    def call(self, method, path, body=None):
+        if method == 'PUT':
+            if path.split('/')[-1] not in ('internal', 'alpha'):
+                raise AssertionError('Unexpected write outside testing')
+            self.calls.append((method, path, copy.deepcopy(body)))
+            self.tracks = [body if t['track'] == body['track'] else t for t in self.tracks]
+            return 200, {}
+        return super().call(method, path, body) if not path.endswith(':commit') else (200, {})
+
+
+class CleanNotesTest(unittest.TestCase):
+    def release(self, text, name=VERSION, code=CODE):
+        return {'name': name, 'versionCodes': [code], 'status': 'completed',
+                'releaseNotes': [{'language': 'en-US', 'text': text}]}
+
+    def test_only_the_payment_line_of_this_version_goes(self):
+        before = [{'track': 'production', 'releases': [self.release('Bitcoin', 'public', '10')]},
+                  {'track': 'alpha', 'releases': [self.release('- One\n- Buy Dew with Bitcoin\n- Two')]},
+                  {'track': 'internal', 'releases': [self.release('- One\n- Buy Dew with Bitcoin\n- Two')]}]
+        play = NotesPlay(before)
+        with contextlib.redirect_stdout(io.StringIO()):
+            promotion.clean_notes(play, VERSION, CODE)
+        self.assertEqual(play.tracks[0], before[0])
+        for track, old in zip(play.tracks[1:], before[1:]):
+            self.assertEqual(track['releases'][0]['releaseNotes'][0]['text'], '- One\n- Two')
+            track['releases'][0]['releaseNotes'] = old['releases'][0]['releaseNotes']
+            self.assertEqual(track, old)
+
+    def test_clean_notes_change_nothing(self):
+        play = NotesPlay()
+        with contextlib.redirect_stdout(io.StringIO()):
+            promotion.clean_notes(play, VERSION, CODE)
+        self.assertFalse([c for c in play.calls if c[0] == 'PUT' or c[1].endswith(':commit')])
+
+
 class PromotionTest(unittest.TestCase):
     def setUp(self):
         output = contextlib.redirect_stdout(io.StringIO())

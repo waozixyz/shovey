@@ -21,6 +21,10 @@ on:
         description: Read all Play tracks and tester configuration without publishing
         type: boolean
         default: false
+      clean_notes:
+        description: Only drop lines about other ways to pay from this version's testing notes
+        type: boolean
+        default: false
 
       wurm_secret_public_key:
         description: Optional Wurm repository public key for encrypted credential setup
@@ -72,6 +76,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           VERSION_CODE: ${{ inputs.version_code }}
           INSPECT_ONLY: ${{ inputs.inspect_only }}
+          CLEAN_NOTES: ${{ inputs.clean_notes }}
           CLOSED_TRACK: ${{ vars.GOOGLE_PLAY_CLOSED_TRACK || 'alpha' }}
         run: |
           python3 scripts/play-promote.py
