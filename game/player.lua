@@ -2,6 +2,7 @@ local rewardCard = require("./shop/reward_card")
 local shared = require("./profile/shared_progress")
 local localRecords = require("./profile/local_records")
 local levelResults = require("./profile/level_results")
+local bestMoves = require("./profile/best_moves")
 local account = require("./profile/account")
 local rules = require("./puzzle/rules")
 local engine = require("./puzzle/engine")
@@ -477,6 +478,7 @@ function love.update(dt)
   end
   if view.levelReplay and view.page == "levels" and not selector.scrolling(view) then view.levelReplay:pump(12) end
   rewards.pump(view.rewards, view.now)
+  bestMoves.pump(view, playing)
   achievements.pump(view, playing)
   -- A board left unfinished only holds the wallet back while it is on screen.
   if coinRecords.pump(view.coinRecords, view.now, playing) then shop.refresh(view) end

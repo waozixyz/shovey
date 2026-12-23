@@ -63,6 +63,53 @@ function results.record(host, pack, owner, level, board, moves, won)
     pack, owner, level, board, moves)) and host.flush()
 end
 
+local function bestKey(level, board)
+  return string.format("%d.%.0f", level, board)
+end
+
+-- One result was saved. Everything read before stays valid except that level.
+local function saved(view, owner, level, board, moves)
+  if view.levelResults then view.levelResults[level] = nil end
+  local state, name = view.bestMoves, bestKey(level, board)
+  if state and state.owner == owner and state.own and (not state.own[name] or moves < state.own[name]) then
+    state.own[name], state.done = moves, false
+  end
+end
+
+-- The account's form of this device's results: the fewest moves per level and
+-- map version. Reads one file per won level.
+function results.give(view, owner)
+  local host, completed, best = view.levelResultsHost, view.progressSession.record.completed, {}
+  for level = 1, #completed do
+    local key = string.sub(completed, level, level) == "1" and results.key(CLASSIC, owner, level)
+    local record = key and decode(host.read(key), CLASSIC, owner, level)
+    if record and integer(record.board, 0, 4294967295) and integer(record.moves, 1, 2147483647) then
+      best[bestKey(level, record.board)] = record.moves
+    end
+  end
+  return best
+end
+
+-- Keeps the results of the account that are better than this device's. A result
+-- of another map version stays with the account. Returns whether one was kept.
+function results.take(view, owner, best)
+  local host, taken = view.levelResultsHost, false
+  local state = view.bestMoves
+  local known = state and state.owner == owner and state.own or {}
+  for name, moves in pairs(best) do
+    local level = (not known[name] or moves < known[name]) and tonumber(string.match(name, "^(%d+)%.%d+$"))
+    if level and integer(level, 1, view.campaign.count) and integer(moves, 1, 2147483647) then
+      local board = progress.ShoveyBoardMark(view.campaign, level)
+      local own = name == bestKey(level, board) and results.get(host, CLASSIC, owner, level, board, 0).best_moves
+      if own and (own == 0 or moves < own) and results.record(host, CLASSIC, owner, level, board, moves, true) then
+        saved(view, owner, level, board, moves)
+        taken = true
+      end
+    end
+  end
+  return taken
+end
+
 -- Scores are local to a board revision. Carry across only matching boards
 -- and keep the better move count if both identities solved the same level.
 function results.join(view, previous, owner)
@@ -76,7 +123,7 @@ function results.join(view, previous, owner)
         not results.record(host, CLASSIC, owner, level, old.board, old.moves, true) then return false end
     end
   end
-  view.levelResults = nil
+  view.levelResults, view.bestMoves = nil, nil
   return true
 end
 
@@ -126,9 +173,10 @@ function results.rememberClassic(view)
     if old.complete == true and old.owner == path.owner and old.map_hash == path.map_hash and
       integer(old.moves, 1, moves - 1) then moves = old.moves end
   end
-  local saved = results.record(view.levelResultsHost, CLASSIC, path.owner, level, progress.ShoveyBoardMark(view.campaign, level), moves, true)
-  if saved and view.levelResults then view.levelResults[level] = nil end
-  return saved
+  local board = progress.ShoveyBoardMark(view.campaign, level)
+  if not results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true) then return false end
+  saved(view, path.owner, level, board, moves)
+  return true
 end
 
 return results

@@ -1,0 +1,167 @@
+-- Shovey's side of the synced best moves: what a level shows after another
+-- device played it.
+local results = require("../game/profile/level_results")
+local bestMoves = require("../game/profile/best_moves")
+local levels = require("../game/puzzle/levels")
+local json = require("../game/puzzle/json")
+local progress = require("../game/profile/progress")
+local fixtures = require("./test_support")
+local campaign = fixtures.campaign()
+local board1, board2 = progress.ShoveyBoardMark(campaign, 1), progress.ShoveyBoardMark(campaign, 2)
+local PACK = "shovey.classic"
+
+local function key(level, board)
+  return string.format("%d.%.0f", level, board)
+end
+
+local function device(owner)
+  local files, missing = {}, false
+  local host = { files = files, writes = 0 }
+  function host.ready() return true end
+  function host.flush() return true end
+  function host.missing() return missing end
+  function host.read(name) missing = files[name] == nil; return files[name] end
+  function host.write(name, text) files[name], host.writes = text, host.writes + 1; return true end
+  return { campaign = campaign, levelResultsHost = host, owner = owner,
+    progressSession = { record = { completed = "11" } } }
+end
+
+local function win(view, level, board, moves)
+  assert(results.record(view.levelResultsHost, PACK, view.owner, level, board, moves, true))
+  view.levelResults = nil
+end
+
+local function best(view, level)
+  return results.classicBest(view, view.owner, level)
+end
+
+-- The reported fault: level 1 won with three stars, then a fresh install.
+local phone, tablet = device("one"), device("one")
+win(phone, 1, board1, 51)
+assert(best(phone, 1).stars == 3 and best(tablet, 1).stars == 0)
+assert(results.take(tablet, "one", results.give(phone, "one")))
+assert(best(tablet, 1).best_moves == 51 and best(tablet, 1).stars == 3 and best(tablet, 1).score == 1000)
+
+-- The lower number wins on both sides, whoever played last.
+win(tablet, 2, board2, 32)
+win(phone, 2, board2, 64)
+assert(best(phone, 2).stars < 3)
+assert(results.take(phone, "one", results.give(tablet, "one")))
+assert(best(phone, 2).best_moves == 32 and best(phone, 2).stars == 3)
+assert(not results.take(tablet, "one", { [key(2, board2)] = 64 }), "a worse result changes nothing")
+assert(best(tablet, 2).best_moves == 32)
+
+-- Taking the same record again writes nothing: it is looked at after each sync.
+local writes = phone.levelResultsHost.writes
+assert(not results.take(phone, "one", results.give(tablet, "one")))
+assert(phone.levelResultsHost.writes == writes)
+
+-- A result of another map version gives no stars here and is no loss either.
+local fresh = device("one")
+assert(not results.take(fresh, "one", { [key(1, board1 + 1)] = 5 }))
+assert(best(fresh, 1).stars == 0)
+win(fresh, 1, board1 + 1, 9)
+assert(results.give(fresh, "one")[key(1, board1 + 1)] == 9, "the old map's result still reaches the account")
+assert(results.take(fresh, "one", { [key(1, board1)] = 51 }))
+assert(best(fresh, 1).stars == 3)
+
+-- Another account on the same device gets nothing.
+assert(best(phone, 1).stars == 3 and results.classicBest(phone, "two", 1).stars == 0)
+assert(next(results.give(phone, "two")) == nil)
+
+-- Levels this version does not know and damaged entries are left alone.
+local careful = device("one")
+assert(not results.take(careful, "one", { [key(1003, 7)] = 5, ["x.7"] = 5, ["1"] = 5, [key(1, board1)] = 0 }))
+assert(careful.levelResultsHost.writes == 0)
+
+-- Two devices and their account through the service calls the player makes.
+local function account()
+  local cloud = { best = {}, updated_at = 0, gets = 0, puts = 0, answer = "done" }
+  function cloud.service(request)
+    local value = json.decode(request)
+    assert(value.kind == "game-best" and (value.game or value.document.game) == PACK)
+    if cloud.answer ~= "done" then return '{"status":"' .. cloud.answer .. '"}' end
+    if value.operation == "get" then cloud.gets = cloud.gets + 1
+    else
+      assert(value.operation == "put" and value.schema == "entity.game-best.v1")
+      cloud.puts = cloud.puts + 1
+      for name, moves in pairs(value.document.best) do
+        if not cloud.best[name] or moves < cloud.best[name] then
+          cloud.best[name], cloud.updated_at = moves, cloud.updated_at + 1
+        end
+      end
+    end
+    local entries = {}
+    for name, moves in pairs(cloud.best) do entries[#entries + 1] = string.format('"%s":%d', name, moves) end
+    return string.format('{"status":"done","revision":%d,"document":{"game":"%s","best":{%s},"updated_at":%d}}',
+      cloud.updated_at, PACK, table.concat(entries, ","), cloud.updated_at)
+  end
+  return cloud
+end
+
+local function signedIn(owner, cloud)
+  local view = device(owner)
+  view.now, view.achievements = 0, {}
+  local session = view.progressSession
+  session.owner, session.bound, session.available, session.host = owner, true, true, { service = cloud.service }
+  function view.pump(playing)
+    view.now, session.revision = view.now + 1, cloud.updated_at
+    bestMoves.pump(view, playing)
+  end
+  return view
+end
+
+local cloud = account()
+local old, new = signedIn("one", cloud), signedIn("one", cloud)
+win(old, 1, board1, 51)
+old.pump(true)
+assert(cloud.gets == 0, "nothing runs while a board is played")
+old.pump()
+new.pump()
+assert(best(new, 1).stars == 3 and new.achievements.dirty, "a fresh install gets its stars back")
+
+-- Without news no file is read and no call is made.
+for _ = 1, 3 do old.pump() new.pump() end
+local gets, reads, read = cloud.gets, 0, new.levelResultsHost.read
+new.levelResultsHost.read = function(name) reads = reads + 1; return read(name) end
+for _ = 1, 5 do old.pump() new.pump() end
+assert(cloud.gets == gets and reads == 0 and cloud.puts == 1)
+
+-- An answer that is late or refused loses nothing, and a refusal is not repeated every picture.
+-- The win is remembered as the player does it, without reading the other levels again.
+new.game = { level = 2, won = true, moves = 32 }
+new.completionPath = { level = 2, map = levels.ShoveyLevelData(campaign, 2), owner = "one", map_hash = "m",
+  host = { read = function() end }, decode = function() return { count = 0 } end, number = function(value) return value end }
+reads = 0
+assert(results.rememberClassic(new) and reads == 1)
+for _, answer in ipairs({ "pending", "failed", "rejected", "unavailable" }) do
+  cloud.answer = answer
+  new.pump()
+  assert(best(new, 2).best_moves == 32 and not cloud.best[key(2, board2)])
+  new.now = new.now + bestMoves.WAIT
+end
+cloud.answer, reads = "done", 0
+new.pump()
+assert(reads == 0, "sending a win reads no other level")
+old.pump()
+assert(cloud.best[key(2, board2)] == 32 and best(old, 2).stars == 3)
+
+-- A guest and another account stay out of it.
+gets = cloud.gets
+signedIn("", cloud).pump()
+assert(cloud.gets == gets)
+local other = account()
+old.progressSession.owner, old.progressSession.host = "two", { service = other.service }
+old.owner = "two"
+old.pump()
+assert(next(other.best) == nil, "one account's results do not reach another")
+
+-- The result of an earlier map is sent before the new map's result replaces it here.
+local updated = signedIn("three", account())
+win(updated, 1, board1 + 1, 9)
+local three = account()
+three.best[key(1, board1)], three.updated_at = 51, 1
+updated.progressSession.host.service = three.service
+updated.pump()
+assert(three.best[key(1, board1 + 1)] == 9 and best(updated, 1).best_moves == 51)
+print("Best moves reach every device and never get worse")
