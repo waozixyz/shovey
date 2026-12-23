@@ -28,7 +28,7 @@ def fetch(records, packages):
         if not archive.is_file():
             pending = archive.with_suffix(archive.suffix + '.pending')
             subprocess.run(['curl', '--fail', '--location', '--silent', '--show-error',
-                            '--retry', '2', '--connect-timeout', '10', '--max-time', '120',
+                            '--retry', '6', '--retry-all-errors', '--connect-timeout', '20', '--max-time', '120',
                             record['url'], '-o', str(pending)], check=True)
             if sha256(pending) != record['sha256']:
                 raise ValueError('Windows dependency checksum differs: ' + filename)
