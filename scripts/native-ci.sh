@@ -15,6 +15,9 @@ echo "HANDOFF=$handoff" >> "$GITHUB_ENV"
 ziran=$(python3 scripts/toolchain.py --install --cache "$XDG_CACHE_HOME")
 export ZIRAN="$ziran"
 echo "ZIRAN=$ziran" >> "$GITHUB_ENV"
+# Debian's build host names its Clang by version only.
+command -v clang-18 > /dev/null
+echo "ZIRAN_CLANG=clang-18" >> "$GITHUB_ENV"
 
 if [ "$mode" = android ]; then
     sdk=${ANDROID_SDK_ROOT:?}
