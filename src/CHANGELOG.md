@@ -4,6 +4,7 @@
 
 - Buy Dew with Bitcoin, in any amount.
 - Your stars come back: the best result of every level now reaches all devices of your account.
+- Shovey starts up to a second faster on slower Android phones.
 - On slow phones the start picture stays until the game is there, instead of a black screen.
 - The secret chest and the finished campaign no longer offer Dew that could not be claimed.
 
