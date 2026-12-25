@@ -23,7 +23,7 @@ const node = "https://api.waozi.xyz";
 // One address for every start, as saved data belongs to an address.
 const home = "https://shovey.xyz";
 const source = new URL("../levels/approved.json", import.meta.url);
-const route = JSON.parse(await readFile(source)).levels[0].solution;
+const [firstLevel, secondLevel] = JSON.parse(await readFile(source)).levels;
 const arrows = [
   ["ArrowLeft", 37],
   ["ArrowUp", 38],
@@ -70,7 +70,7 @@ const users = () => rows("SELECT user_id_hash FROM server_users ORDER BY 1");
 
 /** Serves the game under its address, sends its account requests to the local
  * server and keeps a list of them. */
-async function forward({ origin, command, onEvent }, seen) {
+async function forward({ origin, command, onEvent }, seen, offline = false) {
   onEvent(({ method, params }) => {
     if (method !== "Fetch.requestPaused") {
       return;
@@ -78,7 +78,7 @@ async function forward({ origin, command, onEvent }, seen) {
     const { request, requestId } = params;
     const url = new URL(request.url);
     const account = url.origin === node;
-    if (!account && url.origin !== home) {
+    if (account ? offline : url.origin !== home) {
       command("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(
         () => {}
       );
@@ -147,8 +147,59 @@ async function deleteAccount(browser, button) {
   await browser.profileButton("entity-server-delete");
 }
 
+async function solve({ evaluate, key, inspect, until }, route) {
+  await evaluate("document.querySelector('#ziran-love-canvas').focus()");
+  for (let move = 0; move < route.length; move++) {
+    await key(...arrows[(Number(route[move]) + (inspect().grid.wide ? 3 : 0)) % 4]);
+    await until(
+      () => inspect()?.moves > move || inspect()?.page !== "play",
+      `Move ${move + 1} was not taken`
+    );
+  }
+}
+
+async function playOffline(browser, detour) {
+  const { command, page, gameButton, inspect, until } = browser;
+  await forward(browser, [], true);
+  await command("Page.navigate", { url: home + "/" });
+  await page("title");
+  await gameButton("levels");
+  await page("levels");
+  await gameButton("level-2");
+  await page("play");
+  await until(() => inspect()?.grid, "No second board");
+  await solve(browser, detour + secondLevel.solution);
+  await until(() => inspect()?.labels.includes("Level 2 complete"), "Offline win missing");
+}
+
+async function checkStars(browser, owner, expectedMoves, offline) {
+  const { command, page, gameButton, inspect, until, evaluate } = browser;
+  await forward(browser, [], offline);
+  await command("Page.navigate", { url: home + "/" });
+  await page("title");
+  assert.equal(await evaluate(publicAccount), owner);
+  await gameButton("levels");
+  await page("levels");
+  const directory = inspect().saveRoot;
+  let hash = 2166136261;
+  for (const char of `earned.shovey.classic.account.${owner}.v1`) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
+  }
+  const record = saveRecord(`local.result.${hash}.2`, directory);
+  await until(async () => JSON.parse(await evaluate(record))?.moves === expectedMoves,
+    `Expected ${expectedMoves} moves on level 2`);
+  const expected = expectedMoves === secondLevel.solution.length ? 3 : 2;
+  await until(() => {
+    const frame = inspect();
+    const tile = frame.targets.find(({ id }) => id === "level-2");
+    return tile && frame.stars.filter(({ x, y, earned }) => earned &&
+      x > tile.rawX && x < tile.rawX + tile.rawW &&
+      y > tile.rawY && y < tile.rawY + tile.rawH).length === expected;
+  }, `Expected ${expected} stars on level 2`);
+}
+
 async function unnamedAccount(browser) {
-  const { command, evaluate, until, page, gameButton, key, inspect } = browser;
+  const { command, evaluate, until, page, gameButton, inspect } = browser;
   const seen = [];
   await forward(browser, seen);
   await command("Page.navigate", { url: home + "/" });
@@ -176,14 +227,7 @@ async function unnamedAccount(browser) {
   }
   await gameButton("Swipe and tap");
   await gameButton("guide-continue");
-  await evaluate("document.querySelector('#ziran-love-canvas').focus()");
-  for (let move = 0; move < route.length; move++) {
-    await key(...arrows[(Number(route[move]) + (inspect().grid.wide ? 3 : 0)) % 4]);
-    await until(
-      () => inspect()?.moves > move || inspect()?.page !== "play",
-      `Move ${move + 1} was not taken`
-    );
-  }
+  await solve(browser, firstLevel.solution);
   await until(async () => {
     const record = await earned(first);
     return record && record !== empty;
@@ -306,6 +350,21 @@ try {
     recursive: true,
     filter: (path) => !/\/Singleton[A-Za-z]+$/.test(path)
   });
+  // Same account, different offline wins. Reopen each profile before reconnecting
+  // so neither the move count nor the stars can come from an in-memory result.
+  const other = { profileDirectory: two };
+  const par = secondLevel.solution.length;
+  const detour = "02020202";
+  await withGame(root, (browser) => playOffline(browser, detour), start);
+  await withGame(root, (browser) => playOffline(browser, ""), other);
+  await withGame(root, (browser) => checkStars(browser, owner, par + detour.length, true), start);
+  await withGame(root, (browser) => checkStars(browser, owner, par, true), other);
+  await withGame(root, async (better) => {
+    await checkStars(better, owner, par, false);
+    await withGame(root, (browser) => checkStars(browser, owner, par, false), start);
+  }, other);
+  await withGame(root, (browser) => checkStars(browser, owner, par, true), other);
+  steps("both offline wins converged to the fewest moves and three stars");
   await withGame(root, deleteNamed, start);
   await withGame(root, (browser) => restoreOnOther(browser, owner), {
     profileDirectory: two
