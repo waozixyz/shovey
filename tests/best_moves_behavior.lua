@@ -111,6 +111,34 @@ local function signedIn(owner, cloud)
   return view
 end
 
+-- Both devices finish offline. Each has the better result on one board.
+-- Reconnecting in either order must restore both sets of stars.
+local function reconnect(reverse)
+  local shared = account()
+  local a, b = signedIn("one", shared), signedIn("one", shared)
+  shared.answer = "unavailable"
+  win(a, 1, board1, 51)
+  win(a, 2, board2, 64)
+  win(b, 1, board1, 60)
+  win(b, 2, board2, 32)
+  a.pump()
+  b.pump()
+  assert(next(shared.best) == nil and best(a, 2).best_moves == 64 and best(b, 1).best_moves == 60)
+
+  shared.answer = "done"
+  a.now, b.now = a.now + bestMoves.WAIT, b.now + bestMoves.WAIT
+  if reverse then a, b = b, a end
+  a.pump()
+  b.pump()
+  a.pump()
+  for _, view in ipairs({ a, b }) do
+    assert(best(view, 1).best_moves == 51 and best(view, 1).stars == 3)
+    assert(best(view, 2).best_moves == 32 and best(view, 2).stars == 3)
+  end
+end
+reconnect(false)
+reconnect(true)
+
 local cloud = account()
 local old, new = signedIn("one", cloud), signedIn("one", cloud)
 win(old, 1, board1, 51)
