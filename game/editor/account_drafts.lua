@@ -50,7 +50,8 @@ local function get(id)
   local item = queued(id)
   if item then return not item.deleted and codec.read(love.filesystem.read(path(id, ".queued"))) or nil end
   local answer = request({ operation = "get", kind = "levels", id = id })
-  return answer and answer.status == "done" and type(answer.document) == "table" and answer.document or nil
+  if not answer or answer.status == "busy" then return nil, true end
+  return answer.status == "done" and type(answer.document) == "table" and answer.document or nil
 end
 function store.loadLevel(draft)
   if not state or not draft.record or draft.owner ~= owner or owner ~= account.editorOwner() then return nil end
@@ -151,7 +152,8 @@ local function reload()
           proof = (meta.proof == "p" or meta.proof == "s" or meta.proof == "d") and meta.proof or "-", completed = meta.completed == true,
           author = type(meta.author) == "string" and device.name(meta.author, 32) or "", name = type(meta.title) == "string" and device.name(meta.title) or "" }
       elseif meta.edition == "collection" and #collections < 64 then
-        local document = get(meta.id)
+        local document, busy = get(meta.id)
+        if busy then return false end
         if document and type(document.title) == "string" and type(document.members) == "table" and #document.members <= store.MAX_LEVELS then
           collections[#collections + 1] = { owner = owner, record = meta.id, title = device.name(document.title, 80), members = document.members,
             publication = type(document.publication) == "string" and document.publication or "", visibility = document.visibility == "public" and "public" or document.visibility == "friends" and "friends" or "private", order = document.order or 0 }
@@ -252,8 +254,10 @@ function store.pump(now)
     nextPoll = now + 1
     local status = request({ operation = "status" })
     if status and status.status == "done" and status.revision ~= revision then
+      -- A busy list or collection read must retry even without a new edit.
+      if not reload() then return false, false end
       revision = status.revision
-      return reload(), false
+      return true, false
     end
   end
   return false, false

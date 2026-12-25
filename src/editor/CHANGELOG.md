@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Retry interrupted syncs so private level and collection changes appear without another edit.
 - Run Classic authoring in Lua with the current Ziran engine, including named
   private levels, collections, Explore, clipboard import and verified winning routes.
 - Keep private levels with the selected Entity account and retain old device drafts.
