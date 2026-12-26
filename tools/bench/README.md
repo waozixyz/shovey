@@ -219,3 +219,21 @@ Median script CPU was 4.525 vs 3.450 on title, 2.875 vs 2.720 on Levels,
 in the final pairs. The title ranged from 3.39 to 8.08 on the current
 player and 2.56 to 6.17 on the archive. Both menus remain above the archive
 median. These shared-host runs do not establish a deployment result.
+
+### Portrait and progress
+
+An instrumented browser build timed 120-frame blocks. Repeated skin reporting
+from the title cost 1.6–2.9 ms/frame while the leaderboard was unavailable.
+Using the shop's selected skin reduced the portrait work to 0.1–0.2 ms.
+The same probe found pending sync even after hydration. In a focused ZX test
+100 unchanged status polls made 100 host requests, decoded 100 responses and
+formatted 200 progress records. Reusing the validated response and comparing
+progress fields retained all host requests and eliminated the repeated decodes
+and encodings. Test CPU fell from 86.736 ms to 39.164, 34.747 and 46.539 ms.
+
+[Six complete pairs](browser-20261226-progress.json) on `73b988e` gave
+median script CPU 4.475 vs 6.440 on title, 4.535 vs 4.750 on Levels,
+4.825 vs 4.575 at rest and 5.425 vs 5.050 walking. Both menus improved
+relative to the archive. The shared host experienced severe I/O stalls.
+Two navigations timed out and screenshots caught three mismatched pairs.
+Those attempts are listed separately. Gameplay needs a quieter comparison.
