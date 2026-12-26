@@ -120,7 +120,7 @@ class Android:
         self.origin = tuple(map(int, bounds.groups()[:2]))
         assert QUESTION not in frame['labels']
         profile = self.target(frame, 'profile')
-        assert abs(frame['w'] - profile['x'] - profile['w'] - 12) <= 2, profile
+        assert abs(profile['x'] - 12) <= 2, profile
         assert all('leader' not in item['id'].lower() for item in frame['targets'])
         assert all('Unlock' not in label for label in frame['labels'])
         return frame

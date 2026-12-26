@@ -27,6 +27,13 @@ def standalone_title(args):
                 assert 'assets/shovey/shop/dew.png' in frame['art']
                 player.click('assets/shovey/shop/stall.png')
                 player.page('shop')
+                player.click('Dew')
+                player.click('Buy Dew')
+                player.wait(lambda frame: frame['page'] == 'profile' and any(
+                    item['id'] == 'entity-dew-create-account' for item in frame['profileControls']),
+                    'Shop did not open Dew')
+                player.click('Back')
+                assert player.target('Buy Dew', player.page('shop'))
                 player.presented()
                 player.click(CONTROLS + 'back.png')
                 title(player)

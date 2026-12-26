@@ -30,9 +30,10 @@ def cover(player, width, *, coins='20'):
     market, chest = stalls
     assert market['x'] == chest['x'] and market['y'] + market['h'] <= chest['y']
     book, profile = player.target(BOOK, frame), player.target('profile', frame)
-    assert book['y'] == profile['y'] and book['x'] + book['w'] + 4 == profile['x']
+    assert profile['x'] == book['x'] == 12 and profile['y'] + profile['h'] <= book['y']
+    assert market['x'] + market['w'] == width - 12
     balance = one(frame['text'], lambda item: item['label'] == coins)
-    assert balance['x'] > market['x'] + market['w'] and all(separate(balance, item) for item in (book, profile))
+    assert balance['x'] + balance['w'] <= market['x'] and all(separate(balance, item) for item in (book, profile))
     assert not any('leader' in item['id'].lower() for item in frame['targets'])
     path = 'assets/player/shovey-logo.png'
     logo = one(frame['artBounds'], lambda item: item['path'] == path)
@@ -40,7 +41,7 @@ def cover(player, width, *, coins='20'):
     assert abs(logo['x'] + logo['w'] / 2 - width / 2) <= 1
     assert all(separate(logo, item) for item in stalls)
     dew = one(frame['artBounds'], lambda item: item['path'] == SHOP + 'dew.png')
-    assert dew['y'] >= balance['y'] + balance['h'] and all(separate(dew, item) for item in stalls)
+    assert dew['x'] + dew['w'] <= market['x'] and separate(dew, balance)
     assert not any(player.target(action, frame) for action in ('Open', 'next-cover', 'previous-cover'))
     levels = player.target('levels', frame)
     action = one(frame['targets'], lambda item: item['id'] == 'Play' or re.fullmatch(r'Level \d+', item['id']))

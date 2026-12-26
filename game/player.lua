@@ -98,6 +98,7 @@ function view:open(page, section, invitation)
   end
   if self.mini and page ~= "play" and page ~= "levels" then return end
   if page == "island" and not island.open(self) then return end
+  if self.page == "shop" then self.shopPosition = self.scroll end
   self.history[#self.history + 1] = self.page
   self.page = page
   self:invalidateControls()
@@ -160,7 +161,7 @@ function view:back(leaveGuest)
   local previous = table.remove(self.history)
   self.page = previous or "title"
   self:invalidateControls()
-  self.scroll, self.scrollMax = 0, 0
+  self.scroll, self.scrollMax = self.page == "shop" and self.shopPosition or 0, 0
   if self.page == "levels" then
     self.focusLevel = selector.focus(self.playedLevel,
       progress.ShoveyHighestUnlocked(self.campaign, self.progress), self.campaign.count)

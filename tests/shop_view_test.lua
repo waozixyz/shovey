@@ -100,6 +100,7 @@ local trophy = "assets/shovey/shop/trophy.png"
 for _, size in ipairs({ { 320, 568 }, { 900, 500 } }) do
   draw(size[1], size[2])
   local market, daily = assert(find(stall)), assert(find(missions))
+  assert(find("profile").x == 12 and market.x == size[1] - 56)
   assert(daily.x == market.x and daily.y >= market.y + market.height and labels["0"])
   assert(pictures[stall] and pictures["assets/shovey/shop/book.png"] and pictures["assets/shovey/shop/check-in.png"])
   assert(pictures["assets/shovey/shop/dew.png"] and labels["12"])
@@ -155,10 +156,11 @@ end
 
 draw(320, 568)
 activate(copy("dew"))
+local dewScroll = view.scroll
 activate(copy("buy_dew"))
 assert(view.page == "profile" and overlay.section == "dew")
 view:back(); draw()
-assert(not overlay)
+assert(not overlay and view.page == "shop" and view.scroll == dewScroll and find(copy("buy_dew")))
 activate(profile)
 assert(view.page == "profile" and overlay.section == "profile")
 view:back(); draw()

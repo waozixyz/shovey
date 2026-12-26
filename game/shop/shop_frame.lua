@@ -13,15 +13,21 @@ local function balance(path, value, x, width)
   theme.text(tostring(value), x + size, 12, width - size - 4, 32, 17, "center", cream, true)
 end
 
-function frame.backdrop(view, signedIn, dew)
+function frame.garden(view)
   local w, h = view.width, view.height
   theme.art("assets/player/shovey" .. (h > w and "-portrait.jpg" or "-landscape.jpg"), 0, 0, w, h, true)
   theme.box(0, 0, w, h, 0x0e0920, nil, nil, 0.83)
-  local profileX = w - (signedIn and 100 or 52)
-  local span = math.min(118, dew and (profileX - 32) / 3 or (profileX - 24) / 2)
-  balance(coins, view.coins, 8, span)
-  balance(hint, wallet.hintBank(), 16 + span, span)
-  if dew then balance(art .. "dew.png", dew, 24 + span * 2, span) end
+end
+
+function frame.backdrop(view, signedIn, dew)
+  frame.garden(view)
+  local w = view.width
+  local right = w - (signedIn and 52 or 4)
+  local profileX = 8
+  local span = math.min(118, dew and (right - 84) / 3 or (right - 76) / 2)
+  balance(coins, view.coins, 60, span)
+  balance(hint, wallet.hintBank(), 68 + span, span)
+  if dew then balance(art .. "dew.png", dew, 76 + span * 2, span) end
   theme.icon(view, profileX, 6, 44, art .. "profile.png", function() view:open("profile") end, true)
   if signedIn then
     theme.icon(view, w - 52, 6, 44, art .. "trophy.png", function() view:open("profile", "leaderboard") end, true)

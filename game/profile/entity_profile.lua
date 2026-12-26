@@ -36,9 +36,9 @@ function profile.open(view, section, invitation)
     },
     language = locales.code(),
     touch = platform == "Android",
-    background = hex(theme.base), surface = hex(0xfffcf3),
-    text = hex(theme.textColor), border = hex(theme.border),
-    accent = hex(theme.selected), accentText = hex(theme.selectedText),
+    background = hex(0xffedc6), surface = hex(0xfff8e4),
+    text = hex(0x432317), border = hex(0xb87b39),
+    accent = hex(0x672d81), accentText = hex(0xfff8df),
   }, platform == "Web" and theme.fontPath() or nil)
 end
 
@@ -56,10 +56,10 @@ function profile.draw(view)
   local x, y, width, height = love.window.getSafeArea()
   theme.box(0, 0, view.width, view.height, theme.base)
   view.profileHand = ui.draw(x, y, width, height)
-  theme.box(x + 8, y + 6, 44, 44, 0xd6d5bf, nil, 10)
-  theme.color(theme.textColor)
-  love.graphics.setLineWidth(1.5)
-  love.graphics.line(x + 33, y + 22, x + 27, y + 28, x + 33, y + 34)
+  theme.box(x + 8, y + 6, 44, 44, 0x79378e, 0xffc75f, 12)
+  theme.color(0xfff6dc)
+  love.graphics.setLineWidth(3)
+  love.graphics.line(x + 34, y + 19, x + 25, y + 28, x + 34, y + 37)
   love.graphics.setLineWidth(1)
   theme.hit(view, x + 8, y + 6, 44, 44, function() back(view) end, 10, text("shovey_shop_back"))
 end

@@ -85,18 +85,25 @@ function title.draw(view)
   theme.hit(view, x, y, w, 64, function() title.activate(view) end, 32, action)
   levelsButton(view, x - 72, y)
 
-  theme.box(16, 12, 144, 56, 0x101832, nil, 20, 0.8)
-  theme.icon(view, 12, 12, 44, shopArt .. "stall.png", function() view:open("shop") end)
-  missionsButton(view, 12, 72)
-  theme.icon(view, width - 104, 12, 44, shopArt .. "book.png", function() view:open("collectibles") end)
-  profile.portrait(view, width - 56, 12)
-  theme.art(shopArt .. "coins.png", 60, 14, 24, 24)
-  theme.text(tostring(view.coins or 0), 88, 16, 64, 24, 15, "left", 0xfff6dc)
+  profile.portrait(view, 12, 12)
+  theme.icon(view, 12, 72, 44, shopArt .. "book.png", function() view:open("collectibles") end)
+  local shopX = width - 56
+  theme.icon(view, shopX, 12, 44, shopArt .. "stall.png", function() view:open("shop") end)
+  missionsButton(view, shopX, 72)
   if view.now >= (view.dewAt or 0) then
     view.dew, view.dewAt = wallet.dewText(wallet.dewBalance()), view.now + 1
   end
-  theme.art(shopArt .. "dew.png", 63, 42, 18, 18)
-  theme.text(view.dew, 88, 41, 68, 22, 14, "left", 0xfff6dc)
+  local narrow = width < 360
+  local span = narrow and 104 or 100
+  local function balance(icon, value, left, top)
+    local h = narrow and 28 or 36
+    theme.box(left, top, span, h, 0x0b0818, nil, h / 2, 0.86)
+    theme.art(shopArt .. icon .. ".png", left, top - 1, h + 2, h + 2)
+    theme.text(tostring(value), left + h, top, span - h - 5, h, 16, "center", 0xfff6dc, true)
+  end
+  local right = shopX - 8 - span
+  balance("coins", view.coins or 0, narrow and right or right - span - 6, narrow and 6 or 16)
+  balance("dew", view.dew, right, narrow and 38 or 16)
 end
 
 return title
