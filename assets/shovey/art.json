@@ -109,8 +109,13 @@
     },
     {
       "path": "shop/book.png",
-      "depicts": "closed teal collectible album with silver leaf medallion, Codex generated hand-painted game art",
-      "sha256": "3b7394fac5c63dfbc660d4d51af71d5377030df1f417f85ea8ff6fa5eb691df2"
+      "depicts": "Teal collection album with a golden star and purple bookmark",
+      "sha256": "e74d3885578e56a4d2a411b5b69cea1b26781a3d61b4dbc81d48ffded1b02789"
+    },
+    {
+      "path": "shop/check-in.png",
+      "depicts": "Purple check-in calendar with golden rings and a green check",
+      "sha256": "6464b35084df21cf8716358daef3f788515369bbad7abb3bc1c4033d4db2c437"
     },
     {
       "path": "shop/chest-closed.png",
@@ -149,8 +154,8 @@
     },
     {
       "path": "shop/stall.png",
-      "depicts": "Shovey's shop stall with a striped awning and wooden counter",
-      "sha256": "143580dbfc8267c23ce413ad2435db8411e4411f4985c98ab7dd4226b4b502c9"
+      "depicts": "Wooden market stall with a red and ivory awning and gold coin",
+      "sha256": "bcf6f1b200c4d25517c0ed562b52270d74cf3a42e34a99ae8737fea1f68ad06e"
     },
     {
       "path": "shop/trophy.png",

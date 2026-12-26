@@ -69,7 +69,7 @@ for path in expected:
         assert image.size == (128, 128) and image.mode == 'RGBA', path
 
 # Shop icons are transparent standalone art, not opaque cells cut from the sheet.
-shop_icons = ('chest-closed', 'chest-open', 'coins', 'dew', 'stall', 'trophy', 'profile', 'settings')
+shop_icons = ('chest-closed', 'chest-open', 'coins', 'dew', 'stall', 'book', 'check-in', 'trophy', 'profile', 'settings')
 for name in shop_icons:
     path = ROOT / f'assets/shovey/shop/{name}.png'
     with Image.open(path) as image:

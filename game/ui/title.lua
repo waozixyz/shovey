@@ -26,16 +26,7 @@ end
 local function missionsButton(view, x, y)
   local ready = chest.ready(view.chest, chest.today())
   if ready then theme.rewardGlow(x, y, 44, 44, view.now) end
-  theme.box(x + 2, y + 5, 40, 39, 0x423620, nil, 8)
-  theme.box(x + 3, y + 5, 38, 36, 0xfff1cf, 0x745635, 7)
-  theme.box(x + 3, y + 5, 38, 12, 0xda5936, nil, 6)
-  for pin = 0, 1 do
-    theme.box(x + 11 + pin * 17, y + 1, 5, 10, 0xffd379, 0x745635, 2)
-  end
-  theme.color(theme.selected)
-  love.graphics.setLineWidth(4)
-  love.graphics.line(x + 12, y + 27, x + 19, y + 34, x + 32, y + 21)
-  love.graphics.setLineWidth(1)
+  theme.art(shopArt .. "check-in.png", x, y, 44, 44)
   if ready then theme.goldSparkles(x, y, 44, 44, view.now) end
   theme.hit(view, x, y, 44, 44, function() view:open("rewards") end, 8, "missions")
 end
@@ -95,9 +86,9 @@ function title.draw(view)
   levelsButton(view, x - 72, y)
 
   theme.box(16, 12, 144, 56, 0x101832, nil, 20, 0.8)
-  theme.icon(view, 12, 12, 44, shopArt .. "stall.png", function() view:open("shop") end, true)
+  theme.icon(view, 12, 12, 44, shopArt .. "stall.png", function() view:open("shop") end)
   missionsButton(view, 12, 72)
-  theme.icon(view, width - 104, 12, 44, shopArt .. "book.png", function() view:open("collectibles") end, true)
+  theme.icon(view, width - 104, 12, 44, shopArt .. "book.png", function() view:open("collectibles") end)
   profile.portrait(view, width - 56, 12)
   theme.art(shopArt .. "coins.png", 60, 14, 24, 24)
   theme.text(tostring(view.coins or 0), 88, 16, 64, 24, 15, "left", 0xfff6dc)

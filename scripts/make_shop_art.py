@@ -28,7 +28,6 @@ ICON_DEPICTS = {
     "chest-closed": "closed shop treasure chest with Shovey's wooden and gold theme",
     "chest-open": "opened shop treasure chest revealing coins and a Dew drop",
     "coins": "stack of Shovey coins with the character's green face",
-    "stall": "Shovey's shop stall with a striped awning and wooden counter",
     "trophy": "golden leaderboard trophy on a green emblem",
     "profile": "profile icon showing Shovey beside a card and progress line",
     "settings": "settings icon with a gear and Shovey-themed controls",
@@ -298,12 +297,8 @@ def optimized_png(image):
 def expected_outputs():
     outputs = {}
     for name, icon in cut_icons(ICON_SOURCE).items():
-        if name == "dew":  # Standalone gem artwork supersedes the sheet.
+        if name in ("dew", "stall"):  # Standalone artwork supersedes the sheet.
             continue
-        if name == "stall":
-            # Reviewed cutout keeps the serving window transparent too.
-            with Image.open(ROOT / "art/shop/shop-stall-transparent.png") as source:
-                icon = source.convert("RGBA").resize((256, 256), Image.Resampling.LANCZOS)
         path = ROOT / f"assets/shovey/shop/{name}.png"
         outputs[path] = optimized_png(icon)
     for number, ramp in SKIN_RAMPS.items():
