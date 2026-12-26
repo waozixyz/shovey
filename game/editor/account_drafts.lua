@@ -27,12 +27,11 @@ local function queued(id)
 end
 local function queue(id, document, deleted)
   local payload = deleted and "{}" or codec.encode(document)
-  local previous = love.filesystem.read(path(id, ".queued"))
-  local existing = queued(id)
-  if previous == payload and ((not existing and not deleted) or (existing and existing.deleted == not not deleted)) then return true end
+  -- After delivery the file can be older than an edit from another device.
+  local item = queued(id)
+  if item and item.deleted == (not not deleted) and love.filesystem.read(path(id, ".queued")) == payload then return true end
   if not love.filesystem.write(path(id, ".queued"), payload) then return false end
   state.serial = state.serial + 1
-  local item = queued(id)
   if not item then item = { id = id }; state.queue[#state.queue + 1] = item end
   item.deleted, item.serial = not not deleted, state.serial
   return persist()
