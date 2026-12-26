@@ -137,25 +137,34 @@ function selector.draw(view)
   for number in pairs(view.previews) do
     if number < first - columns * 2 or number > last + columns * 2 then view.previews[number] = nil end
   end
+  local locked = {}
   for number = first, last do
     if progress.ShoveyLevelUnlocked(view.campaign, view.progress, number) then
       if not view.previews[number] then view.previews[number] = thumbnail(view, number, w, h) end
-    elseif view.lockWidth ~= cell or view.lockHeight ~= previewHeight then
-      view.lockedCard = lockedCard(cell, previewHeight)
-      view.lockWidth, view.lockHeight = cell, previewHeight
+    else
+      locked[number] = true
+      if view.lockWidth ~= cell or view.lockHeight ~= previewHeight then
+        view.lockedCard = lockedCard(cell, previewHeight)
+        view.lockWidth, view.lockHeight = cell, previewHeight
+      end
     end
   end
   local owner, scrolling = account.owner(), selector.scrolling(view)
   theme.scrollClip(view, 16, 64, width - 42, window)
+  -- Cards do not overlap. Submit all lock illustrations together so that each
+  -- number does not switch the renderer from the canvas to the font and back.
+  love.graphics.setColor(1, 1, 1, 1)
+  for number in pairs(locked) do
+    local x = 16 + (number - 1) % columns * (cell + 8)
+    local y = 64 + math.floor((number - 1) / columns) * rowHeight - view.scroll
+    love.graphics.draw(view.lockedCard, x, y)
+  end
   for number = first, last do
     local x = 16 + (number - 1) % columns * (cell + 8)
     local y = 64 + math.floor((number - 1) / columns) * rowHeight - view.scroll
-    local unlocked = progress.ShoveyLevelUnlocked(view.campaign, view.progress, number)
     local completed = view.progress.completed[number]
     local cx, bottom = x + cell / 2, y + previewHeight
-    if not unlocked then
-      love.graphics.setColor(1, 1, 1, 1)
-      love.graphics.draw(view.lockedCard, x, y)
+    if locked[number] then
       theme.text(tostring(number), x + 6, bottom + 8, cell - 12, 42, 21, "center", 0xd8cce8, true)
     else
       local trim = completed and 0x98d989 or 0xffce63

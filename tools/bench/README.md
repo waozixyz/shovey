@@ -170,3 +170,12 @@ from cell 33 to 32 on both builds. Mean absolute RGB differences on Levels
 were under one unit per channel out of 255. The SDK and host load varied.
 An earlier, busier candidate run measured 6.35, 7.07, 5.06 and 5.46 ms.
 This comparison still leaves Levels above the archive.
+
+Drawing all locked cards before their numbers reduced WebGL `drawArrays`
+from about 32 per frame (5,346 in 167 frames) to 13 (2,353 in 181 frames).
+Count calls and unique animation timestamps for three seconds on the settled
+list in a separate run. The title stayed at 18. Before batching, a second
+Levels run took 5.30 ms/frame versus 3.09 for the archive. With batching the
+list took 2.85 ms/frame over 247 frames. These shared-host timings vary with
+load. The 390 × 844 Levels PNG was byte-identical before and after batching
+(SHA-256 `aa716f664e174480b9419fcafd961ff657e632d7470d76100ffbcfc8ff711111`).
