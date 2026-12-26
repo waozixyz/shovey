@@ -4,5 +4,6 @@ Name=Shovey
 Comment=Logic puzzles with Shovey
 Exec=shovey
 Icon=xyz.waozi.shovey
+StartupWMClass=shovey
 Terminal=false
 Categories=Game;LogicGame;

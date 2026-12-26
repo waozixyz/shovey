@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+export ZIRAN_DESKTOP_ID=shovey
 base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 if [ -x "$base/shovey-runtime/ziran-ui" ]; then
   exec "$base/shovey-runtime/ziran-ui" --config "$base/shovey-runtime/launch.json" "$base/shovey.zx" "$@"

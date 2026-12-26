@@ -110,7 +110,7 @@ install: player-linux
 	printf '%s\n' '#!/bin/sh' 'exec "$(PLAYER_DIR)/shovey" "$$@"' > '$(BIN_DIR)/shovey.new'
 	chmod 0755 '$(BIN_DIR)/shovey.new'
 	mv -f '$(BIN_DIR)/shovey.new' '$(BIN_DIR)/shovey'
-	install -m 0644 assets/branding/shovey-icon.png '$(DATA_DIR)/icons/hicolor/256x256/apps/xyz.waozi.shovey.png'
+	python3 -c "from PIL import Image; Image.open('assets/branding/shovey-icon.png').resize((256, 256), Image.Resampling.LANCZOS).save('$(DATA_DIR)/icons/hicolor/256x256/apps/xyz.waozi.shovey.png')"
 	install -m 0644 packaging/linux/xyz.waozi.shovey.desktop '$(DATA_DIR)/applications/'
 
 # The player and tools read the canonical JSON directly.

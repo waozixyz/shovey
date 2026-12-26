@@ -34,8 +34,8 @@ def compiler():
         if path != ROOT / "scripts/ziran.sh":
             return path
     for parent in ROOT.parents:
-        path = parent / "ziran"
-        if path.is_file() and (parent / "src/compiler").is_dir():
+        path = parent / "ziran" / "ziran"
+        if path.is_file() and (path.parent / "src/compiler").is_dir():
             return path
     # A standalone source build uses its exact compiler pin. An unrelated
     # installed CLI is not evidence that it can build this image format.
@@ -55,14 +55,15 @@ def digest(path):
 
 def check_image(path):
     # Revision 2 adds public type descriptors to the same ZX01 program. The
-    # last word names the required features: compact code, blocks and text.
+    # last word names the required features: compact code, blocks and text,
+    # optionally followed by parents (16) and source lines (32).
     with path.open("rb") as stream:
         header = stream.read(16)
     current = len(header) == 16
     if current:
         magic, revision, size, features = struct.unpack("<4sIII", header)
         current = (magic == b"ZX01" and revision in (1, 2)
-                   and size == path.stat().st_size and features == 7)
+                   and size == path.stat().st_size and (features & ~(16 | 32)) == 7)
     if not current:
         raise SystemExit(f"{path}: expected a current ZX image")
 
@@ -162,6 +163,9 @@ def linux(directory=None):
         launch["image"] = "../" + image.name
         config.write_text(json.dumps(launch, indent=2) + "\n")
         stage(ready)
+        from PIL import Image
+        with Image.open(ROOT / "assets/branding/shovey-icon.png") as icon:
+            icon.resize((512, 512), Image.Resampling.LANCZOS).save(ready / "ziran-icon.png")
         if runtime.exists():
             runtime.rename(Path(scratch) / "previous")
         ready.rename(runtime)
