@@ -18,6 +18,7 @@ async function gameDialogs() {
   const pages = [...table.matchAll(/(?:^|[\s,])(\w+) = (?:\{ draw|\w+[,\n])/gm)].map(
     (match) => match[1]
   );
+  for (const match of player.matchAll(/pages\.(editor\w*) = \{ draw/g)) pages.push(match[1]);
   const drawn = player.match(/\nfunction love\.draw\(\)([\s\S]*?)\nend\n/)[1];
   const board = (await read("../game/play/shovey_view.lua")).match(
     /\nfunction play\.draw\(view\)([\s\S]*?)\nend\n/

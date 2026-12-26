@@ -1,6 +1,7 @@
 require("../conf")
 require("../main")
 local player = require("../game/player")
+player:installEditor(require("../game/editor/editor_view"))
 local theme = require("../game/ui/shovey_theme")
 local catalog = require("../game/i18n/catalogs").catalog
 local accessibility = require("./web_player_accessibility")

@@ -177,6 +177,7 @@ local function dispatch(text, editor)
     if not validFrame(value) or value.width ~= viewport.width or value.height ~= viewport.height then return nil end
     frame.width, frame.height, frame.focused = value.width, value.height, value.focused == true
     install(); mode, opened, leaving = editor and "editor" or "classic", true, false
+    if editor then player:installEditor(require("../../game/editor/editor_view")) end
     player.load(); enterEditor()
     if language then require("../../game/i18n/locales").select(language) end
   end

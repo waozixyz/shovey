@@ -7,6 +7,7 @@ local edit = require("../game/editor/edit")
 local data = require("../tools/levels/authoring")
 local driver = require("../tools/editor/driver")
 local player = require("../game/player")
+player:installEditor(require("../game/editor/editor_view"))
 local root = assert(os.getenv("SHOVEY_PUBLIC_EDITOR_TEST_ROOT"))
 local provider = {}
 for _, method in ipairs({ "records", "levelRecords", "dew", "gameShop", "leaderboard", "completions", "pumpAccounts", "profileView" }) do

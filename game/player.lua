@@ -32,7 +32,7 @@ local coinRecords = require("./shop/coin_records")
 local joinedAccount = require("./profile/joined_account")
 local chestReminder = require("./shop/chest_reminder")
 local hintView = require("./guide/hint_view")
-local editor = require("./editor/editor_view")
+local editor
 local migration = require("./profile/migration")
 local pip = require("./guide/guide_view")
 local rewards = require("./shop/rewards")
@@ -43,12 +43,6 @@ local ui
 local pages = {
   title = title, play = play, levels = selector,
   collectibles = book, shop = shop, rewards = shop,
-  editor = { draw = editor.home }, editor_levels = { draw = editor.list },
-  editor_edit = { draw = editor.draw }, editor_test = { draw = editor.testDraw },
-  editor_hints = { draw = function(game) editor.testDraw(game); hintView.draw(game, game.editor.test) end },
-  editor_export = { draw = editor.exportDraw },
-  editor_collections = { draw = editor.collectionsDraw }, editor_explore = { draw = editor.exploreDraw },
-  editor_import = { draw = editor.importDraw },
   hints = { draw = function(game) play.draw(game); hintView.draw(game) end },
   settings = { draw = function(game) play.draw(game); settings.draw(game) end },
   guide = { draw = function(game) play.draw(game); settings.guide(game) end },
@@ -65,6 +59,21 @@ function view:installEntity(provider, uiProvider, platform)
   assert(not self.loaded and provider and uiProvider, "Entity must be attached before loading Shovey")
   self.entityProvider, self.platform, ui = provider, platform, uiProvider
   profile.install(provider, uiProvider)
+end
+
+-- Only the separate editor host and its UI probes register editor routes.
+function view:installEditor(provider)
+  assert(not editor and not self.loaded and provider)
+  editor = provider
+  pages.editor = { draw = editor.home }
+  pages.editor_levels = { draw = editor.list }
+  pages.editor_edit = { draw = editor.draw }
+  pages.editor_test = { draw = editor.testDraw }
+  pages.editor_hints = { draw = function(game) editor.testDraw(game); hintView.draw(game, game.editor.test) end }
+  pages.editor_export = { draw = editor.exportDraw }
+  pages.editor_collections = { draw = editor.collectionsDraw }
+  pages.editor_explore = { draw = editor.exploreDraw }
+  pages.editor_import = { draw = editor.importDraw }
 end
 
 function view:installIsland(app)
@@ -774,11 +783,11 @@ function love.textinput(value)
     return
   end
   if view.page == "island" then island.textinput(view, value); return end
-  editor.textinput(view, value)
+  if view.editor then editor.textinput(view, value) end
 end
 
 function love.textedited(value)
-  if view.loaded then editor.textedited(view, value) end
+  if view.loaded and view.editor then editor.textedited(view, value) end
 end
 
 return view

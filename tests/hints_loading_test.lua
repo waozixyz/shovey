@@ -75,7 +75,14 @@ assert(images == 3, "ready frames do not reopen the atlas")
 local engine = require("../game/puzzle/engine")
 local wallet = require("../game/shop/shop_state")
 local replay = require("../game/puzzle/level_replay")
-player:open("play")
+for _, page in ipairs({ "editor", "editor_edit", "editor_levels", "editor_test", "editor_export", "editor_import", "editor_hints", "editor_collections", "editor_explore" }) do
+  player:open(page)
+  assert(player.page == "title" and not player.editor and #player.history == 0)
+end
+love.keypressed("e")
+assert(player.page == "title")
+love.keypressed("return")
+assert(player.page == "play" and not player.editor)
 for level = 1, player.campaign.count do
   assert(engine.ShoveyLoad(player.campaign, player.game, level))
   love.keypressed("h")
