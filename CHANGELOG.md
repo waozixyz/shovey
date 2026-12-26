@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Saving a newly opened puzzle takes less time.
+- Puzzles use less CPU while drawing the board and saving a newly opened level.
 - The browser uses less CPU on the title and Levels screens.
 
 - A twilight frame surrounds each puzzle, with gold-edged controls and a clearer hint counter.
