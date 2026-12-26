@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { decodePng } from "./screen_picture.mjs";
 import { saveRecord, temporaryAccount, withGame } from "./web_love_harness.mjs";
 
 const deployed = process.env.SHOVEY_TEST_URL;
@@ -140,7 +141,18 @@ await withGame(
     );
     // Center of the 64 px Play button in game/ui/title.lua.
     const bottom = Math.min(68, canvas.height * (canvas.height > canvas.width ? 0.085 : 0.045));
-    await clickCanvas(canvas.width / 2 + 36, canvas.height - bottom - 32);
+    const playX = canvas.width / 2 + 36, playY = canvas.height - bottom - 32;
+    // loadProgress binds the owner before the atlas, sounds and title art load.
+    // Wait for the gold button face above its caption before sending the click.
+    await until(async () => {
+      const { data } = await command("Page.captureScreenshot", {
+        format: "png",
+        clip: { x: canvas.left + playX, y: canvas.top + playY - 21, width: 4, height: 4, scale: 1 }
+      });
+      const rgb = decodePng(Buffer.from(data, "base64")).at(1, 1);
+      return (rgb >> 16) > 235 && ((rgb >> 8) & 255) > 175 && (rgb & 255) < 120;
+    }, "The title Play button was not presented");
+    await clickCanvas(playX, playY);
     const checkpoint = async () => {
       const value = await evaluate(saveRecord("local.campaign"));
       if (!value || !/^C[56]/.test(value)) {
