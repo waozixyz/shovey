@@ -11,6 +11,11 @@ local function noop() end
 love.filesystem = { read = function(name) if name == "language" then return "en" end end }
 love.graphics = { circle = noop, line = noop, polygon = noop, rectangle = noop, setColor = noop, setLineWidth = noop }
 atlas.draw, board.draw = noop, noop
+function theme.art(path, x, y, width, height, cover)
+  local orientation = height > width and "portrait" or "landscape"
+  assert(path == "assets/player/shovey-" .. orientation .. ".jpg")
+  assert(x == 0 and y == 0 and width == player.width and height == player.height and cover)
+end
 local labels = {}
 function theme.text(label) labels[label] = true end
 locales.load()
