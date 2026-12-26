@@ -19,9 +19,21 @@ function engine.ShoveySecret(level)
   return level == levels.SHOVEY_SECRET_UP or level == levels.SHOVEY_SECRET_DOWN or level == levels.CHEST_LEVEL
 end
 
+-- Keep the normalized scenery separate from mutable game layers. The first
+-- checkpoint can then compare them without decoding the level a second time.
+local originalData, originalLevel, original
 function engine.ShoveyLoad(campaign, game, level)
-  if not rules.ShoveyLoadData(game, level, levels.ShoveyLevelData(campaign, level)) then
+  local data = levels.ShoveyLevelData(campaign, level)
+  if not rules.ShoveyLoadData(game, level, data) then
     return false
+  end
+  if data ~= originalData or level ~= originalLevel then
+    local tiles, decorations = {}, {}
+    for at = 0, cells - 1 do
+      tiles[at], decorations[at] = game.tiles[at], game.decorations[at]
+    end
+    original = { tiles = tiles, decorations = decorations }
+    originalData, originalLevel = data, level
   end
   game.finale_level = engine.ShoveyFinaleLevel(campaign)
   return true
@@ -37,12 +49,11 @@ end
 
 -- The comparison board is read-only. Key it by the actual level string so a
 -- downloaded replacement or editor change at the same level invalidates it.
-local originalData, originalLevel, original
 local function originalBoard(campaign, level)
   local data = levels.ShoveyLevelData(campaign, level)
   if data ~= originalData or level ~= originalLevel then
     local source = {}
-    original = engine.ShoveyLoad(campaign, source, level) and source or nil
+    original = rules.ShoveyLoadData(source, level, data) and source or nil
     originalData, originalLevel = data, level
   end
   return original

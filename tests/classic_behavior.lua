@@ -483,6 +483,21 @@ for level = 1, campaign.count do
   assert(engine.ShoveyRestore(campaign, loaded, saved) and engine.ShoveySave(campaign, loaded) == saved,
     "round-trip level " .. level)
 end
+-- Changes before the first save must not modify the comparison board.
+do
+  local board, restored = {}, {}
+  assert(engine.ShoveyLoad(campaign, board, 1))
+  board.tiles[0] = board.tiles[0] == 0 and 12 or 0
+  board.decorations[0] = rules.SHOVEY_BARREL
+  local checkpoint = engine.ShoveySave(campaign, board)
+  assert(string.sub(checkpoint, 1, 2) == "P3")
+  assert(engine.ShoveyRestore(campaign, restored, checkpoint))
+  assert(restored.tiles[0] == board.tiles[0] and restored.decorations[0] == board.decorations[0])
+  local replacement = { boards = { campaign.boards[2] }, count = campaign.count }
+  assert(engine.ShoveyLoad(replacement, board, 1))
+  assert(string.sub(engine.ShoveySave(replacement, board), 1, 2) == "P1")
+  assert(string.sub(engine.ShoveySave(campaign, board), 1, 2) ~= "P1")
+end
 assert(not engine.ShoveyLoad(campaign, {}, campaign.count + 1), "no board after the last level")
 print("Classic mechanics, orientation and board save round-trips passed")
 

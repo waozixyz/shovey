@@ -105,3 +105,19 @@ name=before
 # After building both binaries
 taskset -c 4 python3 -B tools/bench/campaign.py "$TMPDIR/before" "$TMPDIR/after"
 ```
+
+## First checkpoint, 26 December 2026
+
+A native CPU probe over 176 boards measured 148.611 ms loading, 175.967 ms
+saving once and 28.822 ms saving again. The first checkpoint decoded each
+level again to compare its scenery. Keeping a separate snapshot of the two
+normalized scenery layers at load time removes that decode.
+
+Seven alternating pairs on CPU 4 using `campaign.py` matched every reference
+row. Whole-process CPU time fell in every pair on the shared host. The median
+fell from 702.464 ms at `eccb0fd` to 527.129 ms. These are replay timings only.
+
+| CPU ms | Samples in pair order |
+| --- | --- |
+| Before | 760.316, 633.821, 767.442, 716.000, 694.623, 680.165, 702.464 |
+| After | 527.129, 510.808, 642.856, 605.450, 496.334, 501.837, 537.746 |

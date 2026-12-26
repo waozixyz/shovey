@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Saving a newly opened puzzle takes less time.
+
 - A twilight frame surrounds each puzzle, with gold-edged controls and a clearer hint counter.
 - Levels now shows gold-framed previews, star ratings and illustrated locks in the twilight garden.
 - Buy Dew opens in a dismissible window, skips the Shop on close and offers quick amounts, wallet and copy buttons, and a QR code only on request.
