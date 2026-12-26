@@ -121,3 +121,27 @@ fell from 702.464 ms at `eccb0fd` to 527.129 ms. These are replay timings only.
 | --- | --- |
 | Before | 760.316, 633.821, 767.442, 716.000, 694.623, 680.165, 702.464 |
 | After | 527.129, 510.808, 642.856, 605.450, 496.334, 501.837, 537.746 |
+
+## Private browser comparison, 26 December 2026
+
+One shared-host pair compared a fresh `5255f29` player with the archived
+`40affedf` site. Both ran locally in clean headless Chromium profiles with
+HTTPS blocked, using `tests/web_love_harness.mjs` at 390 × 844. For four
+seconds per screen, divide the change in DevTools `ScriptDuration` with
+`threadTicks` by the count of distinct animation frame timestamps.
+
+| Screen | 0.6.180 CPU ms/frame | 0.7.1 CPU ms/frame | Frames, old / new |
+| --- | ---: | ---: | ---: |
+| Title | 4.44 | 6.98 | 246 / 231 |
+| Levels | 4.41 | 7.73 | 243 / 211 |
+| Level 1 idle | 3.93 | 3.23 | 247 / 247 |
+| Level 1 moving | 4.80 | 4.84 | 216 / 239 |
+
+Click Levels at (56, 680) on the archive and (55, 745) on the current
+player. The old target misses the new button and silently measures the
+title again. Click level 1 at (71, 172), dismiss downloads at (108, 470),
+choose swipe at (108, 410) and dismiss the guide at (314, 187). Repeat
+Left, Left, Right, Right with a 120 ms delay after each key. Private captures
+confirmed the list, dialogs, unobstructed board and changed player position
+on both runs. Menu CPU costs increased. The movement difference is too small
+to interpret from one pair. This run does not clear the web performance gate.
