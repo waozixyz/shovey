@@ -44,7 +44,11 @@ account.shop = function(request)
   return string.format('{"status":"%s","owner":"%s","connected":true,"shovey_owned":0,"shovey_coins":500}',
     request == "status" and "done" or "pending", store.owner)
 end
-account.leaderboard = noop
+local reports = 0
+account.leaderboard = function()
+  reports = reports + 1
+  return '{"status":"unavailable"}'
+end
 account.dew = function(request)
   assert(request == "balance")
   return string.format('{"units":%d}', units)
@@ -273,7 +277,12 @@ assert(labels["Meadow"] and not labels["Starlight"])
 view.scroll = view.scrollMax
 draw()
 activate(copy("wear"))
-assert(wallet.skin() == 8)
+assert(wallet.skin() == 8 and view.skin == 8)
+activate(back)
+local before = reports
+draw()
+assert(view.page == "title" and pictures["assets/shovey/shop/profile-skin-8-96.png"])
+assert(reports == before, "drawing the title must not retry leaderboard writes")
 
 local keys = { "shovey_hint", "shovey_hint_single", "shovey_hint_pack", "shovey_hint_loot", "shovey_chest_reminder" }
 for key in ([=[confirm cancel wearing purchase_pending purchase_failed claim claimed today day reset chest_unavailable chest_failed chest_wait skin_default skin_ember

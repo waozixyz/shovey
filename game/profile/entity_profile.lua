@@ -1,7 +1,6 @@
 local entity, ui
 local openView = require("./open_view")
 local theme = require("../ui/shovey_theme")
-local shop = require("../shop/shop_state")
 local locales = require("../i18n/locales")
 local text = locales.text
 
@@ -18,7 +17,8 @@ local function hex(rgb)
 end
 
 function profile.portrait(view, x, y)
-  local skin = shop.skin()
+  -- Shop refresh owns leaderboard reporting. Draw the same skin as the board.
+  local skin = view.skin or 0
   theme.art(art .. (skin > 0 and "profile-skin-" .. skin .. "-96.png" or "profile-96.png"),
     x, y, 44, 44)
   theme.hit(view, x, y, 44, 44, function() view:open("profile") end, 22, "profile")
