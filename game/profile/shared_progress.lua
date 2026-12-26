@@ -69,11 +69,15 @@ local function persist(session, pending)
 end
 
 local function status(session)
-  local value = decode(session.host.service('{"operation":"status"}'))
+  -- Check the host on every poll, including the identity check before a put.
+  local raw = session.host.service('{"operation":"status"}')
+  if raw == session.statusText then return session.statusValue end
+  local value = decode(raw)
   if not value or value.status ~= "done" or value.game_progress ~= "account-v1" or
     type(value.account) ~= "string" then return nil end
   if value.account == "local" then value.account = "" end
   if not shared.name(value.account, session.record.game) then return nil end
+  session.statusText, session.statusValue = raw, value
   return value
 end
 
@@ -120,7 +124,7 @@ function shared.pump(session, now, playing, retireLegacy)
     if not session.durable then persist(session, session.dirty) end
     return 0
   end
-  local before = shared.text(session.record)
+  local before = session.record
   local syncing = remote.sync == "syncing" or remote.sync == "pending"
   if session.sync_pending and not syncing then session.read_at, session.settled_read = 0, true end
   if remote.revision ~= nil and remote.revision ~= session.revision then session.read_at = 0 end
@@ -162,7 +166,10 @@ function shared.pump(session, now, playing, retireLegacy)
     remote.sync == "synced" and session.owner ~= "" and session.host.retire then
     session.retiring = not session.host.retire()
   end
-  return before ~= shared.text(session.record) and 1 or 0
+  local after = session.record
+  if before == after then return 0 end
+  if not shared.same(before, after) or (before.updated_at or 0) ~= (after.updated_at or 0) then return 1 end
+  return 0
 end
 
 function shared.shouldPublish(won, newlyEarned)

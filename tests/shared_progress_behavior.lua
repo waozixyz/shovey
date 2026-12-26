@@ -310,8 +310,31 @@ local function localResults()
   assert(results.get(disk, island, first, 13, 914, 10).stars == 0 and storage.stats.calls == calls)
 end
 
+local function unchangedPolls()
+  local storage = newStorage()
+  storage.sync = "pending"
+  local session = start(storage, 0)
+  local calls = storage.stats.calls
+  local decode, text = json.decode, shared.text
+  local decoded, formatted = 0, 0
+  json.decode = function(value)
+    if value:find('"game_progress"', 1, true) then decoded = decoded + 1 end
+    return decode(value)
+  end
+  shared.text = function(record) formatted = formatted + 1; return text(record) end
+  for i = 1, 100 do assert(shared.pump(session, session.poll_at, false) == 0) end
+  json.decode, shared.text = decode, text
+  assert(storage.stats.calls == calls + 100 and decoded == 0 and formatted == 0)
+  storage.revision = 1
+  storage.remote.first = shared.empty(gameId)
+  storage.remote.first.updated_at = 42
+  assert(shared.pump(session, session.poll_at, false) == 1 and session.record.updated_at == 42)
+  storage.owner = "second"
+  assert(shared.pump(session, session.poll_at, false) == 2)
+end
+
 local failed = false
-for _, test in ipairs({ durableAndActive, mergeWait, visibleRevision, localResults }) do
+for _, test in ipairs({ durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end
