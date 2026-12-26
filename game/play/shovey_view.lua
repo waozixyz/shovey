@@ -23,6 +23,7 @@ local rewards = require("../shop/rewards")
 local levels = require("../puzzle/levels")
 local finale = require("./finale")
 local result = require("./result_view")
+local frame = require("../shop/shop_frame")
 local play = {}
 local SLIDE_SECONDS = 0.06
 local audio = { "push", "pit", "goal", "pickup", "door", "teleport", "shot", "won", "lost" }
@@ -336,32 +337,55 @@ local function drawPad(view)
     local left, top = x + unit * arm[1], y + unit * arm[2]
     local direction = orientation.BoardEngineDirection(index - 1, view.grid.landscape)
     local pressed = gesture and not gesture.outside and gesture.direction == direction
-    local fill = pressed and 0x17211d or hovered == direction and 0x4d5a46 or 0x282e2d
-    theme.box(left, top, unit, unit, fill, 0xffe296, 8, pressed and 1 or 0.78)
+    local fill = pressed and 0x211430 or hovered == direction and 0x72508d or 0x372750
+    theme.box(left, top, unit, unit, fill, 0xffd17c, 13, pressed and 1 or 0.78)
     theme.text(arm[3], left, top, unit, unit, 24, "center", 0xffedb5)
   end
 end
 
 local secretLabels = { [levels.CHEST_LEVEL] = "29a", [levels.SHOVEY_SECRET_UP] = "175a", [levels.SHOVEY_SECRET_DOWN] = "175b" }
 
+local function surround(view)
+  local grid = view.grid
+  local x, y = grid.x, grid.y
+  local w, h = grid.columns * grid.cell, grid.rows * grid.cell
+  -- Only paint the garden when there is space beside the board.
+  if x > 18 or y > 70 then frame.garden(view)
+  else theme.box(0, 0, view.width, view.height, 0x18112b) end
+  theme.box(x - 6, y - 3, w + 12, h + 10, 0x170e20, 0x9f5b34, 6)
+  theme.box(x - 4, y - 2, w + 8, h + 6, 0x743d23, 0xffcf76, 4)
+  theme.box(0, 0, view.width, 51, 0x241937)
+  theme.box(0, 49, view.width, 2, 0xbb773d)
+end
+
+local function tool(view, x, path, activate)
+  theme.box(x + 1, 6, 42, 42, 0x120d23, nil, 14)
+  theme.box(x + 1, 4, 42, 41, 0x503963, 0xe8b364, 13)
+  theme.box(x + 4, 7, 36, 35, 0x302241, nil, 11)
+  theme.art(path, x + 4, 6, 36, 36)
+  theme.hit(view, x, 4, 44, 44, activate, 13, path)
+end
+
 local function levelTitle(view, showingHint)
   local number = secretLabels[view.game.level] or tostring(view.game.level)
   local label = text("shovey_level") .. " " .. number
   local gap = view.grid.y - 52
-  if gap < 32 or (showingHint and gap < 90) then
-    local available = view.width - 268
-    theme.text(available < 76 and number or label, 106, 0, available, 52, 20, "center", nil, true)
-    return
-  end
-  local center, y = view.width / 2, 52 + math.floor(gap / 2)
-  local size = math.min(26, math.floor(gap * 0.58))
-  local span = math.min(view.width - 104, theme.font(size):getWidth(label) + 24)
-  theme.text(label, center - span / 2, 52, span, gap, size, "center", nil, true)
-  for side = -1, 1, 2 do
-    local x = center + side * span / 2
-    theme.box(side < 0 and x - 37 or x + 5, y, 32, 1, theme.border)
-    theme.color(theme.warning)
-    love.graphics.polygon("fill", x - 3, y, x, y - 3, x + 3, y, x, y + 3)
+  local above = gap >= 42 and (not showingHint or gap >= 90)
+  local available = above and view.width - 32 or view.width - 268
+  local center = above and view.width / 2 or (view.width - 56) / 2
+  local y = above and 51 + math.floor(gap / 2) or 25
+  local span = math.min(available, 180)
+  if span < 76 then label = number end
+  if span > 0 then
+    theme.box(center - span / 2, y - 17, span, 34, 0x160e28, 0x8a5c48, 17)
+    theme.text(label, center - span / 2 + 5, y - 17, span - 10, 34, 21, "center", 0xffe5a9, true)
+    if available >= span + 48 then
+      for side = -1, 1, 2 do
+        local x = center + side * (span / 2 + 11)
+        theme.color(0xffcc70)
+        love.graphics.polygon("fill", x - 4, y, x, y - 6, x + 4, y, x, y + 6)
+      end
+    end
   end
 end
 
@@ -377,22 +401,24 @@ function play.draw(view)
     return
   end
   local showingHint = view.hintFoundAt and view.now - view.hintFoundAt < 2.6
-  theme.header(view, 52, "")
+  surround(view)
   if view.mini then
     local button = math.min(92, (width - 24) / 3)
     theme.action(view, 8, 6, button, 40, text("shovey_levels"), function() view:open("levels") end)
     theme.text(text("shovey_level") .. " " .. game.level .. " / " .. view.campaign.count,
-      button + 10, 4, width - 2 * (button + 10), 44, 14)
+      button + 10, 4, width - 2 * (button + 10), 44, 14, "center", 0xffe5a9, true)
     theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), function() view:restart() end)
   else
     levelTitle(view, showingHint)
-    theme.icon(view, 8, 4, 44, art .. "back.png", function() view:back() end, true)
-    theme.icon(view, 56, 4, 44, "assets/shovey/shop/book.png", function() view:open("collectibles") end, true)
-    theme.icon(view, width - 156, 4, 44, art .. "restart.png", function() view:restart() end, true)
-    theme.icon(view, width - 104, 4, 44, art .. "hint.png", function() view:open("hints") end, true)
+    tool(view, 8, art .. "back.png", function() view:back() end)
+    tool(view, 56, "assets/shovey/shop/book.png", function() view:open("collectibles") end)
+    tool(view, width - 156, art .. "restart.png", function() view:restart() end)
+    tool(view, width - 104, art .. "hint.png", function() view:open("hints") end)
     local hintCount = shop.hintFree(game.level) + shop.hintBankFor(view.chest)
-    theme.text(tostring(hintCount), width - 81, 29, 19, 15, 12, "right")
-    theme.icon(view, width - 52, 4, 44, "assets/shovey/shop/settings.png", function() view:open("settings") end, true)
+    local badge = math.min(40, 12 + #tostring(hintCount) * 7)
+    theme.box(width - 58 - badge, 29, badge, 19, 0x86204d, 0xffd38c, 9)
+    theme.text(tostring(hintCount), width - 58 - badge, 29, badge, 19, 13, "center", 0xffffff, true)
+    tool(view, width - 52, "assets/shovey/shop/settings.png", function() view:open("settings") end)
   end
   local phase = math.floor(view.now * 10)
   if not view.layers or landscape ~= view.boardLandscape then
@@ -469,7 +495,7 @@ function play.draw(view)
   end
   local shade = levelChange.shade(levelChange.elapsed(view.now, view.secretWonAt or view.wonAt),
     levelChange.elapsed(view.now, view.enteredAt))
-  if shade > 0 then theme.box(8, 52, width - 16, height - 60, theme.background, nil, nil, shade / levelChange.FULL) end
+  if shade > 0 then theme.box(8, 52, width - 16, height - 60, 0x18112b, nil, nil, shade / levelChange.FULL) end
   if game.lost and not animating then
     view.targets = {}
     theme.box(0, 0, width, height, 0x0c1819, nil, nil, 0.52)
@@ -487,7 +513,7 @@ function play.draw(view)
     local pulse = 0.5 + 0.5 * math.sin(view.now * 4)
     theme.color(0xffe296, (40 + 50 * pulse) / 255)
     love.graphics.circle("fill", x + size / 2, y + size / 2, size * (0.58 + 0.06 * pulse))
-    theme.box(x, y, size, size, 0x282e2d, 0xffe296, size / 2, 0.78)
+    theme.box(x, y, size, size, 0x372750, 0xffe296, size / 2, 0.78)
     love.graphics.setColor(1, 1, 1, 1)
     atlas.draw(view.sheet, "projectile", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
     theme.hit(view, x, y, size, size, function() play.act(view, -1) end, size / 2, "fire")

@@ -205,12 +205,13 @@ function pip.draw(view, hasStatus)
     highlight(left, top, w, h, cells, view.grid.cell, pulse)
   end
   theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
-  theme.box(x + 68, y, width - 68, height, theme.base, theme.selected, 18)
-  theme.text(label, x + 108, y + 16, width - 122, 20, 15, "left")
+  theme.box(x + 68, y + 4, width - 68, height, 0x28162f, nil, 18)
+  theme.box(x + 68, y, width - 68, height, 0xffedc6, 0xe79e4e, 18)
+  theme.text(label, x + 108, y + 16, width - 122, 20, 15, "left", 0x482840)
   theme.art("assets/shovey/pip.png", x - 4, y + height - 112 + math.sin(view.now * 2) * 2.5, 110, 116)
   local glow, buttonX, buttonY = 3 + 4 * pulse, x + width - 112, y + height - 48
-  theme.box(buttonX - glow, buttonY - glow, 96 + glow * 2, 38 + glow * 2, 0x34b930, nil, 12 + glow, (50 + 70 * pulse) / 255)
-  theme.box(buttonX, buttonY, 96, 38, theme.selected, nil, 12)
+  theme.box(buttonX - glow, buttonY - glow, 96 + glow * 2, 38 + glow * 2, 0xd28a32, nil, 12 + glow, (50 + 70 * pulse) / 255)
+  theme.box(buttonX, buttonY, 96, 38, 0x693585, 0xffc46c, 16)
   theme.text(text("shovey_friend_continue"), buttonX + 4, buttonY, 88, 38, 16, "center", theme.selectedText, true)
   theme.hit(view, buttonX, buttonY, 96, 38, function() pip.acknowledge(view) end, 12, "guide-continue")
 end
