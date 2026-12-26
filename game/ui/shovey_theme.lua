@@ -5,12 +5,16 @@ local theme = {
   danger = 0xa0302a, warning = 0xb77716, primary = 0x447f2e, disabled = 0x676750,
   field = 0x8f7d50,
 }
-local images, fonts = {}, {}
+local images, fonts, colors = {}, {}, {}
 local localizedFonts = { ja = true, ko = true, zh = true }
 
 function theme.color(rgb, alpha)
-  love.graphics.setColor(math.floor(rgb / 65536) / 255,
-    math.floor(rgb / 256) % 256 / 255, rgb % 256 / 255, alpha or 1)
+  local color = colors[rgb]
+  if not color then
+    color = { math.floor(rgb / 65536) / 255, math.floor(rgb / 256) % 256 / 255, rgb % 256 / 255 }
+    colors[rgb] = color
+  end
+  love.graphics.setColor(color[1], color[2], color[3], alpha or 1)
 end
 
 -- Triangles keep the concave stars consistent in native and web renderers.
@@ -55,12 +59,18 @@ function theme.fontPath(code)
 end
 
 function theme.font(size, code)
-  local path = theme.fontPath(code)
-  local key = path and path .. size or size
-  if not fonts[key] then
-    fonts[key] = path and love.graphics.newFont(path, size) or love.graphics.newFont(size)
+  code = code or locales.code()
+  local family = localizedFonts[code] and code or "common"
+  local sizes = fonts[family]
+  if not sizes then
+    sizes = {}
+    fonts[family] = sizes
   end
-  return fonts[key]
+  if not sizes[size] then
+    local path = theme.fontPath(code)
+    sizes[size] = path and love.graphics.newFont(path, size) or love.graphics.newFont(size)
+  end
+  return sizes[size]
 end
 
 function theme.text(text, x, y, width, height, size, align, color, fit, code)
@@ -79,13 +89,19 @@ function theme.text(text, x, y, width, height, size, align, color, fit, code)
   love.graphics.printf(text, x, y + (height - font:getHeight()) / 2, width, align or "center")
 end
 
-function theme.image(path)
-  if not images[path] then
+local function imageInfo(path)
+  local info = images[path]
+  if not info then
     local image = love.graphics.newImage(path)
     image:setFilter("linear", "linear")
-    images[path] = image
+    info = { image = image, width = image:getWidth(), height = image:getHeight() }
+    images[path] = info
   end
-  return images[path]
+  return info
+end
+
+function theme.image(path)
+  return imageInfo(path).image
 end
 
 function theme.cached(path)
@@ -93,12 +109,12 @@ function theme.cached(path)
 end
 
 function theme.art(path, x, y, width, height, cover, tint)
-  local image = theme.image(path)
-  local imageWidth, imageHeight = image:getWidth(), image:getHeight()
+  local info = imageInfo(path)
+  local imageWidth, imageHeight = info.width, info.height
   local scale = cover and math.max(width / imageWidth, height / imageHeight) or
     math.min(width / imageWidth, height / imageHeight)
   theme.color(tint or 0xffffff)
-  love.graphics.draw(image, x + (width - imageWidth * scale) / 2,
+  love.graphics.draw(info.image, x + (width - imageWidth * scale) / 2,
     y + (height - imageHeight * scale) / 2, 0, scale, scale)
 end
 

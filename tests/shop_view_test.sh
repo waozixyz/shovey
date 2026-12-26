@@ -3,8 +3,8 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
 case ${1:-} in
-    '') exec sh tests/run_lua_test.sh shop_view_test ;;
-    --fixture) sh tests/run_lua_test.sh shop_view_test ;;
+    '') exec sh tests/run_lua_test.sh theme_cache_test shop_view_test ;;
+    --fixture) sh tests/run_lua_test.sh theme_cache_test shop_view_test ;;
     --fixture-only) ;;
     *) echo 'Usage: tests/shop_view_test.sh [--fixture|--fixture-only]' >&2; exit 2 ;;
 esac
