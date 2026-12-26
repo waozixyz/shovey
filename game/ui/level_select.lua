@@ -150,6 +150,7 @@ function selector.draw(view)
     end
   end
   local owner, scrolling = account.owner(), selector.scrolling(view)
+  theme.prepareStars(9)
   theme.scrollClip(view, 16, 64, width - 42, window)
   -- Cards do not overlap. Submit all lock illustrations together so that each
   -- number does not switch the renderer from the canvas to the font and back.

@@ -25,7 +25,7 @@ for point = 0, 9 do
   starPoints[point + 1] = { math.cos(angle) * radius, math.sin(angle) * radius }
 end
 
-function theme.star(x, y, radius, earned)
+local function drawStar(x, y, radius, earned)
   for layer = 1, 2 do
     local offset = layer == 1 and math.min(3, radius * 0.1) or 0
     theme.color(earned and (layer == 1 and 0xbb7b25 or 0xffd46a) or (layer == 1 and 0xc0b79e or 0xe8e2cf))
@@ -36,6 +36,29 @@ function theme.star(x, y, radius, earned)
         x + a[1] * radius, y + a[2] * radius + offset,
         x + b[1] * radius, y + b[2] * radius + offset)
     end
+  end
+end
+
+-- The level list uses one fixed size. Prepare both states before the scroll
+-- clip is active, keeping animated and differently sized stars procedural.
+local stars
+function theme.prepareStars(radius)
+  if stars and stars.radius == radius then return end
+  local center = math.ceil(radius) + 1
+  stars = { radius = radius, center = center }
+  for _, earned in ipairs({ false, true }) do
+    local image = love.graphics.newCanvas(center * 2, center * 2 + 3)
+    image:renderTo(function() drawStar(center, center, radius, earned) end)
+    stars[earned] = image
+  end
+end
+
+function theme.star(x, y, radius, earned)
+  if stars and radius == stars.radius then
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(stars[earned], x - stars.center, y - stars.center)
+  else
+    drawStar(x, y, radius, earned)
   end
 end
 

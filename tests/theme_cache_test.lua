@@ -38,5 +38,23 @@ assert(not theme.cached("icon"))
 theme.art("icon", 0, 0, 20, 20, false)
 theme.art("icon", 0, 0, 20, 20, true)
 assert(theme.cached("icon") and loads == 1 and reads == 2 and draws == 2)
-print("Theme cache passed font, color, fit and cover checks")
+local canvases, triangles, icons = 0, 0, {}
+love.graphics.newCanvas = function()
+  canvases = canvases + 1
+  return { renderTo = function(_, paint) paint() end }
+end
+love.graphics.polygon = function() triangles = triangles + 1 end
+love.graphics.draw = function(image, x, y)
+  assert(image and x == 10 and y == 30)
+  icons[#icons + 1] = image
+end
+for _, earned in ipairs({ false, true, false }) do
+  theme.prepareStars(9)
+  theme.star(20, 40, 9, earned)
+end
+assert(canvases == 2 and triangles == 40 and #icons == 3)
+assert(icons[1] == icons[3] and icons[1] ~= icons[2])
+theme.star(20, 40, 22, true)
+assert(triangles == 60 and #icons == 3)
+print("Theme cache passed font, color, fit, cover and rating checks")
 os.exit(0)
