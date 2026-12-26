@@ -129,8 +129,13 @@
     },
     {
       "path": "shop/dew.png",
-      "depicts": "large blue Dew drop with highlights and a small splash",
-      "sha256": "bf29849f0a1a20f6464e16fc3f8b36bee06a8f4631386a0c4dca558da1d603a3"
+      "depicts": "Faceted sapphire Dew drop with a turquoise glint",
+      "sha256": "838ae0333667aac460f23a1536af36324560812fae9a4d075f74aaccd385c081"
+    },
+    {
+      "path": "shop/missions.png",
+      "depicts": "Carved wooden missions board with a purple title plaque",
+      "sha256": "8be2ae55bb654cb56042e6deb2a63fe3218acdc4fcce02b8b97bebebd886342d"
     },
     {
       "path": "shop/profile.png",

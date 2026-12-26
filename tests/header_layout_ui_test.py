@@ -140,7 +140,7 @@ def main():
                 assert {f'Day {day}' for day in range(1, 8)}.issubset(chest['labels'])
                 assert {'Missions', 'Log-in', 'Meadow', '25'}.issubset(chest['labels'])
                 assert chest['art'].count(HINT) == 4 and chest['art'].count(SHOP + 'coins.png') == 8
-                assert all('/chest-' not in path for path in chest['art'])
+                assert chest['art'].count(SHOP + 'chest-closed.png') + chest['art'].count(SHOP + 'chest-open.png') == 7
                 player.click('Claim')
                 claimed = player.wait(lambda frame: 'Claimed' in frame['labels'] and '45' in frame['labels'],
                                       'Log-in mission did not award 25 coins')

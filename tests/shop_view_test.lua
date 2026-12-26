@@ -170,6 +170,7 @@ activate(missions)
 assert(view.page == "rewards" and not find(copy("claim")) and labels[copy("chest_unavailable")])
 day = 20000
 draw()
+assert(pictures["assets/shovey/shop/missions.png"] and not pictures["assets/shovey/shop/chest-open.png"])
 assert(labels["Missions"] and labels["Log-in"] and #view.targets == 4 and view.scrollMax == 0)
 assert(pictures["assets/shovey/shop/coins.png"] and pictures["assets/shovey/controls/hint.png"])
 assert(pictures["assets/shovey/sprites/skin-8-player-down.png"] and labels["Meadow"] and not labels["Starlight"])
@@ -182,7 +183,7 @@ assert(view.coins == 400 and labels[copy("chest_failed")] and find(copy("claim")
 store.writable = true
 activate(copy("claim"))
 assert(view.coins == 420 and not find(copy("claim")) and not chest.claim(day))
-assert(labels[copy("claimed")] and not pictures["assets/shovey/shop/chest-open.png"] and not pictures["assets/shovey/shop/chest-closed.png"])
+assert(labels[copy("claimed")] and pictures["assets/shovey/shop/chest-open.png"] and pictures["assets/shovey/shop/chest-closed.png"])
 assert(labels[string.format(copy("reset"), "00:00:01")])
 day, second = 20001, 0
 draw(900, 500)
@@ -226,6 +227,7 @@ for date = 20002, 20008 do
   draw()
   activate(copy("claim"))
 end
+assert(pictures["assets/shovey/shop/chest-open.png"] and not pictures["assets/shovey/shop/chest-closed.png"])
 assert(labels["Meadow"] and not labels["Starlight"] and wallet.owned(8) and not wallet.owned(9))
 day = 20009
 draw()

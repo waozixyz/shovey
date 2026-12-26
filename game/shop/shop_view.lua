@@ -16,9 +16,9 @@ local function preview(id)
   return "assets/shovey/sprites/" .. (id > 0 and "skin-" .. id .. "-" or "") .. "player-down.png"
 end
 
-local function amount(value, x, y, width, compact, dew, hint)
+local function amount(value, x, y, width, compact, dew)
   local icon = compact and 18 or 26
-  theme.art(hint and hintArt or art .. (dew and "dew.png" or "coins.png"), x, y + 2, icon, icon)
+  theme.art(art .. (dew and "dew.png" or "coins.png"), x, y + 2, icon, icon)
   theme.text(tostring(value), x + icon + 4, y, width - icon - 4, icon + 4, compact and 14 or 16, "left")
 end
 
@@ -229,16 +229,20 @@ function shop.draw(view)
   if owner ~= view.shopOwner then shop.open(view) end
   wallet.pump(view.now)
   view.coins, view.skin, view.chest = wallet.balance(), wallet.skin(), chest.load()
-  if not dailyPage and view.now >= view.shopDewAt then
+  local signedIn = owner ~= nil and owner ~= "" and not account.temporary()
+  if dailyPage then
+    track.draw(view, signedIn, shop.claim)
+    return
+  end
+  if view.now >= view.shopDewAt then
     view.shopDew = wallet.dewText(wallet.dewBalance())
     view.shopDewAt = view.now + 1
   end
-  local signedIn = owner ~= nil and owner ~= "" and not account.temporary()
   local profileX = view.width - (signedIn and 100 or 52)
   local font = theme.font(14)
-  local second = dailyPage and tostring(wallet.hintBank()) or view.shopDew
+  local second = view.shopDew
   local balanceWidth = 24 + math.max(font:getWidth(tostring(view.coins)), font:getWidth(second))
-  local caption = copy(dailyPage and "chest" or "shop")
+  local caption = copy("shop")
   local left, right = 60 + balanceWidth, profileX - 6
   local inset = math.max(left, view.width - right)
   local stacked = right - left < theme.font(12):getWidth(caption)
@@ -251,16 +255,12 @@ function shop.draw(view)
     theme.text(caption, left, 0, right - left, 56, 20, "center", nil, true)
   end
   amount(view.coins, 56, 4, balanceWidth, true)
-  amount(second, 56, 28, balanceWidth, true, not dailyPage, dailyPage)
+  amount(second, 56, 28, balanceWidth, true, true)
   theme.icon(view, profileX, 4, 44, art .. "profile.png",
     function() view:open("profile") end, true)
   if signedIn then
     theme.icon(view, view.width - 52, 4, 44, art .. "trophy.png",
       function() view:open("profile", "leaderboard") end, true)
-  end
-  if dailyPage then
-    track.draw(view, headerHeight, shop.claim)
-    return
   end
   local width = math.min(view.width - 24, 900)
   local x, y = (view.width - width) / 2, headerHeight + 6
