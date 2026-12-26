@@ -478,6 +478,19 @@ function rules.ShoveyDefaultTile(kind)
   return 0
 end
 
+-- Moves can relocate or remove a shadow, but cannot create one or spawn a
+-- shooter. Only skip scans when the fully decoded board rules them out.
+-- Copies retain these two booleans. Hand-built boards still scan live cells.
+function rules.ShoveyCheckActors(game)
+  local ground, objects = game.ground, game.objects
+  local noShadow, noShooters = true, true
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if objects[at] == 40 then noShadow = false end
+    if rules.ShoveyShooter(ground[at]) then noShooters = false end
+  end
+  game.noShadow, game.noShooters = noShadow, noShooters
+end
+
 function rules.ShoveyLoadData(game, level, data)
   if #data ~= rules.SHOVEY_CELLS * 2 and #data ~= rules.SHOVEY_CELLS * 4 and #data ~= rules.SHOVEY_CELLS * 6 then
     return false
@@ -551,6 +564,7 @@ function rules.ShoveyLoadData(game, level, data)
     end
     ::next_star::
   end
+  rules.ShoveyCheckActors(game)
   return game.player >= 0
 end
 
@@ -749,7 +763,7 @@ function rules.ShoveyEnemyShotStops(game, at)
 end
 
 function rules.ShoveyShootersStep(game)
-  if game.won or game.lost then
+  if game.noShooters or game.won or game.lost then
     return
   end
   for source = 0, rules.SHOVEY_CELLS - 1 do
@@ -913,6 +927,7 @@ end
 -- actors meet. Walls and failed pushes do not move the shadow, and neither
 -- does home: the shadow only crosses plain floor.
 function rules.ShoveyShadowAdvance(game, direction)
+  if game.noShadow then return end
   local shadow = -1
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if game.objects[at] == 40 then

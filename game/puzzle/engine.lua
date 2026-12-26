@@ -169,6 +169,7 @@ function engine.ShoveyRestore(campaign, game, text)
   if restored.objects[player] ~= 0 or restored.ground[player] == 12 or restored.ground[player] == 34 then
     return false
   end
+  rules.ShoveyCheckActors(restored)
   for key, value in pairs(restored) do
     game[key] = value
   end

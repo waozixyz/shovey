@@ -1,5 +1,9 @@
 # Shovey changelog
 
+## Unreleased
+
+- Campaign moves and replays run faster on boards without shadows or shooters.
+
 ## [0.7.1] - 2026-12-26
 
 - Follow startup progress on a lighter loading screen.
