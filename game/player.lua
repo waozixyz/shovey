@@ -98,8 +98,13 @@ function view:open(page, section, invitation)
   end
   if self.mini and page ~= "play" and page ~= "levels" then return end
   if page == "island" and not island.open(self) then return end
-  if self.page == "shop" then self.shopPosition = self.scroll end
-  self.history[#self.history + 1] = self.page
+  if self.page == "shop" and page == "profile" and section == "buy-dew" then
+    -- Checkout replaces the shop so closing it returns straight to the game.
+    self.shopTab, self.shopPosition = "coins", nil
+  else
+    if self.page == "shop" then self.shopPosition = self.scroll end
+    self.history[#self.history + 1] = self.page
+  end
   self.page = page
   self:invalidateControls()
   self.scroll, self.scrollMax = 0, 0

@@ -6,6 +6,7 @@ local levels = require("../puzzle/levels")
 local account = require("../profile/account")
 local board = require("../play/shovey_board")
 local text = require("../i18n/locales").text
+local frame = require("../shop/shop_frame")
 local selector = {}
 
 function selector.focus(played, unlocked, count)
@@ -40,12 +41,19 @@ function selector.coast(view, dt)
   if math.abs(view.levelVelocity) < 24 or next ~= view.scroll then view.levelVelocity = nil end
 end
 
-local function lock(x, y)
-  love.graphics.setLineWidth(1)
-  love.graphics.line(x - 3.5, y - 2, x - 3.5, y + 4, x + 3.5, y + 4,
-    x + 3.5, y - 2, x - 3.5, y - 2)
-  love.graphics.line(x - 2, y - 2, x - 2, y - 4, x - 1, y - 5, x + 1, y - 5, x + 2, y - 4, x + 2, y - 2)
-  love.graphics.line(x, y, x, y + 2)
+local function lock(x, y, size)
+  local r = size / 2
+  theme.color(0x201633)
+  love.graphics.circle("fill", x, y, r)
+  theme.color(0x796499)
+  love.graphics.circle("line", x, y, r - 1)
+  theme.box(x - r * 0.34, y - r * 0.56, r * 0.68, r * 0.8, 0xffdc8b, nil, r * 0.32)
+  theme.box(x - r * 0.19, y - r * 0.42, r * 0.38, r * 0.6, 0x201633, nil, r * 0.18)
+  theme.box(x - r * 0.49, y - r * 0.10, r * 0.98, r * 0.68, 0xbe6b32, nil, 4)
+  theme.box(x - r * 0.49, y - r * 0.16, r * 0.98, r * 0.64, 0xf4b653, 0xffe5a0, 4)
+  theme.color(0x552c35)
+  love.graphics.circle("fill", x, y + r * 0.10, r * 0.11)
+  love.graphics.polygon("fill", x, y, x - r * 0.09, y + r * 0.34, x + r * 0.09, y + r * 0.34)
 end
 
 -- A thumbnail only depends on the board and its orientation. Render it once
@@ -69,16 +77,16 @@ end
 
 function selector.draw(view)
   local width, height = view.width, view.height
-  theme.header(view, 56, "")
-  theme.box(8, 6, 44, 44, 0xd6d5bf, nil, 10)
-  theme.color(theme.textColor)
-  love.graphics.setLineWidth(1)
-  love.graphics.line(32, 23, 27.5, 28, 32, 32.5)
-  theme.hit(view, 8, 6, 44, 44, function() view:back() end, 10, "back")
-  theme.text(text("shovey_levels"), 60, 6, width - 188, 44, 18, "center", nil, true)
-  theme.box(width - 120, 6, 108, 44, 0xd6d5bf, nil, 10)
-  theme.text(text("shovey_continue"), width - 115, 6, 98, 44, 12, "center", nil, true)
-  theme.hit(view, width - 120, 6, 108, 44, function() view:resume() end, 10, "continue")
+  frame.garden(view)
+  theme.box(0, 0, width, 56, 0x271834, 0x986039)
+  frame.close(view, 30, 28, "back")
+  theme.text(text("shovey_levels"), 58, 4, width - 184, 44, 26, "center", 0xfff3cb, true)
+  theme.box(width - 120, 10, 108, 40, 0x993c1f, nil, 18)
+  theme.box(width - 120, 6, 108, 40, 0xffc44b, 0xffedaf, 18)
+  theme.color(0x703616)
+  love.graphics.polygon("fill", width - 107, 19, width - 107, 33, width - 96, 26)
+  theme.text(text("shovey_continue"), width - 92, 5, 71, 42, 16, "center", 0x56280f, true)
+  theme.hit(view, width - 120, 6, 108, 44, function() view:resume() end, 18, "continue")
   local columns = math.max(2, math.floor((width - 24) / 112))
   local cell = (width - 42 - (columns - 1) * 8) / columns
   local previewHeight = (cell - 12) * (view.landscape and 3 / 5 or 5 / 3)
@@ -115,18 +123,31 @@ function selector.draw(view)
     local y = 64 + math.floor((number - 1) / columns) * rowHeight - view.scroll
     local unlocked = progress.ShoveyLevelUnlocked(view.campaign, view.progress, number)
     local completed = view.progress.completed[number]
-    local fill = completed and 0xd0dcc2 or (unlocked and 0xd6d5bf or 0xe3dfcb)
-    theme.box(x, y, cell, previewHeight + 52, fill, nil, 10)
+    local trim = completed and 0x98d989 or (unlocked and 0xffce63 or 0x796499)
+    local fill = completed and 0x24463b or (unlocked and 0x5a2c6e or 0x342746)
+    theme.box(x, y + 3, cell, previewHeight + 52, 0x120b20, nil, 12)
+    theme.box(x, y, cell, previewHeight + 52, fill, trim, 12)
+    theme.box(x + 4, y + 4, cell - 8, previewHeight + 4, 0x211932, unlocked and trim or 0x503f68, 7)
     if unlocked then
       love.graphics.setColor(1, 1, 1, 1)
       love.graphics.draw(view.previews[number], x + 6, y + 6, 0, (cell - 12) / w, previewHeight / h)
       theme.hit(view, x, y, cell, previewHeight + 52, function() view:play(number, true) end, 10, "level-" .. number)
     end
-    theme.text(tostring(number), x + 10, y + previewHeight + 3, cell - 20, 24, 16, "center")
+    local cx, bottom = x + cell / 2, y + previewHeight
     if not unlocked then
-      theme.color(0x737f6f)
-      lock(x + cell / 2, y + previewHeight / 2 + 4)
+      local cy = y + previewHeight / 2 + 6
+      local size = math.min(62, previewHeight * 0.68, cell * 0.62)
+      theme.box(x + 6, y + 6, cell - 12, previewHeight, 0x41345c, nil, 6)
+      for _, sign in ipairs({ -1, 1 }) do
+        local sx, sy = cx + sign * (cell - 20) * 0.39, cy - sign * previewHeight * 0.31
+        theme.color(0x9c89bf)
+        love.graphics.polygon("fill", sx - 3, sy, sx, sy - 6, sx + 3, sy, sx, sy + 6)
+      end
+      lock(cx, cy, size)
+      theme.text(tostring(number), x + 6, bottom + 8, cell - 12, 42, 21, "center", 0xd8cce8, true)
     else
+      theme.box(cx - 24, bottom - 5, 48, 24, fill, trim, 10)
+      theme.text(tostring(number), cx - 20, bottom - 5, 40, 24, 17, "center", 0xfff4cf, true)
       local stars = results.classicBest(view, owner, number).stars
       for index = 1, 3 do
         theme.star(x + cell / 2 + (index - 2) * 22, y + previewHeight + 36, 9, index <= stars)
@@ -142,7 +163,7 @@ function selector.draw(view)
   if view.scrollMax > 0 then
     local thumb = math.min(window, math.max(56, window * window / content))
     local top = 64 + view.scroll / view.scrollMax * (window - thumb)
-    theme.box(width - 24, top, 6, thumb, 0xb3b3a2, nil, 3)
+    theme.box(width - 17, top, 6, thumb, 0xe4aa59, nil, 3)
   end
 end
 

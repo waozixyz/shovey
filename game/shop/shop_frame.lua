@@ -44,7 +44,10 @@ function frame.board(view, x, y, w, h, caption)
   love.graphics.draw(image, x, y, 0, w / image:getWidth(), h / image:getHeight())
   local cy = y + h * 0.09
   theme.text(caption, x + w * 0.28, cy - 22, w * 0.44, 44, math.min(30, w * 0.063), "center", 0xffffff, true)
-  local cx = x + w * 0.875
+  frame.close(view, x + w * 0.875, cy, "assets/shovey/controls/back.png")
+end
+
+function frame.close(view, cx, cy, id)
   theme.box(cx - 19, cy - 17, 38, 38, 0x681f24, nil, 8)
   theme.box(cx - 19, cy - 20, 38, 38, 0xdb3842, 0x581d20, 8)
   theme.color(0xfff7e9)
@@ -52,7 +55,7 @@ function frame.board(view, x, y, w, h, caption)
   love.graphics.line(cx - 9, cy - 10, cx + 9, cy + 8)
   love.graphics.line(cx + 9, cy - 10, cx - 9, cy + 8)
   love.graphics.setLineWidth(1)
-  theme.hit(view, cx - 22, cy - 22, 44, 44, function() view:back() end, 8, "assets/shovey/controls/back.png")
+  theme.hit(view, cx - 22, cy - 22, 44, 44, function() view:back() end, 8, id)
 end
 
 return frame

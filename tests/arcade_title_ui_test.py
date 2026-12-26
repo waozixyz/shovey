@@ -32,10 +32,7 @@ def standalone_title(args):
                 player.wait(lambda frame: frame['page'] == 'profile' and any(
                     item['id'] == 'entity-dew-create-account' for item in frame['profileControls']),
                     'Shop did not open Dew')
-                player.click('Back')
-                assert player.target('Buy Dew', player.page('shop'))
-                player.presented()
-                player.click(CONTROLS + 'back.png')
+                player.click('close-dew')
                 title(player)
                 player.click('profile')
                 player.wait(lambda frame: frame['page'] == 'profile' and any(

@@ -48,6 +48,7 @@ local view = require("../game/player")
 view.width, view.height, view.coins = 320, 568, 0
 function view:latestLevel() return 1 end
 love.system = { getOS = function() return "Linux" end }
+love.window = { getSafeArea = function() return 0, 0, view.width, view.height end }
 local overlay
 view:installEntity({ profileView = function(request)
   assert(request.app == "shovey" and request.edition == "direct" and request.language == "en" and not request.touch)
@@ -58,6 +59,7 @@ end }, {
     overlay = createView()
     assert(createView() == overlay)
   end,
+  draw = function(x, y, w, h) assert(x > 0 and y > 0 and w < view.width and h < view.height) end,
   isOpen = function() return overlay ~= nil end,
   close = function() overlay = nil end,
   back = function() return false end,
@@ -69,6 +71,8 @@ local function draw(width, height)
   if view.page == "title" then
     view.chest = chest.load()
     title.draw(view)
+  elseif view.page == "profile" and view.dewModal then
+    require("../game/profile/entity_profile").draw(view)
   elseif view.page == "shop" or view.page == "rewards" then
     shop.draw(view)
   end
@@ -167,11 +171,16 @@ end
 
 draw(320, 568)
 activate(copy("dew"))
-local dewScroll = view.scroll
 activate(copy("buy_dew"))
 assert(view.page == "profile" and overlay.section == "buy-dew")
+assert(#view.targets == 1)
+activate("close-dew")
+assert(not overlay and view.page == "title" and #view.history == 0)
+activate(stall)
+activate("balance-dew")
 view:back(); draw()
-assert(not overlay and view.page == "shop" and view.scroll == dewScroll and find(copy("buy_dew")))
+assert(not overlay and view.page == "title" and #view.history == 0)
+activate(stall)
 assert(not find(profile) and not find(trophy) and not pictures[profile] and not pictures[trophy])
 units = -1
 draw()

@@ -5,6 +5,8 @@ local shop = require("../shop/shop_state")
 local locales = require("../i18n/locales")
 local text = locales.text
 
+local account = require("./account")
+local frame = require("../shop/shop_frame")
 local profile = {}
 function profile.install(provider, uiProvider)
   entity, ui = provider, uiProvider
@@ -23,6 +25,7 @@ function profile.portrait(view, x, y)
 end
 
 function profile.open(view, section, invitation)
+  view.dewModal = section == "buy-dew"
   local platform = love.system.getOS()
   openView(ui, entity, {
     app = "shovey",
@@ -54,6 +57,17 @@ end
 
 function profile.draw(view)
   local x, y, width, height = love.window.getSafeArea()
+  if view.dewModal then
+    frame.garden(view)
+    local guest = not account.owner() or account.owner() == "" or account.temporary()
+    local w, h = math.min(480, width - 24), math.min(guest and 490 or 710, height - 36)
+    x, y = x + math.floor((width - w) / 2), y + math.floor((height - h) / 2)
+    theme.box(x - 6, y - 2, w + 12, h + 12, 0x160c20, nil, 10)
+    theme.box(x - 5, y - 5, w + 10, h + 10, 0x20162e, 0xffc75f, 8)
+    view.profileHand = ui.draw(x, y, w, h)
+    frame.close(view, x + w - 26, y + 28, "close-dew")
+    return
+  end
   theme.box(0, 0, view.width, view.height, theme.base)
   view.profileHand = ui.draw(x, y, width, height)
   theme.box(x + 8, y + 6, 44, 44, 0x79378e, 0xffc75f, 12)
