@@ -7,8 +7,8 @@ entry = "main.lua"
 shovey = "main.lua"
 
 [dependencies]
-"ziran/love" = "6d458933749cf4358a2f7a98737520d03e9deffc"
-"ziran/lua" = "bee1d2fc7154637cfb378633d7068ffa99fa8e32"
+"ziran/love" = "20a7f0829cfa5badc60c37982a4d35c6e2f6ae3e"
+"ziran/lua" = "6244d360cb1176bf06c6f27b39616fd94796c858"
 "ziran/embedded-app" = "befe26b41bb502e1121c9baaccd49e54fe846896"
 "ziran/math" = "ab26586b3a0d455d3e22fcd79219b2863ce64a4a"
 "ziran/mesh" = "dbc5c25ed5cace7ec5c6721d2200a707118b83b1"
