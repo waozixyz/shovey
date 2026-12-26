@@ -359,9 +359,18 @@ local function surround(view)
 end
 
 local function tool(view, x, path, activate)
-  theme.box(x + 1, 6, 42, 42, 0x120d23, nil, 14)
-  theme.box(x + 1, 4, 42, 41, 0x503963, 0xe8b364, 13)
-  theme.box(x + 4, 7, 36, 35, 0x302241, nil, 11)
+  -- All five controls have the same fixed-size frame. Keep the icons and
+  -- hit targets separate, including when the window changes orientation.
+  if not view.toolFrame then
+    view.toolFrame = love.graphics.newCanvas(44, 44)
+    view.toolFrame:renderTo(function()
+      theme.box(1, 2, 42, 42, 0x120d23, nil, 14)
+      theme.box(1, 0, 42, 41, 0x503963, 0xe8b364, 13)
+      theme.box(4, 3, 36, 35, 0x302241, nil, 11)
+    end)
+  end
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(view.toolFrame, x, 4)
   theme.art(path, x + 4, 6, 36, 36)
   theme.hit(view, x, 4, 44, 44, activate, 13, path)
 end

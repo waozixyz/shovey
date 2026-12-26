@@ -518,7 +518,12 @@ function love.update(dt)
   if not menu or view.accountMenu ~= view.page or view.now >= view.accountPollAt then
     account.pump(playing)
     view.accountMenu = menu and view.page or nil
-    view.accountPollAt = view.now + 0.1
+    -- Once progress is durable and caught up, use the same one-second
+    -- cadence as shared.pump. A pending sync still needs its faster poll.
+    local session = view.progressSession
+    local settled = menu and session.owner == account.owner() and session.hydrated and
+      session.durable and not session.dirty and not session.awaiting_ack and not session.sync_pending
+    view.accountPollAt = view.now + (settled and 1 or 0.1)
   end
   if view.chestReminder and chestReminder.active(view.chestReminder, love.window.hasFocus(), view.page) then
     chestReminder.pump(view.chestReminder, os.time())
