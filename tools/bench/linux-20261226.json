@@ -1,0 +1,568 @@
+{
+  "scope": "Linux diagnostic on a shared host with active SDK edits. No idle-host score. Seven fresh profiles per runtime per workload. ZX first in odd pairs. No discarded pairs.",
+  "measured": "2026-12-26T15:57:05+00:00",
+  "host": {
+    "cpu": "AMD Ryzen 9 9950X 16-Core Processor",
+    "kernel": "7.2.12+deb13-amd64",
+    "memory_bytes": 32645935104,
+    "display": "private Xvfb 1024x1024x24, software GL, no vertical sync",
+    "audio": "Game audio enabled. Playback latency is outside this measurement.",
+    "save_filesystem": "ext4",
+    "save_mount": "/",
+    "stock_lua": "LuaJIT 2.1.1737090214"
+  },
+  "revisions_at_measurement": {
+    "ziran": {
+      "commit": "fb4722d56f46956486391a706d00b1de15278a14",
+      "dirty": true,
+      "paths": [
+        "src",
+        "modules/love"
+      ]
+    },
+    "love": {
+      "commit": "5b268fc2bf063d1908ea3fd80db9b30c6074163d",
+      "dirty": false,
+      "paths": [
+        "."
+      ]
+    },
+    "shovey": {
+      "commit": "12481b686ff3975a856ec110985558a8a7817fe3",
+      "dirty": false,
+      "paths": [
+        "."
+      ]
+    }
+  },
+  "compiler_sha256": "1318af3cecc51799988ab3bf7146b2fecd262e8bf083e400458d14ecc7c54bd7",
+  "artifacts_sha256": {
+    "image": "44e7a7fbad77e850124cddf4ca153010f11431d0b3076bfc9326ba7c8270d1dc",
+    "bench_image": "a129bad1270a73b5c3d270e288a3f13907b634ed6a22ebcf70c8ed1f82303007",
+    "assets_zip": "5c2abda29cb381fd788ca891de1a851006c19b257141107da32b313dc7d6ef31",
+    "bench_aot": "9ff64f0512b3d314cdc04b966fb4b4cf240a4dca695155006b9af423f8c67ea3",
+    "stock_package": "043a85e41995d2b731408c89dec97db7e06273cbbdebbe1ab08d1ef9abbd16e3",
+    "stock_bridge": "77df720a7d94ebe2f20061fe6a644b8f49f0efab44be18b5e764e0e3ac0e9abf",
+    "stock_executable": "00ad4c630ff3f7c3caff9fa7bf34ebade2f6bcac672afdc2a07a4a5bfe04d28a"
+  },
+  "game": {
+    "level": 1,
+    "moves": 51,
+    "won": true,
+    "lost": false,
+    "player_cell": 226,
+    "solution_digits": 51,
+    "keys": [
+      "left",
+      "left",
+      "left",
+      "left",
+      "left",
+      "left",
+      "left",
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "up",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "down",
+      "down",
+      "down",
+      "down",
+      "left",
+      "left",
+      "left",
+      "left",
+      "left",
+      "left",
+      "left",
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "down",
+      "right",
+      "right",
+      "up",
+      "up",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "right",
+      "down",
+      "down",
+      "down",
+      "down"
+    ],
+    "checkpoint_sha256": "0aa0b3750611bb1bdf9d292cc880c5cf31121d1a761f8ba56a256f00c74dedc3",
+    "result_frames": 75,
+    "frames": 185
+  },
+  "rendered_columns": [
+    "elapsed_ms",
+    "first_draw_ms",
+    "solve_ms",
+    "interval_p95_ms",
+    "intervals_over_1_60_s",
+    "intervals_over_1_30_s",
+    "move_writes_ms",
+    "peak_rss_mib"
+  ],
+  "rendered": {
+    "zx": [
+      [
+        1783.796,
+        403.608,
+        602.552,
+        15.396,
+        9,
+        5,
+        121.242,
+        246.613
+      ],
+      [
+        1486.038,
+        242.724,
+        494.923,
+        11.421,
+        6,
+        3,
+        14.036,
+        248.457
+      ],
+      [
+        1604.835,
+        270.91,
+        566.142,
+        15.991,
+        9,
+        6,
+        108.156,
+        248.332
+      ],
+      [
+        1647.162,
+        249.477,
+        611.406,
+        19.298,
+        11,
+        5,
+        99.366,
+        248.188
+      ],
+      [
+        1854.536,
+        274.29,
+        547.909,
+        16.523,
+        9,
+        5,
+        42.635,
+        247.34
+      ],
+      [
+        1774.073,
+        279.892,
+        611.357,
+        15.292,
+        8,
+        4,
+        93.329,
+        247.172
+      ],
+      [
+        1439.171,
+        261.307,
+        461.992,
+        12.191,
+        6,
+        3,
+        12.998,
+        248.195
+      ]
+    ],
+    "love": [
+      [
+        2548.915,
+        359.804,
+        1156.641,
+        37.057,
+        37,
+        12,
+        817.133,
+        264.773
+      ],
+      [
+        2031.687,
+        245.085,
+        936.472,
+        23.278,
+        25,
+        6,
+        612.862,
+        268.875
+      ],
+      [
+        1876.564,
+        238.182,
+        833.272,
+        19.758,
+        15,
+        3,
+        519.979,
+        268.109
+      ],
+      [
+        2377.408,
+        255.934,
+        1129.257,
+        33.463,
+        32,
+        10,
+        761.166,
+        264.547
+      ],
+      [
+        3368.474,
+        1720.7,
+        856.137,
+        21.844,
+        20,
+        2,
+        546.16,
+        263.973
+      ],
+      [
+        2761.72,
+        767.682,
+        1064.868,
+        31.278,
+        27,
+        9,
+        730.986,
+        265.207
+      ],
+      [
+        2213.757,
+        248.55,
+        978.959,
+        24.125,
+        28,
+        7,
+        636.304,
+        267.48
+      ]
+    ]
+  },
+  "medians": {
+    "zx": [
+      1647.162,
+      270.91,
+      566.142,
+      15.396,
+      9,
+      5,
+      93.329,
+      248.188
+    ],
+    "love": [
+      2377.408,
+      255.934,
+      978.959,
+      24.125,
+      27,
+      7,
+      636.304,
+      265.207
+    ]
+  },
+  "campaign_actions": 25792,
+  "campaign_levels": 176,
+  "campaign_rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+  "campaign_ms": {
+    "zx": [
+      1041.096,
+      985.079,
+      983.596,
+      1007.777,
+      1079.31,
+      998.831,
+      991.157
+    ],
+    "love": [
+      312.154,
+      330.969,
+      316.655,
+      313.098,
+      347.647,
+      334.679,
+      317.469
+    ]
+  },
+  "phases": {
+    "measured": "2026-12-26T15:59:46+00:00",
+    "report_sha256": "c97d6fef7a050b52cca6a57b9f2f65e937fcbc03ffd1a03a02f54397352b9f33",
+    "harness_sha256": "46b6e0a6ab6482209ff841cb36032c319e4c07f6f9131d68acf45db54bf43688",
+    "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+    "artifacts": {
+      "source_sha256": "d4a16d07ee336559c36292f0a69197867da2d284929601480b45b5bc24b4d2a6",
+      "love_sha256": "bcabadc70c862936d6b28d73b9d2db43a1054843ddf1ee0ef7c8f8c49f4f0e52",
+      "image_sha256": "2bf15467d6254fb5fe09f9aed476b3b3930d715ea56f394696f4884094ef4670",
+      "aot_sha256": "5441af86f85f87dfea5a3fcb9f498b49e9e659a79aaeebbd7dff45602465294f"
+    },
+    "unit": "ms",
+    "columns": [
+      "setup",
+      "actions",
+      "encode",
+      "print",
+      "other",
+      "total"
+    ],
+    "samples": {
+      "zx": [
+        [
+          114.754324,
+          488.393187,
+          139.971778,
+          3.114744,
+          355.7086329913734,
+          1101.9426659913734
+        ],
+        [
+          111.789189,
+          472.749833,
+          134.11943,
+          2.543208,
+          274.182225980118,
+          995.3838859801181
+        ],
+        [
+          111.15348,
+          473.731183,
+          133.16086,
+          2.477195,
+          272.67425196826673,
+          993.1969699682668
+        ],
+        [
+          110.88784,
+          471.394453,
+          132.98416,
+          2.307238,
+          262.7762760233577,
+          980.3499670233577
+        ],
+        [
+          114.026278,
+          485.255726,
+          138.096572,
+          2.470031,
+          259.7380879902847,
+          999.5866949902847
+        ],
+        [
+          119.3326,
+          501.125517,
+          144.548536,
+          2.874376,
+          270.662146032828,
+          1038.543175032828
+        ],
+        [
+          110.27364,
+          467.460578,
+          130.436519,
+          2.053296,
+          253.1057709552756,
+          963.3298039552756
+        ]
+      ],
+      "love": [
+        [
+          13.05088,
+          41.399718,
+          10.719369,
+          0.776,
+          490.2406149618106,
+          556.1865819618106
+        ],
+        [
+          8.022409,
+          30.279,
+          8.62258,
+          0.33293,
+          305.3518859984537,
+          352.6088049984537
+        ],
+        [
+          11.94523,
+          31.075209,
+          8.701669,
+          0.35844,
+          289.39602799532975,
+          341.47657599532977
+        ],
+        [
+          9.02049,
+          34.441738,
+          7.92894,
+          0.42911,
+          276.7501550191947,
+          328.57043301919475
+        ],
+        [
+          11.51881,
+          29.935679,
+          7.940299,
+          0.337,
+          259.31881600255025,
+          309.05060400255024
+        ],
+        [
+          10.83147,
+          28.032888,
+          8.15028,
+          0.33867,
+          269.24777503185555,
+          316.6010830318555
+        ],
+        [
+          7.744919,
+          32.90921,
+          8.649939,
+          0.33681,
+          258.2480719884099,
+          307.8889499884099
+        ]
+      ]
+    }
+  },
+  "verification": {
+    "report_sha256": "c97d6fef7a050b52cca6a57b9f2f65e937fcbc03ffd1a03a02f54397352b9f33",
+    "phases_sha256": "e809675e7d8cd10256597fbd05741299b2301a2636e293811ed815d2b803b8f9",
+    "performance": {
+      "metric": "process_ms",
+      "target": 2,
+      "pairs": 7,
+      "median_us": {
+        "zx": 1647162,
+        "love": 2377408
+      },
+      "speedup": 1.4433358710315076,
+      "verdict": "missed",
+      "configuration": "zx01-aot",
+      "matches_production_format": true
+    },
+    "move_writes_ms": {
+      "zx": 93.32900000000001,
+      "love": 636.304
+    },
+    "process_minus_move_writes_ms": {
+      "zx": 1547.796,
+      "love": 1616.2419999999997
+    },
+    "first_draw_ms": {
+      "zx": 270.91,
+      "love": 255.934
+    },
+    "winning_handler_ms": {
+      "zx": 45.908,
+      "love": 28.596
+    },
+    "campaign_ms": {
+      "zx": 998.831,
+      "love": 317.469
+    },
+    "phase_medians_ms": {
+      "zx": [
+        111.789189,
+        473.731183,
+        134.11943,
+        2.477195,
+        270.662146032828,
+        995.3838859801181
+      ],
+      "love": [
+        10.83147,
+        31.075209,
+        8.62258,
+        0.33867,
+        276.7501550191947,
+        328.57043301919475
+      ]
+    },
+    "verified_artifacts": 5896,
+    "bodies": {
+      "scope": "Root-runtime closure entries; native host/provider calls and unentered bodies are outside execution proof",
+      "groups": {
+        "game": {
+          "linked": 1031,
+          "entered": 88,
+          "compiled_entries": 195,
+          "interpreted_entries": 0
+        },
+        "dependencies": {
+          "linked": 3740,
+          "entered": 671,
+          "compiled_entries": 3585463,
+          "interpreted_entries": 0
+        },
+        "harness": {
+          "linked": 31,
+          "entered": 2,
+          "compiled_entries": 2,
+          "interpreted_entries": 0
+        }
+      },
+      "loaded_entries": [
+        0,
+        0
+      ]
+    },
+    "passed": true
+  },
+  "top_closure_entries": [
+    {
+      "id": 1698,
+      "module": "package://ziran/lua/lua.c",
+      "name": "ascii_field",
+      "entries": 1176629
+    },
+    {
+      "id": 1694,
+      "module": "package://ziran/lua/lua.c",
+      "name": "index_entry",
+      "entries": 720744
+    },
+    {
+      "id": 1757,
+      "module": "package://ziran/lua/lua.c",
+      "name": "test_entry",
+      "entries": 267682
+    },
+    {
+      "id": 261,
+      "module": "package://ziran/lua/jit.c",
+      "name": "lua_hash_slot",
+      "entries": 110836
+    },
+    {
+      "id": 1692,
+      "module": "package://ziran/lua/lua.c",
+      "name": "set_index_entry",
+      "entries": 104085
+    }
+  ]
+}
