@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Shop now has illustrated coin bundles, savings badges and shortcuts to each section.
 - Shop, Collections and Missions have new icons. The key-file reminder appears only when you create an account.
 - The game keeps level editing in the separate editor.
 - Missions shows seven days of rewards on a wooden board, and Dew has a new faceted blue icon.

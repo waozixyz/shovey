@@ -24,11 +24,12 @@ def main():
         with player.run():
             ember = portrait(player, 1)
             player.click(SHOP + 'stall.png')
+            player.click('Skins')
             shop = player.page('shop')
             frost = next(item for item in shop['text'] if item['label'] == 'Frost')
             wear = next(target for target in shop['targets'] if target['id'] == 'Wear' and
                         target['x'] <= frost['x'] + frost['w'] / 2 <= target['x'] + target['w'] and
-                        frost['y'] < target['y'] < frost['y'] + 100)
+                        frost['y'] < target['y'] < frost['y'] + 200)
             player.point(wear['x'] + wear['w'] / 2, wear['y'] + wear['h'] / 2)
             player.wait(lambda frame: json.loads(player.record(RECORD))['selected'] == 2,
                         'Unpacked player did not persist Frost')

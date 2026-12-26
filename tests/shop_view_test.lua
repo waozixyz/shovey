@@ -108,6 +108,15 @@ end
 draw(320, 568)
 activate(stall)
 assert(view.page == "shop" and view.shopDew == "12" and view.coins == 500 and #requests == 0)
+assert(view.shopTab == "coins" and pictures["assets/shovey/shop/missions.png"])
+assert(pictures["assets/shovey/shop/coin-bag.png"] and pictures["assets/shovey/shop/coin-chest.png"])
+view.scroll = 110
+draw()
+assert(view.shopTab == "coins")
+activate("buy-hints-5")
+assert(view.shopTab == "hints" and view.shopConfirm == 2 and labels["5 hints"] and labels["50"])
+activate(copy("cancel"))
+assert(view.scroll == 110 and #requests == 0)
 activate(copy("coins"))
 assert(labels["150 coins"] and labels["400 coins"] and labels["900 coins"]
   and labels["-6%"] and labels["-16%"])

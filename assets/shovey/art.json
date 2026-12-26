@@ -128,6 +128,16 @@
       "sha256": "20967e5e9ec9632699425b55bd8387d50d0b3ea2ac569ef5df4087ac7029511e"
     },
     {
+      "path": "shop/coin-bag.png",
+      "depicts": "Leather pouch tied with purple cord overflowing with green Shovey coins, hand-painted shop pack",
+      "sha256": "bfb86be60d0c2216791dac84ff5657b1c47d3c7ede9e2e8efc5138de35d50b33"
+    },
+    {
+      "path": "shop/coin-chest.png",
+      "depicts": "Open gold-trimmed treasure chest overflowing with green Shovey coins, hand-painted shop pack",
+      "sha256": "826925294f9179a8924c2ff688e72b8a71de07a9796b6800a5e8f977a143bb52"
+    },
+    {
       "path": "shop/coins.png",
       "depicts": "stack of Shovey coins with the character's green face",
       "sha256": "4b690051953475ff0da089047ecbc9906433cd58671c599345a3299e7c6c3c9b"

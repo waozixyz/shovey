@@ -2,6 +2,7 @@ local chest = require("./daily_chest")
 local wallet = require("./shop_state")
 local theme = require("../ui/shovey_theme")
 local text = require("../i18n/locales").text
+local frame = require("./shop_frame")
 local track = {}
 local coins = "assets/shovey/shop/coins.png"
 local hint = "assets/shovey/controls/hint.png"
@@ -54,43 +55,6 @@ local function tile(view, index, claimed, current, x, y, w, h, skin)
   if claimed then check(x + w - 13, y + h - 12) end
 end
 
-local function balance(path, value, x, width)
-  theme.box(x, 12, width, 32, 0x0b0818, nil, 16, 0.9)
-  theme.art(path, x, 10, 36, 36)
-  theme.text(tostring(value), x + 36, 12, width - 42, 32, 17, "center", cream, true)
-end
-
-local function backdrop(view, signedIn)
-  local w, h = view.width, view.height
-  theme.art("assets/player/shovey" .. (h > w and "-portrait.jpg" or "-landscape.jpg"), 0, 0, w, h, true)
-  theme.box(0, 0, w, h, 0x0e0920, nil, nil, 0.83)
-  local profileX = w - (signedIn and 100 or 52)
-  local span = math.min(118, (profileX - 24) / 2)
-  balance(coins, view.coins, 8, span)
-  balance(hint, wallet.hintBank(), 16 + span, span)
-  theme.icon(view, profileX, 6, 44, art .. "profile.png", function() view:open("profile") end, true)
-  if signedIn then
-    theme.icon(view, w - 52, 6, 44, art .. "trophy.png", function() view:open("profile", "leaderboard") end, true)
-  end
-end
-
-local function board(view, x, y, w, h)
-  local image = theme.image(art .. "missions.png")
-  theme.color(0xffffff)
-  love.graphics.draw(image, x, y, 0, w / image:getWidth(), h / image:getHeight())
-  local cy = y + h * 0.09
-  theme.text(text("shovey_shop_chest"), x + w * 0.28, cy - 22, w * 0.44, 44, math.min(30, w * 0.063), "center", 0xffffff, true)
-  local cx = x + w * 0.875
-  theme.box(cx - 19, cy - 17, 38, 38, 0x681f24, nil, 8)
-  theme.box(cx - 19, cy - 20, 38, 38, 0xdb3842, 0x581d20, 8)
-  theme.color(0xfff7e9)
-  love.graphics.setLineWidth(5)
-  love.graphics.line(cx - 9, cy - 10, cx + 9, cy + 8)
-  love.graphics.line(cx + 9, cy - 10, cx - 9, cy + 8)
-  love.graphics.setLineWidth(1)
-  theme.hit(view, cx - 22, cy - 22, 44, 44, function() view:back() end, 8, "assets/shovey/controls/back.png")
-end
-
 local function streak(x, y, width, completed)
   local label = width * 0.23
   theme.text(text("shovey_shop_login"), x, y, label, 40, 16, "center", cream, true)
@@ -106,7 +70,7 @@ local function streak(x, y, width, completed)
 end
 
 function track.draw(view, signedIn, claim)
-  backdrop(view, signedIn)
+  frame.backdrop(view, signedIn)
   local now, plan = os.time(), view.chest
   local today = chest.today(now)
   local day, ready = chest.day(plan, today), chest.ready(plan, today)
@@ -119,7 +83,7 @@ function track.draw(view, signedIn, claim)
   view.scroll = math.min(view.scroll, view.scrollMax)
   theme.scrollClip(view, 0, 56, view.width, available)
   local top = 56 + math.max(0, (available - h) / 2) - view.scroll
-  board(view, (view.width - w) / 2, top, w, h)
+  frame.board(view, (view.width - w) / 2, top, w, h, text("shovey_shop_chest"))
   local width, gap = w * 0.77, 5
   local x, y = (view.width - width) / 2, top + h * 0.19 + 42
   streak(x, y - 42, width, completed)
