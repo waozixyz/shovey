@@ -65,6 +65,7 @@
     "ziran/tray": "44632d07843a5301fa98d15962e67dd78ab83e76",
     "ziran/wasm4": "ce798056798d120e769005c758631de44d7ab1e9",
     "ziran/ziran-compiler": "5ba251bfe93aaf0d5241a78932a9801f4631f6fe",
+    "ziran/zx-runner": "781cea83eaaa4ac63cc740f1834149affdb85127",
     "ziran/zx-runtime": "5d3c67c5c0d8663937aa0db628fa10fe2d4d2e12",
     "ziran/zx-spec": "17613dff6dbfbf70aa40376f89aeb00d90857178"
   },

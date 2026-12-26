@@ -16,6 +16,9 @@ build:
   # compiler-injected header paths. Match the 19-byte GitHub cache root.
   - cache=$(mktemp -d /tmp/shovey.XXXXXXX)
   - trap 'rm -rf "$cache"' EXIT
+  # Make creates this before the compiler starts. GitLab's group-writable
+  # default would cause the compiler to reject its own cache.
+  - mkdir -m 700 "$cache/ziran"
   - export XDG_CACHE_HOME="$cache"
   - export ZIRAN="$(python3 scripts/toolchain.py --install)"
   - test -x "$ZIRAN"

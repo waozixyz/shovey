@@ -59,7 +59,7 @@ def checkout(directory, package, revision):
 
 # The SDK repositories that are not modules, and where the SDK keeps them.
 PARTS = {"ziran/ziran-compiler": "src/compiler", "ziran/zx-runtime": "zx-runtime",
-         "ziran/zx-spec": "spec/zx-spec"}
+         "ziran/zx-runner": "zx-runner", "ziran/zx-spec": "spec/zx-spec"}
 
 
 def provider_path(root, name):
