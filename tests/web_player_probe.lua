@@ -64,6 +64,10 @@ function love.draw()
   labels, textBounds, art, artBounds = {}, {}, {}, {}
   stars, covered, fields = {}, 0, {}
   atlasDraws, drewPlayer = 0, false
+  -- The public web title has no editor cover. Only the probe can enter it directly.
+  if player.loaded and verifiedPreloads == nil and love.system.getURLParameter("test-editor") == "1" then
+    player:open("editor")
+  end
   local shown = dialogs.show()
   draw()
   if not player.loaded then return end

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+  entityDocuments,
   publicAccount,
   saveRecord,
   signUp,
@@ -294,6 +295,58 @@ async function unnamedAccount(browser) {
   return second;
 }
 
+async function openEditor(browser, owner) {
+  await forward(browser, []);
+  await browser.command("Page.navigate", { url: home + "/?test-editor=1" });
+  await browser.page("editor");
+  assert.equal(await browser.evaluate(publicAccount), owner);
+}
+
+async function syncDraft(first, second, owner) {
+  await openEditor(first, owner);
+  await openEditor(second, owner);
+  await second.gameButton("Levels");
+  await second.page("editor_levels");
+  // Loopback HTTP interception does not forward the live WebSocket hints.
+  // Allow a full 60-second Entity pull interval plus startup and write time.
+  const pullTimeout = 90000;
+  const row = (name) => second.inspect().text.find((item) => item.label === name);
+  await second.until(() => row("New level"), "Editor catalog did not open");
+  assert(!row("Level 1"));
+  await first.gameButton("Classic");
+  await first.page("editor_edit");
+  const stored = entityDocuments((rows) =>
+    rows.some((row) => row.name.startsWith("level-record."))
+  );
+  await first.until(() => first.evaluate(stored), "New draft never reached local Entity storage");
+  steps("saved a Classic draft in local Entity storage");
+  await second.until(() => second.evaluate(stored), "New draft never synced to Entity", pullTimeout);
+  await second.until(() => row("Level 1"), "Synced draft missing from the editor list");
+  steps("created a Classic draft and saw it in the other editor");
+  await first.gameButton("Name this level");
+  await first.command("Input.insertText", { text: "River" });
+  await first.key("Enter", 13);
+  await first.until(() => first.inspect().labels.includes("River"), "Rename did not commit");
+  steps("renamed the draft in the first editor");
+  const edited = await second.until(
+    () => row("River"), "Rename never reached the other profile", pullTimeout
+  );
+  await second.click(edited.x + edited.w / 2, edited.y + edited.h / 2);
+  await second.page("editor_edit");
+  await second.gameButton("Delete");
+  await second.gameButton("Delete now");
+  await second.page("editor_levels");
+  steps("deleted the renamed draft in the second editor");
+  await first.until(
+    () => first.inspect().page === "editor_levels", "Deleted draft stayed open", pullTimeout
+  );
+  for (const browser of [first, second]) {
+    assert(browser.inspect().labels.includes("New level"));
+    assert(!browser.inspect().labels.includes("River"));
+  }
+  steps("synced the rename and removed the open draft from both editors");
+}
+
 async function deleteNamed(browser) {
   const { command, evaluate, until, page } = browser;
   await forward(browser, []);
@@ -365,6 +418,8 @@ try {
   }, other);
   await withGame(root, (browser) => checkStars(browser, owner, par, true), other);
   steps("both offline wins converged to the fewest moves and three stars");
+  await withGame(root, (first) =>
+    withGame(root, (second) => syncDraft(first, second, owner), other), start);
   await withGame(root, deleteNamed, start);
   await withGame(root, (browser) => restoreOnOther(browser, owner), {
     profileDirectory: two
