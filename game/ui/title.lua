@@ -40,6 +40,24 @@ local function missionsButton(view, x, y)
   theme.hit(view, x, y, 44, 44, function() view:open("rewards") end, 8, "missions")
 end
 
+function title.loading(width, height, elapsed)
+  local logo = math.min(width * 0.76, height * 1.25, 460)
+  local cx, cy = width / 2, height / 2
+  theme.color(0x086475)
+  love.graphics.rectangle("fill", 0, 0, width, height)
+  theme.art("assets/player/shovey-logo.png", cx - logo / 2, cy - logo * 0.24, logo, logo * 0.35)
+  local r = logo / 52
+  for i, color in ipairs({ 0xffbd43, 0x9ce849, 0x56dfff }) do
+    local x = cx + (i - 2) * r * 3.4
+    local y = cy + logo * 0.23 - r * math.max(0, math.sin(elapsed * 7 - i * 1.1))
+    theme.color(0x053f50)
+    love.graphics.circle("fill", x, y + r * 0.26, r)
+    theme.color(color)
+    love.graphics.circle("fill", x, y, r)
+  end
+  theme.color(0xffffff)
+end
+
 function title.draw(view)
   local width, height = view.width, view.height
   local portrait = height > width

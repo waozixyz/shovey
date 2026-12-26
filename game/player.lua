@@ -292,7 +292,9 @@ function view:score()
   return result.score, result.stars
 end
 
-local function loadPlayer()
+local loadingTime, splashShown = 0, false
+
+local function loadCampaign()
   local browser = love.system.getOS() == "Web"
   -- IndexedDB opens the Entity and Love stores independently. A restored
   -- board can immediately suspend account polling, so bind it only once
@@ -310,6 +312,10 @@ local function loadPlayer()
     love.event.quit()
     return
   end
+end
+
+local function loadPlayer()
+  local browser = love.system.getOS() == "Web"
   view.saveFailed = not (view.platform and view.platform.migrate or migration.run)()
   view.campaignUpdates = campaignUpdates.new(view.campaign, love.filesystem.read, love.filesystem.write,
     account.publications, love.filesystem.flush)
@@ -372,8 +378,7 @@ function view.load()
   if platform == "Web" or (platform == "Android" and view.edition ~= "fdroid") then
     view.entityProvider.temporaryAccounts(true)
   end
-  account.pump()
-  if love.filesystem.isReady() then loadPlayer() end
+  loadingTime, splashShown = 0, false
 end
 
 function view:earnedWin(owner)
@@ -428,8 +433,15 @@ end
 
 function love.update(dt)
   if not view.loaded then
+    -- The host calls update before draw, even with local storage ready.
+    loadingTime = loadingTime + dt
+    if not splashShown then return end
     account.pump()
-    if love.filesystem.isReady() then loadPlayer() end
+    if view.campaign then
+      loadPlayer()
+    elseif love.filesystem.isReady() then
+      loadCampaign()
+    end
     return
   end
   if view.incomingReferral then
@@ -526,7 +538,8 @@ end
 function love.draw()
   if not view.loaded then
     local width, height = love.graphics.getDimensions()
-    love.graphics.printf("…", 0, height / 2, width, "center")
+    title.loading(width, height, loadingTime)
+    splashShown = true
     return
   end
   view.width, view.height = love.graphics.getDimensions()

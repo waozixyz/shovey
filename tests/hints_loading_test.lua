@@ -23,11 +23,15 @@ love.filesystem = {
 love.graphics = {
   getDimensions = function() return 390, 844 end,
   newImage = function(path)
+    if path == "assets/player/shovey-logo.png" then
+      return { setFilter = function() end, getWidth = function() return 1200 end, getHeight = function() return 410 end }
+    end
     assert(ready and path:match("^assets/shovey/sprites/"))
     images = images + 1
     return { setFilter = function() end }
   end,
-  printf = function(text) assert(text == "…"); drawings = drawings + 1 end,
+  setColor = function() end, rectangle = function() end, circle = function() end,
+  draw = function() drawings = drawings + 1 end,
   setBackgroundColor = function() assert(ready) end,
 }
 love.audio = {
@@ -44,8 +48,11 @@ player:installEntity({ records = function()
     return '{"status":"done","game_progress":"account-v1","account":"local"}'
   end }, {})
 
+ready = true
 player.load()
-assert(not player.loaded)
+love.update(0)
+assert(not player.loaded and not player.campaign and reads == 0)
+ready = false
 for _ = 1, 30 do
   love.update(1)
   love.draw()
@@ -55,6 +62,9 @@ end
 assert(drawings == 30)
 
 ready = true
+love.update(0)
+assert(player.campaign and not player.loaded)
+love.draw()
 love.update(0)
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
 assert(#player.sounds == 9, "all movement and result sounds are loaded before play")
