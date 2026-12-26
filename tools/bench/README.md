@@ -210,3 +210,12 @@ Median script CPU in ms/frame over four-second intervals was 3.755 vs 3.495
 on title, 2.995 vs 2.800 on Levels, 2.810 vs 2.920 at rest and 3.375 vs
 3.580 walking. Both menus still need work. The title drew eleven static
 rectangles and a triangle per frame for the Levels and Play buttons.
+
+[Six more pairs](browser-20261226-menus.json) on `3827d6f` used the same
+method after caching title controls and fitted level numbers. The Levels
+screenshot at 390 × 844 matched the preceding player pixel for pixel.
+Median script CPU was 4.525 vs 3.450 on title, 2.875 vs 2.720 on Levels,
+2.835 vs 3.320 at rest and 3.725 vs 3.755 walking. Both players slowed
+in the final pairs. The title ranged from 3.39 to 8.08 on the current
+player and 2.56 to 6.17 on the archive. Both menus remain above the archive
+median. These shared-host runs do not establish a deployment result.
