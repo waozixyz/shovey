@@ -138,10 +138,9 @@ await withGame(
       () => evaluate(saveRecord(`earned.shovey.classic.account.${owner}.v1`)),
       "The released game did not bind the temporary account save"
     );
-    await clickCanvas(
-      canvas.width / 2 + 36,
-      Math.max(canvas.height / 2, canvas.height - 196) + 32
-    );
+    // Center of the 64 px Play button in game/ui/title.lua.
+    const bottom = Math.min(68, canvas.height * (canvas.height > canvas.width ? 0.085 : 0.045));
+    await clickCanvas(canvas.width / 2 + 36, canvas.height - bottom - 32);
     const checkpoint = async () => {
       const value = await evaluate(saveRecord("local.campaign"));
       if (!value || !/^C[56]/.test(value)) {
