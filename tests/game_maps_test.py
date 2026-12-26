@@ -25,6 +25,17 @@ def campaign():
 
 
 class GameMaps(unittest.TestCase):
+    def test_every_exported_map_matches_the_shipped_player_board(self):
+        source = json.loads((ROOT / 'levels/approved.json').read_text())
+        lines = (ROOT / 'levels/approved.boards').read_text().splitlines()
+        maps = game_maps.registration(source, 'local')['maps']
+        self.assertEqual(len(maps), int(lines[1]))
+        for level, item in enumerate(maps, 1):
+            with self.subTest(level=level):
+                self.assertEqual(item['level'], level)
+                self.assertEqual(item['map'], lines[2 * level])
+                self.assertEqual(item['map_hash'], game_maps.map_hash(level, lines[2 * level]))
+
     def test_wire_payload_and_cross_language_hash_vector(self):
         payload = game_maps.registration(campaign(), 'v1')
         self.assertEqual(set(payload), {'game', 'source_version', 'maps'})

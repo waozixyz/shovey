@@ -35,9 +35,12 @@ def map_hash(number, board):
 
 
 def map_data(level):
+    variant = level.get("engine_variant") or {}
+    if not isinstance(variant, dict):
+        raise ValueError("Map engine_variant must be an object")
     layers = []
     for name in LAYERS:
-        rows = level.get(name)
+        rows = variant.get(name) or level.get(name)
         if (not isinstance(rows, list) or len(rows) != 20 or
                 any(not isinstance(row, str) or not re.fullmatch('[0-9a-f]{24}', row)
                     for row in rows)):
