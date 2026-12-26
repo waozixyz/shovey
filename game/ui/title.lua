@@ -10,17 +10,23 @@ function title.activate(view)
   view:openLatest()
 end
 
-local function levelsButton(view, x, y)
-  theme.box(x, y + 4, 64, 64, 0x111831, nil, 21)
-  theme.box(x, y, 64, 64, 0xffefb8, nil, 21)
-  theme.box(x + 3, y + 3, 58, 58, 0x34447b, nil, 18)
+local function drawActions(w)
+  theme.box(72, 5, w, 64, 0x542715, nil, 32)
+  theme.box(72, 0, w, 64, 0xffefb8, nil, 32)
+  theme.box(75, 3, w - 6, 58, 0xe58620, nil, 29)
+  theme.box(75, 3, w - 6, 52, 0xffcc4f, nil, 26)
+  theme.color(0x533019)
+  love.graphics.polygon("fill", 96, 19, 96, 41, 114, 30)
+
+  theme.box(0, 4, 64, 64, 0x111831, nil, 21)
+  theme.box(0, 0, 64, 64, 0xffefb8, nil, 21)
+  theme.box(3, 3, 58, 58, 0x34447b, nil, 18)
   theme.color(0xfffbef)
   for row = 0, 1 do
     for column = 0, 1 do
-      love.graphics.rectangle("fill", x + 19 + column * 15, y + 19 + row * 15, 11, 11, 3, 3)
+      love.graphics.rectangle("fill", 19 + column * 15, 19 + row * 15, 11, 11, 3, 3)
     end
   end
-  theme.hit(view, x, y, 64, 64, function() view:open("levels") end, 16, "levels")
 end
 
 local function missionsButton(view, x, y)
@@ -83,18 +89,19 @@ function title.draw(view)
   local y = scene(width, height, view.now)
   local rowWidth = math.min(width - 40, 348)
   local x = (width - rowWidth) / 2 + 72
-  local action = text("shovey_level") .. " " .. view:latestLevel()
-  if view.offerControls and not view.playedLevel then action = text("shovey_play") end
+  local action = view.offerControls and not view.playedLevel and text("shovey_play")
+    or text("shovey_level") .. " " .. view:latestLevel()
   local w = rowWidth - 72
-  theme.box(x, y + 5, w, 64, 0x542715, nil, 32)
-  theme.box(x, y, w, 64, 0xffefb8, nil, 32)
-  theme.box(x + 3, y + 3, w - 6, 58, 0xe58620, nil, 29)
-  theme.box(x + 3, y + 3, w - 6, 52, 0xffcc4f, nil, 26)
-  theme.color(0x533019)
-  love.graphics.polygon("fill", x + 24, y + 19, x + 24, y + 41, x + 42, y + 30)
+  if view.actionWidth ~= rowWidth then
+    local frame = love.graphics.newCanvas(math.max(1, math.ceil(rowWidth)), 69)
+    frame:renderTo(function() drawActions(w) end)
+    view.actionWidth, view.actionFrame = rowWidth, frame
+  end
+  theme.color(0xffffff)
+  love.graphics.draw(view.actionFrame, x - 72, y)
   theme.text(action, x + 46, y - 2, w - 64, 64, 26, "center", 0x442513, true)
   theme.hit(view, x, y, w, 64, function() title.activate(view) end, 32, action)
-  levelsButton(view, x - 72, y)
+  theme.hit(view, x - 72, y, 64, 64, function() view:open("levels") end, 16, "levels")
 
   profile.portrait(view, 12, 12)
   theme.icon(view, 64, 12, 44, shopArt .. "trophy.png", function() view:open("achievements") end)

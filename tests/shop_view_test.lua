@@ -12,8 +12,16 @@ local title = require("../game/ui/title")
 local wallet = require("../game/shop/shop_state")
 local labels, pictures = {}, {}
 local function noop() end
+local frames, viewWidth = 0
 love.graphics = { rectangle = noop, ellipse = noop, circle = noop, line = noop, polygon = noop,
   setScissor = noop, setColor = noop, setFont = noop, setLineWidth = noop,
+  newCanvas = function(width, height)
+    assert(width == math.min(viewWidth - 40, 348) and height == 69)
+    return { name = "actions", renderTo = function(_, render)
+      frames = frames + 1
+      render()
+    end }
+  end,
   newImage = function(path)
     assert(#fixture.read(path) > 0)
     return { name = path, setFilter = noop, getWidth = function() return 32 end, getHeight = function() return 32 end }
@@ -70,6 +78,7 @@ local function draw(width, height)
   view.targets, labels, pictures = {}, {}, {}
   if view.page == "title" then
     view.chest = chest.load()
+    viewWidth = view.width
     title.draw(view)
   elseif view.page == "profile" and view.dewModal then
     require("../game/profile/entity_profile").draw(view)
@@ -102,7 +111,10 @@ local back = "assets/shovey/controls/back.png"
 local profile = "assets/shovey/shop/profile.png"
 local trophy = "assets/shovey/shop/trophy.png"
 for _, size in ipairs({ { 320, 568 }, { 900, 500 } }) do
+  local before = frames
   draw(size[1], size[2])
+  draw()
+  assert(frames == before + 1 and pictures.actions and find("levels"))
   local market, daily = assert(find(stall)), assert(find(missions))
   assert(find("profile").x == 12 and market.x == size[1] - 56)
   assert(daily.x == market.x and daily.y >= market.y + market.height and labels["0"])
