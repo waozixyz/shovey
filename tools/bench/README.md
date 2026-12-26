@@ -196,3 +196,17 @@ versus 2.80, 2.40, 3.82 and 3.81. The browser performance check stays open.
 The browser and unpacked Linux ZX images on `079d0e0` matched each other
 and a fresh UTC collection, SHA-256
 `b1d7b431613553badf5fab6f46dd300f02520aed65658112fabf1232608b6f93`.
+
+### Six browser pairs on 26 December
+
+[Chromium results](browser-20261226.json) compare `02564a8` with the archived
+0.6.180 player. Each pair used fresh local players with HTTPS blocked on
+CPUs 4–7. The runs appear in execution order, with each player going first
+three times. The host had variable I/O pressure. A focused compiler check
+overlapped part of the last candidate run. Screenshots confirmed title,
+Levels and Level 1 before and after the arrow sequence in each player.
+
+Median script CPU in ms/frame over four-second intervals was 3.755 vs 3.495
+on title, 2.995 vs 2.800 on Levels, 2.810 vs 2.920 at rest and 3.375 vs
+3.580 walking. Both menus still need work. The title drew eleven static
+rectangles and a triangle per frame for the Levels and Play buttons.
