@@ -1,5 +1,5 @@
 {
-  "scope": "Shared host, 46–68% idle. Compiler moved from c2d3d7b to 07b87db during packaging. Phase build rejected further SDK edits. No full artifact verification or idle score. CPU profile had 664 overruns for 214 samples, unsuitable for attribution.",
+  "scope": "Shared host, 46–68% idle. Compiler moved from c2d3d7b to 07b87db during packaging. Phase build rejected further SDK edits on the first attempt. Retry with the retained compiler and inputs passed artifact verification. No idle score. CPU profile had 664 overruns for 214 samples, unsuitable for attribution.",
   "measured": "2026-12-26T18:15:36+00:00",
   "revisions": {
     "ziran": {
@@ -236,5 +236,228 @@
         ]
       }
     }
+  },
+  "phases": {
+    "measured": "2026-12-26T18:45:02+00:00",
+    "report_sha256": "34b7626780ac7fde74ee8dfb91ab8a8401f32b088d8e69b28a38b2bb3de60d21",
+    "harness_sha256": "362ed9b5c12eea8f6fcec862145a1ea22bb3a83265e8a8344ea48a40616e095c",
+    "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+    "artifacts": {
+      "source_sha256": "d4a16d07ee336559c36292f0a69197867da2d284929601480b45b5bc24b4d2a6",
+      "love_sha256": "671562a6152bdbcd594c29b2428e8a3959adc3c6219dd314dbf8341c917c1584",
+      "image_sha256": "eef6c1f8cbec1ff1671ce8ae7d62723a566f182ee3074c9b1ae302d8dd764021",
+      "aot_sha256": "0b5be78fff71169ede742f54df231b01f3a1a3dcd1e9cc67d6184387fcd19ab7"
+    },
+    "unit": "ms",
+    "columns": [
+      "setup",
+      "actions",
+      "encode",
+      "print",
+      "other",
+      "total"
+    ],
+    "samples": {
+      "zx": [
+        [
+          132.87486,
+          193.297424,
+          17.699129,
+          2.102437,
+          271.0155770133227,
+          616.9894270133227
+        ],
+        [
+          137.478583,
+          190.609229,
+          17.952662,
+          2.013423,
+          271.2704670009314,
+          619.3243640009314
+        ],
+        [
+          145.062832,
+          202.516214,
+          20.241069,
+          2.302577,
+          279.0810590033697,
+          649.2037510033697
+        ],
+        [
+          130.850778,
+          187.1672,
+          17.093843,
+          1.910147,
+          273.0873110486291,
+          610.1092790486291
+        ],
+        [
+          129.282584,
+          186.021737,
+          17.088665,
+          1.838054,
+          252.72478102518528,
+          586.9558210251853
+        ],
+        [
+          130.687043,
+          191.881294,
+          17.698598,
+          1.988277,
+          263.4663480158088,
+          605.7215600158088
+        ],
+        [
+          130.13764,
+          190.090468,
+          17.877357,
+          1.97114,
+          298.53465999250534,
+          638.6112649925053
+        ]
+      ],
+      "love": [
+        [
+          13.944149,
+          32.434059,
+          1.34651,
+          0.34065,
+          329.58040301916077,
+          377.64577101916075
+        ],
+        [
+          15.50057,
+          44.559628,
+          1.78155,
+          0.66711,
+          278.40513897354066,
+          340.91399697354063
+        ],
+        [
+          17.78384,
+          32.413709,
+          1.53451,
+          0.407119,
+          316.16949898881774,
+          368.30867698881775
+        ],
+        [
+          15.203449,
+          39.976829,
+          1.31144,
+          0.53207,
+          267.25479598295937,
+          324.2785839829594
+        ],
+        [
+          14.27963,
+          37.792108,
+          1.32048,
+          0.40568,
+          252.09593900862527,
+          305.89383700862527
+        ],
+        [
+          15.29015,
+          33.503958,
+          1.25842,
+          0.44015,
+          260.89999395248975,
+          311.39267195248976
+        ],
+        [
+          11.910599,
+          35.966479,
+          1.27416,
+          0.42557,
+          270.3744659665806,
+          319.95127396658063
+        ]
+      ]
+    }
+  },
+  "verification": {
+    "report_sha256": "34b7626780ac7fde74ee8dfb91ab8a8401f32b088d8e69b28a38b2bb3de60d21",
+    "phases_sha256": "ae82a12ec75070bd6fc12adbcf2b8ac68e65f91d0edda065b736d0ed7fdfd71d",
+    "performance": {
+      "metric": "process_ms",
+      "target": 2,
+      "pairs": 7,
+      "median_us": {
+        "zx": 1490206,
+        "love": 1706463
+      },
+      "speedup": 1.1451188627612559,
+      "verdict": "missed",
+      "configuration": "zx01-aot",
+      "matches_production_format": true
+    },
+    "move_writes_ms": {
+      "zx": 16.182,
+      "love": 311.769
+    },
+    "process_minus_move_writes_ms": {
+      "zx": 1474.024,
+      "love": 1406.036
+    },
+    "first_draw_ms": {
+      "zx": 259.742,
+      "love": 272.026
+    },
+    "winning_handler_ms": {
+      "zx": 35.048,
+      "love": 23.175
+    },
+    "campaign_ms": {
+      "zx": 640.789,
+      "love": 345.405
+    },
+    "phase_medians_ms": {
+      "zx": [
+        130.850778,
+        190.609229,
+        17.699129,
+        1.988277,
+        271.2704670009314,
+        616.9894270133227
+      ],
+      "love": [
+        15.203449,
+        35.966479,
+        1.32048,
+        0.42557,
+        270.3744659665806,
+        324.2785839829594
+      ]
+    },
+    "verified_artifacts": 5899,
+    "bodies": {
+      "scope": "Root-runtime closure entries; native host/provider calls and unentered bodies are outside execution proof",
+      "groups": {
+        "game": {
+          "linked": 1033,
+          "entered": 88,
+          "compiled_entries": 194,
+          "interpreted_entries": 0
+        },
+        "dependencies": {
+          "linked": 3782,
+          "entered": 679,
+          "compiled_entries": 3476703,
+          "interpreted_entries": 0
+        },
+        "harness": {
+          "linked": 31,
+          "entered": 2,
+          "compiled_entries": 2,
+          "interpreted_entries": 0
+        }
+      },
+      "loaded_entries": [
+        0,
+        0
+      ]
+    },
+    "passed": true
   }
 }

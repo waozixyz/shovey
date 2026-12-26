@@ -179,3 +179,20 @@ Levels run took 5.30 ms/frame versus 3.09 for the archive. With batching the
 list took 2.85 ms/frame over 247 frames. These shared-host timings vary with
 load. The 390 × 844 Levels PNG was byte-identical before and after batching
 (SHA-256 `aa716f664e174480b9419fcafd961ff657e632d7470d76100ffbcfc8ff711111`).
+
+### Post-link verification
+
+[Seven Linux pairs](linux-20261226-postlink.json) used `1c29148` before the
+menu work. The phase retry with the retained compiler passed verification
+of all 5,899 artifacts. Setup, action and encoding medians were 130.851,
+190.609 and 17.699 ms for ZX and 15.203, 35.966 and 1.320 for LÖVE.
+All 14 rendered runs agreed on 185 frames, 51 moves, cell 226 and the
+checkpoint. The 1.145× launch-to-exit result missed 2×. The host remained
+busy and SDK inputs changed. The separate CPU sample overran 664 times.
+
+The next browser pair ran the batched player first and then the archive.
+Title, Levels, idle and movement used 4.29, 2.85, 3.89 and 4.30 ms/frame
+versus 2.80, 2.40, 3.82 and 3.81. The browser performance check stays open.
+The browser and unpacked Linux ZX images on `079d0e0` matched each other
+and a fresh UTC collection, SHA-256
+`b1d7b431613553badf5fab6f46dd300f02520aed65658112fabf1232608b6f93`.
