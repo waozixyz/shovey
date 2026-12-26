@@ -246,3 +246,24 @@ medians were 3.555 vs 4.760, 3.955 vs 3.830, 3.470 vs 3.960 and 4.325 vs
 4.345. Title improved in eleven pairs. Levels split six each way and idle
 play had five wins, six losses and one tie. The sign of the small differences
 varies with load. These runs leave the four-screen comparison open.
+
+### Retained boat positions and Linux comparison
+
+A warmed board without boats read 240 terrain cells per frame. With the first
+eight positions recorded when terrain changes, it reads none. An isolated ZX
+loop around `board.draw` with graphics calls stubbed took 152.751 ms of CPU
+for 1,000 frames before and 50.068 ms after. The test covers sailing and the
+rider, hull and wake ordering in both orientations.
+
+[Seven production pairs](linux-20261226-board.json) on `ca172fe` verified
+5,909 artifacts with stable SDK inputs. Median launch to exit was 1,384.721 ms
+for ZX and 1,646.013 ms for stock LÖVE. The unrounded ratio 1.188696× misses
+both the app's 1.2× goal and the shared harness's 2× goal. All 14 checkpoints
+matched and all 14 campaign replays agreed on 25,792 actions across 176 boards.
+Median campaign time was 604.673 vs 333.615 ms. The host still showed variable
+load. Stock LÖVE launch times ranged from 1,547.819 to 3,017.243 ms.
+
+The median across frame samples 15–110 was 3.969 vs 2.120 ms in `love.draw`.
+For frames 111–185 it was 0.190 vs 0.083 ms. Focus the next probe on board
+rendering. With 507 overruns for 164 CPU samples the profile cannot reliably
+attribute this gap to individual functions.
