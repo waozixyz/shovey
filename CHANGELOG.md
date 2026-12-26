@@ -2,5 +2,5 @@
 
 ## Unreleased
 
-- Shovey now shows its logo and bouncing puzzle balls while the game opens.
+- The title screen opens in a twilight garden with animated fireflies, bouncing balls during loading and a gold play button.
 - Restoring a previous draft or collection after an edit on another device now syncs correctly.

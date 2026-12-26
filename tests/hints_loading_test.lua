@@ -23,7 +23,7 @@ love.filesystem = {
 love.graphics = {
   getDimensions = function() return 390, 844 end,
   newImage = function(path)
-    if path == "assets/player/shovey-logo.png" then
+    if path == "assets/player/shovey-logo.png" or path == "assets/player/shovey-portrait.jpg" then
       return { setFilter = function() end, getWidth = function() return 1200 end, getHeight = function() return 410 end }
     end
     assert(ready and path:match("^assets/shovey/sprites/"))
@@ -59,7 +59,7 @@ for _ = 1, 30 do
   love.keypressed("return")
   assert(not player.loaded and player.page == "title" and not player.game and images == 0 and reads == 0)
 end
-assert(drawings == 30)
+assert(drawings == 60)
 
 ready = true
 love.update(0)

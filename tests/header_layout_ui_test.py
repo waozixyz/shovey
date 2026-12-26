@@ -36,7 +36,8 @@ def cover(player, width, *, coins='20'):
     assert not any('leader' in item['id'].lower() for item in frame['targets'])
     path = 'assets/player/shovey-logo.png'
     logo = one(frame['artBounds'], lambda item: item['path'] == path)
-    assert abs(logo['y'] - 120) <= 1 and logo['w'] <= (width * .58 + 1 if width < 600 else 361)
+    assert logo['y'] >= 8 and logo['w'] <= width * .75 + 1
+    assert abs(logo['x'] + logo['w'] / 2 - width / 2) <= 1
     assert all(separate(logo, item) for item in stalls)
     dew = one(frame['artBounds'], lambda item: item['path'] == SHOP + 'dew.png')
     assert dew['y'] >= balance['y'] + balance['h'] and all(separate(dew, item) for item in stalls)
