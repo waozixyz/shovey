@@ -1,0 +1,240 @@
+{
+  "scope": "Shared host, 46–68% idle. Compiler moved from c2d3d7b to 07b87db during packaging. Phase build rejected further SDK edits. No full artifact verification or idle score. CPU profile had 664 overruns for 214 samples, unsuitable for attribution.",
+  "measured": "2026-12-26T18:15:36+00:00",
+  "revisions": {
+    "ziran": {
+      "commit": "5ea5a66247899013883428d4c9dd964d8c319974",
+      "dirty": true,
+      "paths": [
+        "src",
+        "modules/love"
+      ]
+    },
+    "love": {
+      "commit": "5b268fc2bf063d1908ea3fd80db9b30c6074163d",
+      "dirty": false,
+      "paths": [
+        "."
+      ]
+    },
+    "shovey": {
+      "commit": "1c291488ec932bb4d27dd34f4713a63a3ad16f92",
+      "dirty": false,
+      "paths": [
+        "."
+      ]
+    }
+  },
+  "performance": {
+    "metric": "process_ms",
+    "target": 2,
+    "pairs": 7,
+    "median_us": {
+      "zx": 1490206,
+      "love": 1706463
+    },
+    "speedup": 1.1451188627612559,
+    "verdict": "missed",
+    "configuration": "zx01-aot",
+    "matches_production_format": true
+  },
+  "end_state": {
+    "level": 1,
+    "moves": 51,
+    "won": true,
+    "lost": false,
+    "player_cell": 226,
+    "solution_digits": 51,
+    "checkpoint_sha256": "0aa0b3750611bb1bdf9d292cc880c5cf31121d1a761f8ba56a256f00c74dedc3",
+    "result_frames": 75,
+    "frames": 185
+  },
+  "rendered": {
+    "process_ms": {
+      "zx": [
+        1638.292,
+        1472.184,
+        1425.427,
+        1490.206,
+        1572.989,
+        1564.441,
+        1411.775
+      ],
+      "love": [
+        1697.165,
+        1744.802,
+        1747.264,
+        1730.296,
+        1706.463,
+        1666.866,
+        1631.543
+      ]
+    },
+    "cpu_ms": {
+      "zx": [
+        2169.975,
+        2006.731,
+        1945.873,
+        2035.694,
+        2148.141,
+        2133.337,
+        1919.309
+      ],
+      "love": [
+        1570.472,
+        1632.194,
+        1632.854,
+        1606.996,
+        1612.224,
+        1640.231,
+        1582.227
+      ]
+    },
+    "solve_ms": {
+      "zx": [
+        612.672,
+        496.129,
+        472.721,
+        495.701,
+        536.139,
+        506.403,
+        469.003
+      ],
+      "love": [
+        610.022,
+        643.391,
+        703.256,
+        666.361,
+        656.368,
+        603.961,
+        605.927
+      ]
+    },
+    "move_write_ms": {
+      "zx": [
+        0.442,
+        0.251,
+        0.222,
+        0.297,
+        0.274,
+        0.261,
+        0.22
+      ],
+      "love": [
+        5.45,
+        5.122,
+        5.593,
+        5.314,
+        4.856,
+        4.353,
+        5.503
+      ]
+    },
+    "move_draw_ms": {
+      "zx": [
+        1.407,
+        0.866,
+        0.823,
+        1.056,
+        0.977,
+        0.952,
+        0.848
+      ],
+      "love": [
+        0.49,
+        0.423,
+        0.557,
+        0.526,
+        0.49,
+        0.53,
+        0.507
+      ]
+    },
+    "draw_median_ms": {
+      "zx": [
+        0.873,
+        0.634,
+        0.738,
+        0.784,
+        0.789,
+        0.721,
+        0.67
+      ],
+      "love": [
+        0.233,
+        0.317,
+        0.342,
+        0.218,
+        0.26,
+        0.299,
+        0.306
+      ]
+    }
+  },
+  "campaign": {
+    "levels": 176,
+    "actions": 25792,
+    "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+    "harness_sha256": "18c85949043ca976ba2bb480e4fcaf6d3a08dc34b52f7145f6e86d9db990c635",
+    "samples": {
+      "zx": {
+        "position": [
+          1,
+          2,
+          1,
+          2,
+          1,
+          2,
+          1
+        ],
+        "elapsed_us": [
+          647540,
+          655991,
+          621924,
+          640789,
+          623714,
+          629546,
+          644856
+        ],
+        "cpu_us": [
+          672629,
+          676176,
+          643554,
+          665157,
+          651328,
+          656549,
+          667283
+        ]
+      },
+      "love": {
+        "position": [
+          2,
+          1,
+          2,
+          1,
+          2,
+          1,
+          2
+        ],
+        "elapsed_us": [
+          346158,
+          343244,
+          324992,
+          393992,
+          408342,
+          331183,
+          345405
+        ],
+        "cpu_us": [
+          336206,
+          332574,
+          317229,
+          385575,
+          383506,
+          320349,
+          337450
+        ]
+      }
+    }
+  }
+}
