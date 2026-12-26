@@ -89,12 +89,22 @@ def pin(sdk):
     MANIFEST.write_text(json.dumps(pins, indent=2) + "\n")
 
 
+def prepare_compiler_cache():
+    # F-Droid reuses the recipe from its previous release. Make would otherwise
+    # create ziran/ with GitLab's group-writable defaults before the compiler
+    # checks it. Leave any existing directory and its permissions untouched.
+    home = os.environ.get("XDG_CACHE_HOME")
+    if home and Path(home).is_absolute():
+        (Path(home) / "ziran").mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
 def prepare(cache):
     manifest = MANIFEST.read_bytes()
     pins = json.loads(manifest)
     cache = Path(cache).expanduser().resolve() / "shovey-toolchain"
     if cache.is_relative_to(ROOT):
         raise ValueError("Toolchain build cache must be outside the project")
+    prepare_compiler_cache()
     target = cache / hashlib.sha256(manifest).hexdigest()
     if not target.exists():
         cache.mkdir(parents=True, exist_ok=True)
