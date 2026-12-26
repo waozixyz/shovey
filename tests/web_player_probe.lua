@@ -14,6 +14,15 @@ local drawStar, stars = theme.star, {}
 local android = love.system.getOS() == "Android"
 local atlasDraws, drewPlayer = 0, false
 if android then
+  -- The public cover no longer exposes the editor. Keep this shortcut probe-only.
+  local keypressed = love.keypressed
+  function love.keypressed(key, ...)
+    if key == "e" and player.loaded and player.page == "title" then
+      player:open("editor")
+      return
+    end
+    return keypressed(key, ...)
+  end
   local atlas = require("../game/ui/sprite_atlas")
   local drawSprite = atlas.draw
   function atlas.draw(sheet, name, ...)
@@ -127,6 +136,12 @@ function love.draw()
     ',"states":"' .. table.concat(dialogs.names, ",") .. '","covered":' .. covered .. ',"fields":[' .. table.concat(fields, ",") .. ']}'
   if android then
     local x, y, w, h = love.window.getSafeArea()
+    -- The static board layers use SpriteBatches instead of atlas.draw calls.
+    if player.page == "play" and player.sheet.kept then
+      for _, slot in ipairs(player.sheet.kept.batches) do
+        for _, batch in pairs(slot) do atlasDraws = atlasDraws + batch:getCount() end
+      end
+    end
     local device = ('{"atlas":%d,"drewPlayer":%s,"sliding":%s,"safe":{"x":%d,"y":%d,"w":%d,"h":%d},'):format(
       atlasDraws, tostring(drewPlayer), tostring(player.slide ~= nil), x, y, w, h)
     snapshot = device .. snapshot:sub(2)

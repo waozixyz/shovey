@@ -371,12 +371,13 @@ def exercise(device, args):
     check_editor(device)
 
 
-def check_editor(device):
-    device.tap('next-cover')
-    editor = device.wait(lambda frame: device.target(frame, 'Open'), 'Editor cover did not open')
-    assert not any('Unlock' in label for label in editor['labels'])
-    device.tap('Open')
+def open_editor(device):
+    device.key('E')
     assert 'New level' in device.page('editor')['labels']
+
+
+def check_editor(device):
+    open_editor(device)
     device.tap('Levels')
     assert 'Your levels' in device.page('editor_levels')['labels']
     device.capture('editor-levels')
@@ -407,7 +408,7 @@ def main():
         import player
         player.ENTRY = ROOT / 'tests' / PROBE
         abis = device.adb('shell', 'getprop', 'ro.product.cpu.abilist').strip().split(',')
-        android(argparse.Namespace(release=False, fdroid=False, gplay=False, bundle=False, application_id=PACKAGE,
+        android(argparse.Namespace(release=False, fdroid=False, gplay=False, bundle=False, offline=False, application_id=PACKAGE,
                                    output=args.apk, abis=abis[0]))
     verify_apk(args.apk)
     device.adb('install', '-r', str(args.apk.resolve()))
