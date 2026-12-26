@@ -96,17 +96,20 @@ function theme.font(size, code)
   return sizes[size]
 end
 
+function theme.fittedFont(text, width, size, code)
+  local font = theme.font(size, code)
+  while size > 12 and font:getWidth(text) > width do
+    size = size - 1
+    font = theme.font(size, code)
+  end
+  return font
+end
+
 function theme.text(text, x, y, width, height, size, align, color, fit, code)
   if not text or text == "" or width <= 0 or height <= 0 then
     return
   end
-  local font = theme.font(size, code)
-  if fit then
-    while size > 12 and font:getWidth(text) > width do
-      size = size - 1
-      font = theme.font(size, code)
-    end
-  end
+  local font = fit and theme.fittedFont(text, width, size, code) or theme.font(size, code)
   love.graphics.setFont(font)
   theme.color(color or theme.textColor)
   love.graphics.printf(text, x, y + (height - font:getHeight()) / 2, width, align or "center")

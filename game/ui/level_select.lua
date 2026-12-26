@@ -101,6 +101,17 @@ local function lockedCard(cell, previewHeight)
   return image
 end
 
+-- Cache only the visible range. Ownership and unlocks are checked every draw.
+local function visibleLabels(view, first, last, width)
+  local font = theme.font(21)
+  local labels = view.lockLabels
+  if not labels or labels.font ~= font or labels.width ~= width or labels.first ~= first or labels.last ~= last then
+    labels = { font = font, width = width, first = first, last = last }
+    view.lockLabels = labels
+  end
+  return labels
+end
+
 function selector.draw(view)
   local width, height = view.width, view.height
   frame.garden(view)
@@ -160,14 +171,31 @@ function selector.draw(view)
     local y = 64 + math.floor((number - 1) / columns) * rowHeight - view.scroll
     love.graphics.draw(view.lockedCard, x, y)
   end
+  local labels, active
   for number = first, last do
     local x = 16 + (number - 1) % columns * (cell + 8)
     local y = 64 + math.floor((number - 1) / columns) * rowHeight - view.scroll
     local completed = view.progress.completed[number]
     local cx, bottom = x + cell / 2, y + previewHeight
     if locked[number] then
-      theme.text(tostring(number), x + 6, bottom + 8, cell - 12, 42, 21, "center", 0xd8cce8, true)
+      if cell > 12 then
+        labels = labels or visibleLabels(view, first, last, cell - 12)
+        local label = labels[number]
+        if not label then
+          local value = tostring(number)
+          local font = theme.fittedFont(value, labels.width, 21)
+          label = { value = value, font = font, offset = (42 - font:getHeight()) / 2 }
+          labels[number] = label
+        end
+        if active ~= label.font then
+          active = label.font
+          love.graphics.setFont(active)
+          theme.color(0xd8cce8)
+        end
+        love.graphics.printf(label.value, x + 6, bottom + 8 + label.offset, labels.width, "center")
+      end
     else
+      active = nil
       local trim = completed and 0x98d989 or 0xffce63
       local fill = completed and 0x24463b or 0x5a2c6e
       card(x, y, cell, previewHeight, fill, trim, trim)
