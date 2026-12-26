@@ -46,7 +46,7 @@ local pages = {
   hints = { draw = function(game) play.draw(game); hintView.draw(game) end },
   settings = { draw = function(game) play.draw(game); settings.draw(game) end },
   guide = { draw = function(game) play.draw(game); settings.guide(game) end },
-  profile = profile,
+  profile = profile, achievements = require("./profile/award_view"),
 }
 local view = {
   edition = "direct", now = 0, tickAt = 1, page = "title",

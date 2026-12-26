@@ -69,8 +69,8 @@ local function streak(x, y, width, completed)
   end
 end
 
-function track.draw(view, signedIn, claim)
-  frame.backdrop(view, signedIn)
+function track.draw(view, claim)
+  frame.backdrop(view)
   local now, plan = os.time(), view.chest
   local today = chest.today(now)
   local day, ready = chest.day(plan, today), chest.ready(plan, today)

@@ -60,7 +60,7 @@ function achievements.pump(view, playing)
   local session, owner = state.session, account.owner()
   shared.pump(session, view.now, playing, false)
   if owner == nil or not session.bound or not progress.bound or session.owner ~= owner or progress.owner ~= owner then
-    state.snapshot, state.progress = "", nil
+    state.snapshot, state.progress, state.rows = "", nil, nil
     return
   end
   local language = locales.code()
@@ -80,6 +80,7 @@ function achievements.pump(view, playing)
       earned_day = 0, icon_source = icons[name],
     }
   end
+  state.rows = rows
   state.snapshot = codec.encode({ owner = owner, achievements = rows })
   state.progress, state.awards, state.campaign = progress.record, session.record, view.campaign
   state.language, state.chest, state.rewardOwner = language, view.rewards.chest, view.rewards.owner

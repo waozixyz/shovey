@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tap the trophy for Achievements or a balance to buy Coins or Dew. Shop and Missions now show only balances above the board.
 - Profile sits at top left and Shop beside your balances at top right. Journal, Profile and Dew have new designs, and Back from Dew restores your Shop position.
 - The Shop now has illustrated coin bundles, savings badges and shortcuts to each section.
 - Shop, Collections and Missions have new icons. The key-file reminder appears only when you create an account.

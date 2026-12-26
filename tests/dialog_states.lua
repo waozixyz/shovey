@@ -32,6 +32,7 @@ end
 local states = {
   title = function() board(); player.page = "title" end,
   play = board,
+  achievements = page("achievements"),
   levels = page("levels"), collectibles = page("collectibles"), shop = page("shop"),
   rewards = page("rewards"), hints = page("hints"), settings = page("settings"),
   guide = page("guide"), editor = page("editor"), profile = page("profile"),

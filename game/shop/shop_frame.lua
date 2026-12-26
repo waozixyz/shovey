@@ -19,18 +19,22 @@ function frame.garden(view)
   theme.box(0, 0, w, h, 0x0e0920, nil, nil, 0.83)
 end
 
-function frame.backdrop(view, signedIn, dew)
+function frame.backdrop(view, dew)
   frame.garden(view)
-  local w = view.width
-  local right = w - (signedIn and 52 or 4)
-  local profileX = 8
-  local span = math.min(118, dew and (right - 84) / 3 or (right - 76) / 2)
-  balance(coins, view.coins, 60, span)
-  balance(hint, wallet.hintBank(), 68 + span, span)
-  if dew then balance(art .. "dew.png", dew, 76 + span * 2, span) end
-  theme.icon(view, profileX, 6, 44, art .. "profile.png", function() view:open("profile") end, true)
-  if signedIn then
-    theme.icon(view, w - 52, 6, 44, art .. "trophy.png", function() view:open("profile", "leaderboard") end, true)
+  local count = dew and 3 or 2
+  local span = math.min(118, (view.width - 8) / count - 8)
+  local x = (view.width - count * (span + 8) + 8) / 2
+  balance(coins, view.coins, x, span)
+  balance(hint, wallet.hintBank(), x + span + 8, span)
+  if dew then balance(art .. "dew.png", dew, x + (span + 8) * 2, span) end
+  if not view.shopConfirm then
+    theme.hit(view, x, 6, span, 44, function()
+      view.shopTab, view.shopJump = "coins", "coins"
+      view:open("shop")
+    end, 12, "balance-coins")
+    if dew then
+      theme.hit(view, x + (span + 8) * 2, 6, span, 44, function() view:open("profile", "buy-dew") end, 12, "balance-dew")
+    end
   end
 end
 

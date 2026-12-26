@@ -221,16 +221,15 @@ function shop.draw(view)
   if owner ~= view.shopOwner then shop.open(view) end
   wallet.pump(view.now)
   view.coins, view.skin, view.chest = wallet.balance(), wallet.skin(), chest.load()
-  local signedIn = owner ~= nil and owner ~= "" and not account.temporary()
   if dailyPage then
-    track.draw(view, signedIn, shop.claim)
+    track.draw(view, shop.claim)
     return
   end
   if view.now >= view.shopDewAt then
     view.shopDew = wallet.dewText(wallet.dewBalance())
     view.shopDewAt = view.now + 1
   end
-  frame.backdrop(view, signedIn, view.shopDew)
+  frame.backdrop(view, view.shopDew)
   local width = math.min(view.width - 20, 612)
   local x = (view.width - width) / 2
   local header = math.min(88, view.height * 0.13)
@@ -279,7 +278,7 @@ function shop.draw(view)
   local dew = top + offsets.dew
   heading(copy("dew"), x, dew, width)
   theme.art(art .. "dew.png", view.width / 2 - 33, dew + 44, 66, 66)
-  theme.choice(view, x, dew + 116, width, 44, copy("buy_dew"), function() view:open("profile", "dew") end, true)
+  theme.choice(view, x, dew + 116, width, 44, copy("buy_dew"), function() view:open("profile", "buy-dew") end, true)
   theme.unclip(view)
 
   local icons = { coins = coinArt[1], hints = hintArt, skins = preview(0), dew = art .. "dew.png" }
