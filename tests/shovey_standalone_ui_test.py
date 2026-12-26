@@ -55,6 +55,7 @@ def move_pointer(player, frame, pad=False, beside=False):
 
 
 def open_levels(player):
+    player.presented()
     player.click('levels')
     levels = player.page('levels')
     card = player.target('level-1', levels)
@@ -68,6 +69,7 @@ def open_levels(player):
 
 def select_level(player, level):
     open_levels(player)
+    player.presented()
     player.click(f'level-{level}')
     return player.wait(lambda current: current['page'] == 'play' and current['level'] == level, f'Could not start {level}')
 
@@ -178,6 +180,8 @@ def main():
             resumed = select_level(player, 1)
             assert (resumed['cell'], resumed['moves']) == (moved['cell'], moved['moves'])
             assert checkpoint(player.record('local.campaign')) == saved
+            # The retained save can match before the product has opened the board.
+            player.presented()
             player.click(CONTROLS + 'restart.png')
             restarted = player.wait(lambda frame: frame['moves'] == 0, 'Restart left moves in the board')
             player.saved('local.campaign', restarted['campaign'].encode())
