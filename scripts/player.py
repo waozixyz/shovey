@@ -81,7 +81,12 @@ def asset_archive(directory=None):
     with ZipFile(output, "w", compression=ZIP_STORED) as archive:
         archive.comment = b"Ziran love"
         for path in sorted({ROOT / item for item in public_assets()}):
-            archive.write(path, path.relative_to(ROOT).as_posix())
+            # Use fixed ZIP metadata independent of checkout times and umask.
+            info = ZipInfo(path.relative_to(ROOT).as_posix())
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            with path.open("rb") as source, archive.open(info, "w") as target:
+                shutil.copyfileobj(source, target)
     return output
 
 

@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 import re
 from pathlib import Path
 import struct
@@ -79,6 +80,15 @@ class PlayerPayloadTest(unittest.TestCase):
             self.assertEqual(set(archive.namelist()), set(self.paths))
             for name in self.paths:
                 self.assertEqual(archive.read(name), (self.root / name).read_bytes())
+
+    def test_asset_archive_ignores_checkout_metadata(self):
+        before = player.digest(player.asset_archive())
+        asset = self.root / self.paths[0]
+        os.utime(asset, (1000000000, 1000000000))
+        asset.chmod(0o700)
+        self.assertEqual(player.digest(player.asset_archive()), before)
+        asset.write_bytes(b'changed')
+        self.assertNotEqual(player.digest(player.asset_archive()), before)
 
     def test_portable_payload_verification_staging_and_corruption(self):
         receipt = self.build()
