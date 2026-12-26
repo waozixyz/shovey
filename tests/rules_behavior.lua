@@ -67,3 +67,27 @@ assert(rules.ShoveyLoadData(copy, 1, empty))
 assert(engine.ShoveyRestore(campaign, reused, engine.ShoveySave(campaign, copy)))
 assert(reused.noShadow and reused.noShooters)
 print("Rules: shadow and shooter behavior survives board reuse, copy and restore")
+
+-- A slide stops on the very step that pushes a crate or toggles a lever.
+-- Animated play must record the same stopping point as a direct move.
+for _, kind in ipairs({ 9, rules.SHOVEY_LEVER }) do
+  local startBoard = fixture.hex({ [13] = 10, [15] = kind })
+  local startGame = {}
+  assert(rules.ShoveyLoadData(startGame, 1, startBoard))
+  startGame.powers = rules.SHOVEY_SLIDE
+  local frames = {}
+  assert(rules.ShoveyMoveFrames(startGame, 2, frames) == 2)
+  assert(rules.ShoveyMove(startGame, 2))
+  assert(startGame.player == (kind == 9 and 15 or 14) and startGame.moves == 2)
+  assert(engine.ShoveySave(campaign, startGame) == engine.ShoveySave(campaign, frames[2]))
+end
+for _, level in ipairs({ 14, 130 }) do
+  assert(engine.ShoveyLoad(campaign, reused, level))
+  assert(reused.noBlocks == (level == 14) and reused.noAnimals == (level == 130))
+  local restored = {}
+  assert(engine.ShoveyRestore(campaign, restored, engine.ShoveySave(campaign, reused)))
+  assert(restored.noBlocks == reused.noBlocks and restored.noAnimals == reused.noAnimals)
+  assert(rules.ShoveyTick(reused) == rules.ShoveyTick(restored))
+  assert(rules.ShoveySameCells(reused, restored))
+end
+print("Rules: slide stopping points and restored actor ticks passed")

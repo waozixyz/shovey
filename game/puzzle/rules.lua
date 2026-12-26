@@ -480,15 +480,21 @@ end
 
 -- Moves can relocate or remove a shadow, but cannot create one or spawn a
 -- shooter. Only skip scans when the fully decoded board rules them out.
--- Copies retain these two booleans. Hand-built boards still scan live cells.
+-- Blocks and animals also only move or disappear. Copies retain these flags.
+-- Hand-built boards still scan live cells.
 function rules.ShoveyCheckActors(game)
   local ground, objects = game.ground, game.objects
   local noShadow, noShooters = true, true
+  local noBlocks, noAnimals = true, true
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if objects[at] == 40 then noShadow = false end
-    if rules.ShoveyShooter(ground[at]) then noShooters = false end
+    local kind = ground[at]
+    if rules.ShoveyShooter(kind) then noShooters = false end
+    if kind == 29 then noBlocks = false end
+    if rules.ShoveyAnimal(kind) then noAnimals = false end
   end
   game.noShadow, game.noShooters = noShadow, noShooters
+  game.noBlocks, game.noAnimals = noBlocks, noAnimals
 end
 
 function rules.ShoveyLoadData(game, level, data)
@@ -797,6 +803,7 @@ function rules.ShoveyFloorAllows(game, position, object)
     return false
   end
   local kind = game.ground[position]
+  if kind == 0 then return true end
   if kind == rules.SHOVEY_BEES then
     return object ~= rules.SHOVEY_HIVE and rules.ShoveyBeesCalm(game, position)
   end
@@ -810,7 +817,7 @@ function rules.ShoveyFloorAllows(game, position, object)
   if rules.ShoveyOpenDoor(kind) then
     return true
   end
-  if kind == 0 or rules.ShoveyButtonColor(kind) >= 0 or kind == 18 or kind == 20 or
+  if rules.ShoveyButtonColor(kind) >= 0 or kind == 18 or kind == 20 or
   kind == 29 or kind == 30 or kind == 31 or kind == 41 or kind == 42 or kind == 43 then
     return true
   end
@@ -967,21 +974,27 @@ function rules.ShoveySensor(game, position)
   end
 end
 
-function rules.ShoveyStep(game, direction)
+-- The second result stops sliding when the player pushes or uses a lever.
+-- Inspect the destination once, before a push can change its contents.
+local function step(game, direction)
   local to = rules.ShoveyNeighbor(game.player, direction)
   if to < 0 then
     return false
   end
-  if rules.ShoveyLever(game.ground[to]) then
-    rules.ShoveyToggleLevers(game, rules.ShoveyLeverColor(game.ground[to]))
+  local kind = game.ground[to]
+  local lever = rules.ShoveyLeverColor(kind)
+  if lever >= 0 then
+    rules.ShoveyToggleLevers(game, lever)
     game.moves = game.moves + 1
     rules.ShoveyShootersStep(game)
-    return true
+    return true, true
   end
-  if game.ground[to] == 34 and game.keys > 0 then
+  local object = game.objects[to]
+  local pushing = object ~= 0 and object ~= 40
+  if kind == 34 and game.keys > 0 then
     game.keys = game.keys - 1
     game.ground[to] = 0
-    return true
+    return true, pushing
   end
 
   -- Decide floor entry before moving an object: pushing the crate off a
@@ -994,10 +1007,9 @@ function rules.ShoveyStep(game, direction)
     return false
   end
   local from = game.player
-  if game.objects[to] ~= 0 and game.objects[to] ~= 40 and not rules.ShoveyPush(game, to, direction) then
+  if pushing and not rules.ShoveyPush(game, to, direction) then
     return false
   end
-  local kind = game.ground[to]
   if rules.ShoveyClosedDoor(kind) then
     game.ground[to] = kind + 1
   end
@@ -1078,7 +1090,12 @@ function rules.ShoveyStep(game, direction)
     game.won = true
   end
   rules.ShoveyShootersStep(game)
-  return true
+  return true, pushing
+end
+
+function rules.ShoveyStep(game, direction)
+  local changed = step(game, direction)
+  return changed
 end
 
 function rules.ShoveyMove(game, direction)
@@ -1092,9 +1109,7 @@ function rules.ShoveyMove(game, direction)
   local slide = bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
   -- Shovey stops sliding the moment he pushes something: a crate or ball
   -- pushed on the ice moves one cell, then Shovey stands still.
-  local ahead = rules.ShoveyNeighbor(game.player, direction)
-  local pushing = ahead >= 0 and ((game.objects[ahead] ~= 0 and game.objects[ahead] ~= 40) or rules.ShoveyLever(game.ground[ahead]))
-  local changed = rules.ShoveyStep(game, direction)
+  local changed, pushing = step(game, direction)
   if changed and not pushing then
     local visited
     -- The slide power keeps him going
@@ -1105,9 +1120,8 @@ function rules.ShoveyMove(game, direction)
       end
       visited = visited or {}
       visited[game.player] = true
-      local next = rules.ShoveyNeighbor(game.player, direction)
-      local stop = next >= 0 and ((game.objects[next] ~= 0 and game.objects[next] ~= 40) or rules.ShoveyLever(game.ground[next]))
-      if not rules.ShoveyStep(game, direction) or stop then
+      local moved, stop = step(game, direction)
+      if not moved or stop then
         break
       end
     end
@@ -1133,10 +1147,9 @@ function rules.ShoveyMoveFrames(start, direction, frames, capacity)
   end
   game.direction = direction
   local slide = bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
-  local ahead = rules.ShoveyNeighbor(game.player, direction)
-  local pushing = ahead >= 0 and ((game.objects[ahead] ~= 0 and game.objects[ahead] ~= 40) or rules.ShoveyLever(game.ground[ahead]))
   local count = 0
-  if not rules.ShoveyStep(game, direction) then
+  local changed, pushing = step(game, direction)
+  if not changed then
     return 0
   end
   frames[count + 1] = rules.ShoveyCopy(game)
@@ -1148,9 +1161,8 @@ function rules.ShoveyMoveFrames(start, direction, frames, capacity)
         break
       end
       visited[game.player] = true
-      local next = rules.ShoveyNeighbor(game.player, direction)
-      local stop = next >= 0 and ((game.objects[next] ~= 0 and game.objects[next] ~= 40) or rules.ShoveyLever(game.ground[next]))
-      if not rules.ShoveyStep(game, direction) then
+      local moved, stop = step(game, direction)
+      if not moved then
         break
       end
       if count < capacity then
@@ -1331,7 +1343,7 @@ function rules.ShoveyAnimalStep(game, at, roll, visited)
 end
 
 function rules.ShoveyAnimalsTick(game)
-  if game.won or game.lost then
+  if game.noAnimals or game.won or game.lost then
     return false
   end
 
@@ -1369,15 +1381,11 @@ end
 
 -- Moving blocks advance one cell along their paths.
 function rules.ShoveyBlocksTick(game)
-  if game.won or game.lost or game.level == game.finale_level then
+  if game.noBlocks or game.won or game.lost or game.level == game.finale_level then
     return false
   end
   local occupied = {}
   local reserved = {}
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    occupied[at] = false
-    reserved[at] = false
-  end
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if game.ground[at] == 29 then
       occupied[at] = true

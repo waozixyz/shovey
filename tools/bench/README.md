@@ -71,3 +71,37 @@ The Ziran benchmark ran with `--zx01-aot --runs 7 --keep --campaign` and a
 private JSON destination. `phases.py` used private displays 1461–1467 after
 an occupied socket stopped the first attempt before sampling. `verify.py`
 checked 5,896 artifacts. A separate pair verified automatic display allocation.
+
+## Campaign action optimization, 26 December 2026
+
+Seven alternating native pairs on Linux CPU 4 compared the rules at `f8ba830`
+with the optimized rules using the same `campaign.lua` entry and approved
+boards. Each process replayed 25,792 actions and matched the complete 176-row
+reference digest in `campaign.py`. The host was shared. These CPU timings
+exclude rendered gameplay and cannot establish a launch-to-exit speedup.
+
+| CPU ms | Median | Samples in pair order |
+| --- | ---: | --- |
+| Actions before | 670.083 | 721.598, 638.965, 657.808, 679.675, 673.537, 670.083, 589.519 |
+| Actions after | 270.142 | 295.365, 249.723, 272.199, 270.142, 253.973, 246.404, 281.332 |
+| Whole replay before | 1025.443 | 1104.896, 979.510, 1000.683, 1050.053, 1030.208, 1025.443, 901.974 |
+| Whole replay after | 626.654 | 689.737, 596.135, 630.489, 626.654, 581.286, 569.389, 649.653 |
+
+The largest gain came from skipping per-step board scans for absent shadows
+and shooters. Only six boards contain shadows and five contain shooters.
+That change alone reduced action CPU time from 546.154 to 244.087 ms in a
+separate seven-pair run. Reusing destination checks and skipping absent tick
+actors gave a smaller improvement. Another pinned seven-pair comparison of
+both changes against the original measured 512.530 to 184.470 ms.
+
+Build the first binary before changing the rules. Repeat with `name=after`
+after editing. The comparison measures `os.clock()` around each action loop
+and child CPU usage for the entire process, including decoding and saving.
+
+```sh
+name=before
+./scripts/ziran.sh build tools/bench/campaign.lua -o "$TMPDIR/$name.zx"
+./scripts/ziran.sh build "$TMPDIR/$name.zx" --target native -o "$TMPDIR/$name"
+# After building both binaries
+taskset -c 4 python3 -B tools/bench/campaign.py "$TMPDIR/before" "$TMPDIR/after"
+```
