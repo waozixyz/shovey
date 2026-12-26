@@ -1,5 +1,5 @@
 {
-  "compiler": "c93424af5994468f923d015c0c05eb29b0362f13",
+  "compiler": "4fd690b666048aebeaef1dbc065493a8b50d23fd",
   "support": {
     "ziran/assets": "c81edeb0119014cdb7ac6b13d34231df442dbec3",
     "ziran/avif": "4b0962fc232d32bff2833ef097017a8287ce0aa0",
@@ -37,7 +37,7 @@
     "ziran/python-compression": "e0208eeba3b0ff21c638913b06e881ebdf0e2eec",
     "ziran/python-contextvars": "a1735a7b24d606d9a17ec5f8180096196e7dafe3",
     "ziran/python-csv": "ca44e5afa7a1b21644f3a54e69ded1a0b9decca9",
-    "ziran/python-datetime": "8f9cabf1c4c9a2fe9e1a356f0b57cd344c40da10",
+    "ziran/python-datetime": "31ca93d3fa4e760c76aefb3829e1d08deee8347c",
     "ziran/python-difflib": "b9e1f6e38dd28ca324096924baea11cf2bfb559f",
     "ziran/python-html": "d5b115c61d8c871349625fc9a41d546a658e88a1",
     "ziran/python-io": "9c7d16d16a9010cc0aeff2e32912c2c1410a7084",
@@ -64,7 +64,7 @@
     "ziran/tkinter": "c325f2074333646d3d87348d12599991389b8f53",
     "ziran/tray": "44632d07843a5301fa98d15962e67dd78ab83e76",
     "ziran/wasm4": "ce798056798d120e769005c758631de44d7ab1e9",
-    "ziran/ziran-compiler": "180004a595e086d6a1f125643bfb30b231af1b59",
+    "ziran/ziran-compiler": "5ba251bfe93aaf0d5241a78932a9801f4631f6fe",
     "ziran/zx-runtime": "5d3c67c5c0d8663937aa0db628fa10fe2d4d2e12",
     "ziran/zx-spec": "17613dff6dbfbf70aa40376f89aeb00d90857178"
   },
@@ -88,7 +88,7 @@
     "ziran/image-folders": "73c4a154b24f77456087f0cc6f5e2a60e04b8fb2",
     "ziran/javascript": "6df77573976e2de97bb06b9fdb9ab6f69d567bb9",
     "ziran/json": "49983f0e0b4e1269c8f1939cbacc6f9d3b9d1463",
-    "ziran/love": "20a7f0829cfa5badc60c37982a4d35c6e2f6ae3e",
+    "ziran/love": "5b268fc2bf063d1908ea3fd80db9b30c6074163d",
     "ziran/lua": "6244d360cb1176bf06c6f27b39616fd94796c858",
     "ziran/math": "ab26586b3a0d455d3e22fcd79219b2863ce64a4a",
     "ziran/mesh": "dbc5c25ed5cace7ec5c6721d2200a707118b83b1",
