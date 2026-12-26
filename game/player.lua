@@ -307,7 +307,7 @@ function view:score()
   return result.score, result.stars
 end
 
-local loadingTime, splashShown = 0, false
+local loadingTime, splashShown, completed = 0, false, 0
 
 local function loadCampaign()
   local browser = love.system.getOS() == "Web"
@@ -329,8 +329,7 @@ local function loadCampaign()
   end
 end
 
-local function loadPlayer()
-  local browser = love.system.getOS() == "Web"
+local function loadSettings()
   view.saveFailed = not (view.platform and view.platform.migrate or migration.run)()
   view.campaignUpdates = campaignUpdates.new(view.campaign, love.filesystem.read, love.filesystem.write,
     account.publications, love.filesystem.flush)
@@ -339,6 +338,9 @@ local function loadPlayer()
   if love.system.getOS() == "Android" then
     view.chestReminder = chestReminder.new(assert(view.platform and view.platform.alarms, "Android alarm service is required"))
   end
+end
+
+local function loadProgress()
   view.progress, view.game, view.playedLevel = progress.load(view.campaign, love.filesystem.read)
   view.progressSession = shared.new("shovey.classic", localRecords.host())
   view.levelResultsHost = localRecords.host()
@@ -356,8 +358,10 @@ local function loadPlayer()
   }
   view.completionPath, view.levelReplay = completionPath.new(pathHost), levelReplay.new(pathHost)
   if not view.completionPath:restore(view.game) then view:startCompletionPath() end
-  view.sheet = atlas.load()
-  play.loadSounds(view)
+end
+
+local function loadPlayer()
+  local browser = love.system.getOS() == "Web"
   shop.refresh(view)
   collectibles.read()
   settings.load(view)
@@ -386,6 +390,20 @@ local function loadPlayer()
   end
 end
 
+-- Yield to the host between expensive steps so it can paint and handle events.
+-- The title artwork is cached here before its first interactive frame.
+local startup = {
+  loadCampaign, loadSettings, loadProgress,
+  function() view.sheet = atlas.load() end,
+  function() play.loadSounds(view) end,
+  function() theme.image("assets/player/shovey-logo.png") end,
+  function()
+    local width, height = love.graphics.getDimensions()
+    theme.image(title.background(width, height))
+  end,
+  loadPlayer,
+}
+
 function view.load()
   account.install(assert(view.entityProvider, "Entity provider is required"))
   -- Entity keeps the same key on signup and queues a join on sign-in.
@@ -393,7 +411,7 @@ function view.load()
   if platform == "Web" or (platform == "Android" and view.edition ~= "fdroid") then
     view.entityProvider.temporaryAccounts(true)
   end
-  loadingTime, splashShown = 0, false
+  loadingTime, splashShown, completed = 0, false, 0
 end
 
 function view:earnedWin(owner)
@@ -451,12 +469,16 @@ function love.update(dt)
     -- The host calls update before draw, even with local storage ready.
     loadingTime = loadingTime + dt
     if not splashShown then return end
-    account.pump()
-    if view.campaign then
-      loadPlayer()
-    elseif love.filesystem.isReady() then
-      loadCampaign()
+    if completed == 0 then
+      account.pump()
+      if not love.filesystem.isReady() then return end
     end
+    local start = love.timer.getTime()
+    repeat
+      startup[completed + 1]()
+      if not view.campaign then return end -- browser account still opening
+      completed = completed + 1
+    until view.loaded or love.timer.getTime() - start >= 0.006
     return
   end
   if view.incomingReferral then
@@ -553,7 +575,7 @@ end
 function love.draw()
   if not view.loaded then
     local width, height = love.graphics.getDimensions()
-    title.loading(width, height, loadingTime)
+    title.loading(width, height, loadingTime, completed / #startup)
     splashShown = true
     return
   end

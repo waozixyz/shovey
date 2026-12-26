@@ -1,6 +1,8 @@
 local fixture = require("./test_support")
 local player = require("../game/player")
 
+local clock = 0
+love.timer = { getTime = function() clock = clock + 0.01; return clock end }
 local ready, images, drawings, reads = false, 0, 0, 0
 local stored = {
   ["legacy-import.v1"] = "1", ["legacy-wallet-import.v1"] = "1", ["legacy-progress-import.v1"] = "1",
@@ -23,13 +25,15 @@ love.filesystem = {
 love.graphics = {
   getDimensions = function() return 390, 844 end,
   newImage = function(path)
-    if path == "assets/player/shovey-logo.png" or path == "assets/player/shovey-portrait.jpg" then
+    if path == "assets/shovey/shop/profile-96.png" or path == "assets/player/shovey-logo.png" or path == "assets/player/shovey-portrait.jpg" then
       return { setFilter = function() end, getWidth = function() return 1200 end, getHeight = function() return 410 end }
     end
     assert(ready and path:match("^assets/shovey/sprites/"))
     images = images + 1
     return { setFilter = function() end }
   end,
+  newFont = function() return { getHeight = function() return 26 end } end,
+  setFont = function() end, printf = function(value) assert(value == "Shovey") end,
   setColor = function() end, rectangle = function() end, circle = function() end,
   draw = function() drawings = drawings + 1 end,
   setBackgroundColor = function() assert(ready) end,
@@ -59,13 +63,18 @@ for _ = 1, 30 do
   love.keypressed("return")
   assert(not player.loaded and player.page == "title" and not player.game and images == 0 and reads == 0)
 end
-assert(drawings == 60)
+assert(drawings == 30)
 
 ready = true
 love.update(0)
 assert(player.campaign and not player.loaded)
-love.draw()
-love.update(0)
+local frames = 0
+while not player.loaded and frames < 12 do
+  love.draw()
+  love.update(0)
+  frames = frames + 1
+end
+assert(frames >= 4 and drawings == 30 + frames, "slow startup steps must yield for drawing")
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
 assert(#player.sounds == 9, "all movement and result sounds are loaded before play")
 assert(player.sheet and images == 3 and player.pad and player.muted and not player.saveFailed)

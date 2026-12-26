@@ -31,9 +31,13 @@ local function missionsButton(view, x, y)
   theme.hit(view, x, y, 44, 44, function() view:open("rewards") end, 8, "missions")
 end
 
+function title.background(width, height)
+  return "assets/player/shovey" .. (height > width and "-portrait.jpg" or "-landscape.jpg")
+end
+
 local function scene(width, height, now)
   local portrait = height > width
-  theme.art("assets/player/shovey" .. (portrait and "-portrait.jpg" or "-landscape.jpg"), 0, 0, width, height, true)
+  theme.art(title.background(width, height), 0, 0, width, height, true)
   -- Small warm lights drift at the edges of the path.
   for i = 1, 12 do
     local phase = now * 0.9 + i * 2.4
@@ -52,17 +56,24 @@ local function scene(width, height, now)
   return height - 64 - math.min(68, height * (portrait and 0.085 or 0.045))
 end
 
-function title.loading(width, height, elapsed)
-  local y = scene(width, height, elapsed) + 32
-  local cx = width / 2
-  theme.box(cx - 54, y - 21, 108, 42, 0x111831, nil, 21, 0.88)
-  for i, color in ipairs({ 0xffbd43, 0x9ce849, 0x56dfff }) do
-    local x = cx + (i - 2) * 26
-    local lift = 7 * math.max(0, math.sin(elapsed * 7 - i * 1.1))
-    theme.color(color)
-    love.graphics.circle("fill", x, y + 3 - lift, 8)
-    theme.color(0xffffff, 0.8)
-    love.graphics.circle("fill", x - 2, y - lift, 2)
+function title.loading(width, height, elapsed, progress)
+  -- Use only the small player portrait on first paint, before decoding the garden.
+  local cx, cy = width / 2, height / 2 - 34
+  theme.box(0, 0, width, height, 0x10192f)
+  for i = 1, 5 do
+    theme.color(0x4288ae, 0.045)
+    love.graphics.circle("fill", cx, cy, 110 - 11 * i + 3 * math.sin(elapsed * 3))
+  end
+  theme.art(shopArt .. "profile-96.png", cx - 48, cy - 48, 96, 96)
+  theme.text("Shovey", 0, cy + 58, width, 36, 26, "center", 0xfff6d9)
+  local span = math.min(196, width * 0.6)
+  local x, y = cx - span / 2, cy + 112
+  theme.box(x, y, span, 7, 0x324766, nil, 4)
+  if progress == 0 then
+    -- Waiting for local storage has no measurable completion fraction.
+    theme.box(x + (span - 40) * (1 - math.cos(elapsed * 5)) / 2, y, 40, 7, 0x75e4cb, nil, 4)
+  else
+    theme.box(x, y, span * progress, 7, 0x75e4cb, nil, 4)
   end
   theme.color(0xffffff)
 end
