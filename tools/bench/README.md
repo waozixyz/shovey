@@ -237,3 +237,12 @@ median script CPU 4.475 vs 6.440 on title, 4.535 vs 4.750 on Levels,
 relative to the archive. The shared host experienced severe I/O stalls.
 Two navigations timed out and screenshots caught three mismatched pairs.
 Those attempts are listed separately. Gameplay needs a quieter comparison.
+
+[A second six pairs](browser-20261226-repeat.json) on the same images under
+lighter I/O pressure measured 2.740 vs 4.185 on title, 3.345 vs 3.405 on
+Levels, 3.280 vs 3.185 at rest and 3.815 vs 3.915 walking. Screenshots
+confirmed all 48 states. Across the twelve complete pairs the respective
+medians were 3.555 vs 4.760, 3.955 vs 3.830, 3.470 vs 3.960 and 4.325 vs
+4.345. Title improved in eleven pairs. Levels split six each way and idle
+play had five wins, six losses and one tie. The sign of the small differences
+varies with load. These runs leave the four-screen comparison open.
