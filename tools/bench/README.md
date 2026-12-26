@@ -145,3 +145,28 @@ Left, Left, Right, Right with a 120 ms delay after each key. Private captures
 confirmed the list, dialogs, unobstructed board and changed player position
 on both runs. Menu CPU costs increased. The movement difference is too small
 to interpret from one pair. This run does not clear the web performance gate.
+
+### Menu follow-up
+
+Timing 90-frame blocks in a separate instrumented browser player showed about
+2.5–3 ms per title update in account polling and 4.3–5.5 ms per Levels draw.
+The production player now polls an adopted temporary account at 100 ms
+intervals on an unchanged browser menu. Startup, account joins and sign-in
+keep their original behavior. A single size-dependent canvas holds the
+locked card artwork. The level numbers, progress and input remain live.
+
+A consecutive local run used the same four-second method above, in column
+order. Each entry gives CPU ms per frame and frame count.
+
+| Screen | Archive | Before | After |
+| --- | ---: | ---: | ---: |
+| Title | 3.72 (247) | 4.31 (247) | 3.58 (243) |
+| Levels | 2.80 (246) | 5.43 (224) | 3.02 (245) |
+| Idle | 3.39 (247) | 2.57 (246) | 2.67 (247) |
+| Moving | 3.95 (246) | 3.23 (241) | 3.23 (246) |
+
+The local release test confirmed account binding, saved choices and a move
+from cell 33 to 32 on both builds. Mean absolute RGB differences on Levels
+were under one unit per channel out of 255. The SDK and host load varied.
+An earlier, busier candidate run measured 6.35, 7.07, 5.06 and 5.46 ms.
+This comparison still leaves Levels above the archive.

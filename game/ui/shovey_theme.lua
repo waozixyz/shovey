@@ -24,10 +24,10 @@ end
 function theme.star(x, y, radius, earned)
   for layer = 1, 2 do
     local offset = layer == 1 and math.min(3, radius * 0.1) or 0
+    theme.color(earned and (layer == 1 and 0xbb7b25 or 0xffd46a) or (layer == 1 and 0xc0b79e or 0xe8e2cf))
     for point = 1, 10 do
       local a, b = starPoints[point], starPoints[point % 10 + 1]
-      theme.color(earned and (layer == 1 and 0xbb7b25 or (point < 5 and 0xffd46a or 0xf1b83f)) or
-        (layer == 1 and 0xc0b79e or 0xe8e2cf))
+      if earned and layer == 2 and point == 5 then theme.color(0xf1b83f) end
       love.graphics.polygon("fill", x, y + offset,
         x + a[1] * radius, y + a[2] * radius + offset,
         x + b[1] * radius, y + b[2] * radius + offset)

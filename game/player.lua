@@ -408,7 +408,8 @@ function view.load()
   account.install(assert(view.entityProvider, "Entity provider is required"))
   -- Entity keeps the same key on signup and queues a join on sign-in.
   local platform = love.system.getOS()
-  if platform == "Web" or (platform == "Android" and view.edition ~= "fdroid") then
+  view.web = platform == "Web"
+  if view.web or (platform == "Android" and view.edition ~= "fdroid") then
     view.entityProvider.temporaryAccounts(true)
   end
   loadingTime, splashShown, completed = 0, false, 0
@@ -509,7 +510,16 @@ function love.update(dt)
     play.update(view)
     return
   end
-  account.pump(playing)
+  -- An adopted temporary account has no remote sync scope. Poll its background
+  -- services at the sync interval while the browser stays on the same menu.
+  -- Startup, profile changes, joins and all other pages still pump every frame.
+  local menu = view.web and (view.page == "title" or view.page == "levels") and
+    account.temporary() and view.continued == account.owner() and not account.replaced()
+  if not menu or view.accountMenu ~= view.page or view.now >= view.accountPollAt then
+    account.pump(playing)
+    view.accountMenu = menu and view.page or nil
+    view.accountPollAt = view.now + 0.1
+  end
   if view.chestReminder and chestReminder.active(view.chestReminder, love.window.hasFocus(), view.page) then
     chestReminder.pump(view.chestReminder, os.time())
   end

@@ -75,6 +75,32 @@ local function thumbnail(view, number, width, height)
   return image
 end
 
+local function card(x, y, cell, previewHeight, fill, trim, inset)
+  theme.box(x, y + 3, cell, previewHeight + 52, 0x120b20, nil, 12)
+  theme.box(x, y, cell, previewHeight + 52, fill, trim, 12)
+  theme.box(x + 4, y + 4, cell - 8, previewHeight + 4, 0x211932, inset, 7)
+end
+
+-- All locked cards share the same illustration. Keep just the current size,
+-- outside the scroll clip, and draw the level number separately.
+local function lockedCard(cell, previewHeight)
+  local image = love.graphics.newCanvas(math.ceil(cell), math.ceil(previewHeight + 55))
+  image:renderTo(function()
+    card(0, 0, cell, previewHeight, 0x342746, 0x796499, 0x503f68)
+    local cx = cell / 2
+    local cy = previewHeight / 2 + 6
+    local size = math.min(62, previewHeight * 0.68, cell * 0.62)
+    theme.box(6, 6, cell - 12, previewHeight, 0x41345c, nil, 6)
+    for _, sign in ipairs({ -1, 1 }) do
+      local sx, sy = cx + sign * (cell - 20) * 0.39, cy - sign * previewHeight * 0.31
+      theme.color(0x9c89bf)
+      love.graphics.polygon("fill", sx - 3, sy, sx, sy - 6, sx + 3, sy, sx, sy + 6)
+    end
+    lock(cx, cy, size)
+  end)
+  return image
+end
+
 function selector.draw(view)
   local width, height = view.width, view.height
   frame.garden(view)
@@ -112,8 +138,11 @@ function selector.draw(view)
     if number < first - columns * 2 or number > last + columns * 2 then view.previews[number] = nil end
   end
   for number = first, last do
-    if not view.previews[number] and progress.ShoveyLevelUnlocked(view.campaign, view.progress, number) then
-      view.previews[number] = thumbnail(view, number, w, h)
+    if progress.ShoveyLevelUnlocked(view.campaign, view.progress, number) then
+      if not view.previews[number] then view.previews[number] = thumbnail(view, number, w, h) end
+    elseif view.lockWidth ~= cell or view.lockHeight ~= previewHeight then
+      view.lockedCard = lockedCard(cell, previewHeight)
+      view.lockWidth, view.lockHeight = cell, previewHeight
     end
   end
   local owner, scrolling = account.owner(), selector.scrolling(view)
@@ -123,29 +152,18 @@ function selector.draw(view)
     local y = 64 + math.floor((number - 1) / columns) * rowHeight - view.scroll
     local unlocked = progress.ShoveyLevelUnlocked(view.campaign, view.progress, number)
     local completed = view.progress.completed[number]
-    local trim = completed and 0x98d989 or (unlocked and 0xffce63 or 0x796499)
-    local fill = completed and 0x24463b or (unlocked and 0x5a2c6e or 0x342746)
-    theme.box(x, y + 3, cell, previewHeight + 52, 0x120b20, nil, 12)
-    theme.box(x, y, cell, previewHeight + 52, fill, trim, 12)
-    theme.box(x + 4, y + 4, cell - 8, previewHeight + 4, 0x211932, unlocked and trim or 0x503f68, 7)
-    if unlocked then
+    local cx, bottom = x + cell / 2, y + previewHeight
+    if not unlocked then
+      love.graphics.setColor(1, 1, 1, 1)
+      love.graphics.draw(view.lockedCard, x, y)
+      theme.text(tostring(number), x + 6, bottom + 8, cell - 12, 42, 21, "center", 0xd8cce8, true)
+    else
+      local trim = completed and 0x98d989 or 0xffce63
+      local fill = completed and 0x24463b or 0x5a2c6e
+      card(x, y, cell, previewHeight, fill, trim, trim)
       love.graphics.setColor(1, 1, 1, 1)
       love.graphics.draw(view.previews[number], x + 6, y + 6, 0, (cell - 12) / w, previewHeight / h)
       theme.hit(view, x, y, cell, previewHeight + 52, function() view:play(number, true) end, 10, "level-" .. number)
-    end
-    local cx, bottom = x + cell / 2, y + previewHeight
-    if not unlocked then
-      local cy = y + previewHeight / 2 + 6
-      local size = math.min(62, previewHeight * 0.68, cell * 0.62)
-      theme.box(x + 6, y + 6, cell - 12, previewHeight, 0x41345c, nil, 6)
-      for _, sign in ipairs({ -1, 1 }) do
-        local sx, sy = cx + sign * (cell - 20) * 0.39, cy - sign * previewHeight * 0.31
-        theme.color(0x9c89bf)
-        love.graphics.polygon("fill", sx - 3, sy, sx, sy - 6, sx + 3, sy, sx, sy + 6)
-      end
-      lock(cx, cy, size)
-      theme.text(tostring(number), x + 6, bottom + 8, cell - 12, 42, 21, "center", 0xd8cce8, true)
-    else
       theme.box(cx - 24, bottom - 5, 48, 24, fill, trim, 10)
       theme.text(tostring(number), cx - 20, bottom - 5, 40, 24, 17, "center", 0xfff4cf, true)
       local stars = results.classicBest(view, owner, number).stars
