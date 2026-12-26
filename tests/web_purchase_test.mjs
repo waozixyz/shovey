@@ -166,6 +166,20 @@ async function purchase(browser) {
   assert(names.includes("Bitcoin"), "Bitcoin is not offered");
   assert(names.includes("Monero"), "Monero is not offered");
 
+  const toggleCode = async () => {
+    await until(() => profileNode("entity-dew-toggle-qr"), "Missing QR control");
+    await profileButton("entity-dew-toggle-qr");
+    await settle();
+  };
+  await until(() => profileNode("entity-dew-toggle-qr"), "No payment options");
+  await settle();
+  assert.equal((await picture("purchase")).code, null, "QR shown before request");
+  await toggleCode();
+  assert.equal((await picture()).code?.data, link(500));
+  await toggleCode();
+  assert.equal((await picture()).code, null, "QR did not close");
+  await toggleCode();
+
   // Each amount: the code on the screen holds this address and this amount.
   const choose = (dew) => profileButton(({ name }) => name === dew + " Dew");
   const seen = {};
@@ -256,6 +270,9 @@ async function purchase(browser) {
 
   // Bitcoin has no minimum: one Dew has its code too, and none is named.
   await profileButton(({ name }) => name === "Bitcoin");
+  await until(() => profileNode("entity-dew-toggle-qr"), "Bitcoin quote missing");
+  assert.equal((await picture()).code, null, "Changing method must close the QR");
+  await toggleCode();
   for (const dew of [1, 500, 10, 5000]) {
     if (dew > 1) await choose(dew);
     await settle();
@@ -272,6 +289,7 @@ async function purchase(browser) {
   await profileButton(({ name }) => name === "Monero");
   await settle();
   await settle();
+  await toggleCode();
   assert.equal((await picture()).code?.data, link(5000), "Monero lost its address");
 }
 

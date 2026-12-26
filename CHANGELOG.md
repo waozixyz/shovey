@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Buy Dew offers quick amounts, wallet and copy buttons, and a QR code only on request.
 - Tap the trophy for Achievements or a balance to buy Coins or Dew. Shop and Missions now show only balances above the board.
 - Profile sits at top left and Shop beside your balances at top right. Journal, Profile and Dew have new designs, and Back from Dew restores your Shop position.
 - The Shop now has illustrated coin bundles, savings badges and shortcuts to each section.
