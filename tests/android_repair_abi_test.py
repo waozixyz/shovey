@@ -17,13 +17,13 @@ SPEC.loader.exec_module(release)
 
 
 class RepairAbiTest(unittest.TestCase):
-    def verify(self, abis, device_abi=None):
+    def verify(self, abis, device_abi=None, features=7):
         with tempfile.TemporaryDirectory(dir=ROOT / 'build') as directory:
             root = Path(directory)
             (root / 'src').mkdir()
             (root / 'src/CHANGELOG.md').write_text('## [1.0.0] - 2026-11-21\n')
             apk = root / 'app.apk'
-            payload = struct.pack('<4sIII', b'ZX01', 2, 26, 7) + b'collection'
+            payload = struct.pack('<4sIII', b'ZX01', 2, 26, features) + b'collection'
             with zipfile.ZipFile(apk, 'w') as archive:
                 for abi in abis:
                     archive.writestr(f'lib/{abi}/libziran.so', b'native')
@@ -43,6 +43,15 @@ class RepairAbiTest(unittest.TestCase):
                     patch.object(release.subprocess, 'check_output', side_effect=output), \
                     patch.object(release.subprocess, 'run'):
                 return release.verify(apk, '1.0.0', root, device_abi=device_abi)
+
+    def test_optional_zx01_tables(self):
+        abis = ['arm64-v8a', 'armeabi-v7a']
+        for features in (7, 23, 39, 55):
+            with self.subTest(features=features):
+                self.verify(abis, features=features)
+        for features in (0, 6, 15, 54, 71):
+            with self.subTest(features=features), self.assertRaisesRegex(AssertionError, 'ZX01'):
+                self.verify(abis, features=features)
 
     def test_normal_release_requires_both(self):
         self.verify(['arm64-v8a', 'armeabi-v7a'])
