@@ -443,6 +443,7 @@ function play.draw(view)
   local ready = not game.lost and view.layers.ready
   if view.edge then
     local edge = view.edge
+    view.grid.crossing = true
     local slide = math.min(1, (view.now - edge.crossedAt) / 0.55)
     local direction = landscape and (edge.direction + 3) % 4 or edge.direction
     local dx = direction == 0 and -(view.grid.columns * view.grid.cell) or (direction == 2 and (view.grid.columns * view.grid.cell) or 0)

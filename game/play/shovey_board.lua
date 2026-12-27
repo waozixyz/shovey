@@ -567,6 +567,38 @@ local function current(kept, game, grid, layers)
   return true
 end
 
+local function drawBatches(kept, layer)
+  for slot = 2 * layer - 1, 2 * layer do
+    for _, batch in pairs(kept.batches[slot]) do
+      if batch:getCount() > 0 then love.graphics.draw(batch) end
+    end
+  end
+end
+
+-- Keep only the uninterrupted run of static batches beneath the first
+-- individually drawn cell. An animated floor must still be behind its walls.
+local function paintTerrain(kept, grid)
+  -- Match the viewport so atlas sampling rounds to the same source pixels.
+  local target = love.graphics.getCanvas()
+  local width, height
+  if target then width, height = target:getDimensions()
+  else width, height = love.graphics.getDimensions() end
+  if kept.width ~= width or kept.height ~= height then
+    kept.terrain = love.graphics.newCanvas(width, height)
+    kept.terrain:setFilter("nearest", "nearest")
+    kept.width, kept.height = width, height
+  end
+  kept.region = love.graphics.newQuad(grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell, width, height)
+  kept.terrain:renderTo(function()
+    love.graphics.clear(2 / 255, 4 / 255, 5 / 255, 1)
+    for layer = 1, 3 do
+      drawBatches(kept, layer)
+      kept.painted = layer
+      if #kept.alone[layer] > 0 then break end
+    end
+  end)
+end
+
 local function drawKept(sheet, game, grid, layers, time, glides, ready)
   local kept = sheet.kept
   if not kept then
@@ -575,6 +607,7 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
   end
   if not current(kept, game, grid, layers) then
     collect(kept, sheet, game, grid, layers)
+    paintTerrain(kept, grid)
   elseif kept.steps ~= layers.steps then
     local alone = {}
     for at = 0, rules.SHOVEY_CELLS - 1 do
@@ -582,14 +615,9 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
     end
     kept.alone[4], kept.steps = alone, layers.steps
   end
-  for layer = 1, 4 do
-    if layer < 4 then
-      for slot = 2 * layer - 1, 2 * layer do
-        for _, batch in pairs(kept.batches[slot]) do
-          if batch:getCount() > 0 then love.graphics.draw(batch) end
-        end
-      end
-    end
+  love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
+  for layer = kept.painted, 4 do
+    if layer > kept.painted and layer < 4 then drawBatches(kept, layer) end
     for _, at in ipairs(kept.alone[layer]) do
       drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
     end
@@ -601,12 +629,14 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
   if cell <= 0 then
     return
   end
-  if grid.snap or time == nil then
+  -- Sample both islands directly under the slide transform and scissor.
+  local retain = layers.changes and grid.snap and cell >= 1 and not grid.crossing
+  if not retain and (grid.snap or time == nil) then
     love.graphics.setColor(2 / 255, 4 / 255, 5 / 255, 1)
     love.graphics.rectangle("fill", grid.x, grid.y, grid.columns * cell, grid.rows * cell)
   end
   love.graphics.setColor(1, 1, 1, 1)
-  if layers.changes then
+  if retain then
     drawKept(sheet, game, grid, layers, time, glides, ready)
   else
     for layer = 1, #layers do

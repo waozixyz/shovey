@@ -26,14 +26,16 @@ local function picture(canvas, draw)
 end
 
 function love.load()
+  assert(love.filesystem.setSource("."))
   local campaign = fixture.campaign()
   local sheet, compared, moved, wandered = atlas.load(), 0, 0, 0
   for number = 1, campaign.count do
     if number % parts == part then
       for turn = 0, 1 do
         local landscape = turn == 1
-        local grid = board.layout(0, 0, landscape and 320 or 192, landscape and 192 or 320, landscape, true)
-        local canvas = love.graphics.newCanvas(grid.columns * grid.cell, grid.rows * grid.cell)
+        -- Exercise the offset between the cached terrain and the destination.
+        local grid = board.layout(5, 7, landscape and 320 or 192, landscape and 192 or 320, landscape, true)
+        local canvas = love.graphics.newCanvas(grid.columns * grid.cell + 10, grid.rows * grid.cell + 14)
         local game, walls, now, animals = {}, {}, 1, nil
         assert(engine.ShoveyLoad(campaign, game, number))
         local layers = board.layers(game, now, landscape, walls)
@@ -57,12 +59,23 @@ function love.load()
             board.animate(layers, game, now, landscape)
           end
           local ready = rules.ShoveyRemaining(game) == 0
-          local function draw(shown)
+          local function draw(shown, crossing)
             return picture(canvas, function()
+              grid.crossing = crossing
+              if crossing then
+                love.graphics.push("all")
+                love.graphics.setScissor(3, 12, 180, 180)
+                love.graphics.translate(2, -3)
+              end
               board.draw(sheet, game, grid, shown, 0, true, now, nil, nil, nil, ready)
+              if crossing then love.graphics.pop() end
             end)
           end
-          local fast, plain = draw(layers), draw(board.layers(game, now, landscape))
+          local fresh = board.layers(game, now, landscape)
+          if step == 0 then
+            assert(draw(layers, true) == draw(fresh, true), "crossing differs at level " .. number)
+          end
+          local fast, plain = draw(layers), draw(fresh)
           assert(fast == plain, "level " .. number .. " step " .. step .. (landscape and " sideways" or "") .. " differs")
           compared = compared + 1
         end

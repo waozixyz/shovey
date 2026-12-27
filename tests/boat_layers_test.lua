@@ -6,7 +6,18 @@ local game = fixture.board(14)
 local grid = board.layout(0, 0, 192, 320, false, true)
 local sheet, pictures = {}, {}
 local function skip() end
+local paints, canvases = 0, 0
 love = { graphics = { setColor = skip, rectangle = skip, draw = skip,
+  clear = skip,
+  getCanvas = skip, getDimensions = function() return 320, 320 end,
+  newQuad = function(x, y, w, h)
+    assert(x == grid.x and y == grid.y and w == grid.columns * grid.cell and h == grid.rows * grid.cell)
+  end,
+  newCanvas = function(width, height)
+    assert(width == 320 and height == 320)
+    canvases = canvases + 1
+    return { setFilter = skip, renderTo = function(_, paint) paints = paints + 1 paint() end }
+  end,
   newSpriteBatch = function() return { add = skip, clear = skip, getCount = function() return 1 end } end } }
 atlas.sprite = function() return { image = 1, width = 16, height = 16 } end
 atlas.draw = function(_, name, _, x, y) pictures[#pictures + 1] = { name, x, y } end
@@ -21,6 +32,10 @@ game.ground = setmetatable({}, { __index = function(_, at) reads = reads + 1 ret
 draw()
 game.ground = ground
 assert(reads == 0 and #pictures == 0)
+assert(paints == 1 and canvases == 1)
+layers.changes = layers.changes + 1
+draw()
+assert(paints == 2 and canvases == 1)
 
 local before = rules.ShoveyCopy(game)
 for at = 14, 22 do game.ground[at] = rules.SHOVEY_BOAT end
@@ -44,5 +59,6 @@ for _, sideways in ipairs({ false, true }) do
   assert(pictures[2][1] == board.PlayerSprite(game, sideways, 0))
   assert(pictures[3][1] == "boat-big-hull" and pictures[4][1] == "boat-wake-3")
 end
+assert(paints == 4 and canvases == 1)
 print("Boat layers passed stationary, sailing, terrain change and eight-boat limit checks")
 os.exit(0)
