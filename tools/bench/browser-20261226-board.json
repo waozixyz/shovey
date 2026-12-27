@@ -1,0 +1,654 @@
+{
+  "scope": "Private Chromium on shared Omega with HTTPS blocked. CPU in ms of ScriptDuration per animation frame. Fixed affinity 4-7, variable I/O pressure including a low-priority disk audit beginning at 20:48. All four states visually confirmed. Local browser comparison only.",
+  "date": "2026-12-26",
+  "source": "ca172fe4816a33dd2ff4a6dabf10c86a621f07a0",
+  "candidate": {
+    "version": "0.7.1",
+    "image_sha256": "d29d736f5215d8c7a80330a0099f41d17cd5bcd2c3999bc0f6b3cb81e59e87e8",
+    "runtime_sha256": "843b32fdc7a54fd9b5ca7d112e055f6c454d2643ef7e567c5a5ad2b820797038"
+  },
+  "archive": {
+    "version": "0.6.180",
+    "image_sha256": "083196427c7e76e6ab408c3cee95d85fff1914fd742ce580d7b0e3a6ba642d38",
+    "runtime_sha256": "4580d49228c0fd0519e70d60034c590a484afa0c1468cbc7b8d35f55dde6209a"
+  },
+  "runs": [
+    {
+      "player": "candidate",
+      "screens": {
+        "title": {
+          "frames": 245,
+          "cpu": 1.89,
+          "low": 1.2,
+          "average": 1.86,
+          "p95": 3.7,
+          "worst": 13.5,
+          "over16": 0,
+          "fps": 59.5
+        },
+        "level list": {
+          "frames": 240,
+          "cpu": 2.39,
+          "low": 1.2,
+          "average": 2.39,
+          "p95": 6.2,
+          "worst": 12.9,
+          "over16": 0,
+          "fps": 58.3
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 1.89,
+          "low": 1.5,
+          "average": 1.87,
+          "p95": 2.6,
+          "worst": 7.5,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 230,
+          "cpu": 2.59,
+          "low": 1.5,
+          "average": 2.55,
+          "p95": 6.8,
+          "worst": 14.6,
+          "over16": 0,
+          "fps": 57
+        }
+      }
+    },
+    {
+      "player": "archive",
+      "screens": {
+        "title": {
+          "frames": 246,
+          "cpu": 2.64,
+          "low": 1.8,
+          "average": 2.61,
+          "p95": 4,
+          "worst": 12.2,
+          "over16": 0,
+          "fps": 60
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 2.16,
+          "low": 1.3,
+          "average": 2.16,
+          "p95": 5.3,
+          "worst": 10,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 2.36,
+          "low": 2,
+          "average": 2.35,
+          "p95": 3.3,
+          "worst": 4.4,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 247,
+          "cpu": 2.8,
+          "low": 2,
+          "average": 2.78,
+          "p95": 6.2,
+          "worst": 8.4,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "candidate",
+      "screens": {
+        "title": {
+          "frames": 242,
+          "cpu": 1.74,
+          "low": 1.1,
+          "average": 1.72,
+          "p95": 3.2,
+          "worst": 15.7,
+          "over16": 0,
+          "fps": 58.8
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 1.69,
+          "low": 1.1,
+          "average": 1.67,
+          "p95": 2.7,
+          "worst": 8.7,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 2.1,
+          "low": 1.4,
+          "average": 2.13,
+          "p95": 3.5,
+          "worst": 8.8,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 241,
+          "cpu": 2.6,
+          "low": 1.5,
+          "average": 2.56,
+          "p95": 7,
+          "worst": 13.5,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "archive",
+      "screens": {
+        "title": {
+          "frames": 246,
+          "cpu": 2.71,
+          "low": 1.8,
+          "average": 2.7,
+          "p95": 4.4,
+          "worst": 18.1,
+          "over16": 2,
+          "fps": 60
+        },
+        "level list": {
+          "frames": 246,
+          "cpu": 2.3,
+          "low": 1.4,
+          "average": 2.29,
+          "p95": 4.5,
+          "worst": 16.2,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 247,
+          "cpu": 2.42,
+          "low": 2,
+          "average": 2.42,
+          "p95": 3.6,
+          "worst": 7.1,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 244,
+          "cpu": 2.74,
+          "low": 1.9,
+          "average": 2.7,
+          "p95": 6.1,
+          "worst": 11.5,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "archive",
+      "screens": {
+        "title": {
+          "frames": 246,
+          "cpu": 2.99,
+          "low": 2,
+          "average": 2.97,
+          "p95": 6.1,
+          "worst": 10.8,
+          "over16": 0,
+          "fps": 60
+        },
+        "level list": {
+          "frames": 246,
+          "cpu": 2.03,
+          "low": 1.3,
+          "average": 2.01,
+          "p95": 3.5,
+          "worst": 11.9,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 2.42,
+          "low": 1.9,
+          "average": 2.4,
+          "p95": 3.9,
+          "worst": 6.1,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 247,
+          "cpu": 3.03,
+          "low": 2,
+          "average": 2.99,
+          "p95": 6.2,
+          "worst": 9.9,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "candidate",
+      "screens": {
+        "title": {
+          "frames": 243,
+          "cpu": 1.77,
+          "low": 1.1,
+          "average": 1.74,
+          "p95": 3.1,
+          "worst": 15.3,
+          "over16": 0,
+          "fps": 59
+        },
+        "level list": {
+          "frames": 246,
+          "cpu": 2.35,
+          "low": 1.5,
+          "average": 2.35,
+          "p95": 4.5,
+          "worst": 13.1,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 247,
+          "cpu": 2.27,
+          "low": 1.6,
+          "average": 2.3,
+          "p95": 3.8,
+          "worst": 10.3,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 247,
+          "cpu": 3.21,
+          "low": 1.7,
+          "average": 3.2,
+          "p95": 9.2,
+          "worst": 28.3,
+          "over16": 1,
+          "fps": 59.8
+        }
+      }
+    },
+    {
+      "player": "candidate",
+      "screens": {
+        "title": {
+          "frames": 242,
+          "cpu": 2.13,
+          "low": 1.2,
+          "average": 2.08,
+          "p95": 4,
+          "worst": 20.3,
+          "over16": 1,
+          "fps": 58.8
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 2.08,
+          "low": 1.3,
+          "average": 2.05,
+          "p95": 4,
+          "worst": 9.1,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 1.93,
+          "low": 1.5,
+          "average": 1.91,
+          "p95": 2.6,
+          "worst": 6.7,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 247,
+          "cpu": 2.47,
+          "low": 1.3,
+          "average": 2.44,
+          "p95": 6.6,
+          "worst": 16.1,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "archive",
+      "screens": {
+        "title": {
+          "frames": 246,
+          "cpu": 2.61,
+          "low": 1.8,
+          "average": 2.59,
+          "p95": 4,
+          "worst": 11.8,
+          "over16": 0,
+          "fps": 60
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 1.96,
+          "low": 1.3,
+          "average": 1.96,
+          "p95": 3.6,
+          "worst": 9.9,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 2.23,
+          "low": 1.9,
+          "average": 2.22,
+          "p95": 3.2,
+          "worst": 4.2,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 245,
+          "cpu": 2.69,
+          "low": 2,
+          "average": 2.65,
+          "p95": 5.7,
+          "worst": 8.4,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "archive",
+      "screens": {
+        "title": {
+          "frames": 247,
+          "cpu": 3.99,
+          "low": 2.3,
+          "average": 4.03,
+          "p95": 7.8,
+          "worst": 19.4,
+          "over16": 1,
+          "fps": 60
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 3.29,
+          "low": 1.9,
+          "average": 3.43,
+          "p95": 7.1,
+          "worst": 19.2,
+          "over16": 3,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 2.76,
+          "low": 2.1,
+          "average": 2.75,
+          "p95": 4.2,
+          "worst": 7.6,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 247,
+          "cpu": 3.18,
+          "low": 2,
+          "average": 3.13,
+          "p95": 6.9,
+          "worst": 10.7,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "candidate",
+      "screens": {
+        "title": {
+          "frames": 242,
+          "cpu": 2.21,
+          "low": 1.3,
+          "average": 2.18,
+          "p95": 4,
+          "worst": 16.4,
+          "over16": 0,
+          "fps": 58.8
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 2.18,
+          "low": 1.3,
+          "average": 2.2,
+          "p95": 4.3,
+          "worst": 10.8,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 2.4,
+          "low": 1.7,
+          "average": 2.41,
+          "p95": 3.9,
+          "worst": 12.9,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 241,
+          "cpu": 3.08,
+          "low": 1.6,
+          "average": 3.02,
+          "p95": 8.5,
+          "worst": 16.4,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "archive",
+      "screens": {
+        "title": {
+          "frames": 247,
+          "cpu": 3.23,
+          "low": 2.1,
+          "average": 3.21,
+          "p95": 6.3,
+          "worst": 14.4,
+          "over16": 0,
+          "fps": 60
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 2.51,
+          "low": 1.5,
+          "average": 2.52,
+          "p95": 5.1,
+          "worst": 14.5,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 246,
+          "cpu": 2.41,
+          "low": 2,
+          "average": 2.39,
+          "p95": 3.5,
+          "worst": 6.2,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 246,
+          "cpu": 3.16,
+          "low": 2,
+          "average": 3.13,
+          "p95": 7.2,
+          "worst": 10.5,
+          "over16": 0,
+          "fps": 60
+        }
+      }
+    },
+    {
+      "player": "candidate",
+      "screens": {
+        "title": {
+          "frames": 242,
+          "cpu": 1.87,
+          "low": 1,
+          "average": 1.84,
+          "p95": 3.2,
+          "worst": 17,
+          "over16": 1,
+          "fps": 58.8
+        },
+        "level list": {
+          "frames": 247,
+          "cpu": 1.91,
+          "low": 1.1,
+          "average": 1.9,
+          "p95": 4,
+          "worst": 12,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 at rest": {
+          "frames": 247,
+          "cpu": 2.64,
+          "low": 1.8,
+          "average": 2.67,
+          "p95": 4.1,
+          "worst": 7.5,
+          "over16": 0,
+          "fps": 60
+        },
+        "level 1 walking": {
+          "frames": 244,
+          "cpu": 3.55,
+          "low": 1.9,
+          "average": 3.59,
+          "p95": 9.5,
+          "worst": 22.6,
+          "over16": 2,
+          "fps": 59.8
+        }
+      }
+    }
+  ],
+  "invalid_attempts": [
+    {
+      "reason": "Second pair excluded together. Guide still visible on candidate during both gameplay measurements. Repeated in the same order after pair six.",
+      "runs": [
+        {
+          "player": "archive",
+          "screens": {
+            "title": {
+              "frames": 212,
+              "cpu": 2.72,
+              "low": 1.8,
+              "average": 2.69,
+              "p95": 4.7,
+              "worst": 13.1,
+              "over16": 0,
+              "fps": 52.3
+            },
+            "level list": {
+              "frames": 246,
+              "cpu": 2.16,
+              "low": 1.2,
+              "average": 2.15,
+              "p95": 4.6,
+              "worst": 13.8,
+              "over16": 0,
+              "fps": 60
+            },
+            "level 1 at rest": {
+              "frames": 246,
+              "cpu": 2.24,
+              "low": 1.9,
+              "average": 2.23,
+              "p95": 3.1,
+              "worst": 5.2,
+              "over16": 0,
+              "fps": 60
+            },
+            "level 1 walking": {
+              "frames": 247,
+              "cpu": 2.68,
+              "low": 1.9,
+              "average": 2.64,
+              "p95": 5.7,
+              "worst": 6.9,
+              "over16": 0,
+              "fps": 60
+            }
+          }
+        },
+        {
+          "player": "candidate",
+          "screens": {
+            "title": {
+              "frames": 245,
+              "cpu": 1.86,
+              "low": 1.1,
+              "average": 1.84,
+              "p95": 3.8,
+              "worst": 15.2,
+              "over16": 0,
+              "fps": 59.5
+            },
+            "level list": {
+              "frames": 246,
+              "cpu": 2.11,
+              "low": 1.2,
+              "average": 2.09,
+              "p95": 5.4,
+              "worst": 9.8,
+              "over16": 0,
+              "fps": 60
+            },
+            "level 1 at rest": {
+              "frames": 201,
+              "cpu": 6.49,
+              "low": 5.9,
+              "average": 9.88,
+              "p95": 9.5,
+              "worst": 527.4,
+              "over16": 2,
+              "fps": 45.8
+            },
+            "level 1 walking": {
+              "frames": 172,
+              "cpu": 7.33,
+              "low": 6,
+              "average": 7.3,
+              "p95": 11.2,
+              "worst": 23.6,
+              "over16": 4,
+              "fps": 41.9
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

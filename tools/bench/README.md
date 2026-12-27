@@ -267,3 +267,13 @@ The median across frame samples 15–110 was 3.969 vs 2.120 ms in `love.draw`.
 For frames 111–185 it was 0.190 vs 0.083 ms. Focus the next probe on board
 rendering. With 507 overruns for 164 CPU samples the profile cannot reliably
 attribute this gap to individual functions.
+
+[Six matched browser pairs](browser-20261226-board.json) on `ca172fe` used
+fresh private Chromium profiles and the archived 0.6.180 player. The four
+median script CPU measurements in ms/frame were 1.880 vs 2.850 on title,
+2.130 vs 2.230 on Levels, 2.185 vs 2.415 idle and 2.840 vs 2.915 walking.
+All four medians improved. A disk audit overlapped the run. The second pair
+showed a guide over gameplay in the candidate. Both attempts from that pair
+are recorded separately and the entire pair was repeated in the same order.
+Screenshots confirmed each state and movement for the six valid pairs.
+The comparison applies to local builds only.
