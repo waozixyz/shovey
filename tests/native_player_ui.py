@@ -87,14 +87,14 @@ class Window:
             subprocess.run(['wineserver', '-w'], env=self.environment, check=True, timeout=20)
 
     @contextmanager
-    def run(self, *, cwd=None):
+    def run(self, *, cwd=None, startup_timeout=120):
         self.frame, self.offset, self.pending = None, 0, ''
         command = ['wine'] if self.windows else ['stdbuf', '-oL']
         with self.log.open('w') as log:
             self.process = subprocess.Popen([*command, str(self.binary)], cwd=cwd or self.binary.parent,
                                             env=self.environment, stdout=log, stderr=subprocess.STDOUT)
             try:
-                self.window = until(self.find_window, self.diagnostics, 120)
+                self.window = until(self.find_window, self.diagnostics, startup_timeout)
                 self.resize(480, 820)
                 yield
                 self.alive()

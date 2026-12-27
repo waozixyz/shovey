@@ -17,11 +17,14 @@ def main():
                 frame = player.page('play')
                 assert frame['grid'] and frame['count'] == 175
                 assert not any('Request rejected' in label or 'Download' in label for label in frame['labels'])
+                player.presented()
                 player.key('Escape')
                 player.page('levels')
+                player.presented()
                 player.key('Escape')
                 player.page('title')
                 assert not player.target(CONTROLS + 'restart.png')
+            player.presented()
             player.click('profile')
             profile = player.page('profile')
             controls = profile['profileControls']

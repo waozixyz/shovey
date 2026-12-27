@@ -47,7 +47,8 @@ def launcher(entry, package, directory):
 
 def check_title(entry, package, directory):
     game = Window(launcher(entry, package, directory), directory / 'profile', None)
-    with game.run():
+    # Source launches compile the native runtime in a cold per-edition cache.
+    with game.run(startup_timeout=120 if package else 240):
         started = time.monotonic()
         until(lambda: ImageStat.Stat(game.screenshot()).stddev[0] > 12, f'{entry} never drew its title')
         time.sleep(max(0, SECONDS - (time.monotonic() - started)))
