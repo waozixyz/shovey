@@ -277,3 +277,20 @@ showed a guide over gameplay in the candidate. Both attempts from that pair
 are recorded separately and the entire pair was repeated in the same order.
 Screenshots confirmed each state and movement for the six valid pairs.
 The comparison applies to local builds only.
+
+### Classic replay CPU, 27 December 2026
+
+The [locked Linux comparison](linux-20261227.json) on `18e2267` measured
+1.166594× from launch to exit. The following focused check isolates campaign
+CPU and does not measure the rendered Linux target.
+
+`campaign.py` alternated seven pairs of native `campaign.lua` builds with rules from
+`16601a6` and `c526bbe` on shared Omega using the same pinned toolchain.
+All 14 outputs matched the reference digest for 176 boards and 25,792 actions.
+
+| CPU time in ms | Samples in run order | Median |
+| --- | --- | ---: |
+| Actions before | 213.283, 224.434, 243.448, 219.592, 217.955, 214.789, 216.612 | 217.955 |
+| Actions after | 206.371, 217.540, 199.961, 194.375, 189.262, 221.869, 202.056 | 202.056 |
+| Process before | 378.070, 400.027, 437.051, 399.182, 390.439, 384.775, 386.970 | 390.439 |
+| Process after | 352.460, 377.782, 350.696, 334.155, 326.330, 379.037, 350.163 | 350.696 |
