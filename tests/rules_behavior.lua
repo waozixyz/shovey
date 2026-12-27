@@ -91,3 +91,19 @@ for _, level in ipairs({ 14, 130 }) do
   assert(rules.ShoveySameCells(reused, restored))
 end
 print("Rules: slide stopping points and restored actor ticks passed")
+
+-- Truncated bytes, uppercase and malformed pairs are not valid save data.
+for value = 0, 255 do
+  assert(rules.ShoveyByte("x" .. string.format("%02x", value), 1) == value)
+end
+for _, text in ipairs({ "", "0", "FF", "aG", "-1", " 0" }) do
+  assert(rules.ShoveyByte(text, 0) == -1)
+end
+assert(rules.ShoveyByte("aa", -1) == -1)
+local walk = {}
+assert(rules.ShoveyLoadData(walk, 1, empty))
+assert(rules.ShoveyMove(walk, 2) and walk.player == 14 and walk.moves == 1)
+walk.ground[14] = rules.SHOVEY_CRACKED_FLOOR
+assert(rules.ShoveyMove(walk, 2) and walk.ground[14] == rules.SHOVEY_PIT)
+walk.powers = rules.SHOVEY_TRAIL
+assert(rules.ShoveyMove(walk, 2) and walk.ground[16] == 11)

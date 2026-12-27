@@ -18,7 +18,7 @@ local function animalRoll()
 end
 
 function effects.wander(state, game, now)
-  if game.won or game.lost or game.level == game.finale_level then return state, false end
+  if game.noAnimals or game.won or game.lost or game.level == game.finale_level then return state, false end
   local moved, steps = false, nil
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if rules.ShoveyAnimal(game.ground[at]) then

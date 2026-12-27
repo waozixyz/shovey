@@ -17,11 +17,6 @@ local function ResetGame(game, level)
   game.ground = {}
   game.objects = {}
   game.light_from = {}
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    game.decorations[at] = 0
-    game.ground[at] = 0
-    game.objects[at] = 0
-  end
 end
 
 function rules.ShoveyCopy(game)
@@ -426,16 +421,13 @@ function rules.ShoveyDigit(byte)
   return -1
 end
 
+-- Boards and checkpoints use exactly two lowercase hex digits per byte.
+local hexBytes = {}
+for value = 0, 255 do hexBytes[string.format("%02x", value)] = value end
+
 function rules.ShoveyByte(text, at)
-  if at < 0 or at + 1 >= #text then
-    return -1
-  end
-  local high = rules.ShoveyDigit(string.byte(text, at + 1))
-  local low = rules.ShoveyDigit(string.byte(text, at + 2))
-  if high < 0 or low < 0 then
-    return -1
-  end
-  return high * 16 + low
+  if at < 0 then return -1 end
+  return hexBytes[string.sub(text, at + 1, at + 2)] or -1
 end
 
 -- Existing boards contain 480 hex digits of pieces. Layered boards append
@@ -502,73 +494,47 @@ function rules.ShoveyLoadData(game, level, data)
     return false
   end
   ResetGame(game, level)
-  for position = 0, rules.SHOVEY_CELLS - 1 do
-    local kind = rules.ShoveyByte(data, position * 2)
-    local tile = (#data >= rules.SHOVEY_CELLS * 4) and rules.ShoveyByte(data, rules.SHOVEY_CELLS * 2 + position * 2) or rules.ShoveyDefaultTile(kind)
-    if not rules.ShoveyCellKind(kind) or not rules.ShoveyTile(tile) then
-      return false
-    end
-    if rules.ShoveyFish(kind) and tile ~= 64 then
-      return false
-    end
-    game.tiles[position] = (tile == 62 and 12) or (tile == 71 and 0) or tile
-    if not rules.ShoveyCosmeticTile(tile) then
-      game.ground[position] = tile
-    end
-    if #data == rules.SHOVEY_CELLS * 6 then
-      local decoration = rules.ShoveyByte(data, rules.SHOVEY_CELLS * 4 + position * 2)
-      if decoration >= 79 and decoration <= 81 then
-        decoration = 0
-      end
-      if not rules.ShoveyDecoration(decoration) then
-        return false
-      end
-      game.decorations[position] = decoration
-    end
-    game.light_from[position] = 4
+  local cells = rules.SHOVEY_CELLS
+  local layered, decorated = #data >= cells * 4, #data == cells * 6
+  local tiles, decorations = game.tiles, game.decorations
+  local ground, objects, light = game.ground, game.objects, game.light_from
+  for position = 0, cells - 1 do
+    local offset = position * 2
+    local kind = rules.ShoveyByte(data, offset)
+    local tile = layered and rules.ShoveyByte(data, cells * 2 + offset) or rules.ShoveyDefaultTile(kind)
+    if not rules.ShoveyCellKind(kind) or not rules.ShoveyTile(tile) then return false end
+    if rules.ShoveyFish(kind) and tile ~= 64 then return false end
+    local decoration = decorated and rules.ShoveyByte(data, cells * 4 + offset) or 0
+    if decoration >= 79 and decoration <= 81 then decoration = 0 end
+    if not rules.ShoveyDecoration(decoration) then return false end
+
+    local terrain = rules.ShoveyCosmeticTile(tile) and 0 or tile
+    tile = (tile == 62 and 12) or (tile == 71 and 0) or tile
+    local object = 0
     if kind == 10 then
       game.player = position
-    elseif rules.ShoveyMovable(kind) then
-      game.objects[position] = kind
-    elseif kind == rules.SHOVEY_CRACKED_FLOOR and (game.tiles[position] == 12 or rules.ShoveySolidDecor(game.tiles[position])) then
-      game.ground[position] = rules.SHOVEY_CRACKED_WALL
     elseif kind ~= 0 then
-      game.ground[position] = kind
-    end
-
-    -- Existing boards store barrels in scenery. Put them in the moving
-    -- object layer once
-    -- leaving scenery here would draw a second barrel.
-    if game.decorations[position] == rules.SHOVEY_BARREL then
-      if kind ~= 0 then
-        return false
-      end
-      game.objects[position] = rules.SHOVEY_BARREL
-      game.decorations[position] = 0
-    end
-    if rules.ShoveyBlockingDecoration(game.decorations[position]) then
-      if kind ~= 0 then
-        return false
-      end
-      game.ground[position] = game.decorations[position]
-    end
-  end
-
-  -- Stars join only after a push. Reject an already touching starting
-  -- pair in built-in, downloaded and custom boards alike.
-  for position = 0, rules.SHOVEY_CELLS - 1 do
-    do
-      if game.objects[position] ~= 19 then
-        goto next_star
-      end
-      for side = 2, 3 do
-        local neighbor = rules.ShoveyNeighbor(position, side)
-        if neighbor >= 0 and game.objects[neighbor] == 19 then
-          return false
-        end
+      if rules.ShoveyMovable(kind) then
+        object = kind
+      elseif kind == rules.SHOVEY_CRACKED_FLOOR and (tile == 12 or rules.ShoveySolidDecor(tile)) then
+        terrain = rules.SHOVEY_CRACKED_WALL
+      else
+        terrain = kind
       end
     end
-    ::next_star::
+    -- Legacy barrels move out of scenery so they draw only once.
+    if decoration == rules.SHOVEY_BARREL then
+      if kind ~= 0 then return false end
+      object, decoration = rules.SHOVEY_BARREL, 0
+    elseif decoration ~= 0 and rules.ShoveyBlockingDecoration(decoration) then
+      if kind ~= 0 then return false end
+      terrain = decoration
+    end
+    -- Stars may touch only after a push. Left and up are already decoded.
+    if object == 19 and (objects[rules.ShoveyNeighbor(position, 0)] == 19 or
+        objects[rules.ShoveyNeighbor(position, 1)] == 19) then return false end
+    tiles[position], decorations[position] = tile, decoration
+    ground[position], objects[position], light[position] = terrain, object, 4
   end
   rules.ShoveyCheckActors(game)
   return game.player >= 0
@@ -982,6 +948,13 @@ local function step(game, direction)
     return false
   end
   local kind = game.ground[to]
+  -- Ordinary walking cannot trigger a tile or move another actor. Keep
+  -- cracked floors, trails and actor boards on the full step path.
+  if kind == 0 and game.objects[to] == 0 and game.noShadow and game.noShooters and
+      game.ground[game.player] ~= rules.SHOVEY_CRACKED_FLOOR and game.powers == 0 then
+    game.player, game.moves = to, game.moves + 1
+    return true, false
+  end
   local lever = rules.ShoveyLeverColor(kind)
   if lever >= 0 then
     rules.ShoveyToggleLevers(game, lever)

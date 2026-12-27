@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Classic uses less CPU to load boards, walk across open floor and draw the frame around a puzzle.
+
 ## [0.7.1] - 2026-12-26
 
 - Puzzles use less CPU while drawing the board and saving a newly opened level.

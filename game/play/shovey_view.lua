@@ -345,7 +345,7 @@ end
 
 local secretLabels = { [levels.CHEST_LEVEL] = "29a", [levels.SHOVEY_SECRET_UP] = "175a", [levels.SHOVEY_SECRET_DOWN] = "175b" }
 
-local function surround(view)
+local function paintSurround(view)
   local grid = view.grid
   local x, y = grid.x, grid.y
   local w, h = grid.columns * grid.cell, grid.rows * grid.cell
@@ -356,6 +356,35 @@ local function surround(view)
   theme.box(x - 4, y - 2, w + 8, h + 6, 0x743d23, 0xffcf76, 4)
   theme.box(0, 0, view.width, 51, 0x241937)
   theme.box(0, 49, view.width, 2, 0xbb773d)
+end
+
+-- The snapped board is opaque. Keep the static frame at viewport size so
+-- garden sampling stays identical, and only draw the four visible margins.
+-- A crossing can expose the space between islands, so paint it in full.
+function play.surround(view)
+  local grid, width, height = view.grid, view.width, view.height
+  if view.edge or grid.cell < 1 then return paintSurround(view) end
+  local frame = view.boardFrame
+  if not frame or frame.width ~= width or frame.height ~= height then
+    local image = love.graphics.newCanvas(width, height)
+    image:setFilter("nearest", "nearest")
+    image:renderTo(function() paintSurround(view) end)
+    frame = { image = image, width = width, height = height }
+    local function margin(x, y, w, h)
+      frame[#frame + 1] = { love.graphics.newQuad(x, y, w, h, width, height), x, y }
+    end
+    local x, y = grid.x, grid.y
+    local right, bottom = x + grid.columns * grid.cell, y + grid.rows * grid.cell
+    margin(0, 0, width, y)
+    margin(0, bottom, width, height - bottom)
+    margin(0, y, x, bottom - y)
+    margin(right, y, width - right, bottom - y)
+    view.boardFrame = frame
+  end
+  love.graphics.setColor(1, 1, 1, 1)
+  for _, part in ipairs(frame) do
+    love.graphics.draw(frame.image, part[1], part[2], part[3])
+  end
 end
 
 local function tool(view, x, path, activate)
@@ -410,7 +439,7 @@ function play.draw(view)
     return
   end
   local showingHint = view.hintFoundAt and view.now - view.hintFoundAt < 2.6
-  surround(view)
+  play.surround(view)
   if view.mini then
     local button = math.min(92, (width - 24) / 3)
     theme.action(view, 8, 6, button, 40, text("shovey_levels"), function() view:open("levels") end)

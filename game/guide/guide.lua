@@ -126,22 +126,26 @@ function guide.completed(before, after)
   for at = 0, rules.SHOVEY_CELLS - 1 do
     local ground, nextGround = before.ground[at], after.ground[at]
     local object, nextObject = before.objects[at], after.objects[at]
-    old[object], new[nextObject] = (old[object] or 0) + 1, (new[nextObject] or 0) + 1
-    if rules.ShoveyBallColor(object) > 0 then oldBalls = oldBalls + 1 end
-    if rules.ShoveyBallColor(nextObject) > 0 then newBalls = newBalls + 1 end
-    if ground == 18 and not rules.ShoveyCrate(object) and rules.ShoveyCrate(nextObject) then done[2] = true end
-    if (ground == 21 or ground == 56) and nextGround ~= ground then done[3] = true end
-    if rules.ShoveyLever(ground) and ground ~= nextGround then done[5] = true end
-    if rules.ShoveyButtonColor(ground) >= 0 and object == 0 and nextObject ~= 0 then done[6] = true end
-    if rules.ShoveyPaintColor(ground) > 0 and ground ~= nextGround then done[7] = true end
-    if ground == 34 and nextGround ~= ground then done[14] = true end
-    if rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object) and
-      rules.ShoveyGoalDone(nextGround, nextObject) then done[16] = true end
-    if nextGround == rules.SHOVEY_FLOATING_CRATE and ground ~= nextGround then done[19] = true end
-    if ground == rules.SHOVEY_CRACKED_FLOOR and nextGround == rules.SHOVEY_PIT then done[21] = true end
-    if ground == rules.SHOVEY_CRACKED_WALL and ground ~= nextGround then done[22] = true end
-    if (ground == 20 or ground == 41) and ground ~= nextGround then done[25] = true end
-    if rules.ShoveyClosedDoor(ground) and rules.ShoveyOpenDoor(nextGround) then done[28] = true end
+    -- Unchanged objects cancel out of the counts. A receiver can still
+    -- light up when a piece moves elsewhere along its beam.
+    if object ~= nextObject or ground ~= nextGround then
+      old[object], new[nextObject] = (old[object] or 0) + 1, (new[nextObject] or 0) + 1
+      if rules.ShoveyBallColor(object) > 0 then oldBalls = oldBalls + 1 end
+      if rules.ShoveyBallColor(nextObject) > 0 then newBalls = newBalls + 1 end
+      if ground == 18 and not rules.ShoveyCrate(object) and rules.ShoveyCrate(nextObject) then done[2] = true end
+      if (ground == 21 or ground == 56) and nextGround ~= ground then done[3] = true end
+      if rules.ShoveyLever(ground) and ground ~= nextGround then done[5] = true end
+      if rules.ShoveyButtonColor(ground) >= 0 and object == 0 and nextObject ~= 0 then done[6] = true end
+      if rules.ShoveyPaintColor(ground) > 0 and ground ~= nextGround then done[7] = true end
+      if ground == 34 and nextGround ~= ground then done[14] = true end
+      if rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object) and
+        rules.ShoveyGoalDone(nextGround, nextObject) then done[16] = true end
+      if nextGround == rules.SHOVEY_FLOATING_CRATE and ground ~= nextGround then done[19] = true end
+      if ground == rules.SHOVEY_CRACKED_FLOOR and nextGround == rules.SHOVEY_PIT then done[21] = true end
+      if ground == rules.SHOVEY_CRACKED_WALL and ground ~= nextGround then done[22] = true end
+      if (ground == 20 or ground == 41) and ground ~= nextGround then done[25] = true end
+      if rules.ShoveyClosedDoor(ground) and rules.ShoveyOpenDoor(nextGround) then done[28] = true end
+    end
     if ground == rules.SHOVEY_LASER_RECEIVER and not rules.ShoveyLaserLit(before, at) and
       rules.ShoveyLaserLit(after, at) then done[30] = true end
   end
