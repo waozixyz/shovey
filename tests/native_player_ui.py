@@ -321,6 +321,8 @@ class Player:
 
     def dismiss_guide(self):
         for _ in range(8):
+            # The guide can replace a prompt while the product catches up.
+            self.presented()
             frame = self.frame()
             if self.target('Not now', frame):
                 self.click('Not now')
