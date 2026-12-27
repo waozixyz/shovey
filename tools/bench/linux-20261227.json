@@ -1,0 +1,362 @@
+{
+  "scope": "Shared Omega, coordinated window with intermittent swap activity. Checkout SDK with locked Shovey modules and no development links. All three source snapshots matched.",
+  "measured": "2026-12-27T19:58:09+00:00",
+  "revisions": {
+    "ziran": {
+      "commit": "1c33548e6ce500be9a3ccd2e9fefe14b7ed8e1b8",
+      "dirty": true,
+      "paths": [
+        "."
+      ]
+    },
+    "shovey": {
+      "commit": "18e226751f02521239c36fac9bc3d9babd92978f",
+      "dirty": false,
+      "paths": [
+        "."
+      ]
+    },
+    "compiler": {
+      "commit": "ed655a5a11b3f724c4d3d65c4eae021f4f802083",
+      "dirty": true,
+      "paths": [
+        "."
+      ]
+    },
+    "love": {
+      "commit": "ca9e5abeff5d34c994428d94561ea49364cb66a6",
+      "dirty": false,
+      "paths": [
+        "."
+      ]
+    }
+  },
+  "owner_gate": {
+    "target": 1.2,
+    "passed": false
+  },
+  "verification": {
+    "report_sha256": "ca68fd8237c73eb52f283c3d9d2b4bb37ac3a133c6bfcaae6ee4a97de0636393",
+    "phases_sha256": "0a96c65c19cbf55836df0cf95026ffc30fe919a433e95b96f950ae70b541cf79",
+    "performance": {
+      "metric": "process_ms",
+      "target": 2,
+      "pairs": 7,
+      "median_us": {
+        "zx": 1203174,
+        "love": 1403615
+      },
+      "speedup": 1.1665935267883116,
+      "verdict": "missed",
+      "configuration": "zx01-aot",
+      "matches_production_format": true
+    },
+    "move_writes_ms": {
+      "zx": 9.27,
+      "love": 248.539
+    },
+    "process_minus_move_writes_ms": {
+      "zx": 1193.764,
+      "love": 1156.998
+    },
+    "first_draw_ms": {
+      "zx": 231.092,
+      "love": 231.23
+    },
+    "winning_handler_ms": {
+      "zx": 31.694,
+      "love": 19.305
+    },
+    "campaign_ms": {
+      "zx": 599.247,
+      "love": 307.082
+    },
+    "phase_medians_ms": {
+      "zx": [
+        133.832612,
+        193.620291,
+        17.21283,
+        2.135756,
+        255.48535198560927,
+        602.9157959856093
+      ],
+      "love": [
+        13.0564,
+        34.073598,
+        1.14502,
+        0.37244,
+        259.36861301028637,
+        310.8579170075245
+      ]
+    },
+    "verified_artifacts": 5912,
+    "bodies": {
+      "scope": "Root-runtime closure entries; native host/provider calls and unentered bodies are outside execution proof",
+      "groups": {
+        "game": {
+          "linked": 1047,
+          "entered": 91,
+          "compiled_entries": 197,
+          "interpreted_entries": 0
+        },
+        "dependencies": {
+          "linked": 3791,
+          "entered": 687,
+          "compiled_entries": 3246114,
+          "interpreted_entries": 0
+        },
+        "harness": {
+          "linked": 31,
+          "entered": 2,
+          "compiled_entries": 2,
+          "interpreted_entries": 0
+        }
+      },
+      "loaded_entries": [
+        0,
+        0
+      ]
+    },
+    "passed": true
+  },
+  "phase_order": [
+    "setup",
+    "actions",
+    "encoding",
+    "printing",
+    "other",
+    "total"
+  ],
+  "campaign": {
+    "levels": 176,
+    "actions": 25792,
+    "runs": {
+      "zx": [
+        {
+          "index": 1,
+          "position": 1,
+          "elapsed_us": 612450,
+          "cpu_us": 625008,
+          "peak_rss_bytes": 220971008,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 2,
+          "position": 2,
+          "elapsed_us": 604749,
+          "cpu_us": 624642,
+          "peak_rss_bytes": 221122560,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 3,
+          "position": 1,
+          "elapsed_us": 582276,
+          "cpu_us": 604660,
+          "peak_rss_bytes": 220262400,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 4,
+          "position": 2,
+          "elapsed_us": 585001,
+          "cpu_us": 607261,
+          "peak_rss_bytes": 222769152,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 5,
+          "position": 1,
+          "elapsed_us": 611652,
+          "cpu_us": 632455,
+          "peak_rss_bytes": 222932992,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 6,
+          "position": 2,
+          "elapsed_us": 599247,
+          "cpu_us": 620204,
+          "peak_rss_bytes": 222613504,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 7,
+          "position": 1,
+          "elapsed_us": 591107,
+          "cpu_us": 614137,
+          "peak_rss_bytes": 221818880,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        }
+      ],
+      "love": [
+        {
+          "index": 1,
+          "position": 2,
+          "elapsed_us": 289970,
+          "cpu_us": 281610,
+          "peak_rss_bytes": 218771456,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 2,
+          "position": 1,
+          "elapsed_us": 317843,
+          "cpu_us": 296531,
+          "peak_rss_bytes": 212123648,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 3,
+          "position": 2,
+          "elapsed_us": 307082,
+          "cpu_us": 297400,
+          "peak_rss_bytes": 219488256,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 4,
+          "position": 1,
+          "elapsed_us": 304999,
+          "cpu_us": 294969,
+          "peak_rss_bytes": 215986176,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 5,
+          "position": 2,
+          "elapsed_us": 318854,
+          "cpu_us": 294448,
+          "peak_rss_bytes": 214347776,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 6,
+          "position": 1,
+          "elapsed_us": 307291,
+          "cpu_us": 295386,
+          "peak_rss_bytes": 212815872,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        },
+        {
+          "index": 7,
+          "position": 2,
+          "elapsed_us": 296230,
+          "cpu_us": 287257,
+          "peak_rss_bytes": 217296896,
+          "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de"
+        }
+      ]
+    }
+  },
+  "rendered": {
+    "zx": [
+      {
+        "run": 1,
+        "position": 1,
+        "seconds": 1.196537,
+        "cpu_ms": 1502.213,
+        "solve_ms": 333.631
+      },
+      {
+        "run": 2,
+        "position": 2,
+        "seconds": 1.172972,
+        "cpu_ms": 1538.551,
+        "solve_ms": 334.937
+      },
+      {
+        "run": 3,
+        "position": 1,
+        "seconds": 1.204002,
+        "cpu_ms": 1564.144,
+        "solve_ms": 343.08
+      },
+      {
+        "run": 4,
+        "position": 2,
+        "seconds": 1.225053,
+        "cpu_ms": 1604.937,
+        "solve_ms": 359.78
+      },
+      {
+        "run": 5,
+        "position": 1,
+        "seconds": 1.243896,
+        "cpu_ms": 1573.714,
+        "solve_ms": 344.255
+      },
+      {
+        "run": 6,
+        "position": 2,
+        "seconds": 1.178238,
+        "cpu_ms": 1538.481,
+        "solve_ms": 340.115
+      },
+      {
+        "run": 7,
+        "position": 1,
+        "seconds": 1.203174,
+        "cpu_ms": 1567.435,
+        "solve_ms": 344.497
+      }
+    ],
+    "love": [
+      {
+        "run": 1,
+        "position": 2,
+        "seconds": 1.471619,
+        "cpu_ms": 1249.6,
+        "solve_ms": 538.067
+      },
+      {
+        "run": 2,
+        "position": 1,
+        "seconds": 1.487337,
+        "cpu_ms": 1298.208,
+        "solve_ms": 538.138
+      },
+      {
+        "run": 3,
+        "position": 2,
+        "seconds": 1.385653,
+        "cpu_ms": 1252.4,
+        "solve_ms": 475.093
+      },
+      {
+        "run": 4,
+        "position": 1,
+        "seconds": 1.385305,
+        "cpu_ms": 1248.293,
+        "solve_ms": 483.317
+      },
+      {
+        "run": 5,
+        "position": 2,
+        "seconds": 1.352242,
+        "cpu_ms": 1258.527,
+        "solve_ms": 430.955
+      },
+      {
+        "run": 6,
+        "position": 1,
+        "seconds": 1.403615,
+        "cpu_ms": 1233.76,
+        "solve_ms": 474.252
+      },
+      {
+        "run": 7,
+        "position": 2,
+        "seconds": 1.66592,
+        "cpu_ms": 1487.494,
+        "solve_ms": 484.278
+      }
+    ]
+  },
+  "end_state": {
+    "moves": 51,
+    "cell": 226,
+    "frames": 185,
+    "won": true
+  }
+}
