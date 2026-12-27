@@ -202,8 +202,23 @@ jobs:
       - name: Start the direct, F-Droid and Google Play entries
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
-          env -u DISPLAY -u WAYLAND_DISPLAY -u XAUTHORITY -u DBUS_SESSION_BUS_ADDRESS -u SESSION_MANAGER -u GDK_DISPLAY \
-            HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy timeout 900s xvfb-run -a -n 400 -s '-screen 0 1000x1000x24' python3 tests/editions_start_ui_test.py
+          # This dedicated headless account has no desktop session. Give each
+          # edition a fresh profile, display, bus and isolated network namespace.
+          set -euo pipefail
+          unset DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS SESSION_MANAGER GDK_DISPLAY
+          export HARMONY_DESKTOP_RECOVERY=0 SDL_AUDIODRIVER=dummy
+          export SQLITE_HOME="${SQLITE_HOME:-$HOME/.local/sqlite3}"
+          for entry in main.lua main-fdroid.lua main-gplay.lua; do
+            work=$(mktemp -d "$RUNNER_TEMP/shovey-entry.XXXXXXXX")
+            mkdir -p "$work/profile/cache"
+            XDG_CACHE_HOME="$work/profile/cache" scripts/ziran.sh install
+            ZX_NAMESPACE_ROOT="$work/profile" timeout 300s sh "$(dirname "$ZIRAN")/tools/native-env" \
+              unshare -cn dbus-run-session -- \
+              xvfb-run -a -n 400 -s '-screen 0 1000x1000x24' \
+              python3 tests/editions_start_ui_test.py --check-source "$entry" "$work"
+            echo "$entry passed the 20-second title check"
+            rm -rf -- "$work"
+          done
       - name: Open local Classic and Profile with downloads off
         if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |

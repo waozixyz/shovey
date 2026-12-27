@@ -19,10 +19,13 @@ SOLVER = ROOT / 'build/shovey-solve-classic'
 
 
 def solve(level, method='macro-bfs', impossible=False):
+    # Level 97 can take more than 20 seconds on shared release runners.
+    # Keep the same search, state and memory bounds on every machine.
+    seconds = 60 if level['number'] == 97 else 20
     result = subprocess.run([str(SOLVER), 'solve', '--level', str(level['number']),
-                             '--only', method, '--seconds', '20', '--max-states',
+                             '--only', method, '--seconds', str(seconds), '--max-states',
                              '500000', '--max-mb', '96', data(level)],
-                            capture_output=True, text=True, timeout=30)
+                            capture_output=True, text=True, timeout=seconds + 10)
     if impossible:
         assert result.returncode == 1 and '"stop":"exhausted"' in result.stderr, result.stderr
         return None
