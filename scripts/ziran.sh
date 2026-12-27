@@ -7,8 +7,8 @@ cd "$root"
 if [ -n "${ZIRAN:-}" ] && [ ! "$ZIRAN" -ef "$root/scripts/ziran.sh" ]; then
     exec "$ZIRAN" "$@"
 fi
-if [ -x "$root/../../ziran/ziran" ]; then
-    exec "$root/../../ziran/ziran" "$@"
+if [ -x "$root/../../ziran/ziran/ziran" ]; then
+    exec "$root/../../ziran/ziran/ziran" "$@"
 fi
 if [ "$#" -eq 1 ] && [ "$1" = install ]; then
     exec python3 scripts/toolchain.py --install

@@ -56,7 +56,7 @@ def check_title(entry, package, directory):
 
 def check_source(entry):
     # Locked packages must be available before private-app closes the network.
-    tools = Path(os.environ.get('ZIRAN') or ROOT.parents[1] / 'ziran/ziran').resolve().parent / 'tools'
+    tools = Path(os.environ.get('ZIRAN') or ROOT.parents[1] / 'ziran/ziran/ziran').resolve().parent / 'tools'
     build = ROOT / 'build'
     build.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix='shovey-edition-', dir=build) as work:

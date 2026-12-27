@@ -34,7 +34,7 @@ def compiler():
         if path != ROOT / "scripts/ziran.sh":
             return path
     for parent in ROOT.parents:
-        path = parent / "ziran" / "ziran"
+        path = parent / "ziran/ziran/ziran"
         if path.is_file() and (path.parent / "src/compiler").is_dir():
             return path
     # A standalone source build uses its exact compiler pin. An unrelated
