@@ -130,6 +130,15 @@ jobs:
         with:
           version: '6.0.6'
           actions-cache-folder: emsdk-cache
+      # The compiler pin predates support in the Apps importer for source lines
+      # and parent sections. Test publication with the corrected upstream tool.
+      - name: Verify the canonical Island publication tool
+        run: |
+          importer="$RUNNER_TEMP/node_release.py"
+          curl --fail --silent --show-error --retry 3 -o "$importer" \
+            https://git.waozi.xyz/ziran/ziran/raw/commit/bc2c9fcb013ca9d1101e2b1ba1326dd428855ce0/tools/apps/scripts/node_release.py
+          echo "849f48cdb2719ff03266c4f913f1f53ae29541691f7bb1452c2f937ee4e79634  $importer" | sha256sum --check
+          echo "APPS_NODE_RELEASE=$importer" >> "$GITHUB_ENV"
       - name: Check the game and build its ZX web edition
         run: |
           make public-test ZIRAN="$ZIRAN"
