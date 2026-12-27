@@ -2,13 +2,12 @@
 
 ## Unreleased
 
-- Campaign moves and replays run faster on boards without shadows or shooters.
-
 ## [0.7.1] - 2026-12-26
 
+- Menus and boards use less CPU. Moves, replays and saves are faster.
 - Follow startup progress on a lighter loading screen.
-- Explore a new garden title screen, framed level previews and clearer puzzle controls. All 175 puzzles are unchanged.
+- Enjoy a new garden title, framed levels and clearer controls for all 175 puzzles.
 - Find Profile, Achievements, the Journal and Missions from the title screen.
-- Browse illustrated Shop bundles and jump straight to the section you want.
-- Tap a balance to open its purchase options. Close Buy Dew to return directly to the game.
+- Browse illustrated Shop bundles by section.
+- Tap a balance to buy Coins or Dew, then return directly to play.
 - See the key-file reminder only when creating an account.

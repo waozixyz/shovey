@@ -31,6 +31,7 @@ def atlas_match(player, target, expected):
 
 def visit(player, route, state):
     title = CHEST if state == '10' else 'Empty chest'
+    player.presented()
     player.click('Level 29')
     player.wait(lambda frame: frame['level'] == 29 and frame['page'] == 'play', 'Campaign coast missing')
     player.dismiss_guide()
@@ -69,7 +70,8 @@ def visit(player, route, state):
         if player.frame()['cell'] != at:
             break
     player.wait(lambda frame: frame['level'] == 1003 and frame['cell'] != at, 'Could not uncover the chest sprite')
-    time.sleep(.26)
+    # The probe can finish moving before the unpacked game displays the chest.
+    player.presented()
     atlas_match(player, target, 'open' if state == '10' else 'empty')
     for _ in range(2):
         player.click(CHEST)
