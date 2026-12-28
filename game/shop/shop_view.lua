@@ -125,7 +125,7 @@ end
 
 local function savings(cx, cy, percent)
   for layer = 1, 2 do
-    theme.color(layer == 1 and 0x641329 or 0xcf2143)
+    theme.color(layer == 1 and 0x641329 or 0xb81938)
     local radius = 28 - layer * 2
     for i = 0, 19 do
       local a, b = i * math.pi / 10, (i + 1) * math.pi / 10
@@ -152,7 +152,7 @@ local function packs(view, tab, x, y, w, h)
     local left = x + (index - 1) * (w + 6)
     local cx, button = left + w / 2, y + h - 42
     local enabled = coins or view.coins >= pack.price
-    local color = coins and 0x287633 or (enabled and 0xa54c13 or 0x70564a)
+    local color = coins and 0x21672d or (enabled and 0xa54c13 or 0x70564a)
     card(left, y, w, h, coins and coinLabel(pack) or hintLabel(pack), color)
     local size = math.min(w - 10, h - 77)
     local top = y + 30
@@ -185,7 +185,7 @@ local function skins(view, x, y, w, h, count)
     local owned = wallet.owned(id)
     local price = wallet.prices[id] or 0
     local paid = wallet.paid[id]
-    card(left, top, w, h, copy("skin_" .. wallet.names[id]), selected and 0x287633 or 0x703887)
+    card(left, top, w, h, copy("skin_" .. wallet.names[id]), selected and 0x21672d or 0x703887)
     local size = math.min(92, h - 102)
     theme.art(preview(id), left + (w - size) / 2, top + 31, size, size)
     if not owned and (price > 0 or paid) then

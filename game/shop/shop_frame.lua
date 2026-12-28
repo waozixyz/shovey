@@ -49,7 +49,7 @@ end
 
 function frame.close(view, cx, cy, id)
   theme.box(cx - 19, cy - 17, 38, 38, 0x681f24, nil, 8)
-  theme.box(cx - 19, cy - 20, 38, 38, 0xdb3842, 0x581d20, 8)
+  theme.box(cx - 19, cy - 20, 38, 38, 0xbd2836, 0x581d20, 8)
   theme.color(0xfff7e9)
   love.graphics.setLineWidth(5)
   love.graphics.line(cx - 9, cy - 10, cx + 9, cy + 8)
