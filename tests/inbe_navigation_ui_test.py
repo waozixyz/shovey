@@ -17,8 +17,25 @@ from private_ui import private_environment
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = ('host-before', 'classic-title', 'classic-profile', 'classic-question',
-          'classic-won', 'classic-next', 'editor-home', 'editor-board', 'host-after')
-AREA = (96, 88, 576, 908)
+          'portrait', 'landscape', 'narrow', 'restored', 'classic-won', 'classic-next',
+          'editor-home', 'editor-board', 'host-after')
+SIZES = {'portrait': (480, 820), 'landscape': (660, 390), 'narrow': (377, 661), 'restored': (480, 820)}
+
+
+def check_board(image, name, scale):
+    w, h = SIZES[name]
+    bw, bh = {'landscape': (540, 324), 'narrow': (360, 600)}.get(name, (456, 760))
+    x, y = (w - bw) // 2, 52 + (h - 60 - bh) // 2
+
+    def pixel(u, v):
+        return image.getpixel((int((96 + u + .5) * scale), int((88 + v + .5) * scale)))
+
+    for point in [(x - 1, h // 2), (x + bw, h // 2), (w // 2, y + bh)]:
+        assert pixel(*point) == (116, 61, 35), (name, scale, point, pixel(*point))
+    # Check the tiles inside the frame too. A white cache can leave the rim intact.
+    samples = [pixel(u, v) for u in range(x, x + bw, 9) for v in range(y, y + bh, 9)]
+    assert len(set(samples)) > 50, (name, scale, 'missing texture')
+    assert sum(g > r and g > b for r, g, b in samples) > len(samples) / 5, (name, scale, 'missing grass')
 
 
 def exercise(args):
@@ -98,8 +115,15 @@ def exercise(args):
                     else:
                         difference = ImageChops.difference(baseline, image)
                         if name != 'host-after':
-                            assert len(image.crop(AREA).getcolors(1000000)) > 50, f'{name}: guest content is blank'
-                            ImageDraw.Draw(difference).rectangle((AREA[0], AREA[1], AREA[2] - 1, AREA[3] - 1), fill=0)
+                            w, h = SIZES.get(name, (480, 820))
+                            area = (96, 88, 96 + w, 88 + h)
+                            if name in SIZES:
+                                check_board(image, name, 1)
+                                with Image.open(work / (name + '.png')) as dense:
+                                    assert dense.size == (2200, 2750), dense.size
+                                    check_board(dense.convert('RGB'), name, 2.75)
+                            assert len(image.crop(area).getcolors(1000000)) > 50, f'{name}: guest content is blank'
+                            ImageDraw.Draw(difference).rectangle((area[0], area[1], area[2] - 1, area[3] - 1), fill=0)
                         assert difference.getbbox() is None, f'{name}: guest painted outside its content rectangle'
                     (work / 'continue').write_text(name)
                 # The host's real control remains usable after the guest leaves.

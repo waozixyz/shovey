@@ -180,6 +180,21 @@ local function scenario()
   click(area.width / 4, (area.height - 188) / 2 + 142); frames(4)
   assert(provider.read("level-updates") == "off", "Not now must persist its choice")
   for _ = 1, 4 do key("return"); frames(2) end
+  local function resize(name, width, height)
+    area.width, area.height = width, height
+    frame.width, frame.height = width, height
+    frames(15)
+    local target = love.graphics.newCanvas(800, 1000, { dpiscale = 2.75 })
+    target:renderTo(function() love.draw() end)
+    write(name .. ".png", target:newImageData():encode("png"):getString())
+    target:release()
+    scene(name)
+    assert(campaign(1) == before, "Resize changed the checkpoint")
+  end
+  resize("portrait", 480, 820)
+  resize("landscape", 660, 390)
+  resize("narrow", 377, 661)
+  resize("restored", 480, 820)
   local keys = { ["0"] = "left", ["1"] = "up", ["2"] = "right", ["3"] = "down" }
   write("fail-checkpoint", "yes")
   key(assert(keys[string.sub(route, 1, 1)])); frames(5)
