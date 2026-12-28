@@ -7,7 +7,7 @@ local control = assert(os.getenv("SHOVEY_HOSTED_CONTROL"))
 local route = assert(os.getenv("SHOVEY_HOSTED_ROUTE"))
 local area = { x = 96, y = 88, width = 480, height = 820 }
 local frame = { width = area.width, height = area.height, dt = 1 / 30, focused = true, x = 0, y = 0, keys = {}, events = {} }
-local app, provider, task
+local app, provider, finished
 local expectedOwner = os.getenv("SHOVEY_HOSTED_OWNER") or "local"
 local savedOwner = expectedOwner == "local" and "" or expectedOwner
 local function write(name, text)
@@ -32,10 +32,18 @@ local function click(x, y)
     assert(send({ mode = 3, command = codec.encode({ op = op, x = x, y = y }) }).reply == "ok")
   end
 end
-local function frames(count) for _ = 1, count do coroutine.yield() end end
+-- Keep the host callbacks, guest instances and draft records on one stack
+-- for their entire lifetime, including while the test examines a frame.
+local function frames(count)
+  for _ = 1, count do
+    love.event.pump()
+    love.draw()
+    love.graphics.present()
+  end
+end
 local function scene(name)
   frames(4); write("status", name)
-  repeat coroutine.yield() until read("continue") == name
+  repeat love.event.pump(); love.timer.sleep(.01) until read("continue") == name
 end
 local function open(editor)
   os.remove(control .. "/platform-called")
@@ -153,7 +161,7 @@ end
 local function scenario()
   scene("host-before")
   open(false); frames(12); scene("classic-title")
-  click(area.width - 34, 34); frames(20); scene("classic-profile")
+  click(34, 34); frames(20); scene("classic-profile")
   assert(read("profile-drawn") == "yes", "Real Entity profile was not rendered: " .. tostring(read("profile-last")))
   key("escape"); frames(4)
   assert(provider.profile(codec.encode({ method = "isOpen", args = {} })) ~= "ok", "Leaving Profile must close the real Entity view")
@@ -194,7 +202,11 @@ local function scenario()
   assert(handled > 0 and handled < 8, "Classic must return through its pages to the host")
   close()
   editorLifecycle(); scene("host-after")
-  while read("host-clicked") ~= "yes" do coroutine.yield() end
+  finished = true
+end
+function love.update()
+  if not finished then scenario() end
+  if read("host-clicked") ~= "yes" then return end
   write("status", "done")
   print("Hosted Classic/editor: bounded viewport, unchanged host graphics, real Entity profile, question, win/advance, real account drafts, Unicode save/reopen, failure recovery, close cleanup and working host return passed")
   os.exit(0)
@@ -204,7 +216,6 @@ function love.conf(conf)
   conf.window.title = "Shovey hosted integration"
   conf.window.width, conf.window.height = 800, 1000
 end
-function love.load() task = coroutine.create(scenario) end
 function love.mousepressed(x, y, button)
   if button == 1 and not app and x >= 608 and x < 760 and y >= 936 and y < 980 then write("host-clicked", "yes") end
 end
@@ -223,7 +234,6 @@ function love.draw()
     local reply = send({ mode = 2, language = "en" })
     assert(reply.code == 0 and reply.reply == "ok", "Every hosted frame must finish: " .. codec.encode(reply))
   end
-  local ok, message = coroutine.resume(task); assert(ok, message)
   local r, green, b, a = g.getColor()
   assert(math.abs(r - .2) < .001 and math.abs(green - .3) < .001 and math.abs(b - .4) < .001 and math.abs(a - .5) < .001)
   assert(g.getFont() == font and g.getLineWidth() == 3, "Guest changed host font or line width")

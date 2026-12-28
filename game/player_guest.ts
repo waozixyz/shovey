@@ -38,7 +38,7 @@ export interface ShoveyHost {
   alarms: (request: string) => string | undefined;
 }
 
-const grants = ["lua", "love-draw", "love-audio", "crypto-sha256"];
+const grants = ["love-draw", "love-audio", "crypto-sha256"];
 const entityMethods = [
   "records",
   "levelRecords",

@@ -67,12 +67,10 @@ local function thumbnail(view, number, width, height)
   -- Downloaded boards use their actual tiles, even if the level number is unchanged.
   local game = {}
   assert(engine.ShoveyLoad(view.campaign, game, number))
-  local image = love.graphics.newCanvas(width, height)
-  image:renderTo(function()
+  return theme.picture(width, height, function()
     local grid = board.layout(0, 0, width, height, view.landscape, false)
     board.draw(view.sheet, game, grid, board.layers(game, 0, view.landscape), 0, true)
   end)
-  return image
 end
 
 local function card(x, y, cell, previewHeight, fill, trim, inset)
@@ -84,8 +82,7 @@ end
 -- All locked cards share the same illustration. Keep just the current size,
 -- outside the scroll clip, and draw the level number separately.
 local function lockedCard(cell, previewHeight)
-  local image = love.graphics.newCanvas(math.ceil(cell), math.ceil(previewHeight + 55))
-  image:renderTo(function()
+  return theme.picture(math.ceil(cell), math.ceil(previewHeight + 55), function()
     card(0, 0, cell, previewHeight, 0x342746, 0x796499, 0x503f68)
     local cx = cell / 2
     local cy = previewHeight / 2 + 6
@@ -98,7 +95,6 @@ local function lockedCard(cell, previewHeight)
     end
     lock(cx, cy, size)
   end)
-  return image
 end
 
 -- Cache only the visible range. Ownership and unlocks are checked every draw.
@@ -169,7 +165,7 @@ function selector.draw(view)
   for number in pairs(locked) do
     local x = 16 + (number - 1) % columns * (cell + 8)
     local y = 64 + math.floor((number - 1) / columns) * rowHeight - view.scroll
-    love.graphics.draw(view.lockedCard, x, y)
+    theme.drawPicture(view.lockedCard, x, y)
   end
   local labels, active
   for number = first, last do
@@ -200,7 +196,7 @@ function selector.draw(view)
       local fill = completed and 0x24463b or 0x5a2c6e
       card(x, y, cell, previewHeight, fill, trim, trim)
       love.graphics.setColor(1, 1, 1, 1)
-      love.graphics.draw(view.previews[number], x + 6, y + 6, 0, (cell - 12) / w, previewHeight / h)
+      theme.drawPicture(view.previews[number], x + 6, y + 6, (cell - 12) / w, previewHeight / h)
       theme.hit(view, x, y, cell, previewHeight + 52, function() view:play(number, true) end, 10, "level-" .. number)
       theme.box(cx - 24, bottom - 5, 48, 24, fill, trim, 10)
       theme.text(tostring(number), cx - 20, bottom - 5, 40, 24, 17, "center", 0xfff4cf, true)

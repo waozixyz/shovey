@@ -8,6 +8,29 @@ local theme = {
 local images, fonts, colors = {}, {}, {}
 local localizedFonts = { ja = true, ko = true, zh = true }
 
+-- Embedded games draw inside a host-owned viewport. Only standalone games
+-- own offscreen buffers, so retain the painter itself in a hosted scene.
+function theme.picture(width, height, paint)
+  if not love.graphics.newCanvas then return paint end
+  local image = love.graphics.newCanvas(width, height)
+  image:renderTo(paint)
+  return image
+end
+
+function theme.drawPicture(image, x, y, sx, sy)
+  if type(image) == "function" then
+    love.graphics.push("all")
+    love.graphics.translate(x, y)
+    if sx then love.graphics.scale(sx, sy) end
+    image()
+    love.graphics.pop()
+  elseif sx then
+    love.graphics.draw(image, x, y, 0, sx, sy)
+  else
+    love.graphics.draw(image, x, y)
+  end
+end
+
 function theme.color(rgb, alpha)
   local color = colors[rgb]
   if not color then
@@ -43,7 +66,7 @@ end
 -- clip is active, keeping animated and differently sized stars procedural.
 local stars
 function theme.prepareStars(radius)
-  if stars and stars.radius == radius then return end
+  if not love.graphics.newCanvas or (stars and stars.radius == radius) then return end
   local center = math.ceil(radius) + 1
   stars = { radius = radius, center = center }
   for _, earned in ipairs({ false, true }) do

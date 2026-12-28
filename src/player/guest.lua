@@ -68,7 +68,7 @@ local function install()
   love.filesystem = {
     read = function(name)
       if name == "levels/secret.json" then return nil end
-      if name == "levels/approved.json" or string.sub(name, 1, 7) == "assets/" then return resources.text(name) end
+      if name == "levels/approved.boards" or string.sub(name, 1, 7) == "assets/" then return resources.text(name) end
       return ask("read", { name = name })
     end,
     write = function(name, text) return done("write", { name = name, text = text }) end,

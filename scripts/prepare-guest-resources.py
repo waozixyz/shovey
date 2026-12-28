@@ -15,7 +15,7 @@ def prepare():
     resources, texts = [], []
     for index, source in enumerate(paths):
         key = source.relative_to(APP).as_posix()
-        text = source.suffix in (".json", ".txt")
+        text = source.suffix in (".json", ".txt", ".boards", ".frames")
         imported = source
         if text or source.suffix in (".jpg", ".otf"):
             imported = output / (f"asset-{index}.txt" if text else f"asset-{index}.bin")

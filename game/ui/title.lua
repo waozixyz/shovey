@@ -93,12 +93,11 @@ function title.draw(view)
     or text("shovey_level") .. " " .. view:latestLevel()
   local w = rowWidth - 72
   if view.actionWidth ~= rowWidth then
-    local frame = love.graphics.newCanvas(math.max(1, math.ceil(rowWidth)), 69)
-    frame:renderTo(function() drawActions(w) end)
+    local frame = theme.picture(math.max(1, math.ceil(rowWidth)), 69, function() drawActions(w) end)
     view.actionWidth, view.actionFrame = rowWidth, frame
   end
   theme.color(0xffffff)
-  love.graphics.draw(view.actionFrame, x - 72, y)
+  theme.drawPicture(view.actionFrame, x - 72, y)
   theme.text(action, x + 46, y - 2, w - 64, 64, 26, "center", 0x442513, true)
   theme.hit(view, x, y, w, 64, function() title.activate(view) end, 32, action)
   theme.hit(view, x - 72, y, 64, 64, function() view:open("levels") end, 16, "levels")

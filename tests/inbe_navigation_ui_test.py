@@ -63,6 +63,9 @@ def exercise(args):
             def wait(predicate, description, timeout=90):
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
+                    output = diagnostics()
+                    if any(line.startswith('Error: ') for line in output.splitlines()):
+                        raise AssertionError(description + '\n' + output)
                     assert child.poll() is None, f'Hosted process exited {child.returncode}; scene={status()!r}; progress={progress()!r}\n' + diagnostics()
                     if value := predicate():
                         return value
@@ -84,6 +87,7 @@ def exercise(args):
                 for name in SCENES:
                     wait(lambda: status() == name, f'Missing hosted scene {name}', timeout=150)
                     time.sleep(.10)
+                    assert child.poll() is None, diagnostics()
                     picture = work / 'scene.png'
                     subprocess.run(['import', '-window', target, str(picture)], check=True, timeout=10)
                     with Image.open(picture) as source:

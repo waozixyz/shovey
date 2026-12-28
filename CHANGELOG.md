@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Shop prices, discounts and the close button are easier to read in light and dark themes.
-
+- Hosted Classic and the editor load the current boards and sprites and draw inside the host window.
 - Classic uses less CPU to load boards, walk and push across open floor and draw the frame around a puzzle. Shooters and moving pieces need fewer board scans.
 
 ## [0.7.1] - 2026-12-26

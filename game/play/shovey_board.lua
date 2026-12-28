@@ -630,7 +630,7 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
     return
   end
   -- Sample both islands directly under the slide transform and scissor.
-  local retain = layers.changes and grid.snap and cell >= 1 and not grid.crossing
+  local retain = layers.changes and grid.snap and cell >= 1 and not grid.crossing and love.graphics.newCanvas
   if not retain and (grid.snap or time == nil) then
     love.graphics.setColor(2 / 255, 4 / 255, 5 / 255, 1)
     love.graphics.rectangle("fill", grid.x, grid.y, grid.columns * cell, grid.rows * cell)

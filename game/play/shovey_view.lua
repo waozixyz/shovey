@@ -363,7 +363,7 @@ end
 -- A crossing can expose the space between islands, so paint it in full.
 function play.surround(view)
   local grid, width, height = view.grid, view.width, view.height
-  if view.edge or grid.cell < 1 then return paintSurround(view) end
+  if view.edge or grid.cell < 1 or not love.graphics.newCanvas then return paintSurround(view) end
   local frame = view.boardFrame
   if not frame or frame.width ~= width or frame.height ~= height then
     local image = love.graphics.newCanvas(width, height)
@@ -391,15 +391,14 @@ local function tool(view, x, path, activate)
   -- All five controls have the same fixed-size frame. Keep the icons and
   -- hit targets separate, including when the window changes orientation.
   if not view.toolFrame then
-    view.toolFrame = love.graphics.newCanvas(44, 44)
-    view.toolFrame:renderTo(function()
+    view.toolFrame = theme.picture(44, 44, function()
       theme.box(1, 2, 42, 42, 0x120d23, nil, 14)
       theme.box(1, 0, 42, 41, 0x503963, 0xe8b364, 13)
       theme.box(4, 3, 36, 35, 0x302241, nil, 11)
     end)
   end
   love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(view.toolFrame, x, 4)
+  theme.drawPicture(view.toolFrame, x, 4)
   theme.art(path, x + 4, 6, 36, 36)
   theme.hit(view, x, 4, 44, 44, activate, 13, path)
 end
