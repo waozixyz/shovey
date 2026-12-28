@@ -1,0 +1,242 @@
+{
+  "schema": 1,
+  "measured": "2026-12-28T16:23:06.322947+00:00",
+  "platform": {
+    "id": "web",
+    "os": "Linux",
+    "arch": "x86_64",
+    "execution": "browser",
+    "device": "Chromium 156.0.8078.159 built on Debian GNU/Linux 13 (trixie)"
+  },
+  "cpu": "AMD Ryzen 9 9950X 16-Core Processor",
+  "system": "Linux-7.2.12+deb13-amd64-x86_64-with-glibc2.41",
+  "filesystem": "Browser virtual filesystem",
+  "love_js": "c4f04e185033a7c9fbefa9be3bec88c41a90421b",
+  "benchmark": "Shovey Classic replay",
+  "lua_source": "Lua 5.1 arithmetic",
+  "boards": 176,
+  "actions": 25792,
+  "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+  "pairs": 7,
+  "first_in_pair": [
+    "zx",
+    "love",
+    "zx",
+    "love",
+    "zx",
+    "love",
+    "zx"
+  ],
+  "participants": {
+    "zx": {
+      "engine": [
+        "LuaJIT 2.1.1737090214"
+      ],
+      "version": [
+        "11",
+        "5",
+        "0",
+        "Mysterious Mysteries"
+      ]
+    },
+    "love": {
+      "engine": [
+        "Lua 5.1"
+      ],
+      "version": [
+        "11",
+        "5",
+        "0",
+        "Mysterious Mysteries"
+      ]
+    }
+  },
+  "samples_ms": {
+    "zx": [
+      {
+        "setup": 810.6,
+        "actions": 1342.52,
+        "encode": 124.02,
+        "collect": 17.325
+      },
+      {
+        "setup": 870.735,
+        "actions": 1444.505,
+        "encode": 137.305,
+        "collect": 20.245
+      },
+      {
+        "setup": 1013.735,
+        "actions": 1650.93,
+        "encode": 163.545,
+        "collect": 25.615
+      },
+      {
+        "setup": 874.5,
+        "actions": 1495.62,
+        "encode": 127.85,
+        "collect": 18.495
+      },
+      {
+        "setup": 853.235,
+        "actions": 1444.92,
+        "encode": 131.86,
+        "collect": 19.165
+      },
+      {
+        "setup": 854.985,
+        "actions": 1427.745,
+        "encode": 135.97,
+        "collect": 20.065
+      },
+      {
+        "setup": 923.225,
+        "actions": 1494.65,
+        "encode": 143.545,
+        "collect": 23.01
+      }
+    ],
+    "love": [
+      {
+        "setup": 44.12,
+        "actions": 67.83,
+        "encode": 6.19,
+        "collect": 0.71
+      },
+      {
+        "setup": 42.92,
+        "actions": 67.5,
+        "encode": 6.155,
+        "collect": 0.65
+      },
+      {
+        "setup": 47.045,
+        "actions": 72.96,
+        "encode": 7.03,
+        "collect": 0.79
+      },
+      {
+        "setup": 47.71,
+        "actions": 72.475,
+        "encode": 7.185,
+        "collect": 0.835
+      },
+      {
+        "setup": 46.48,
+        "actions": 72.07,
+        "encode": 6.975,
+        "collect": 0.83
+      },
+      {
+        "setup": 50.365,
+        "actions": 74.835,
+        "encode": 7.525,
+        "collect": 0.98
+      },
+      {
+        "setup": 43.32,
+        "actions": 67.55,
+        "encode": 6.475,
+        "collect": 0.815
+      }
+    ]
+  },
+  "medians_ms": {
+    "zx": {
+      "setup": 870.735,
+      "actions": 1444.92,
+      "encode": 135.97,
+      "collect": 20.065
+    },
+    "love": {
+      "setup": 46.48,
+      "actions": 72.07,
+      "encode": 6.975,
+      "collect": 0.815
+    }
+  },
+  "artifacts": {
+    "zx-native-theora-licenses.txt": "d459217cdfcf2bf764871befc098dd11318cefa0a16e7bb46de31e583c1b38d7",
+    "zx-web.zx": "c82f97bba308a175763133cf6fe6020aafa52117d3a6a3d77fd3439021f1d01e",
+    "comparison.love": "931c8597536031ac2542e992e39da8d151c05c552045eb27bc459af512d804a3",
+    "zx.html": "cbff67c290df77d42d0d7594721e0abb07c74115204f675884665c3c13a4fd2d",
+    "love.worker.js": "a9f7d20edc40feaa2b5a77a4f22697ffc9423f3824aa68ad769578e210bcd5f9",
+    "love.html": "47231e05d8c000b383071df0fc442717407a3b145f22444fccc8ba60a052f8e6",
+    "love.js": "0e2b73b96a5cadd56e6c4f09300534f5acd0b6f4e7c0e1bb287e375e5c448c3b",
+    "main.lua": "b493a3c5d1af9a81e5df815e2f3bcc7dee56c6bfcc8704b972ba50511009d087",
+    "zx.js": "622a0a7876f2963ebb1e916a5a4a9abde83438df02fe1c22f77a508862156936",
+    "zx.wasm": "f477872dd23547c035b76b2ae54d9dfcfa069198a25fcd87beed0bcfaa45737f",
+    "love.wasm": "16e74ba045aedb69311976854fea34956d53ef1a09ab33d18e6ddd7914be6af9",
+    "zx-native-module.mjs": "a733ef53e52f4ff574b1d626a88f2ab675061627ecb74eeb5e0886f0a44a589b",
+    "zx-native-derive-worker.js": "930a365ba48698d40cfed03646d5127f017f3da4346582b96ad7311c8062ad16",
+    "browser.mjs": "aa8cf9abe6a2cb50ad038822b8e693b96bf16d84aa5866b52aa827b19089959d"
+  },
+  "before": {
+    "suite": "love",
+    "target": "web",
+    "utc": "2026-12-28T16:21:56.434292+00:00",
+    "host": "omega",
+    "load": [
+      27.90087890625,
+      14.84326171875,
+      6.54736328125
+    ],
+    "revisions": {
+      ".": "4aba47f10d93d3d97a7d334909d88628a4e6df87",
+      "src/compiler": "ab31f5cca287fd5b8c9ce901d87c5f1def3a2cb2",
+      "zx-runtime": "4991f21a021665b1deea252aad39cc102980cfd8",
+      "zx-runner": "624a018b06657a509eb9448f5cc6b442b93637bb"
+    },
+    "source_files": 2912,
+    "sources_sha256": "b0b6c9fe68e10f3a357d3a286d7c7df403ff098f8231bba3c3e4287f30886dcb",
+    "game": {
+      "levels/approved.boards": "58fffc02759cec511a7547861deef1f544e05404a31d8dfef81836c0898d5f49",
+      "game/puzzle/json.lua": "425096bca30c0647caa97ead8b30e4c070014aaf0601898e8983515a8f30d9ae",
+      "game/puzzle/rules.lua": "6225d116cbd3bee4fc1ec120fe1c2883e2d20607f34d03a3d9a06f0ade8692cc",
+      "game/puzzle/levels.lua": "dfc8a9dcfd83a2fc50d41981c364352975c45f8415253f52852a4478fa9b6cb4",
+      "game/puzzle/engine.lua": "b39b2470427e05ba021aff53cb1e911c9ca04c0d0bb958a3e20779f4d982f32a",
+      "game/puzzle/level_replay.lua": "09879597bf0574ffbe8d8c0224e54b6d5bb64b4e67fa1b7a7203b20bddad9768"
+    },
+    "harness": {
+      "campaign.lua": "eac8759b36ec5a5e6555562e96873f139ba30ca1da3203cf0b6e94366de11ee4",
+      "campaign_flags.lua": "192f553c4cf9546ec807e967bae5a00481e37e6898cd10f12678d7fb33ca439d",
+      "campaign_targets.py": "7d645b8ebd56d529c2f0b658c6fe04afd19c21b62373ea31e0b0b17d16767e5a",
+      "phases.py": "362ed9b5c12eea8f6fcec862145a1ea22bb3a83265e8a8344ea48a40616e095c",
+      "run.py": "841daa8afc03d47958a9e4d1d46bb1c7b37a07cf87d4d6c92eaa6399f77f5aa5"
+    }
+  },
+  "after": {
+    "suite": "love",
+    "target": "web",
+    "utc": "2026-12-28T16:23:06.315456+00:00",
+    "host": "omega",
+    "load": [
+      22.02294921875,
+      15.8515625,
+      7.505859375
+    ],
+    "revisions": {
+      ".": "635e4aad4e615d2014b56492505996737dbe47f9",
+      "src/compiler": "d51ee418cb4a6be14a9574a26e78452087e669aa",
+      "zx-runtime": "4991f21a021665b1deea252aad39cc102980cfd8",
+      "zx-runner": "624a018b06657a509eb9448f5cc6b442b93637bb"
+    },
+    "source_files": 2912,
+    "sources_sha256": "b0b6c9fe68e10f3a357d3a286d7c7df403ff098f8231bba3c3e4287f30886dcb",
+    "game": {
+      "levels/approved.boards": "58fffc02759cec511a7547861deef1f544e05404a31d8dfef81836c0898d5f49",
+      "game/puzzle/json.lua": "425096bca30c0647caa97ead8b30e4c070014aaf0601898e8983515a8f30d9ae",
+      "game/puzzle/rules.lua": "6225d116cbd3bee4fc1ec120fe1c2883e2d20607f34d03a3d9a06f0ade8692cc",
+      "game/puzzle/levels.lua": "dfc8a9dcfd83a2fc50d41981c364352975c45f8415253f52852a4478fa9b6cb4",
+      "game/puzzle/engine.lua": "b39b2470427e05ba021aff53cb1e911c9ca04c0d0bb958a3e20779f4d982f32a",
+      "game/puzzle/level_replay.lua": "09879597bf0574ffbe8d8c0224e54b6d5bb64b4e67fa1b7a7203b20bddad9768"
+    },
+    "harness": {
+      "campaign.lua": "eac8759b36ec5a5e6555562e96873f139ba30ca1da3203cf0b6e94366de11ee4",
+      "campaign_flags.lua": "192f553c4cf9546ec807e967bae5a00481e37e6898cd10f12678d7fb33ca439d",
+      "campaign_targets.py": "7d645b8ebd56d529c2f0b658c6fe04afd19c21b62373ea31e0b0b17d16767e5a",
+      "phases.py": "362ed9b5c12eea8f6fcec862145a1ea22bb3a83265e8a8344ea48a40616e095c",
+      "run.py": "841daa8afc03d47958a9e4d1d46bb1c7b37a07cf87d4d6c92eaa6399f77f5aa5"
+    }
+  }
+}

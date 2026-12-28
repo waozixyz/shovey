@@ -1,0 +1,20 @@
+{
+  "workload": "tools/bench/campaign.py",
+  "host": "shared Omega Linux",
+  "boards": 176,
+  "actions": 25792,
+  "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+  "first_in_pair": ["before", "after", "before", "after", "before", "after", "before"],
+  "before": {
+    "revision": "5191339eded6c3657f00e378c8abd93ed883421b",
+    "zx_sha256": "0557c5c9b6d8280f85f2801878a11aa0f4c9813b1cc9a00334361178dfa6df12",
+    "actions_cpu_ms": [144.692, 147.161, 149.847, 151.195, 164.767, 177.847, 167.25],
+    "process_cpu_ms": [268.994, 270.445, 276.911, 274.883, 294.907, 321.111, 304.281]
+  },
+  "after": {
+    "revision": "999d73c7f04ab1f3afbe51654a336c15d2c4098b",
+    "zx_sha256": "c02097d210eab22b9bac5053dafc36592898244450858a03b3db6024d064c7f3",
+    "actions_cpu_ms": [92.732, 89.529, 93.514, 90.296, 105.801, 100.398, 107.006],
+    "process_cpu_ms": [212.843, 207.183, 215.539, 210.595, 243.192, 231.402, 246.905]
+  }
+}

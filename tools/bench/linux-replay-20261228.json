@@ -1,0 +1,232 @@
+{
+  "schema": 1,
+  "measured": "2026-12-28T16:21:55.951404+00:00",
+  "platform": {
+    "id": "linux",
+    "os": "Linux",
+    "arch": "x86_64",
+    "execution": "native"
+  },
+  "cpu": "AMD Ryzen 9 9950X 16-Core Processor",
+  "filesystem": "ext2/ext3",
+  "system": "Linux 7.2.12+deb13-amd64",
+  "benchmark": "Shovey Classic replay",
+  "lua_source": "original BitOp",
+  "boards": 176,
+  "actions": 25792,
+  "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+  "pairs": 7,
+  "first_in_pair": [
+    "zx",
+    "love",
+    "zx",
+    "love",
+    "zx",
+    "love",
+    "zx"
+  ],
+  "participants": {
+    "zx": {
+      "engine": [
+        "LuaJIT 2.1.1737090214"
+      ],
+      "version": [
+        "11",
+        "5",
+        "0",
+        "Mysterious Mysteries"
+      ]
+    },
+    "love": {
+      "engine": [
+        "LuaJIT 2.1.1737090214"
+      ],
+      "version": [
+        "11",
+        "5",
+        "0",
+        "Mysterious Mysteries"
+      ]
+    }
+  },
+  "samples_ms": {
+    "zx": [
+      {
+        "setup": 518.075292,
+        "actions": 730.81061,
+        "encode": 78.604778,
+        "collect": 10.665742
+      },
+      {
+        "setup": 502.997153,
+        "actions": 758.663324,
+        "encode": 79.422826,
+        "collect": 9.790881
+      },
+      {
+        "setup": 462.20781,
+        "actions": 715.378457,
+        "encode": 72.704457,
+        "collect": 9.171823
+      },
+      {
+        "setup": 250.549107,
+        "actions": 415.266642,
+        "encode": 47.543479,
+        "collect": 6.174213
+      },
+      {
+        "setup": 257.593959,
+        "actions": 428.694969,
+        "encode": 51.492163,
+        "collect": 6.736914
+      },
+      {
+        "setup": 289.247493,
+        "actions": 459.274747,
+        "encode": 60.41796,
+        "collect": 9.852865
+      },
+      {
+        "setup": 263.108851,
+        "actions": 434.316616,
+        "encode": 52.592335,
+        "collect": 8.031879
+      }
+    ],
+    "love": [
+      {
+        "setup": 14.366761,
+        "actions": 77.532775,
+        "encode": 2.241407,
+        "collect": 0.599256
+      },
+      {
+        "setup": 11.297852,
+        "actions": 40.446898,
+        "encode": 1.602171,
+        "collect": 0.461276
+      },
+      {
+        "setup": 9.364515,
+        "actions": 32.791808,
+        "encode": 1.241774,
+        "collect": 0.306348
+      },
+      {
+        "setup": 11.837791,
+        "actions": 37.331831,
+        "encode": 1.611259,
+        "collect": 0.377486
+      },
+      {
+        "setup": 10.820595,
+        "actions": 35.306097,
+        "encode": 1.348469,
+        "collect": 0.383747
+      },
+      {
+        "setup": 9.736903,
+        "actions": 33.569418,
+        "encode": 2.267097,
+        "collect": 0.259499
+      },
+      {
+        "setup": 12.38844,
+        "actions": 32.81705,
+        "encode": 1.95932,
+        "collect": 0.399249
+      }
+    ]
+  },
+  "medians_ms": {
+    "zx": {
+      "setup": 289.247493,
+      "actions": 459.274747,
+      "encode": 60.41796,
+      "collect": 9.171823
+    },
+    "love": {
+      "setup": 11.297852,
+      "actions": 35.306097,
+      "encode": 1.611259,
+      "collect": 0.383747
+    }
+  },
+  "artifacts": {
+    "love": "00ad4c630ff3f7c3caff9fa7bf34ebade2f6bcac672afdc2a07a4a5bfe04d28a",
+    "comparison.zx": "7046f46685a716ba4551714e17c35cdc794a3adfac166a7167668b8e17a4a9c2",
+    "ziran-compile": "8a3fc157f3905916b4e3d03158b1ce7c0e629ec7f0e9232d8eff85c64413aaba",
+    "ziran-run": "e80063a25d86b83fd0187ddc6944743ab3c9ee5ae0625b65b42a03d68bc2025a",
+    "main.lua": "8aed84366e2f88338dc4ed87543f643e87909187f6907524e858b8611134ba02",
+    "comparison.love": "a5051ef595f107637dcf6d6203010d61212f995f01290482c3c3d015afe6400a"
+  },
+  "before": {
+    "suite": "love",
+    "target": "linux",
+    "utc": "2026-12-28T16:21:41.536952+00:00",
+    "host": "omega",
+    "load": [
+      28.4873046875,
+      14.283203125,
+      6.23486328125
+    ],
+    "revisions": {
+      ".": "4aba47f10d93d3d97a7d334909d88628a4e6df87",
+      "src/compiler": "ab31f5cca287fd5b8c9ce901d87c5f1def3a2cb2",
+      "zx-runtime": "4991f21a021665b1deea252aad39cc102980cfd8",
+      "zx-runner": "624a018b06657a509eb9448f5cc6b442b93637bb"
+    },
+    "source_files": 2912,
+    "sources_sha256": "b0b6c9fe68e10f3a357d3a286d7c7df403ff098f8231bba3c3e4287f30886dcb",
+    "game": {
+      "levels/approved.boards": "58fffc02759cec511a7547861deef1f544e05404a31d8dfef81836c0898d5f49",
+      "game/puzzle/json.lua": "425096bca30c0647caa97ead8b30e4c070014aaf0601898e8983515a8f30d9ae",
+      "game/puzzle/rules.lua": "6225d116cbd3bee4fc1ec120fe1c2883e2d20607f34d03a3d9a06f0ade8692cc",
+      "game/puzzle/levels.lua": "dfc8a9dcfd83a2fc50d41981c364352975c45f8415253f52852a4478fa9b6cb4",
+      "game/puzzle/engine.lua": "b39b2470427e05ba021aff53cb1e911c9ca04c0d0bb958a3e20779f4d982f32a",
+      "game/puzzle/level_replay.lua": "09879597bf0574ffbe8d8c0224e54b6d5bb64b4e67fa1b7a7203b20bddad9768"
+    },
+    "harness": {
+      "campaign.lua": "eac8759b36ec5a5e6555562e96873f139ba30ca1da3203cf0b6e94366de11ee4",
+      "campaign_flags.lua": "192f553c4cf9546ec807e967bae5a00481e37e6898cd10f12678d7fb33ca439d",
+      "campaign_targets.py": "7d645b8ebd56d529c2f0b658c6fe04afd19c21b62373ea31e0b0b17d16767e5a",
+      "phases.py": "362ed9b5c12eea8f6fcec862145a1ea22bb3a83265e8a8344ea48a40616e095c",
+      "run.py": "841daa8afc03d47958a9e4d1d46bb1c7b37a07cf87d4d6c92eaa6399f77f5aa5"
+    }
+  },
+  "after": {
+    "suite": "love",
+    "target": "linux",
+    "utc": "2026-12-28T16:21:55.942399+00:00",
+    "host": "omega",
+    "load": [
+      27.90087890625,
+      14.84326171875,
+      6.54736328125
+    ],
+    "revisions": {
+      ".": "4aba47f10d93d3d97a7d334909d88628a4e6df87",
+      "src/compiler": "ab31f5cca287fd5b8c9ce901d87c5f1def3a2cb2",
+      "zx-runtime": "4991f21a021665b1deea252aad39cc102980cfd8",
+      "zx-runner": "624a018b06657a509eb9448f5cc6b442b93637bb"
+    },
+    "source_files": 2912,
+    "sources_sha256": "b0b6c9fe68e10f3a357d3a286d7c7df403ff098f8231bba3c3e4287f30886dcb",
+    "game": {
+      "levels/approved.boards": "58fffc02759cec511a7547861deef1f544e05404a31d8dfef81836c0898d5f49",
+      "game/puzzle/json.lua": "425096bca30c0647caa97ead8b30e4c070014aaf0601898e8983515a8f30d9ae",
+      "game/puzzle/rules.lua": "6225d116cbd3bee4fc1ec120fe1c2883e2d20607f34d03a3d9a06f0ade8692cc",
+      "game/puzzle/levels.lua": "dfc8a9dcfd83a2fc50d41981c364352975c45f8415253f52852a4478fa9b6cb4",
+      "game/puzzle/engine.lua": "b39b2470427e05ba021aff53cb1e911c9ca04c0d0bb958a3e20779f4d982f32a",
+      "game/puzzle/level_replay.lua": "09879597bf0574ffbe8d8c0224e54b6d5bb64b4e67fa1b7a7203b20bddad9768"
+    },
+    "harness": {
+      "campaign.lua": "eac8759b36ec5a5e6555562e96873f139ba30ca1da3203cf0b6e94366de11ee4",
+      "campaign_flags.lua": "192f553c4cf9546ec807e967bae5a00481e37e6898cd10f12678d7fb33ca439d",
+      "campaign_targets.py": "7d645b8ebd56d529c2f0b658c6fe04afd19c21b62373ea31e0b0b17d16767e5a",
+      "phases.py": "362ed9b5c12eea8f6fcec862145a1ea22bb3a83265e8a8344ea48a40616e095c",
+      "run.py": "841daa8afc03d47958a9e4d1d46bb1c7b37a07cf87d4d6c92eaa6399f77f5aa5"
+    }
+  }
+}
