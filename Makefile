@@ -178,6 +178,7 @@ chest-fixture:
 
 .PHONY: artifact-test artifact-provider-test
 artifact-test:
+	python3 tests/packaged_catalog_test.py
 	python3 tests/build_artifacts_test.py
 
 artifact-provider-test:
