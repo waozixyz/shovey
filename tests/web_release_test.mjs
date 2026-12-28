@@ -212,6 +212,36 @@ await withGame(
       await delay(155);
     }
     const frameCount = await frames;
+    // Resize the running board across density and orientation changes, then restore it.
+    for (const [width, height, scale, bw, bh] of [
+      [390, 844, 2, 372, 620], [844, 390, 2, 540, 324],
+      [392, 788, 2.75, 372, 620], [788, 392, 2.75, 540, 324],
+      [720, 1280, 1, 696, 1160]
+    ]) {
+      await command("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
+      await until(async () => {
+        const { data } = await command("Page.captureScreenshot", { format: "png" });
+        const picture = decodePng(Buffer.from(data, "base64"));
+        if (picture.width !== width * scale || picture.height !== height * scale) return false;
+        const pixel = (u, v) => picture.at(Math.floor((u + .5) * scale), Math.floor((v + .5) * scale));
+        const x = (width - bw) / 2, y = 52 + (height - 60 - bh) / 2;
+        const rim = [[x - 1, height / 2], [x + bw, height / 2], [width / 2, y + bh]];
+        // Fractional scaling can blend the inner edge with the adjacent tile.
+        if (!rim.every(([u, v]) => [-1, 0, 1].some(d =>
+          pixel(u + d, v) === 0x743d23 || pixel(u, v + d) === 0x743d23))) return false;
+        const colors = new Set();
+        let grass = 0, samples = 0;
+        for (let u = x; u < x + bw; u += 9) {
+          for (let v = y; v < y + bh; v += 9) {
+            const rgb = pixel(u, v), green = (rgb >> 8) & 255;
+            if (green > (rgb >> 16) && green > (rgb & 255)) grass++;
+            colors.add(rgb);
+            samples++;
+          }
+        }
+        return colors.size > 50 && grass > samples / 5;
+      }, `Wrong board bounds or missing tiles at ${width}x${height} DPR ${scale}`);
+    }
     if (!deployed && receipt.data_package) {
       // Exercise the actual Pages loader with a fresh module instance for each
       // failure. Its package promise must reject before the native factory runs.
