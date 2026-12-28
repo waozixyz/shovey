@@ -171,6 +171,10 @@ await withGame(
       return value?.level === 1 && value;
     }, "Level 1 did not start");
     assert.equal(initial.moves, 0);
+    assert(
+      await evaluate("document.activeElement === document.getElementById('ziran-love-canvas')"),
+      "Play focused a text field, which opens the soft keyboard on mobile"
+    );
     // First launch asks about campaign updates before movement controls.
     const updatesWidth = Math.min(canvas.width - 24, 480);
     await clickCanvas(

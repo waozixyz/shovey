@@ -409,6 +409,8 @@ function view.load()
   -- Entity keeps the same key on signup and queues a join on sign-in.
   local platform = love.system.getOS()
   view.web = platform == "Web"
+  -- On mobile browsers the first canvas tap otherwise opens the soft keyboard.
+  if view.web then love.keyboard.setTextInput(false) end
   if view.web or (platform == "Android" and view.edition ~= "fdroid") then
     view.entityProvider.temporaryAccounts(true)
   end

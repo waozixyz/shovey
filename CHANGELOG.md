@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
+
 ## [0.7.2] - 2026-12-28
 
 - Gold frames make title and puzzle icons easier to spot. The hint count leaves more of the bulb visible.
