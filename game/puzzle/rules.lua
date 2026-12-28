@@ -952,12 +952,14 @@ local function step(game, direction)
     return false
   end
   local kind = game.ground[to]
-  -- Ordinary walking cannot trigger a tile or move another actor. Keep
-  -- cracked floors, trails and actor boards on the full step path.
-  if kind == 0 and game.objects[to] == 0 and game.noShadow and game.noShooters and
+  -- A push handles its own destination. On plain floor without actors,
+  -- cracks or powers there are no further tile effects to process.
+  if kind == 0 and game.noShadow and game.noShooters and
       game.ground[game.player] ~= rules.SHOVEY_CRACKED_FLOOR and game.powers == 0 then
+    local pushing = game.objects[to] ~= 0
+    if pushing and not rules.ShoveyPush(game, to, direction) then return false end
     game.player, game.moves = to, game.moves + 1
-    return true, false
+    return true, pushing
   end
   local lever = rules.ShoveyLeverColor(kind)
   if lever >= 0 then
@@ -1079,11 +1081,11 @@ function rules.ShoveyMove(game, direction)
   if direction < 0 or direction > 3 or game.won or game.lost or game.level == game.finale_level then
     return false
   end
-  if bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
+  if game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
     direction = (direction + 2) % 4
   end
   game.direction = direction
-  local slide = bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
+  local slide = game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
   -- Shovey stops sliding the moment he pushes something: a crate or ball
   -- pushed on the ice moves one cell, then Shovey stands still.
   local changed, pushing = step(game, direction)
@@ -1119,11 +1121,11 @@ function rules.ShoveyMoveFrames(start, direction, frames, capacity)
   if direction < 0 or direction > 3 or game.won or game.lost or game.level == game.finale_level then
     return 0
   end
-  if bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
+  if game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
     direction = (direction + 2) % 4
   end
   game.direction = direction
-  local slide = bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
+  local slide = game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
   local count = 0
   local changed, pushing = step(game, direction)
   if not changed then

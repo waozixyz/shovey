@@ -131,3 +131,17 @@ tick.light_from[20], tick.light_from[21] = 2, 2
 assert(rules.ShoveyTick(tick))
 assert(tick.ground[1] == rules.SHOVEY_CHICKEN and tick.ground[0] == 0)
 assert(tick.ground[20] == 29 and tick.ground[21] == 31 and tick.ground[22] == 29)
+
+-- The first landing follows reversed input. Distant ice does not require
+-- copying a board, and pushing on plain floor still stops at an obstacle.
+local ice = fixture.hex({ [13] = 10, [14] = rules.SHOVEY_ICE, [15] = rules.SHOVEY_ICE })
+assert(rules.ShoveyLoadData(reused, 1, ice))
+reused.powers = rules.SHOVEY_REVERSE
+local slide, changed = replay.frames(reused, 0)
+assert(changed and #slide == 3 and slide[1].player == 14 and slide[3].player == 16)
+assert(reused.player == 13)
+local push = fixture.hex({ [13] = 10, [14] = 9, [16] = 12, [100] = rules.SHOVEY_ICE })
+assert(rules.ShoveyLoadData(reused, 1, push))
+local frames, pushed = replay.frames(reused, 2)
+assert(pushed and #frames == 1 and frames[1] == reused and reused.objects[15] == 9)
+assert(not rules.ShoveyMove(reused, 2) and reused.moves == 1 and reused.player == 14)

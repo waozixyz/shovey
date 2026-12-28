@@ -10,16 +10,24 @@ function replay.action(game, action)
     return rules.ShoveyTick(game)
   end
   local direction = tonumber(action)
-  assert(direction and direction >= 0 and direction <= 3, "invalid Classic action " .. action)
+  if not direction or direction < 0 or direction > 3 then
+    error("invalid Classic action " .. action)
+  end
   return rules.ShoveyMove(game, direction)
 end
 
 function replay.frames(game, direction)
   local frames = {}
-  if direction >= 0 and (bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0 or
-    game.ground[game.player] == rules.SHOVEY_ICE or rules.ShoveyHasIce(game)) then
-    if rules.ShoveyMoveFrames(game, direction, frames) > 0 then
-      return frames, true
+  -- Without slide power only the first landing can start a slide. A portal
+  -- always exits on another portal, so distant ice cannot affect this move.
+  if direction >= 0 then
+    local heading = direction
+    if bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then heading = (heading + 2) % 4 end
+    local to = rules.ShoveyNeighbor(game.player, heading)
+    if bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0 or game.ground[to] == rules.SHOVEY_ICE then
+      if rules.ShoveyMoveFrames(game, direction, frames) > 0 then
+        return frames, true
+      end
     end
   end
   local step = direction >= 0 and rules.ShoveyMove or rules.ShoveyFire
