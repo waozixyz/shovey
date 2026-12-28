@@ -75,8 +75,9 @@ def exercise_editor(device):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serial', required=True)
+    parser.add_argument('--physical-serial', help='Expected device serial when --serial is a wireless endpoint')
     parser.add_argument('--apk', type=Path, required=True)
-    parser.add_argument('--build', action='store_true', help='Build the offline Moto probe before testing')
+    parser.add_argument('--build', action='store_true', help='Build the offline Android probe before testing')
     parser.add_argument('--editor-only', action='store_true')
     args = parser.parse_args()
     ui.PACKAGE = 'xyz.waozi.shovey.sync_test'
@@ -86,17 +87,24 @@ def main():
         player.ENTRY = ui.ROOT / 'tests' / ui.PROBE
         player.android(argparse.Namespace(release=False, fdroid=False, gplay=False, bundle=False,
                                           offline=True, application_id=ui.PACKAGE,
-                                          output=args.apk, abis='armeabi-v7a'))
+                                          output=args.apk, abis='arm64-v8a,armeabi-v7a'))
     ui.verify_apk(args.apk)
     sdk = Path(os.environ.get('ANDROID_HOME', Path.home() / 'Android/Sdk'))
     permissions = subprocess.check_output([sdk / 'build-tools/36.0.0/aapt', 'dump', 'permissions', args.apk], text=True)
     assert 'android.permission.INTERNET' not in permissions
     device = ui.Android(args.serial)
-    assert device.adb('shell', 'getprop', 'ro.serialno').strip() == args.serial
-    assert not device.adb('shell', 'pm', 'path', ui.PACKAGE, check=False).strip()
+    expected = args.physical_serial or args.serial
+    if device.adb('shell', 'getprop', 'ro.serialno').strip() != expected:
+        raise RuntimeError('Unexpected Android test device')
+    if device.adb('shell', 'pm', 'list', 'packages', '-u', ui.PACKAGE).strip():
+        raise RuntimeError('Disposable package or retained data already present')
     installed = device.adb('install', str(args.apk.resolve()))
     assert 'Success' in installed, installed
     try:
+        model = device.adb('shell', 'getprop', 'ro.product.model').strip()
+        info = device.adb('shell', 'dumpsys', 'package', ui.PACKAGE)
+        abi = next(line.strip() for line in info.splitlines() if 'primaryCpuAbi=' in line)
+        print(model, abi, flush=True)
         device.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
         device.adb('shell', 'wm', 'dismiss-keyguard')
         if args.editor_only:

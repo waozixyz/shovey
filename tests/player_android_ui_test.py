@@ -87,8 +87,10 @@ class Android:
         self.input('tap', button['x'] + button['w'] / 2, button['y'] + button['h'] / 2)
 
     def require_focus(self):
-        focus = self.adb('shell', 'dumpsys window windows | grep mCurrentFocus')
-        assert PACKAGE + '/com.ziran.app.LoveActivity' in focus, 'Android test player lost focus'
+        def focused():
+            focus = self.adb('shell', 'dumpsys window | grep mCurrentFocus')
+            return PACKAGE + '/com.ziran.app.LoveActivity' in focus
+        until(focused, 'Android test player lost focus', 5)
 
     def input(self, verb, *coordinates):
         self.require_focus()
