@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "measured": "2026-12-28T16:25:39.091964+00:00",
+  "platform": {
+    "id": "android",
+    "os": "Android",
+    "arch": "armeabi-v7a",
+    "execution": "native",
+    "device": "moto e6 play"
+  },
+  "cpu": "mt6765",
+  "filesystem": "App-private storage",
+  "system": "Android 9",
+  "benchmark": "Shovey Classic replay",
+  "lua_source": "original BitOp",
+  "boards": 176,
+  "actions": 25792,
+  "rows_sha256": "9bb4ad0d3fcc6946ea507fd7c52633dd22dff07d0ce05b20754e97364f3ea7de",
+  "pairs": 7,
+  "first_in_pair": [
+    "zx",
+    "love",
+    "zx",
+    "love",
+    "zx",
+    "love",
+    "zx"
+  ],
+  "participants": {
+    "zx": {
+      "engine": [
+        "LuaJIT 2.1.1737090214"
+      ],
+      "version": [
+        "11",
+        "5",
+        "0",
+        "Mysterious Mysteries"
+      ]
+    },
+    "love": {
+      "engine": [
+        "LuaJIT 2.1.1700008891"
+      ],
+      "version": [
+        "11",
+        "5",
+        "0",
+        "Mysterious Mysteries"
+      ]
+    }
+  },
+  "samples_ms": {
+    "zx": [
+      {
+        "setup": 1832.782146,
+        "actions": 2015.381241,
+        "encode": 241.482385,
+        "collect": 42.931068
+      },
+      {
+        "setup": 1807.643389,
+        "actions": 1960.694005,
+        "encode": 233.627769,
+        "collect": 41.488532
+      },
+      {
+        "setup": 1798.475923,
+        "actions": 1904.76761,
+        "encode": 228.482156,
+        "collect": 40.382538
+      },
+      {
+        "setup": 1790.559076,
+        "actions": 1893.28869,
+        "encode": 232.535924,
+        "collect": 41.195614
+      },
+      {
+        "setup": 1781.050692,
+        "actions": 1880.42592,
+        "encode": 229.37485,
+        "collect": 39.764225
+      },
+      {
+        "setup": 1789.574697,
+        "actions": 1901.142466,
+        "encode": 230.812922,
+        "collect": 40.998844
+      },
+      {
+        "setup": 1770.887312,
+        "actions": 1886.045005,
+        "encode": 229.206534,
+        "collect": 40.185536
+      }
+    ],
+    "love": [
+      {
+        "setup": 193.056228,
+        "actions": 231.936388,
+        "encode": 31.624622,
+        "collect": 3.979378
+      },
+      {
+        "setup": 193.217452,
+        "actions": 246.499471,
+        "encode": 32.210997,
+        "collect": 4.106158
+      },
+      {
+        "setup": 187.550303,
+        "actions": 226.819239,
+        "encode": 29.187999,
+        "collect": 3.467223
+      },
+      {
+        "setup": 179.704692,
+        "actions": 219.769389,
+        "encode": 26.966388,
+        "collect": 3.402606
+      },
+      {
+        "setup": 188.072539,
+        "actions": 225.467152,
+        "encode": 28.471538,
+        "collect": 3.587622
+      },
+      {
+        "setup": 183.709846,
+        "actions": 220.045614,
+        "encode": 27.147614,
+        "collect": 3.174077
+      },
+      {
+        "setup": 180.668392,
+        "actions": 220.225466,
+        "encode": 28.577762,
+        "collect": 3.845615
+      }
+    ]
+  },
+  "medians_ms": {
+    "zx": {
+      "setup": 1790.559076,
+      "actions": 1901.142466,
+      "encode": 230.812922,
+      "collect": 40.998844
+    },
+    "love": {
+      "setup": 187.550303,
+      "actions": 225.467152,
+      "encode": 28.577762,
+      "collect": 3.587622
+    }
+  },
+  "artifacts": {
+    "love.apk": "50c5eac1db9338b5b2cf4aecc1c3e1734e6d21b1090d73851b962f605eac2f52",
+    "zx.apk": "0fc012248e035e17f8fd87e984c516393f54ebbf6a2a2d0e3cf8d78a6a67a140",
+    "embed.apk": "c9d28a1e603b6b6067bf5abf16239e566e1c492c034e7da6c05f1f14f4f9b117",
+    "AndroidManifest.xml": "63fd82cb95cc8dedeb6ae229de74bb4e53790a4d2f34e63e4ffdca1ce197718f",
+    "main.lua": "8aed84366e2f88338dc4ed87543f643e87909187f6907524e858b8611134ba02",
+    "comparison.love": "a5051ef595f107637dcf6d6203010d61212f995f01290482c3c3d015afe6400a"
+  },
+  "before": {
+    "suite": "love",
+    "target": "android",
+    "utc": "2026-12-28T16:24:15.606008+00:00",
+    "host": "omega",
+    "load": [
+      16.60107421875,
+      15.71728515625,
+      8.08203125
+    ],
+    "revisions": {
+      ".": "442d7257f75f46b83cba8e9cd352a197f7877de4",
+      "src/compiler": "d51ee418cb4a6be14a9574a26e78452087e669aa",
+      "zx-runtime": "4991f21a021665b1deea252aad39cc102980cfd8",
+      "zx-runner": "624a018b06657a509eb9448f5cc6b442b93637bb"
+    },
+    "source_files": 2980,
+    "sources_sha256": "73f115576790c903781112be1e4e891692a77852be9b3b0f95ddcce177d5611c",
+    "game": {
+      "levels/approved.boards": "58fffc02759cec511a7547861deef1f544e05404a31d8dfef81836c0898d5f49",
+      "game/puzzle/json.lua": "425096bca30c0647caa97ead8b30e4c070014aaf0601898e8983515a8f30d9ae",
+      "game/puzzle/rules.lua": "6225d116cbd3bee4fc1ec120fe1c2883e2d20607f34d03a3d9a06f0ade8692cc",
+      "game/puzzle/levels.lua": "dfc8a9dcfd83a2fc50d41981c364352975c45f8415253f52852a4478fa9b6cb4",
+      "game/puzzle/engine.lua": "b39b2470427e05ba021aff53cb1e911c9ca04c0d0bb958a3e20779f4d982f32a",
+      "game/puzzle/level_replay.lua": "09879597bf0574ffbe8d8c0224e54b6d5bb64b4e67fa1b7a7203b20bddad9768"
+    },
+    "harness": {
+      "campaign.lua": "eac8759b36ec5a5e6555562e96873f139ba30ca1da3203cf0b6e94366de11ee4",
+      "campaign_flags.lua": "192f553c4cf9546ec807e967bae5a00481e37e6898cd10f12678d7fb33ca439d",
+      "campaign_targets.py": "7d645b8ebd56d529c2f0b658c6fe04afd19c21b62373ea31e0b0b17d16767e5a",
+      "phases.py": "362ed9b5c12eea8f6fcec862145a1ea22bb3a83265e8a8344ea48a40616e095c",
+      "run.py": "841daa8afc03d47958a9e4d1d46bb1c7b37a07cf87d4d6c92eaa6399f77f5aa5"
+    }
+  },
+  "after": {
+    "suite": "love",
+    "target": "android",
+    "utc": "2026-12-28T16:25:39.086484+00:00",
+    "host": "omega",
+    "load": [
+      21.85888671875,
+      17.73486328125,
+      9.43310546875
+    ],
+    "revisions": {
+      ".": "c68bc4755e7daf2cfc512b98dbd0df0cb7a583ae",
+      "src/compiler": "d51ee418cb4a6be14a9574a26e78452087e669aa",
+      "zx-runtime": "4991f21a021665b1deea252aad39cc102980cfd8",
+      "zx-runner": "624a018b06657a509eb9448f5cc6b442b93637bb"
+    },
+    "source_files": 2980,
+    "sources_sha256": "73f115576790c903781112be1e4e891692a77852be9b3b0f95ddcce177d5611c",
+    "game": {
+      "levels/approved.boards": "58fffc02759cec511a7547861deef1f544e05404a31d8dfef81836c0898d5f49",
+      "game/puzzle/json.lua": "425096bca30c0647caa97ead8b30e4c070014aaf0601898e8983515a8f30d9ae",
+      "game/puzzle/rules.lua": "6225d116cbd3bee4fc1ec120fe1c2883e2d20607f34d03a3d9a06f0ade8692cc",
+      "game/puzzle/levels.lua": "dfc8a9dcfd83a2fc50d41981c364352975c45f8415253f52852a4478fa9b6cb4",
+      "game/puzzle/engine.lua": "b39b2470427e05ba021aff53cb1e911c9ca04c0d0bb958a3e20779f4d982f32a",
+      "game/puzzle/level_replay.lua": "09879597bf0574ffbe8d8c0224e54b6d5bb64b4e67fa1b7a7203b20bddad9768"
+    },
+    "harness": {
+      "campaign.lua": "eac8759b36ec5a5e6555562e96873f139ba30ca1da3203cf0b6e94366de11ee4",
+      "campaign_flags.lua": "192f553c4cf9546ec807e967bae5a00481e37e6898cd10f12678d7fb33ca439d",
+      "campaign_targets.py": "7d645b8ebd56d529c2f0b658c6fe04afd19c21b62373ea31e0b0b17d16767e5a",
+      "phases.py": "362ed9b5c12eea8f6fcec862145a1ea22bb3a83265e8a8344ea48a40616e095c",
+      "run.py": "841daa8afc03d47958a9e4d1d46bb1c7b37a07cf87d4d6c92eaa6399f77f5aa5"
+    }
+  }
+}
