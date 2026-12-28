@@ -9,7 +9,15 @@ local theme = require("../game/ui/shovey_theme")
 
 local function noop() end
 love.filesystem = { read = function(name) if name == "language" then return "en" end end }
-love.graphics = { circle = noop, line = noop, polygon = noop, rectangle = noop, setColor = noop, setLineWidth = noop }
+love.graphics = {
+  circle = noop, line = noop, polygon = noop, rectangle = noop, setColor = noop, setLineWidth = noop,
+  newCanvas = function(width, height)
+    assert(width == player.width and height == player.height)
+    return { setFilter = noop, renderTo = function(_, paint) paint() end }
+  end,
+  newQuad = function(x, y, w, h) return { x, y, w, h } end,
+  draw = noop,
+}
 atlas.draw, board.draw = noop, noop
 function theme.art(path, x, y, width, height, cover)
   local orientation = height > width and "portrait" or "landscape"

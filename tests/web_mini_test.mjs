@@ -248,7 +248,7 @@ try {
     }
   }
   await evaluate(`${mini}.document.querySelector('#ziran-love-canvas').focus({preventScroll: true})`);
-  await delay(450);
+  await wait(`${campaignMoves}.then(moves => moves === 0)`);
   await key("ArrowLeft", 37);
   await wait(`${campaignMoves}.then(moves => moves === 1)`);
   const width = await evaluate(`${mini}.document.querySelector('#ziran-love-canvas').width`);
