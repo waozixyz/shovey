@@ -4,7 +4,7 @@ import { openEmbeddedBytes, openEmbeddedFile, type ExternalApp, type LuaImageByt
 // translation catalogs. The opener passes the verified image and its record
 // callbacks; taken and grants stay here so a caller cannot widen them.
 const TAKEN = ["arcade.shovey-player"];
-const GRANTS = ["lua", "love-draw", "love-audio"];
+const GRANTS = ["love-draw", "love-audio"];
 
 interface RecordsRequest {
   op: string;

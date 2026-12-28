@@ -156,7 +156,8 @@ function island.open(view)
       bytes = packageClient.bundle(package, entry)
       if not bytes then return false end
     end
-    local ok, opened = pcall(guest.openIslandGuest, { luaBytes = bytes }, read, write, sound, textInput, legacyNames, legacyRead, true)
+    local image = table.torecord({ luaBytes = bytes })
+    local ok, opened = pcall(guest.openIslandGuest, image, read, write, sound, textInput, legacyNames, legacyRead, true)
     if not ok or not opened then return false end
     app, appOwner = opened, package and package.owner
   end
