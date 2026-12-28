@@ -56,6 +56,26 @@ class PagesPackaging(unittest.TestCase):
                 self.assertEqual(receipt['packaging_revision'], 'packaging')
                 self.assertTrue(all(p.stat().st_size <= pages.LIMIT for p in folder.rglob('*') if p.is_file()))
 
+    def test_repackaging_binds_deployed_bytes_to_original_release(self):
+        for name in ('index-web.zx', 'index-native-module-core.mjs', 'index-native-module.data.part-0000'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                folder = Path(temporary)
+                self.fixture(folder, 10)
+                manifest = pages.prepare_pages(folder, 'packaging')
+                self.assertEqual(pages.prepare_pages(folder), manifest)
+                receipt = json.loads((folder / 'build.json').read_text())
+                (folder / name).write_bytes(b'other game')
+                record = pages.file_record(folder / name)
+                receipt['deployment_files'][name] = record
+                if name.endswith('0000'):
+                    manifest['chunks'][0]['sha256'] = manifest['sha256'] = record['sha256']
+                    path = folder / receipt['data_package']
+                    path.write_text(json.dumps(manifest))
+                    receipt['deployment_files'][path.name] = pages.file_record(path)
+                (folder / 'build.json').write_text(json.dumps(receipt))
+                with self.assertRaisesRegex(ValueError, 'original release'):
+                    pages.prepare_pages(folder)
+
     def test_whole_output_limit_including_unrelated_file(self):
         work = Path(tempfile.gettempdir())
         with tempfile.TemporaryDirectory(dir=work) as temporary:

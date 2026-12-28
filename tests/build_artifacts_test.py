@@ -110,6 +110,7 @@ class PlayerArtifactsTest(unittest.TestCase):
         version = player.release()
         for edition, mode, entry, signing in (
             ('direct', 'direct', 'main.lua', 'debug'),
+            ('direct', 'offline', 'main.lua', 'debug'),
             ('direct', 'release', 'main.lua', 'unsigned'),
             ('fdroid', 'fdroid', 'main-fdroid.lua', 'unsigned'),
             ('gplay', 'gplay', 'main-gplay.lua', 'unsigned'),
@@ -117,9 +118,9 @@ class PlayerArtifactsTest(unittest.TestCase):
         ):
             with self.subTest(mode=mode):
                 output = self.root / f'{mode} output.{"aab" if mode == "bundle" else "apk"}'
-                args = argparse.Namespace(release=mode == 'release', fdroid=mode == 'fdroid', gplay=mode == 'gplay', bundle=mode == 'bundle',
+                args = argparse.Namespace(offline=mode == 'offline', release=mode == 'release', fdroid=mode == 'fdroid', gplay=mode == 'gplay', bundle=mode == 'bundle',
                                           output=output, abis='armeabi-v7a,arm64-v8a',
-                                          application_id='xyz.waozi.shovey.fixture')
+                                          application_id=None if mode == 'offline' else 'xyz.waozi.shovey.fixture')
 
                 def build(command, *, env):
                     if Path(command[0]).name == 'zipalign':
@@ -142,7 +143,7 @@ class PlayerArtifactsTest(unittest.TestCase):
                     self.assertEqual(command, ['sh', build_script, 'build', ROOT / entry])
                     self.assertEqual(env['ZIRAN_ANDROID_EDITION'], 'standard' if edition == 'direct' else edition)
                     self.assertEqual(env['ZIRAN_ANDROID_SIGNING'], signing)
-                    self.assertEqual(env['ZIRAN_ANDROID_PACKAGE'], args.application_id)
+                    self.assertEqual(env['ZIRAN_ANDROID_PACKAGE'], args.application_id or 'xyz.waozi.shovey.offline')
                     self.assertEqual(env['ZIRAN_ANDROID_ABIS'], 'armeabi-v7a arm64-v8a')
                     self.assertEqual(env['ZIRAN_ANDROID_VERSION_NAME'], version['version'])
                     self.assertEqual(env['ZIRAN_ANDROID_VERSION_CODE'], str(version['version_code']))
@@ -150,8 +151,12 @@ class PlayerArtifactsTest(unittest.TestCase):
                     self.assertEqual(env['ZIRAN_ANDROID_BUNDLE' if mode == 'bundle' else 'ZIRAN_ANDROID_APK'], str(output))
                     manifest = XML.parse(env['ZIRAN_ANDROID_MANIFEST']).find('application')
                     self.assertEqual(manifest.get(ANDROID + 'debuggable'), 'true' if signing == 'debug' else None)
+                    if mode == 'offline':
+                        tree = XML.parse(env['ZIRAN_ANDROID_MANIFEST'])
+                        internet = tree.find(f"uses-permission[@{ANDROID}name='android.permission.INTERNET']")
+                        self.assertEqual(internet.get('{http://schemas.android.com/tools}node'), 'remove')
                     assets = Path(env['ZIRAN_ANDROID_ASSETS'])
-                    self.assert_player_files(assets, private=signing == 'debug')
+                    self.assert_player_files(assets, private=mode == 'direct')
                     receipt = json.loads((assets / env['ZIRAN_ANDROID_RECEIPT']).read_text())
                     self.assertEqual(receipt, dict(id='arcade.shovey-player', entry=entry, version=version['version'],
                                                    edition=edition, save_identity='arcade.shovey', island_bundled=False))

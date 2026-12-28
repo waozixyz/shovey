@@ -49,4 +49,40 @@ def checked_web(folder, *, version=None, revision=None):
         file_name(name)
         if record != file_record(folder / name):
             raise ValueError(f'Released site assets do not match build.json: {name}')
+    if 'deployment_files' in receipt or 'data_package' in receipt:
+        check_transport(folder, files, deployed, file_name(receipt.get('data_package')))
     return receipt
+
+
+def check_transport(folder, files, deployed, name):
+    """Bind the split package and renamed native factory to the original build."""
+    if name not in deployed or not name.endswith('-native-module.data.json'):
+        raise ValueError('Invalid Pages data package')
+    package = name.removesuffix('.json')
+    base = package.removesuffix('.data')
+    factory, core = base + '.mjs', base + '-core.mjs'
+    if package not in files or factory not in files or factory not in deployed or core in files:
+        raise ValueError('Missing original Pages artifacts')
+    expected = dict(files)
+    original = expected.pop(package)
+    expected[core] = expected.pop(factory)
+    expected[factory] = deployed[factory]
+    expected[name] = deployed[name]
+    manifest = json.loads((folder / name).read_text())
+    pieces = manifest.get('chunks')
+    if manifest.get('format') != 1 or not isinstance(pieces, list) or not pieces:
+        raise ValueError('Invalid Pages data manifest')
+    digest = hashlib.sha256()
+    size = 0
+    for index, piece in enumerate(pieces):
+        chunk = f'{package}.part-{index:04d}'
+        if chunk not in deployed or piece.get('name') != chunk or not 0 < deployed[chunk]['bytes'] <= 16 * 1024 * 1024:
+            raise ValueError('Invalid Pages chunk')
+        expected[chunk] = dict(bytes=piece.get('size'), sha256=piece.get('sha256'))
+        with (folder / chunk).open('rb') as stream:
+            while block := stream.read(1024 * 1024):
+                digest.update(block)
+                size += len(block)
+    if (expected != deployed or original != dict(bytes=size, sha256=digest.hexdigest()) or
+            original != dict(bytes=manifest.get('size'), sha256=manifest.get('sha256'))):
+        raise ValueError('Pages transport differs from original release')
