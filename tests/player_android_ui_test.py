@@ -1,4 +1,9 @@
-"""Drive the current Android player through a disposable, instrumented package."""
+"""Drive the current Android player through a disposable, instrumented package.
+
+For the isolated portrait regression, run from the repository root:
+flock -w 600 ~/.cache/harmony/moto.lock python3 tests/player_android_ui_test.py \
+    --serial ZE2223BQZT --build --apk build/player/moto-board.apk --board-pixels build/player/board.png
+"""
 import argparse
 from hashlib import sha256
 from io import BytesIO
@@ -17,6 +22,7 @@ from PIL import Image
 from native_player_ui import CONTROLS, ROOT, SETTINGS, checkpoint, until
 
 PACKAGE = 'xyz.waozi.shovey.lua_test'
+BOARD_PACKAGE = 'xyz.waozi.shovey.board_pixels_test'
 PROBE = 'web_player_probe.lua'
 QUESTION = 'Download new levels when they come out?'
 DIRECTIONS = ('LEFT', 'UP', 'RIGHT', 'DOWN')
@@ -24,7 +30,8 @@ VECTORS = ((-1, 0), (0, -1), (1, 0), (0, 1))
 
 
 class Android:
-    def __init__(self, serial):
+    def __init__(self, serial, package=PACKAGE):
+        self.package = package
         self.command = ['adb', '-s', serial]
         self.path = None
         self.scale = None
@@ -42,7 +49,7 @@ class Android:
         return result.stdout
 
     def remote(self, script):
-        return self.adb('shell', 'run-as', PACKAGE, 'sh', '-c', shlex.quote(script))
+        return self.adb('shell', 'run-as', self.package, 'sh', '-c', shlex.quote(script))
 
     def record(self, name):
         if self.path is None:
@@ -89,7 +96,7 @@ class Android:
     def require_focus(self):
         def focused():
             focus = self.adb('shell', 'dumpsys window | grep mCurrentFocus')
-            return PACKAGE + '/com.ziran.app.LoveActivity' in focus
+            return self.package + '/com.ziran.app.LoveActivity' in focus
         until(focused, 'Android test player lost focus', 5)
 
     def input(self, verb, *coordinates):
@@ -110,13 +117,13 @@ class Android:
         self.adb('shell', 'input', 'keyevent', 'KEYCODE_' + name)
 
     def launch(self):
-        self.adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/com.ziran.app.LoveActivity')
+        self.adb('shell', 'am', 'start', '-W', '-n', self.package + '/com.ziran.app.LoveActivity')
         frame = self.wait(lambda frame: frame['page'] == 'title', 'Android player did not reach the cover', 80)
         density = self.adb('shell', 'wm', 'density').splitlines()[-1]
         self.scale = int(density.rsplit(' ', 1)[-1]) / 160
         windows = self.adb('shell', 'dumpsys', 'window', 'windows')
         active = next(block for block in windows.split('  Window #')[1:]
-                      if PACKAGE + '/com.ziran.app.LoveActivity' in block.splitlines()[0])
+                      if self.package + '/com.ziran.app.LoveActivity' in block.splitlines()[0])
         bounds = re.search(r'(?:mFrame|frame)=\[(\d+),(\d+)\]\[(\d+),(\d+)\]', active)
         assert bounds, 'Android did not report the player window bounds'
         self.origin = tuple(map(int, bounds.groups()[:2]))
@@ -128,7 +135,7 @@ class Android:
         return frame
 
     def stop(self):
-        self.adb('shell', 'am', 'force-stop', PACKAGE)
+        self.adb('shell', 'am', 'force-stop', self.package)
         if self.path is not None:
             self.remote('rm -f ' + shlex.quote(str(self.path / 'test-frame.json')))
 
@@ -211,7 +218,7 @@ class Android:
         raise AssertionError(f'Android {method} did not move Shovey from cell {before["cell"]}. {self.describe()}')
 
 
-def verify_apk(apk):
+def verify_apk(apk, package=PACKAGE):
     with ZipFile(apk) as archive:
         atlas_name = 'assets/shovey/sprites/atlas.png'
         assert archive.read('assets/' + atlas_name) == (ROOT / atlas_name).read_bytes()
@@ -222,7 +229,7 @@ def verify_apk(apk):
     sdk = Path(os.environ.get('ANDROID_HOME', Path.home() / 'Android/Sdk'))
     aapt = sdk / 'build-tools/36.0.0/aapt'
     badging = subprocess.check_output([aapt, 'dump', 'badging', apk], text=True)
-    assert f"package: name='{PACKAGE}'" in badging and 'application-debuggable' in badging, badging[:350]
+    assert f"package: name='{package}'" in badging and 'application-debuggable' in badging, badging[:350]
 
 
 def artwork_tour(device, levels):
@@ -386,6 +393,61 @@ def check_editor(device):
     print('Android editor and saved levels opened with Island hidden', flush=True)
 
 
+def board_pixels(device, output):
+    cover = device.launch()
+    device.tap('Level 1' if device.target(cover, 'Level 1') else 'Play')
+    frame = device.ready_board(1)
+    image = device.capture('classic-board')
+    image.save(output)
+    check_board(image, frame, device.origin, device.scale)
+
+
+def check_board(image, frame, origin, scale):
+    grid = frame['grid']
+    assert scale > 1 and not grid['wide'] and frame['moves'] == 0, (scale, grid, frame['moves'])
+    x, y = (round(offset + scale * grid[key]) for offset, key in zip(origin, ('x', 'y')))
+    w, h = (round(scale * grid[key]) for key in ('w', 'h'))
+    print(f'{image.size} @ {scale} board ({x},{y}) {w}x{h}, cell {frame["cell"]}', flush=True)
+    assert w >= .85 * image.width and w * 20 == h * 12
+    board = image.crop((x, y, x + w, y + h))
+    white = sum(n for n, rgb in board.getcolors(w * h) if min(rgb) >= 245)
+    print(f'Near-white pixels {white}/{w*h}', flush=True)
+    assert white < .02 * w * h
+
+    # The inner wooden frame touches the terrain on all four sides.
+    for box in ((x - 1, y + 5, x, y + h - 5), (x + w, y + 5, x + w + 1, y + h - 5),
+                (x + 5, y - 1, x + w - 5, y), (x + 5, y + h, x + w - 5, y + h + 1)):
+        edge = image.crop(box)
+        count = edge.width * edge.height
+        fraction = sum(n for n, rgb in edge.getcolors(count) if rgb == (116, 61, 35)) / count
+        print(f'Wood edge {fraction:.1%}', flush=True)
+        assert fraction > .95
+
+    # Sample terrain on opposite sides of the board, including the lower pond.
+    cell = w // 12
+
+    def tile(column, row):
+        return board.crop((column * cell, row * cell, (column + 1) * cell, (row + 1) * cell))
+
+    for column, row, channel in ((2, 3, 1), (10, 17, 1), (6, 17, 2)):
+        colors = tile(column, row).getcolors(cell * cell)
+        dominant = sum(n for n, rgb in colors if rgb[channel] > max(rgb[:channel] + rgb[channel+1:]) + 8)
+        assert dominant > .45 * cell * cell, (column, row, dominant)
+
+    # Compare opaque sprite pixels with the actual atlas at the expected position.
+    sprites = ROOT / 'assets/shovey/sprites'
+    lines = (sprites / 'atlas.frames').read_text().splitlines()
+    entry = next(line for line in lines if line.startswith('portrait/player-up '))
+    page, u, v, sw, sh = map(int, entry.split()[1:])
+    with Image.open(sprites / lines[page].split()[0]) as atlas:
+        sprite = atlas.crop((u, v, u + sw, v + sh)).convert('RGBA').resize((cell, cell), Image.Resampling.NEAREST)
+    player = tile(frame['cell'] % 12, frame['cell'] // 12)
+    opaque = [(i, j) for i in range(cell) for j in range(cell) if sprite.getpixel((i, j))[3] == 255]
+    matches = sum(max(abs(a-b) for a, b in zip(player.getpixel(p), sprite.getpixel(p))) < 10 for p in opaque)
+    print(f'Player sprite matches {matches}/{len(opaque)}', flush=True)
+    assert len(opaque) > .2 * cell * cell and matches > .8 * len(opaque)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serial', required=True)
@@ -399,20 +461,39 @@ def main():
                         help='Check startup, Profile and Android Back without opening Classic')
     parser.add_argument('--no-screenshot', action='store_true',
                         help='Run the profile-only checks without capturing phone pixels')
+    parser.add_argument('--board-pixels', type=Path, metavar='PNG',
+                        help='Capture and verify only the starting Classic board on the reserved Moto')
     args = parser.parse_args()
     if args.no_screenshot and not args.profile_only:
         parser.error('--no-screenshot requires --profile-only')
-    device = Android(args.serial)
+    device = Android(args.serial, BOARD_PACKAGE if args.board_pixels else PACKAGE)
     assert device.adb('get-state').strip() == 'device'
+    if args.board_pixels:
+        if args.profile_only or args.no_screenshot or args.artwork_only or args.artwork_tour:
+            parser.error('--board-pixels runs alone')
+        if device.adb('shell', 'getprop', 'ro.serialno').strip() != 'ZE2223BQZT':
+            parser.error('--board-pixels requires the reserved Moto')
+        if device.adb('shell', 'pm', 'list', 'packages', '-u', device.package).strip():
+            parser.error('Disposable package already in use')
     if args.build:
         sys.path.insert(0, str(ROOT / 'scripts'))
         from player import android
         import player
         player.ENTRY = ROOT / 'tests' / PROBE
         abis = device.adb('shell', 'getprop', 'ro.product.cpu.abilist').strip().split(',')
-        android(argparse.Namespace(release=False, fdroid=False, gplay=False, bundle=False, offline=False, application_id=PACKAGE,
+        android(argparse.Namespace(release=False, fdroid=False, gplay=False, bundle=False, offline=False, application_id=device.package,
                                    output=args.apk, abis=abis[0]))
-    verify_apk(args.apk)
+    verify_apk(args.apk, device.package)
+    if args.board_pixels:
+        device.adb('install', str(args.apk.resolve()))
+        try:
+            device.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
+            device.adb('shell', 'wm', 'dismiss-keyguard')
+            board_pixels(device, args.board_pixels)
+        finally:
+            device.adb('uninstall', device.package)
+            assert not device.adb('shell', 'pm', 'list', 'packages', '-u', device.package).strip()
+        return
     device.adb('install', '-r', str(args.apk.resolve()))
     try:
         device.adb('shell', 'pm', 'clear', PACKAGE)
