@@ -40,6 +40,15 @@ local function quote(value)
   end) .. '"'
 end
 
+-- Locked cards batch their numbers directly through the font renderer.
+local printf = love.graphics.printf
+function love.graphics.printf(value, ...)
+  if player.page == "levels" and tostring(value):match("^%d+$") then
+    labels[#labels + 1] = quote(value)
+  end
+  return printf(value, ...)
+end
+
 function theme.text(label, x, y, w, h, ...)
   labels[#labels + 1] = quote(label)
   textBounds[#textBounds + 1] = ('{"label":%s,"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}'):format(quote(label), x, y, w, h)
