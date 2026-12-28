@@ -2,12 +2,10 @@
 
 ## Unreleased
 
-## [0.7.1] - 2026-12-26
+## [0.7.2] - 2026-12-28
 
-- Menus and boards use less CPU. Campaign replays and level saves are faster.
-- Follow startup progress on a lighter loading screen.
-- Enjoy a new garden title, framed levels and clearer controls for all 175 puzzles.
-- Find Profile, Achievements, the Journal and Missions from the title screen.
-- Browse illustrated Shop bundles by section.
-- Tap a balance to buy Coins or Dew, then return directly to play.
-- See the key-file reminder only when creating an account.
+- The board fills its frame on high-density screens and stays aligned with Shovey and touch controls.
+- Gold frames make title and puzzle icons easier to spot. The hint count leaves more of the bulb visible.
+- Android keeps your first win while creating a local profile.
+- Explore the twilight garden, level previews, Missions and the redesigned Shop.
+- Menus, boards and campaign saves use less CPU.

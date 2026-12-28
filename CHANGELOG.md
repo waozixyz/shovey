@@ -2,15 +2,14 @@
 
 ## Unreleased
 
+## [0.7.2] - 2026-12-28
+
+- Gold frames make title and puzzle icons easier to spot. The hint count leaves more of the bulb visible.
 - The board and frame fill their intended area on high-density screens and stay aligned with touch controls.
 - Finishing the first puzzle while Android creates a local profile keeps the win and the next level available.
 - Shop prices, discounts and the close button are easier to read in light and dark themes.
 - Hosted Classic and the editor load the current boards and sprites and draw inside the host window.
 - Classic uses less CPU to load boards, walk and push across open floor and draw the frame around a puzzle. Shooters and moving pieces need fewer board scans.
-
-## [0.7.1] - 2026-12-26
-
-- Puzzles use less CPU while drawing the board and saving a newly opened level.
 - The browser uses less CPU on the title and Levels screens.
 - A twilight frame surrounds each puzzle, with gold-edged controls and a clearer hint counter.
 - Levels now shows gold-framed previews, star ratings and illustrated locks in the twilight garden.

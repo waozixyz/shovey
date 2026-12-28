@@ -389,19 +389,9 @@ function play.surround(view)
   end
 end
 
-local function tool(view, x, path, activate)
-  -- All five controls have the same fixed-size frame. Keep the icons and
-  -- hit targets separate, including when the window changes orientation.
-  if not view.toolFrame then
-    view.toolFrame = theme.picture(44, 44, function()
-      theme.box(1, 2, 42, 42, 0x120d23, nil, 14)
-      theme.box(1, 0, 42, 41, 0x503963, 0xe8b364, 13)
-      theme.box(4, 3, 36, 35, 0x302241, nil, 11)
-    end)
-  end
-  love.graphics.setColor(1, 1, 1, 1)
-  theme.drawPicture(view.toolFrame, x, 4)
-  theme.art(path, x + 4, 6, 36, 36)
+local function tool(view, x, path, size, activate, dx, dy)
+  theme.toolFrame(view, x, 4)
+  theme.art(path, x + 22 - size / 2 + (dx or 0), 24 - size / 2 + (dy or 0), size, size)
   theme.hit(view, x, 4, 44, 44, activate, 13, path)
 end
 
@@ -449,15 +439,15 @@ function play.draw(view)
     theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), function() view:restart() end)
   else
     levelTitle(view, showingHint)
-    tool(view, 8, art .. "back.png", function() view:back() end)
-    tool(view, 56, "assets/shovey/shop/book.png", function() view:open("collectibles") end)
-    tool(view, width - 156, art .. "restart.png", function() view:restart() end)
-    tool(view, width - 104, art .. "hint.png", function() view:open("hints") end)
+    tool(view, 8, art .. "back.png", 44, function() view:back() end)
+    tool(view, 56, "assets/shovey/shop/book.png", 36, function() view:open("collectibles") end)
+    tool(view, width - 156, art .. "restart.png", 42, function() view:restart() end)
+    tool(view, width - 104, art .. "hint.png", 38, function() view:open("hints") end, -3, -2)
     local hintCount = shop.hintFree(game.level) + shop.hintBankFor(view.chest)
     local badge = math.min(40, 12 + #tostring(hintCount) * 7)
-    theme.box(width - 58 - badge, 29, badge, 19, 0x86204d, 0xffd38c, 9)
-    theme.text(tostring(hintCount), width - 58 - badge, 29, badge, 19, 13, "center", 0xffffff, true)
-    tool(view, width - 52, "assets/shovey/shop/settings.png", function() view:open("settings") end)
+    theme.box(width - 56 - badge, 30, badge, 18, 0x951942, 0xffe5a9, 9)
+    theme.text(tostring(hintCount), width - 56 - badge, 30, badge, 18, 14, "center", 0xffffff, true)
+    tool(view, width - 52, "assets/shovey/shop/settings.png", 36, function() view:open("settings") end)
   end
   local phase = math.floor(view.now * 10)
   if not view.layers or landscape ~= view.boardLandscape then

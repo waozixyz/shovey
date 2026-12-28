@@ -32,7 +32,8 @@ end
 local function missionsButton(view, x, y)
   local ready = chest.ready(view.chest, chest.today())
   if ready then theme.rewardGlow(x, y, 44, 44, view.now) end
-  theme.art(shopArt .. "check-in.png", x, y, 44, 44)
+  theme.toolFrame(view, x, y)
+  theme.art(shopArt .. "check-in.png", x + 3, y + 1, 38, 38)
   if ready then theme.goldSparkles(x, y, 44, 44, view.now) end
   theme.hit(view, x, y, 44, 44, function() view:open("rewards") end, 8, "missions")
 end
@@ -84,6 +85,13 @@ function title.loading(width, height, elapsed, progress)
   theme.color(0xffffff)
 end
 
+local function shortcut(view, x, y, icon, page)
+  local path = shopArt .. icon .. ".png"
+  theme.toolFrame(view, x, y)
+  theme.art(path, x + 3, y + 1, 38, 38)
+  theme.hit(view, x, y, 44, 44, function() view:open(page) end, 13, path)
+end
+
 function title.draw(view)
   local width, height = view.width, view.height
   local y = scene(width, height, view.now)
@@ -103,10 +111,10 @@ function title.draw(view)
   theme.hit(view, x - 72, y, 64, 64, function() view:open("levels") end, 16, "levels")
 
   profile.portrait(view, 12, 12)
-  theme.icon(view, 64, 12, 44, shopArt .. "trophy.png", function() view:open("achievements") end)
-  theme.icon(view, 12, 72, 44, shopArt .. "book.png", function() view:open("collectibles") end)
+  shortcut(view, 64, 12, "trophy", "achievements")
+  shortcut(view, 12, 72, "book", "collectibles")
   local shopX = width - 56
-  theme.icon(view, shopX, 12, 44, shopArt .. "stall.png", function() view:open("shop") end)
+  shortcut(view, shopX, 12, "stall", "shop")
   missionsButton(view, shopX, 72)
   if view.now >= (view.dewAt or 0) then
     view.dew, view.dewAt = wallet.dewText(wallet.dewBalance()), view.now + 1
@@ -123,7 +131,7 @@ function title.draw(view)
         view:open("profile", "buy-dew")
       end
     end, 12, "balance-" .. icon)
-    theme.box(left, top, span, h, 0x0b0818, nil, h / 2, 0.86)
+    theme.box(left, top, span, h, 0x14152e, 0xbb814b, h / 2, 0.95)
     theme.art(shopArt .. icon .. ".png", left, top - 1, h + 2, h + 2)
     theme.text(tostring(value), left + h, top, span - h - 5, h, 16, "center", 0xfff6dc, true)
   end

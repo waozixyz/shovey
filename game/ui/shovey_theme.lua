@@ -247,6 +247,22 @@ function theme.choice(view, x, y, width, height, label, callback, selected, fill
   if callback then theme.hit(view, x, y, width, height, callback, height / 2, label) end
 end
 
+-- Keep the same raised gold rim on the garden and puzzle controls. Draw
+-- artwork separately so each illustration can use its own optical inset.
+function theme.toolFrame(view, x, y)
+  if not view.toolFrame then
+    view.toolFrame = theme.picture(44, 44, function()
+      theme.box(0, 2, 44, 42, 0x100c24, nil, 14)
+      theme.box(0, 0, 44, 42, 0xa46032, nil, 14)
+      theme.box(0, 0, 44, 40, 0xffce72, 0xffedb3, 14)
+      theme.box(2, 2, 40, 37, 0x24315a, 0x503253, 12)
+      theme.box(4, 3, 36, 17, 0x39497a, nil, 10)
+    end)
+  end
+  theme.color(0xffffff)
+  theme.drawPicture(view.toolFrame, x, y)
+end
+
 function theme.icon(view, x, y, size, path, callback, framed)
   if framed then
     theme.box(x, y + 3, size, size, 0x786c4a, nil, 13, 0.67)

@@ -54,6 +54,12 @@ def toolbar(player, width):
     buttons = [player.target(item, frame) for item in (BACK, RESTART, HINT, SETTINGS)]
     assert all(button and button['w'] == button['h'] == 44 and
                button['y'] == buttons[0]['y'] and 0 <= button['x'] <= width - 44 for button in buttons)
+    for path in (BACK, BOOK, RESTART, HINT, SETTINGS):
+        button = player.target(path, frame)
+        icon = one(frame['artBounds'], lambda item: item['path'] == path)
+        assert 36 <= icon['w'] == icon['h'] <= button['w']
+        assert button['x'] <= icon['x'] <= button['x'] + button['w'] - icon['w']
+        assert 0 <= icon['y'] and icon['y'] + icon['h'] <= 49
     assert buttons[-1]['x'] == width - 52
     assert all(separate(player.target(BOOK, frame), button) for button in buttons)
     assert not any('sound' in child['id'] or '/chest-' in child['id'] or '/stall' in child['id']

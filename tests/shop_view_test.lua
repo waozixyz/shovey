@@ -12,10 +12,16 @@ local title = require("../game/ui/title")
 local wallet = require("../game/shop/shop_state")
 local labels, pictures = {}, {}
 local function noop() end
-local frames, viewWidth = 0
+local frames, rims, viewWidth = 0, 0
 love.graphics = { rectangle = noop, ellipse = noop, circle = noop, line = noop, polygon = noop,
   setScissor = noop, setColor = noop, setFont = noop, setLineWidth = noop,
   newCanvas = function(width, height)
+    if width == 44 and height == 44 then
+      return { name = "rim", renderTo = function(_, render)
+        rims = rims + 1
+        render()
+      end }
+    end
     assert(width == math.min(viewWidth - 40, 348) and height == 69)
     return { name = "actions", renderTo = function(_, render)
       frames = frames + 1
@@ -119,6 +125,7 @@ for _, size in ipairs({ { 320, 568 }, { 900, 500 } }) do
   draw(size[1], size[2])
   draw()
   assert(frames == before + 1 and pictures.actions and find("levels"))
+  assert(rims == 1 and pictures.rim, "reuse the icon rim across redraws and resizes")
   local market, daily = assert(find(stall)), assert(find(missions))
   assert(find("profile").x == 12 and market.x == size[1] - 56)
   assert(daily.x == market.x and daily.y >= market.y + market.height and labels["0"])
