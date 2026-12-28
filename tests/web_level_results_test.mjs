@@ -105,7 +105,10 @@ await withGame(
     ]) {
       assert(rewards.labels.includes(label), label);
     }
-    assert(!rewards.art.some((asset) => asset.includes("/chest-")));
+    const chests = (frame) => frame.art.filter((path) => path.includes("/chest-"));
+    const closed = "assets/shovey/shop/chest-closed.png";
+    const opened = "assets/shovey/shop/chest-open.png";
+    assert.deepEqual(chests(rewards), Array(7).fill(closed));
     assert(rewards.art.includes("assets/shovey/controls/hint.png"));
     assert(rewards.art.includes("assets/shovey/sprites/skin-8-player-down.png"));
     for (let day = 1; day <= 7; day++) {
@@ -134,6 +137,7 @@ await withGame(
     assert.equal(await evaluate(chestRecord), claimed);
     await gameButton("missions");
     const reopened = await page("rewards");
+    assert.deepEqual(chests(reopened), [opened, ...Array(6).fill(closed)]);
     assert(
       reopened.labels.includes("Claimed") &&
         !reopened.targets.some(({ id }) => id === "Claim")
