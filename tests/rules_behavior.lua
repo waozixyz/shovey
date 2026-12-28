@@ -107,3 +107,27 @@ walk.ground[14] = rules.SHOVEY_CRACKED_FLOOR
 assert(rules.ShoveyMove(walk, 2) and walk.ground[14] == rules.SHOVEY_PIT)
 walk.powers = rules.SHOVEY_TRAIL
 assert(rules.ShoveyMove(walk, 2) and walk.ground[16] == 11)
+
+-- Both ends of the board survive indexing, copying and a fresh restore.
+local edge = fixture.hex({ [13] = 10, [0] = rules.SHOVEY_SHOOTER_RIGHT,
+  [rules.SHOVEY_CELLS - 1] = rules.SHOVEY_SHOOTER_LEFT })
+assert(rules.ShoveyLoadData(reused, 1, edge))
+local edgeCopy = rules.ShoveyCopy(reused)
+assert(rules.ShoveyLoadData(reused, 1, actors))
+assert(engine.ShoveyRestore(campaign, reused, engine.ShoveySave(campaign, edgeCopy)))
+for _, current in ipairs({edgeCopy, reused}) do
+  rules.ShoveyShootersStep(current)
+  assert(current.light_from[0] == 1 and current.light_from[rules.SHOVEY_CELLS - 1] == 1)
+  assert(current.light_from[100] == 4)
+end
+
+-- A forced rightward move must not tick the destination again. The trailing
+-- block cannot enter a cell occupied at the start of this tick.
+local tick = fixture.board(50, 1)
+tick.ground[0], tick.ground[rules.SHOVEY_WIDTH] = rules.SHOVEY_CHICKEN, 12
+tick.ground[20], tick.ground[21], tick.ground[22] = 29, 29, 30
+tick.ground[32] = 30
+tick.light_from[20], tick.light_from[21] = 2, 2
+assert(rules.ShoveyTick(tick))
+assert(tick.ground[1] == rules.SHOVEY_CHICKEN and tick.ground[0] == 0)
+assert(tick.ground[20] == 29 and tick.ground[21] == 31 and tick.ground[22] == 29)

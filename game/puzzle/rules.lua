@@ -476,16 +476,18 @@ end
 -- Hand-built boards still scan live cells.
 function rules.ShoveyCheckActors(game)
   local ground, objects = game.ground, game.objects
-  local noShadow, noShooters = true, true
+  -- Fixed shooters fit in one byte per cell index. Copies can share the string.
+  local noShadow, shooters = true, ""
   local noBlocks, noAnimals = true, true
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if objects[at] == 40 then noShadow = false end
     local kind = ground[at]
-    if rules.ShoveyShooter(kind) then noShooters = false end
+    if rules.ShoveyShooter(kind) then shooters = shooters .. string.char(at) end
     if kind == 29 then noBlocks = false end
     if rules.ShoveyAnimal(kind) then noAnimals = false end
   end
-  game.noShadow, game.noShooters = noShadow, noShooters
+  game.shooters = shooters
+  game.noShadow, game.noShooters = noShadow, #shooters == 0
   game.noBlocks, game.noAnimals = noBlocks, noAnimals
 end
 
@@ -738,8 +740,10 @@ function rules.ShoveyShootersStep(game)
   if game.noShooters or game.won or game.lost then
     return
   end
-  for source = 0, rules.SHOVEY_CELLS - 1 do
+  local shooters = game.shooters
+  for index = 1, shooters and #shooters or rules.SHOVEY_CELLS do
     do
+      local source = shooters and string.byte(shooters, index) or index - 1
       local kind = game.ground[source]
       if not rules.ShoveyShooter(kind) then
         goto next_shooter
@@ -1285,36 +1289,6 @@ function rules.ShoveyAnimalMix(value)
   return bit.bxor(mixed, bit.rshift(mixed, 16)) % 4294967296
 end
 
-function rules.ShoveyAnimalStep(game, at, roll, visited)
-  if game.won or game.lost or at < 0 or at >= rules.SHOVEY_CELLS then return -1 end
-  local kind = game.ground[at]
-  if not rules.ShoveyAnimal(kind) then return -1 end
-  local aquatic = rules.ShoveyFish(kind)
-  local direction = game.light_from[at]
-  local choices, reverse = {}, -1
-  for facing = 0, 3 do
-    local to = rules.ShoveyNeighbor(at, facing)
-    if to >= 0 and to ~= game.player and game.objects[to] == 0 and not (visited and visited[to]) then
-      local clear = aquatic and game.ground[to] == 64 and game.tiles[to] == 64 or
-        not aquatic and game.ground[to] == 0
-      if clear then
-        if direction >= 0 and direction <= 3 and facing == (direction + 2) % 4 then
-          reverse = facing
-        else
-          choices[#choices + 1] = facing
-        end
-      end
-    end
-  end
-  local facing = reverse
-  if #choices > 0 then facing = choices[roll % #choices + 1] end
-  if facing < 0 then return -1 end
-  local to = rules.ShoveyNeighbor(at, facing)
-  game.ground[at], game.light_from[at] = aquatic and 64 or 0, 4
-  game.ground[to], game.light_from[to] = kind, facing
-  return to
-end
-
 function rules.ShoveyAnimalsTick(game)
   if game.noAnimals or game.won or game.lost then
     return false
@@ -1322,24 +1296,22 @@ function rules.ShoveyAnimalsTick(game)
 
   -- Use the animal state already kept by saves, undo and solver searches.
   -- Each animal gets its own choice, including its very first step.
+  -- Snapshot in cell order while seeding. Each animal moves once, even
+  -- when its destination comes later in the scan.
+  local animals, ground = {}, game.ground
   local seed = 0x9e3779b9
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if rules.ShoveyAnimal(game.ground[at]) then
-      seed = rules.ShoveyAnimalMix(bit.bxor(seed, at * 137 + game.ground[at] * 17 + game.light_from[at]))
+    local kind = ground[at]
+    if rules.ShoveyAnimal(kind) then
+      animals[#animals + 1] = at
+      seed = rules.ShoveyAnimalMix(bit.bxor(seed, at * 137 + kind * 17 + game.light_from[at]))
     end
   end
-  local visited = {}
   local moved = false
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    local kind = game.ground[at]
-    if not visited[at] and rules.ShoveyAnimal(kind) then
-      local roll = rules.ShoveyAnimalMix(bit.bxor(seed, (at + 1) * 131 + kind * 7))
-      local to = rules.ShoveyAnimalStep(game, at, roll, visited)
-      if to >= 0 then
-        visited[to] = true
-        moved = true
-      end
-    end
+  for index = 1, #animals do
+    local at = animals[index]
+    local roll = rules.ShoveyAnimalMix(bit.bxor(seed, (at + 1) * 131 + ground[at] * 7))
+    if rules.ShoveyAnimalStep(game, at, roll) >= 0 then moved = true end
   end
   return moved
 end
@@ -1357,19 +1329,18 @@ function rules.ShoveyBlocksTick(game)
   if game.noBlocks or game.won or game.lost or game.level == game.finale_level then
     return false
   end
-  local occupied = {}
+  local blocks, occupied = {}, {}
   local reserved = {}
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if game.ground[at] == 29 then
+      blocks[#blocks + 1] = at
       occupied[at] = true
     end
   end
   local moved = false
-  for block = 0, rules.SHOVEY_CELLS - 1 do
+  for index = 1, #blocks do
     do
-      if not occupied[block] then
-        goto next_block
-      end
+      local block = blocks[index]
       local direction = game.light_from[block]
       if direction == 4 then
         direction = 2
