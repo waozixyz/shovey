@@ -20,6 +20,9 @@ def exercise(device):
         device.key('DPAD_' + ui.DIRECTIONS[direction])
         frame = device.wait(lambda f: not f['sliding'] and f['moves'] == step,
                             f'Missing move {step}', 10)
+        device.save(frame)
+        if step % 10 == 0 or step == len(route):
+            print(f"Saved move {step} at cell {frame['cell']}", flush=True)
     device.wait(lambda f: 'Level 1 complete' in f['labels'], 'Missing win')
     device.tap('Next')
     device.ready_board(2)
@@ -30,8 +33,14 @@ def exercise(device):
     tile = device.target(frame, 'level-1')
     assert sum(s['earned'] and tile['rawX'] < s['x'] < tile['rawX'] + tile['rawW'] and
                tile['rawY'] < s['y'] < tile['rawY'] + tile['rawH'] for s in frame['stars']) == 3
-    result = device.remote('find files -name "local.result.*.1" -exec cat {} \\;')
-    assert json.loads(result)['moves'] == len(route)
+    # The first temporary profile may have adopted a guest win. Check both
+    # records separately when the guest copy still exists.
+    paths = device.remote('find files -name "local.result.*.1"').splitlines()
+    records = [json.loads(device.record(Path(path).name)) for path in paths]
+    assert records and all(r['moves'] == len(route) and r['level'] == 1 and
+                           r['pack'] == 'shovey.classic' for r in records)
+    assert len({r['board'] for r in records}) == 1
+    assert len({r['owner'] for r in records if r['owner']}) <= 1
     print(f'After restart, level 1 has three stars and {len(route)} moves', flush=True)
     device.key('BACK')
     device.page('title')
@@ -78,6 +87,7 @@ def main():
     parser.add_argument('--physical-serial', help='Expected device serial when --serial is a wireless endpoint')
     parser.add_argument('--apk', type=Path, required=True)
     parser.add_argument('--build', action='store_true', help='Build the offline Android probe before testing')
+    parser.add_argument('--catalog', action='store_true', help='Tour all boards in the disposable save')
     parser.add_argument('--editor-only', action='store_true')
     args = parser.parse_args()
     ui.PACKAGE = 'xyz.waozi.shovey.sync_test'
@@ -105,6 +115,11 @@ def main():
         info = device.adb('shell', 'dumpsys', 'package', ui.PACKAGE)
         abi = next(line.strip() for line in info.splitlines() if 'primaryCpuAbi=' in line)
         print(model, abi, flush=True)
+        # Exercise offline play with reminders denied, without interacting with system dialogs.
+        if int(device.adb('shell', 'getprop', 'ro.build.version.sdk')) >= 33:
+            permission = 'android.permission.POST_NOTIFICATIONS'
+            device.adb('shell', 'pm', 'revoke', ui.PACKAGE, permission)
+            device.adb('shell', 'pm', 'set-permission-flags', ui.PACKAGE, permission, 'user-fixed')
         device.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
         device.adb('shell', 'wm', 'dismiss-keyguard')
         if args.editor_only:
@@ -112,6 +127,20 @@ def main():
         else:
             exercise(device)
         exercise_editor(device)
+        if args.catalog:
+            device.stop()
+            device.launch()
+            device.tap('levels')
+            count = len(json.loads((ui.ROOT / 'levels/approved.json').read_text())['levels'])
+            assert device.level_list()['count'] == count
+            device.key('T')
+            device.wait(lambda f: f['checkedLevels'] == count and f['page'] == 'levels', 'Catalog failed', 180)
+            device.stop()
+            device.launch()
+            device.tap('levels')
+            device.tap(f'level-{count}')
+            device.save(device.ready_board(count))
+            print(f'Opened and restored {count} boards, reopened Level {count} after restart', flush=True)
     finally:
         removed = device.adb('uninstall', ui.PACKAGE)
         assert 'Success' in removed, removed

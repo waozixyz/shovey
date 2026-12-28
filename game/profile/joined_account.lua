@@ -5,6 +5,15 @@ local collectibles = require("../shop/collectibles")
 local results = require("./level_results")
 local storage = require("../shop/storage")
 local joined = {}
+local marker = "earned.shovey.guest-adopted.v1"
+
+-- Entity can finish creating the first local key while a board is open.
+-- Never carry the board over to a replacement account or a later sign-out.
+function joined.continuesGuest(previous)
+  if previous ~= "" or not account.temporary() or account.replaced() then return false end
+  local taken, missing = storage.read(marker)
+  return missing or taken == account.owner()
+end
 
 local function sessions(view)
   local all = { view.progressSession, view.achievements.session, view.rewards.shared }
@@ -29,10 +38,9 @@ function joined.pump(view)
   if not owner or owner == "" then return end
   local previous = account.replaced()
   if previous and take(view, owner, previous) then account.joined(previous) end
-  -- Only the first temporary account inherits this browser's old guest
+  -- Only the first temporary account inherits this device's old guest
   -- records. A later sign-out must not give them to another player.
   if not account.temporary() or view.continued == owner then return end
-  local marker = "earned.shovey.guest-adopted.v1"
   local taken, missing = storage.read(marker)
   if taken or (missing and take(view, owner, "") and storage.write(marker, owner)) then
     view.continued = owner

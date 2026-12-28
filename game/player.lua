@@ -429,8 +429,12 @@ local function earnedProgress(playing)
   local session = view.progressSession
   if not session or view.page == "island" then return end
   local game = view.game
+  local previous = session.owner
   local change = shared.pump(session, view.now, playing)
   if change == 2 then
+    -- The first temporary key adopts this guest's records. Keep the live
+    -- checkpoint and result visible while joinedAccount finishes the merge.
+    if joinedAccount.continuesGuest(previous) then return end
     view.progress = progress.ShoveyProgressNew()
     view.game = {}
     assert(engine.ShoveyLoad(view.campaign, view.game, 1))

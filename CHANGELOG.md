@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Finishing the first puzzle while Android creates a local profile keeps the win and the next level available.
 - Shop prices, discounts and the close button are easier to read in light and dark themes.
 - Hosted Classic and the editor load the current boards and sprites and draw inside the host window.
 - Classic uses less CPU to load boards, walk and push across open floor and draw the frame around a puzzle. Shooters and moving pieces need fewer board scans.

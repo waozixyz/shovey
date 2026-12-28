@@ -10,6 +10,7 @@ local json = require("../game/puzzle/json")
 local fieldView = require("../game/editor/field_view")
 local dialogs = require("./dialog_states")
 
+local tour = require("./catalog_tour")
 local draw, text, renderArt = love.draw, theme.text, theme.art
 local drawStar, stars = theme.star, {}
 local android = love.system.getOS() == "Android"
@@ -18,6 +19,7 @@ if android then
   -- The public cover no longer exposes the editor. Keep this shortcut probe-only.
   local keypressed = love.keypressed
   function love.keypressed(key, ...)
+    if key == "t" and player.page == "levels" then tour.start(player); return end
     if key == "e" and player.loaded and player.page == "title" then
       player:open("editor")
       return
@@ -87,6 +89,8 @@ function love.draw()
   if player.loaded and verifiedPreloads == nil and love.system.getURLParameter("test-editor") == "1" then
     player:open("editor")
   end
+  if not android and player.page == "levels" and not tour.active and tour.checked == 0 and
+      love.system.getURLParameter("test-catalog") == "1" then tour.start(player) end
   local shown = dialogs.show()
   draw()
   if not player.loaded then return end
@@ -156,6 +160,7 @@ function love.draw()
       atlasDraws, tostring(drewPlayer), tostring(player.slide ~= nil), x, y, w, h)
     snapshot = device .. snapshot:sub(2)
   end
+  snapshot = snapshot:sub(1, -2) .. ',"checkedLevels":' .. tour.checked .. '}'
   if snapshot ~= previous then
     if android then
       assert(love.filesystem.write("test-frame.json", snapshot))
@@ -164,4 +169,5 @@ function love.draw()
     end
     previous = snapshot
   end
+  tour.step(player)
 end
