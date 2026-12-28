@@ -200,6 +200,9 @@ class Player:
             self.page('title', timeout=90)
             until(lambda: ImageStat.Stat(self.game.screenshot()).stddev[0] > 12,
                   'Unpacked player never drew its Classic cover')
+            # The loading artwork also has contrast. Wait for the actual title
+            # before sending the first click to both windows.
+            self.presented()
             yield self
 
     def frame(self):
