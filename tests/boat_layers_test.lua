@@ -13,10 +13,11 @@ love = { graphics = { setColor = skip, rectangle = skip, draw = skip,
   newQuad = function(x, y, w, h)
     assert(x == grid.x and y == grid.y and w == grid.columns * grid.cell and h == grid.rows * grid.cell)
   end,
+  getDPIScale = function() return 1 end,
   newCanvas = function(width, height)
     assert(width == 320 and height == 320)
     canvases = canvases + 1
-    return { setFilter = skip, renderTo = function(_, paint) paints = paints + 1 paint() end }
+    return { getDPIScale = love.graphics.getDPIScale, setFilter = skip, renderTo = function(_, paint) paints = paints + 1 paint() end }
   end,
   newSpriteBatch = function() return { add = skip, clear = skip, getCount = function() return 1 end } end } }
 atlas.sprite = function() return { image = 1, width = 16, height = 16 } end

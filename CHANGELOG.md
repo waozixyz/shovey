@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The board and frame fill their intended area on high-density screens and stay aligned with touch controls.
 - Finishing the first puzzle while Android creates a local profile keeps the win and the next level available.
 - Shop prices, discounts and the close button are easier to read in light and dark themes.
 - Hosted Classic and the editor load the current boards and sprites and draw inside the host window.

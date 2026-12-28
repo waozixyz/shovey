@@ -365,13 +365,15 @@ function play.surround(view)
   local grid, width, height = view.grid, view.width, view.height
   if view.edge or grid.cell < 1 or not love.graphics.newCanvas then return paintSurround(view) end
   local frame = view.boardFrame
-  if not frame or frame.width ~= width or frame.height ~= height then
-    local image = love.graphics.newCanvas(width, height)
+  local target = love.graphics.getCanvas()
+  local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
+  if not frame or frame.width ~= width or frame.height ~= height or frame.dpi ~= dpi then
+    local image = love.graphics.newCanvas(width, height, { dpiscale = dpi })
     image:setFilter("nearest", "nearest")
     image:renderTo(function() paintSurround(view) end)
-    frame = { image = image, width = width, height = height }
+    frame = { image = image, width = width, height = height, dpi = dpi }
     local function margin(x, y, w, h)
-      frame[#frame + 1] = { love.graphics.newQuad(x, y, w, h, width, height), x, y }
+      frame[#frame + 1] = { board.canvasRegion(image, x, y, w, h), x, y }
     end
     local x, y = grid.x, grid.y
     local right, bottom = x + grid.columns * grid.cell, y + grid.rows * grid.cell

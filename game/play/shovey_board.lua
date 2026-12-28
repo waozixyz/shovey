@@ -575,20 +575,28 @@ local function drawBatches(kept, layer)
   end
 end
 
--- Keep only the uninterrupted run of static batches beneath the first
--- individually drawn cell. An animated floor must still be behind its walls.
-local function paintTerrain(kept, grid)
+-- Canvas quads address physical texels. The renderer divides their extent by
+-- the texture density when drawing them at logical board coordinates.
+function board.canvasRegion(image, x, y, width, height)
+  local dpi = image:getDPIScale()
+  return love.graphics.newQuad(x * dpi, y * dpi, width * dpi, height * dpi, image)
+end
+
+-- Keep only the static batches below the first individually drawn cell.
+-- An animated floor must still be behind its walls.
+local function paintTerrain(kept, grid, dpi, target)
   -- Match the viewport so atlas sampling rounds to the same source pixels.
-  local target = love.graphics.getCanvas()
   local width, height
-  if target then width, height = target:getDimensions()
+  if target then
+    local w, h = target:getPixelDimensions()
+    width, height = math.floor(w / dpi + 0.5), math.floor(h / dpi + 0.5)
   else width, height = love.graphics.getDimensions() end
-  if kept.width ~= width or kept.height ~= height then
-    kept.terrain = love.graphics.newCanvas(width, height)
+  if kept.width ~= width or kept.height ~= height or kept.dpi ~= dpi then
+    kept.terrain = love.graphics.newCanvas(width, height, { dpiscale = dpi })
     kept.terrain:setFilter("nearest", "nearest")
-    kept.width, kept.height = width, height
+    kept.width, kept.height, kept.dpi = width, height, dpi
   end
-  kept.region = love.graphics.newQuad(grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell, width, height)
+  kept.region = board.canvasRegion(kept.terrain, grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell)
   kept.terrain:renderTo(function()
     love.graphics.clear(2 / 255, 4 / 255, 5 / 255, 1)
     for layer = 1, 3 do
@@ -605,9 +613,11 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
     kept = { batches = { {}, {}, {}, {}, {}, {} } }
     sheet.kept = kept
   end
-  if not current(kept, game, grid, layers) then
+  local target = love.graphics.getCanvas()
+  local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
+  if kept.dpi ~= dpi or not current(kept, game, grid, layers) then
     collect(kept, sheet, game, grid, layers)
-    paintTerrain(kept, grid)
+    paintTerrain(kept, grid, dpi, target)
   elseif kept.steps ~= layers.steps then
     local alone = {}
     for at = 0, rules.SHOVEY_CELLS - 1 do
