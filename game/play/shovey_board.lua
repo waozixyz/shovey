@@ -671,21 +671,33 @@ end
 
 -- Include fixed target markings and closed houses in the terrain. Stop at
 -- the first moving layer so a glow or animated floor keeps its draw order.
-local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic)
-  -- Match the viewport so atlas sampling rounds to the same source pixels.
+local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backdrop)
   local width, height
-  if target then
-    local w, h = target:getPixelDimensions()
-    width, height = math.floor(w / dpi + 0.5), math.floor(h / dpi + 0.5)
-  else width, height = love.graphics.getDimensions() end
-  if kept.width ~= width or kept.height ~= height or kept.dpi ~= dpi then
-    kept.terrain = love.graphics.newCanvas(width, height, { dpiscale = dpi })
-    kept.terrain:setFilter("nearest", "nearest")
-    kept.width, kept.height, kept.dpi = width, height, dpi
+  if backdrop then
+    -- The frame is already viewport-sized. Paint the opaque board in place
+    -- instead of allocating another full canvas and copying the board back.
+    kept.terrain = backdrop.image
+    width, height = backdrop.width, backdrop.height
+  else
+    -- Match the viewport so atlas sampling rounds to the same source pixels.
+    if target then
+      local w, h = target:getPixelDimensions()
+      width, height = math.floor(w / dpi + 0.5), math.floor(h / dpi + 0.5)
+    else width, height = love.graphics.getDimensions() end
+    if kept.backdrop or kept.width ~= width or kept.height ~= height or kept.dpi ~= dpi then
+      kept.terrain = love.graphics.newCanvas(width, height, { dpiscale = dpi })
+      kept.terrain:setFilter("nearest", "nearest")
+    end
   end
-  kept.region = board.canvasRegion(kept.terrain, grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell)
+  kept.width, kept.height, kept.dpi, kept.backdrop = width, height, dpi, backdrop
+  local w, h = grid.columns * grid.cell, grid.rows * grid.cell
+  kept.region = board.canvasRegion(kept.terrain, grid.x, grid.y, w, h)
   kept.terrain:renderTo(function()
-    love.graphics.clear(2 / 255, 4 / 255, 5 / 255, 1)
+    if backdrop then
+      love.graphics.setColor(2 / 255, 4 / 255, 5 / 255, 1)
+      love.graphics.rectangle("fill", grid.x, grid.y, w, h)
+      love.graphics.setColor(1, 1, 1, 1)
+    else love.graphics.clear(2 / 255, 4 / 255, 5 / 255, 1) end
     for layer = 1, 3 do
       drawBatches(kept, layer)
       if layer == dynamic then break end
@@ -708,18 +720,14 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop
   local rebuild = kept.dpi ~= dpi or not current(kept, game, grid, layers)
   if rebuild then collect(kept, sheet, game, grid, layers) end
   local dynamic = ready and math.min(kept.homeLayer, kept.movingLayer) or kept.movingLayer
-  if rebuild or kept.painted ~= dynamic then
-    paintTerrain(kept, sheet, game, grid, dpi, target, dynamic)
+  -- A toolbar repaint or result card can overwrite the shared pixels.
+  local frame = kept.backdrop
+  if rebuild or kept.painted ~= dynamic or (backdrop and backdrop ~= frame) or
+      (frame and (frame.result or frame.terrainRegion ~= kept.region)) then
+    paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backdrop)
+    if backdrop then backdrop.terrainRegion = kept.region end
   end
   if backdrop then
-    -- Each terrain paint creates a new region. A toolbar repaint clears
-    -- the matching region too, so only changed pixels need compositing.
-    if backdrop.terrainRegion ~= kept.region then
-      backdrop.image:renderTo(function()
-        love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
-      end)
-      backdrop.terrainRegion = kept.region
-    end
     love.graphics.draw(backdrop.image, 0, 0)
   else
     love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)

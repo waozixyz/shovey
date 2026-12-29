@@ -442,3 +442,12 @@ Five alternating pairs in ms for separate/combined were 19.186/16.084,
 17.872/16.789, 18.170/18.262, 21.554/19.552 and 23.651/16.933. Medians were
 19.186 and 16.933 ms. One pair reversed. Warm static backdrop draws dropped
 from five to one, with moving sprites still drawn separately.
+
+The December 29 cold draw check in `tests/board_density.lua` counts viewport
+canvas allocations and backdrop image draws before warming either cache.
+On Level 1 at 392×788 and 788×392, each at 1×, 2× and 2.75×, both counts
+fell from two to one when terrain began painting directly into the frame.
+Warm backdrop draws stayed at one. The six native pictures matched direct
+drawing, including after switching to a separate terrain canvas and back.
+One-minute host load was 26.67 to 28.25 on the final check. These counts
+exclude sprite draws and do not measure frame time or process memory.
