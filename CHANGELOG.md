@@ -8,7 +8,7 @@
 - Ordinary steps reuse saved board cells and retry failed saves even when you stop moving. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.
 - Shooter animations and sounds reuse known positions. Boards without animals or cracked walls skip scanning every tile for ground effects after a move.
 - Next works while earned coins are waiting to save. Collectibles and hint pickups survive restart when the main save fails and the retry file saves. Profile imports save the collection in one write. Stars, journal entries and collection achievements recover after temporary read errors. A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Wins retry failed receipt writes and recover interrupted scores after restart. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
-- Naming a temporary profile or signing in now queues its saved winning routes for sync, including guest wins recovered after an interrupted signup. Later signed-out wins stay on the device. Pending transfers and interrupted profile imports retry once a second.
+- Naming a temporary profile or signing in now queues its saved winning routes for sync, including guest wins recovered after an interrupted signup. Rejected routes stay on the device without blocking later wins. Later signed-out wins stay on the device. Pending transfers and interrupted profile imports retry once a second.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 
 ## [0.7.2] - 2026-12-28

@@ -213,22 +213,29 @@ function path:retry(game, owner, now)
   return self.submitted and self:save(game)
 end
 
+local function retryAdoption(cursor, now)
+  cursor.retryAt = now and now + 1
+  return false
+end
+
 -- Requeue saved routes only for a temporary profile joining or signing up. The
 -- device-wide Entity guest queue can also contain other profiles' proofs.
 -- Entity deduplicates by body and reports done on local durability, offline too.
 function path.adopt(host, cursor, limit, now)
+  if now and cursor.retryAt and now < cursor.retryAt then return false end
+  cursor.retryAt = nil
   -- The saved route is immutable. Retain one request while Entity finishes
   -- the local write. Changing owners or restarting creates a new cursor.
   if cursor.request then
-    if now and cursor.retryAt and now < cursor.retryAt then return false end
     -- After one delayed retry, let the owner's durable queue take over so
     -- another route can advance even while this receipt is outstanding.
     local status = path.decode(host.submit(cursor.request)).status
-    if status ~= "done" and (status == "rejected" or not host.defer or not host.defer(cursor.owner, cursor.request)) then
-      cursor.retryAt = now and now + 1
-      return false
+    -- Entity rejects invalid evidence permanently. Leave the original on
+    -- disk and continue the scan, as for locally invalid evidence.
+    if status ~= "done" and status ~= "rejected" and (not host.defer or not host.defer(cursor.owner, cursor.request)) then
+      return retryAdoption(cursor, now)
     end
-    cursor.request, cursor.retryAt = nil, nil
+    cursor.request = nil
     cursor.slot = cursor.slot + 1
   end
   for _ = 1, 8 do
@@ -237,7 +244,7 @@ function path.adopt(host, cursor, limit, now)
     local prefix = "local.path.best." .. cursor.level
     if not cursor.count then
       local text, missing = host.read(prefix .. ".index")
-      if not text and not missing then return false end
+      if not text and not missing then return retryAdoption(cursor, now) end
       cursor.count = path.number(path.decode(text).count)
     end
     if cursor.slot >= cursor.count then
@@ -245,7 +252,7 @@ function path.adopt(host, cursor, limit, now)
     else
       local slot = prefix .. "." .. cursor.slot
       local text, missing = host.read(slot .. ".meta")
-      if not text and not missing then return false end
+      if not text and not missing then return retryAdoption(cursor, now) end
       local saved = path.decode(text)
       local actions, trace = path.number(saved.actions), path.number(saved.trace)
       if saved.format == 1 and saved.complete == true and saved.level == cursor.level and
@@ -256,14 +263,14 @@ function path.adopt(host, cursor, limit, now)
         saved.host = host
         local retry
         saved.actions, retry = path.chunksRead(host, slot, "a", actions)
-        if retry then return false end
+        if retry then return retryAdoption(cursor, now) end
         saved.trace, retry = path.chunksRead(host, slot, "t", trace)
-        if retry then return false end
+        if retry then return retryAdoption(cursor, now) end
         if saved.actions and saved.trace and not saved.actions:find("[^0123ft]") and not saved.trace:find("[^0-9a-f]") then
           local status, request = enqueue(saved, saved, cursor.owner)
-          if status ~= "done" then
-            cursor.request, cursor.retryAt = request, now and now + 1
-            return false
+          if status ~= "done" and status ~= "rejected" then
+            cursor.request = request
+            return retryAdoption(cursor, now)
           end
         end
       end

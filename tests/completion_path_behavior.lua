@@ -122,3 +122,42 @@ assert(paths.adopt(disk, cursor, 3) and disk.calls == 5 and disk.submitted.level
 assert(paths.adopt(disk, transfer(false), 3) and disk.calls == 6 and disk.submitted.level == 2)
 assert(paths.decode(disk.read("local.path.best.1.0.meta")).owner == "")
 print("Joined routes retry until durable, preserve local evidence and exclude unrelated profiles")
+
+-- Entity rejects malformed evidence permanently. Keep its local record and
+-- continue transferring eligible wins, even after an initial pending reply.
+local submit = disk.submit
+for _, delayed in ipairs({ false, true }) do
+  local attempts, accepted = 0, 0
+  disk.submit = function(request)
+    local proof = paths.decode(request)
+    assert(proof.expected_owner == "signed")
+    if proof.level == 1 then
+      attempts = attempts + 1
+      if delayed and attempts == 1 then return '{"status":"pending"}' end
+      return '{"status":"rejected"}'
+    end
+    assert(proof.level == 2)
+    accepted = accepted + 1
+    return submit(request)
+  end
+  local scan = transfer(true)
+  for t = 0, 3 do if paths.adopt(disk, scan, 3, t) then break end end
+  print("Rejected attempts and later accepted wins", attempts, accepted)
+  assert(attempts == (delayed and 2 or 1) and accepted == 1)
+  assert(paths.decode(diskRead("local.path.best.1.0.meta")).owner == "")
+end
+disk.submit = submit
+local normal = disk.read
+for _, suffix in ipairs({ "index", "0.meta", "0.a.0", "0.t.0" }) do
+  local scan, refused = transfer(true), 0
+  disk.read = function(key)
+    if key == "local.path.best.1." .. suffix then refused = refused + 1; return nil, false end
+    return normal(key)
+  end
+  for frame = 0, 119 do assert(not paths.adopt(disk, scan, 3, frame / 60)) end
+  print("Refused adoption reads in two seconds", suffix, refused)
+  assert(refused == 2)
+  disk.read = normal
+  local before = disk.calls
+  assert(paths.adopt(disk, scan, 3, 2) and disk.calls == before + 2)
+end
