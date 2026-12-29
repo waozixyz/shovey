@@ -15,12 +15,12 @@ function love.load()
   for _, name in ipairs({"back", "journal", "restart", "hint", "settings"}) do
     actions[name] = function() return name end
   end
-  for _, size in ipairs({ {480, 820}, {820, 480}, {390, 844}, {377, 661}, {480, 820} }) do
+  for _, size in ipairs({ {480, 820}, {820, 480}, {390, 844}, {377, 661}, {480, 820}, {392, 788, 2.75}, {788, 392, 2} }) do
     local w, h = size[1], size[2]
     view.width, view.height = w, h
     local grid = board.layout(8, 52, w - 16, h - 60, orientation.BoardLandscape(w - 16, h - 60), true)
     view.grid = grid
-    local canvas = love.graphics.newCanvas(w, h)
+    local canvas = love.graphics.newCanvas(w, h, { dpiscale = size[3] or 1 })
     local function picture(crossing, buttons, hint, count)
       view.edge, view.targets = crossing, {}
       canvas:renderTo(function()
@@ -53,5 +53,8 @@ function love.load()
     end
   end
   print("Board frame matches full backdrop before and after resize")
+  if os.getenv("SHOVEY_TOOLBAR_SAMPLES") == "1" then
+    require("../tools/bench/toolbar")(actions)
+  end
   love.event.quit()
 end

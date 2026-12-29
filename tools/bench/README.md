@@ -370,3 +370,19 @@ Five alternating pinned ZX CPU pairs for 33 Level 29 frames on shared Omega
 56.858/44.221, 55.933/45.092 and 56.336/44.991 ms. Medians were 56.526 and
 45.092 ms. The graphics callbacks omit rasterization and presentation, so this
 measures draw preparation only.
+
+### Puzzle toolbar on the cached margins
+
+Run `SHOVEY_TOOLBAR_SAMPLES=1 sh tests/board_frame_test.sh` with the pinned
+SDK. A private Xvfb display renders the four margins at 390×844 with the
+Level 1 toolbar drawn directly or retained in the same frame. The two warmed
+paths must match pixel for pixel and expose five controls. Each sample times
+12 draws and one final canvas readback, excluding board content, startup,
+input, and presentation. The separate correctness pass changes locale, level,
+hints, orientation, viewport and pixel density (1, 2, 2.75).
+
+On shared Omega, one-minute load rose from 13.50 to 22.42 over the native
+build and check. Alternating wall-time pairs in ms were 19.420/20.273,
+17.572/6.479, 17.074/5.695, 16.233/5.435 and 18.974/7.932. The first pair
+regressed. Medians were 17.572 and 6.479 ms. This is an isolated drawing
+comparison and does not establish the complete replay speedup.

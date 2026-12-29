@@ -397,7 +397,7 @@ local function levelTitle(view, showingHint)
   end
 end
 
-local function toolbar(view, actions, showingHint, hintCount)
+function play.toolbar(view, actions, showingHint, hintCount)
   local width = view.width
   levelTitle(view, showingHint)
   tool(view, 8, art .. "back.png", 44, actions.back)
@@ -417,7 +417,7 @@ function play.surround(view, actions, showingHint, hintCount)
   local grid, width, height = view.grid, view.width, view.height
   if view.edge or grid.cell < 1 or not love.graphics.newCanvas or view.clip then
     paintSurround(view)
-    if actions then toolbar(view, actions, showingHint, hintCount) end
+    if actions then play.toolbar(view, actions, showingHint, hintCount) end
     return
   end
   local level = actions and view.game.level
@@ -449,7 +449,7 @@ function play.surround(view, actions, showingHint, hintCount)
       paintSurround(view)
       if actions then
         local first = #view.targets + 1
-        toolbar(view, actions, showingHint, hintCount)
+        play.toolbar(view, actions, showingHint, hintCount)
         frame.buttons = {}
         for i = first, #view.targets do frame.buttons[#frame.buttons + 1] = view.targets[i] end
       end
