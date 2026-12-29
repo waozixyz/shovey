@@ -218,12 +218,12 @@ class Android:
         raise AssertionError(f'Android {method} did not move Shovey from cell {before["cell"]}. {self.describe()}')
 
 
-def verify_apk(apk, package=PACKAGE):
+def verify_apk(apk, package=PACKAGE, entry=PROBE):
     with ZipFile(apk) as archive:
         atlas_name = 'assets/shovey/sprites/atlas.png'
         assert archive.read('assets/' + atlas_name) == (ROOT / atlas_name).read_bytes()
         receipt = json.loads(archive.read('assets/shovey.json'))
-        assert receipt['entry'] == PROBE and receipt['save_identity'] == 'arcade.shovey' and not receipt['island_bundled']
+        assert receipt['entry'] == entry and receipt['save_identity'] == 'arcade.shovey' and not receipt['island_bundled']
         image = archive.read('assets/app.zx')
         assert image[:4] == b'ZX01' and sha256(image).hexdigest() == receipt['runtime']['sha256']
     sdk = Path(os.environ.get('ANDROID_HOME', Path.home() / 'Android/Sdk'))
@@ -294,6 +294,56 @@ def artwork_tour(device, levels):
     print(f'Android artwork tour captured {len(selected)} boards across all {len(required)} tile kinds', flush=True)
 
 
+def check_touch_and_resume(device, fresh, *, capture=False):
+    grid = fresh['grid']
+    cx, cy = grid['x'] + grid['w'] / 2, grid['y'] + grid['h'] / 2
+    def swipe(direction):
+        dx, dy = VECTORS[direction]
+        device.input('swipe', cx, cy, cx + dx * 90, cy + dy * 90)
+
+    device.move('swipe', swipe)
+    device.tap(SETTINGS)
+    device.page('settings')
+    device.tap('Movement pad')
+    device.tap('close-settings')
+    pad = device.wait(lambda frame: frame['page'] == 'play' and frame['pad'], 'Movement pad never drew')['pad']
+    cx, cy, third = pad['x'] + pad['size'] / 2, pad['y'] + pad['size'] / 2, pad['size'] / 3
+    def touch_pad(direction):
+        dx, dy = VECTORS[direction]
+        device.input('tap', cx + dx * third, cy + dy * third)
+
+    moved = device.move('movement pad', touch_pad)
+    saved = device.save(moved)
+    if capture:
+        device.capture('movement-pad')
+    for _ in range(3):
+        device.key('BACK')
+        device.page('title')
+        device.tap('Level 1')
+        actual = device.ready_board(1)
+        assert device.save(actual) == saved
+        time.sleep(.6)
+        assert device.page('play')['moves'] == moved['moves']
+    device.key('BACK')
+    device.page('title')
+    device.tap('levels')
+    device.level_list()
+    device.key('BACK')
+    device.page('title')
+    device.tap('Level 1')
+    assert device.save(device.ready_board(1)) == saved
+    device.key('BACK')
+    device.page('title')
+    device.stop()
+    device.launch()
+    device.tap('Level 1')
+    assert device.save(device.ready_board(1)) == saved
+    device.tap(CONTROLS + 'restart.png')
+    reset = device.wait(lambda frame: frame['page'] == 'play' and frame['moves'] == 0,
+                        'Restart did not reset the board')
+    device.save(reset)
+
+
 def exercise(device, args):
     cover = device.launch()
     if not args.no_screenshot:
@@ -315,52 +365,7 @@ def exercise(device, args):
     device.capture('classic-level')
     device.move('D-pad', lambda direction: device.key('DPAD_' + DIRECTIONS[direction]))
     if not args.artwork_only:
-        grid = fresh['grid']
-        cx, cy = grid['x'] + grid['w'] / 2, grid['y'] + grid['h'] / 2
-        def swipe(direction):
-            dx, dy = VECTORS[direction]
-            device.input('swipe', cx, cy, cx + dx * 90, cy + dy * 90)
-
-        device.move('swipe', swipe)
-        device.tap(SETTINGS)
-        device.page('settings')
-        device.tap('Movement pad')
-        device.tap('close-settings')
-        pad = device.wait(lambda frame: frame['page'] == 'play' and frame['pad'], 'Movement pad never drew')['pad']
-        cx, cy, third = pad['x'] + pad['size'] / 2, pad['y'] + pad['size'] / 2, pad['size'] / 3
-        def touch_pad(direction):
-            dx, dy = VECTORS[direction]
-            device.input('tap', cx + dx * third, cy + dy * third)
-
-        moved = device.move('movement pad', touch_pad)
-        saved = device.save(moved)
-        device.capture('movement-pad')
-        for _ in range(3):
-            device.key('BACK')
-            device.page('title')
-            device.tap('Level 1')
-            actual = device.ready_board(1)
-            assert device.save(actual) == saved
-            time.sleep(.6)
-            assert device.page('play')['moves'] == moved['moves']
-        device.key('BACK')
-        device.page('title')
-        device.tap('levels')
-        device.level_list()
-        device.key('BACK')
-        device.page('title')
-        device.tap('Level 1')
-        assert device.save(device.ready_board(1)) == saved
-        device.key('BACK')
-        device.page('title')
-        device.stop()
-        device.launch()
-        device.tap('Level 1')
-        assert device.save(device.ready_board(1)) == saved
-        device.tap(CONTROLS + 'restart.png')
-        reset = device.wait(lambda frame: frame['page'] == 'play' and frame['moves'] == 0,
-                            'Restart did not reset the board')
-        device.save(reset)
+        check_touch_and_resume(device, fresh, capture=True)
         for step, direction in enumerate(levels[0]['solution'], 1):
             grid = device.frame()['grid']
             device.key('DPAD_' + DIRECTIONS[(int(direction) + (3 if grid['wide'] else 0)) % 4])
@@ -377,20 +382,6 @@ def exercise(device, args):
     device.page('title')
     if args.artwork_tour or args.artwork_only:
         artwork_tour(device, levels)
-    check_editor(device)
-
-
-def open_editor(device):
-    device.key('E')
-    assert 'New level' in device.page('editor')['labels']
-
-
-def check_editor(device):
-    open_editor(device)
-    device.tap('Levels')
-    assert 'Your levels' in device.page('editor_levels')['labels']
-    device.capture('editor-levels')
-    print('Android editor and saved levels opened with Island hidden', flush=True)
 
 
 def board_pixels(device, output):
@@ -456,7 +447,7 @@ def main():
     parser.add_argument('--artwork-tour', action='store_true',
                         help='Render representative levels covering every approved tile kind')
     parser.add_argument('--artwork-only', action='store_true',
-                        help='Run the artwork and editor checks without replaying the solution')
+                        help='Run the artwork checks without replaying the solution')
     parser.add_argument('--profile-only', action='store_true',
                         help='Check startup, Profile and Android Back without opening Classic')
     parser.add_argument('--no-screenshot', action='store_true',

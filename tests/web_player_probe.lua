@@ -1,29 +1,23 @@
 require("../conf")
 require("../main")
 local player = require("../game/player")
-player:installEditor(require("../game/editor/editor_view"))
+local android = love.system.getOS() == "Android"
+if not android then player:installEditor(require("../game/editor/editor_view")) end
 local theme = require("../game/ui/shovey_theme")
 local catalog = require("../game/i18n/catalogs").catalog
 local accessibility = require("./web_player_accessibility")
 local pip = require("../game/guide/guide_view")
 local json = require("../game/puzzle/json")
-local fieldView = require("../game/editor/field_view")
-local dialogs = require("./dialog_states")
+local dialogs = not android and require("./dialog_states")
 
 local tour = require("./catalog_tour")
 local draw, text, renderArt = love.draw, theme.text, theme.art
 local drawStar, stars = theme.star, {}
-local android = love.system.getOS() == "Android"
 local atlasDraws, drewPlayer = 0, false
 if android then
-  -- The public cover no longer exposes the editor. Keep this shortcut probe-only.
   local keypressed = love.keypressed
   function love.keypressed(key, ...)
     if key == "t" and player.page == "levels" then tour.start(player); return end
-    if key == "e" and player.loaded and player.page == "title" then
-      player:open("editor")
-      return
-    end
     return keypressed(key, ...)
   end
   local atlas = require("../game/ui/sprite_atlas")
@@ -64,10 +58,13 @@ function theme.box(x, y, w, h, fill, edge, radius, opacity)
   return box(x, y, w, h, fill, edge, radius, opacity)
 end
 
-local drawField = fieldView.draw
-function fieldView.draw(view, value, x, y, w, h, ...)
-  fields[#fields + 1] = ('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}'):format(x, y, w, h)
-  return drawField(view, value, x, y, w, h, ...)
+if not android then
+  local fieldView = require("../game/editor/field_view")
+  local drawField = fieldView.draw
+  function fieldView.draw(view, value, x, y, w, h, ...)
+    fields[#fields + 1] = ('{"x":%.2f,"y":%.2f,"w":%.2f,"h":%.2f}'):format(x, y, w, h)
+    return drawField(view, value, x, y, w, h, ...)
+  end
 end
 
 function theme.art(path, x, y, w, h, ...)
@@ -116,12 +113,12 @@ function love.draw()
   stars, covered, fields = {}, 0, {}
   atlasDraws, drewPlayer = 0, false
   -- The public web title has no editor cover. Only the probe can enter it directly.
-  if player.loaded and verifiedPreloads == nil and love.system.getURLParameter("test-editor") == "1" then
+  if not android and player.loaded and verifiedPreloads == nil and love.system.getURLParameter("test-editor") == "1" then
     player:open("editor")
   end
   if not android and player.page == "levels" and not tour.active and tour.checked == 0 and
       love.system.getURLParameter("test-catalog") == "1" then tour.start(player) end
-  local shown = dialogs.show()
+  local shown = dialogs and dialogs.show()
   draw()
   if not player.loaded then return end
   if verifiedPreloads == nil then
@@ -177,7 +174,7 @@ function love.draw()
       editor and editor.test and editor.test.game.player or -1, verifiedPreloads, profileFrame,
       player.page == "profile" and accessibility.controls() or "[]")
   snapshot = snapshot:sub(1, -2) .. ',"stars":[' .. table.concat(stars, ",") .. '],"shown":' .. quote(shown or "") ..
-    ',"states":"' .. table.concat(dialogs.names, ",") .. '","covered":' .. covered .. ',"fields":[' .. table.concat(fields, ",") .. ']}'
+    ',"states":"' .. (dialogs and table.concat(dialogs.names, ",") or "") .. '","covered":' .. covered .. ',"fields":[' .. table.concat(fields, ",") .. ']}'
   if android then
     local x, y, w, h = love.window.getSafeArea()
     -- The static board layers use SpriteBatches instead of atlas.draw calls.

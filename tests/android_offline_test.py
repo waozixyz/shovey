@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import player_android_ui_test as ui
@@ -14,6 +15,9 @@ def exercise(device):
     print('Reached offline cover', flush=True)
     device.tap('Level 1' if device.target(cover, 'Level 1') else 'Play')
     frame = device.ready_board(1)
+    device.move('D-pad', lambda direction: device.key('DPAD_' + ui.DIRECTIONS[direction]))
+    ui.check_touch_and_resume(device, frame)
+    print('D-pad, swipe, movement pad, Back, saved resume and restart passed', flush=True)
     route = json.loads((ui.ROOT / 'levels/approved.json').read_text())['levels'][0]['solution']
     for step, action in enumerate(route, 1):
         direction = (int(action) + (3 if frame['grid']['wide'] else 0)) % 4
@@ -46,39 +50,33 @@ def exercise(device):
     device.page('title')
 
 
-def exercise_editor(device):
-    ui.open_editor(device)
-    device.tap('Classic')
-    device.page('editor_edit')
-    print('Created Classic draft', flush=True)
-    device.tap('Name this level')
-    device.require_focus()
-    device.adb('shell', 'input', 'text', 'River')
-    device.key('ENTER')
-    device.wait(lambda f: 'River' in f['labels'], 'Draft rename failed')
-    print('Renamed draft', flush=True)
-    device.tap(ui.CONTROLS + 'levels.png')
-    device.page('editor_levels')
-    device.stop()
-    device.launch()
-    ui.open_editor(device)
-    device.tap('Levels')
-    frame = device.wait(lambda f: f['page'] == 'editor_levels' and 'River' in f['labels'],
-                        'Renamed draft missing after restart')
-    row = next(t for t in frame['text'] if t['label'] == 'River')
-    device.input('tap', row['x'] + row['w'] / 2, row['y'] + row['h'] / 2)
-    device.page('editor_edit')
-    device.tap('Delete')
-    device.tap('Delete now')
-    device.page('editor_levels')
-    device.stop()
-    device.launch()
-    ui.open_editor(device)
-    device.tap('Levels')
-    frame = device.wait(lambda f: f['page'] == 'editor_levels' and 'New level' in f['labels'],
-                        'Editor catalog missing')
-    assert 'River' not in frame['labels']
-    print('Created, renamed, reopened and deleted a draft offline across restarts', flush=True)
+def exercise_campaign(device):
+    device.adb('shell', 'am', 'start', '-W', '-n', device.package + '/com.ziran.app.LoveActivity')
+    count = len(json.loads((ui.ROOT / 'levels/approved.json').read_text())['levels'])
+    expected = [str(i) for i in range(1, count + 1)]
+    expected.insert(28, '29a')
+    previous = ''
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        if device.path is None:
+            path = device.remote('find files -name campaign-report.txt 2>/dev/null || true').strip()
+            if path:
+                device.path = Path(path).parent
+        report = device.record('campaign-report.txt') if device.path else ''
+        if report and report != previous:
+            lines = report.splitlines()
+            print(lines[-1], flush=True)
+            assert not lines[-1].startswith('Failed '), lines[-1]
+            if lines[-1] == 'Completed campaign and returned to title':
+                assert [line.split()[2] for line in lines if line.startswith('Completed level ')] == expected
+                marks = ui.checkpoint(device.record('local.campaign').encode())[1]
+                assert marks[:count] == b'1' * count, 'Missing saved completion'
+                print(f'Confirmed all {count} saved wins, hidden 29a and finale', flush=True)
+                return
+            previous = report
+            deadline = time.monotonic() + 120
+        time.sleep(4)
+    raise AssertionError('No campaign progress for two minutes')
 
 
 def main():
@@ -88,45 +86,47 @@ def main():
     parser.add_argument('--apk', type=Path, required=True)
     parser.add_argument('--build', action='store_true', help='Build the offline Android probe before testing')
     parser.add_argument('--catalog', action='store_true', help='Tour all boards in the disposable save')
-    parser.add_argument('--editor-only', action='store_true')
+    parser.add_argument('--campaign', action='store_true', help='Play all solutions in the campaign probe')
     args = parser.parse_args()
-    ui.PACKAGE = 'xyz.waozi.shovey.sync_test'
+    if args.campaign and args.catalog:
+        parser.error('--campaign uses its own APK and runs alone')
+    package = 'xyz.waozi.shovey.campaign_test' if args.campaign else 'xyz.waozi.shovey.sync_test'
+    entry = 'campaign_playthrough.lua' if args.campaign else ui.PROBE
     if args.build:
         sys.path.insert(0, str(ui.ROOT / 'scripts'))
         import player
-        player.ENTRY = ui.ROOT / 'tests' / ui.PROBE
+        player.ENTRY = ui.ROOT / 'tests' / entry
         player.android(argparse.Namespace(release=False, fdroid=False, gplay=False, bundle=False,
-                                          offline=True, application_id=ui.PACKAGE,
+                                          offline=True, application_id=package,
                                           output=args.apk, abis='arm64-v8a,armeabi-v7a'))
-    ui.verify_apk(args.apk)
+    ui.verify_apk(args.apk, package, entry)
     sdk = Path(os.environ.get('ANDROID_HOME', Path.home() / 'Android/Sdk'))
     permissions = subprocess.check_output([sdk / 'build-tools/36.0.0/aapt', 'dump', 'permissions', args.apk], text=True)
     assert 'android.permission.INTERNET' not in permissions
-    device = ui.Android(args.serial)
+    device = ui.Android(args.serial, package)
     expected = args.physical_serial or args.serial
     if device.adb('shell', 'getprop', 'ro.serialno').strip() != expected:
         raise RuntimeError('Unexpected Android test device')
-    if device.adb('shell', 'pm', 'list', 'packages', '-u', ui.PACKAGE).strip():
+    if device.adb('shell', 'pm', 'list', 'packages', '-u', package).strip():
         raise RuntimeError('Disposable package or retained data already present')
     installed = device.adb('install', str(args.apk.resolve()))
     assert 'Success' in installed, installed
     try:
         model = device.adb('shell', 'getprop', 'ro.product.model').strip()
-        info = device.adb('shell', 'dumpsys', 'package', ui.PACKAGE)
+        info = device.adb('shell', 'dumpsys', 'package', package)
         abi = next(line.strip() for line in info.splitlines() if 'primaryCpuAbi=' in line)
         print(model, abi, flush=True)
         # Exercise offline play with reminders denied, without interacting with system dialogs.
         if int(device.adb('shell', 'getprop', 'ro.build.version.sdk')) >= 33:
             permission = 'android.permission.POST_NOTIFICATIONS'
-            device.adb('shell', 'pm', 'revoke', ui.PACKAGE, permission)
-            device.adb('shell', 'pm', 'set-permission-flags', ui.PACKAGE, permission, 'user-fixed')
+            device.adb('shell', 'pm', 'revoke', package, permission)
+            device.adb('shell', 'pm', 'set-permission-flags', package, permission, 'user-fixed')
         device.adb('shell', 'input', 'keyevent', 'KEYCODE_WAKEUP')
         device.adb('shell', 'wm', 'dismiss-keyguard')
-        if args.editor_only:
-            device.launch()
-        else:
-            exercise(device)
-        exercise_editor(device)
+        if args.campaign:
+            exercise_campaign(device)
+            return
+        exercise(device)
         if args.catalog:
             device.stop()
             device.launch()
@@ -142,9 +142,9 @@ def main():
             device.save(device.ready_board(count))
             print(f'Opened and restored {count} boards, reopened Level {count} after restart', flush=True)
     finally:
-        removed = device.adb('uninstall', ui.PACKAGE)
+        removed = device.adb('uninstall', package)
         assert 'Success' in removed, removed
-        assert not device.adb('shell', 'pm', 'path', ui.PACKAGE, check=False).strip()
+        assert not device.adb('shell', 'pm', 'path', package, check=False).strip()
         print('Removed disposable test package', flush=True)
 
 

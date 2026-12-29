@@ -9,6 +9,15 @@ local replay = require("../game/puzzle/level_replay")
 local secret = require("../game/play/secret_travel")
 local room = require("../game/puzzle/levels").CHEST_LEVEL
 local approach = "00000333313233303233311112230103333311112223001033333300100010t"
+local android = love.system.getOS() == "Android"
+local records = {}
+local function report(message)
+  print(message)
+  if android then
+    records[#records + 1] = message
+    assert(love.filesystem.write("campaign-report.txt", table.concat(records, "\n")))
+  end
+end
 local expected, chestWon, entering, sailing
 local draw, update = love.draw, love.update
 local arrows = { "left", "up", "right", "down" }
@@ -28,6 +37,10 @@ local function play()
   if reward.active(player) then love.keypressed("escape"); return end
   if player.page == "title" then
     assert(level == 1 and player.campaign.count == 175, "unexpected title or campaign length")
+    if android then
+      assert(require("../game/profile/campaign_updates").set(player.campaignUpdates, false))
+      report("Started offline campaign")
+    end
     love.keypressed("return")
     return
   end
@@ -55,7 +68,7 @@ local function play()
   end
   if player.game.won then
     if level == room then
-      if not chestWon then print("Completed level 29a in " .. player.game.moves .. " moves") end
+      if not chestWon then report("Completed level 29a in " .. player.game.moves .. " moves") end
       chestWon = true
       return
     end
@@ -63,12 +76,12 @@ local function play()
       if sailing and target.id == "leave-finale" then
         love.keypressed("return")
         assert(player.page == "title" and chestWon, "incomplete campaign or finale")
-        print("Completed campaign and returned to title")
+        report("Completed campaign and returned to title")
         love.event.quit()
         return
       end
       if not sailing and target.id == "Next" then
-        print("Completed level " .. level .. " in " .. player.game.moves .. " moves")
+        report("Completed level " .. level .. " in " .. player.game.moves .. " moves")
         love.keypressed("return")
         if level == player.campaign.count then sailing, waits = true, 0; return end
         expected = nil
@@ -103,7 +116,7 @@ function love.draw()
   for _ = 1, 16 do
     local ok, moved = pcall(play)
     if not ok then
-      print(tostring(moved) .. " cell=" .. player.game.player .. " moves=" .. player.game.moves)
+      report("Failed " .. tostring(moved) .. " cell=" .. player.game.player .. " moves=" .. player.game.moves)
       os.exit(1)
     end
     if not moved or player.slide or player.game.won then return end
