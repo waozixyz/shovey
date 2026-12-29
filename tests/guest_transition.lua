@@ -96,12 +96,14 @@ local key = "earned.shovey.routes." .. other .. ".v1"
 local shared = require("../game/profile/shared_progress")
 local host = require("../game/profile/local_records").host()
 local json = require("../game/puzzle/json")
-local acknowledged = false
+local acknowledged, ackCalls, allowAck = false, 0, false
 account.install({ records = function(raw)
   local request = json.decode(raw)
   if request.operation == "status" then return status end
   if request.operation == "joined" then
     assert(request.account == first and store.durable[key] == first)
+    ackCalls = ackCalls + 1
+    if not allowAck then return '{"status":"pending"}' end
     acknowledged = true
     return '{"status":"done"}'
   end
@@ -123,6 +125,19 @@ love.filesystem.write = function(name, text) return name ~= key and write(name, 
 joined.pump(view)
 assert(not acknowledged and account.replaced() == first and disk.calls == 0)
 love.filesystem.write = write
+view.now = 0
+joined.pump(view)
+assert(not acknowledged and account.replaced() == first and store.durable[key] == first)
+local readJoin, joinReads = love.filesystem.read, 0
+love.filesystem.read = function(name) joinReads = joinReads + 1; return readJoin(name) end
+for frame = 1, 120 do
+  view.now = frame / 60
+  joined.pump(view)
+end
+love.filesystem.read = readJoin
+print("Pending join over two seconds, acknowledgements and repeated reads", ackCalls, joinReads)
+assert(ackCalls == 3 and joinReads == 0 and not acknowledged and disk.calls == 0)
+view.now, allowAck = 3, true
 joined.pump(view)
 assert(acknowledged and not account.replaced() and disk.calls == 0)
 store:reload()

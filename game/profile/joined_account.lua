@@ -81,9 +81,26 @@ local function proofs(view, owner, previous)
 end
 
 function joined.pump(view)
-  local owner = account.owner()
+  local owner, previous = account.owner(), account.replaced()
+  local ack = view.joinAck
+  if ack then
+    -- All files and the journal are already durable. Retry only the
+    -- acknowledgement while the same two identities are still active.
+    if ack.owner == owner and ack.source == previous and ack.temporary == account.temporary() and
+      ack.campaign == view.campaign then
+      if view.now and view.now < ack.at then return end
+      if account.joined(previous) then view.joinAck = nil
+      else ack.at = (view.now or 0) + 1 end
+      return
+    end
+    view.joinAck = nil
+  end
   if not owner or owner == "" then return end
-  local previous = account.replaced()
+  if not previous and view.routesOwner == owner then
+    if account.temporary() then
+      if view.continued == owner and view.routesSource then return end
+    elseif view.checkedGuest == owner and not view.routesSource then return end
+  end
   local pending
   -- A restart or signup can land between the wallet and the last record.
   -- Resume only for the reserved key or its explicit sign-in destination.
@@ -107,7 +124,11 @@ function joined.pump(view)
   elseif not view.routesSource or view.routesOwner ~= owner then
     if not proofs(view, owner) then return end
   end
-  if previous and not account.joined(previous) then return end
+  if previous and not account.joined(previous) then
+    view.joinAck = { owner = owner, source = previous, temporary = account.temporary(),
+      campaign = view.campaign, at = (view.now or 0) + 1 }
+    return
+  end
   -- Only the first temporary account inherits this device's old guest
   -- records. A later sign-out must not give them to another player.
   if not account.temporary() or view.continued == owner then return end
