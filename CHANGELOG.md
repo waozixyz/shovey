@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The puzzle toolbar and settled result screen reuse unchanged artwork and buttons. Guide text reuses its layout.
+- The puzzle toolbar and result screen reuse unchanged artwork and buttons. Guide text reuses its layout.
 - Island crossings reuse the departing board and skip empty upper layers. Fish and sensors animate without rebuilding their tiles. Lava animates without rebuilding shorelines. Animals skip idle checks between moves.
 - Browser guests can play and save while profile storage is still opening. Temporary profile setup and pending progress sync retry less often.
 - Ordinary steps reuse saved board cells. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.

@@ -13,6 +13,8 @@ end
 local function results(view, canvas)
   local star, calls = theme.star, 0
   theme.star = function(...) calls = calls + 1; star(...) end
+  local label, labels = theme.text, 0
+  theme.text = function(...) labels = labels + 1; label(...) end
   local score, stars = 1000, 3
   function view:score() return score, stars end
   function view:open(page) self.opened = page end
@@ -35,13 +37,21 @@ local function results(view, canvas)
   end
   view.resultGame, view.reward = nil, nil
   local start = picture(0)
-  assert(start ~= picture(0.2))
+  assert(start == picture(0, true), "first result differs")
+  local middle = picture(0.2, true)
+  labels = 0
+  assert(start ~= middle and middle == picture(0.2), "animated result differs")
+  print("Warm animated result text draws", labels)
+  assert(labels == 0)
+  theme.text = label
   local expected = picture(1, true)
   assert(expected == picture(1), "settled result differs")
   calls = 0
   assert(expected == picture(2), "reused result differs")
   print("Warm result star draws", calls)
   assert(calls == 0)
+  view.resultGame = nil
+  assert(picture(2) == start, "a replay retained settled stars")
   score, stars, view.reward = 510, 1, 5
   assert(locales.select("en"))
   local changed = picture(3, true)
