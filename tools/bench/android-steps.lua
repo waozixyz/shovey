@@ -17,12 +17,12 @@ function play.save(view)
   saved = saved + clock() - at
 end
 local stages = {}
-local function measure(module, key)
+local function measure(module, key, label)
   local original = assert(module[key])
   module[key] = function(...)
     local at = clock()
     local a, b, c = original(...)
-    stages[#stages+1] = string.format("%s=%.3f", key, (clock()-at)*1000)
+    stages[#stages+1] = string.format("%s=%.3f", label or key, (clock()-at)*1000)
     return a, b, c
   end
 end
@@ -37,6 +37,11 @@ local function traceVictory()
   measure(player.completionPath, "keepBest")
   measure(player.completionPath, "submit")
   measure(player, "earnedWin")
+  measure(player.progressSession.host, "flush", "progressFlush")
+  measure(player.levelResultsHost, "flush", "scoreFlush")
+  measure(require("../../game/profile/level_results"), "rememberClassic")
+  measure(require("../../game/profile/progress"), "ShoveyBoardMark")
+  measure(require("../../game/profile/pending_wins"), "add", "queue")
 end
 function love.update(dt)
   if not player.loaded or player.page ~= "play" or warm < 12 or guide.active(player) then

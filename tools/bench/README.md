@@ -574,3 +574,16 @@ exit cells reduced winning input time from 264 and 489 ms to 164 and 141 ms.
 The older build also measured 197 and 200 ms in the earlier sound comparison.
 The 489 ms run spent 387 ms saving. Load varied too much to infer a stable
 ratio. The probe exits before the background provider handles queued proofs.
+
+[Shared save and guide samples](android-flush-20261229.json) include timings
+inside the winning input. In two pairs run in opposite orders, flushing the
+unlock and score with the queued route took the save from 80.6 to 54.5 ms and
+88.7 to 48.1 ms. The winning input took 126.8 to 96.5 ms and 111.9 to 73.8 ms.
+The same two ZX images were used in reverse order for the second pair.
+
+The final two runs check the guide separately. Reusing the opening lessons on
+an unchanged walk reduced the guide callback from 10.8 to 1.2 ms. Sound startup
+rose from 20.4 to 28.9 ms and the whole input took 85.2 and 86.8 ms. Across
+all six runs, ordinary interval medians were 17.27 to 17.37 ms. The stage
+timers overlap. Phone load varied and these short runs give no stable speedup
+ratio or measurement of the locked rendering target.
