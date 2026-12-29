@@ -41,7 +41,10 @@ function pending.add(state, owner, request)
   if state.head and state.head.slot == slot then state.head = nil end
   local body = request
   if #request > paths.CHUNK then
-    if not paths.chunksSave(love.filesystem, slot, "body", request) then return false end
+    -- Pass only the unflushed writer. Escaping the whole filesystem makes
+    -- ZX treat unrelated .load calls as dynamic Lua file loads.
+    local writer = { write = love.filesystem.write }
+    if not paths.chunksSave(writer, slot, "body", request) then return false end
     body = tostring(#request)
   end
   -- Stage the body first. Publishing the index flushes both together.

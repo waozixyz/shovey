@@ -1,6 +1,7 @@
 """Check Shovey's platform boundaries on the current Ziran build path."""
 import argparse
 import json
+import mmap
 import os
 from pathlib import Path
 import subprocess
@@ -44,7 +45,7 @@ class PlayerArtifactsTest(unittest.TestCase):
             self.assertFalse((staged / SECRET_LEVELS).exists())
 
     def test_web_uses_current_entry_assets_and_hashed_delivery_receipt(self):
-        target = self.root / 'web output'
+        target = self.root / 'web-output'
         compiler = self.root / 'current ziran'
         (player.OUT / 'web-assets').mkdir(parents=True)
         (player.OUT / 'web-assets/stale.data').touch()
@@ -117,7 +118,7 @@ class PlayerArtifactsTest(unittest.TestCase):
             ('gplay', 'bundle', 'main-gplay.lua', 'unsigned'),
         ):
             with self.subTest(mode=mode):
-                output = self.root / f'{mode} output.{"aab" if mode == "bundle" else "apk"}'
+                output = self.root / f'{mode}-output.{"aab" if mode == "bundle" else "apk"}'
                 args = argparse.Namespace(offline=mode == 'offline', release=mode == 'release', fdroid=mode == 'fdroid', gplay=mode == 'gplay', bundle=mode == 'bundle',
                                           output=output, abis='armeabi-v7a,arm64-v8a',
                                           application_id=None if mode == 'offline' else 'xyz.waozi.shovey.fixture')
@@ -189,8 +190,13 @@ def providers(ziran):
         subprocess.run([compiler, 'build', 'main.lua', '-o', image], cwd=ROOT, env=env, check=True)
         player.check_image(image)
         inspection = subprocess.check_output([compiler, 'inspect', image], cwd=ROOT, env=env, text=True)
-        for entry in ('main.lua', 'game/player.lua', 'game/profile/account.lua', 'game/profile/entity_profile.lua'):
+        for entry in ('game/player.lua', 'game/profile/account.lua', 'game/profile/entity_profile.lua'):
             assert entry in inspection, entry
+        # The entry itself is in the image's source table. Inspect lists imports.
+        with image.open('rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            assert data.find(b'main.lua') >= 0, 'Missing production entry'
+            for probe in (b'tests/web_player_probe.lua', b'tests.profileControls', b'tests.sha256'):
+                assert data.find(probe) < 0, f'Production image includes {probe}'
         browser = root / 'web'
         with patch.dict(os.environ, env, clear=True), patch.object(player, 'OUT', root):
             player.web(browser)
