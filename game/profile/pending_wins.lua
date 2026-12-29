@@ -39,6 +39,7 @@ function pending.add(state, owner, request)
   if last > 0 and readSlot(name .. "." .. last) == request then return true end
   local slot = name .. "." .. (last + 1)
   if state.head and state.head.slot == slot then state.head = nil end
+  if state.owner == owner and state.receipts then state.receipts[last + 1] = nil end
   local body = request
   if #request > paths.CHUNK then
     -- Pass only the unflushed writer. Escaping the whole filesystem makes
@@ -55,14 +56,16 @@ end
 
 -- One request per pass. Never change the destination on account switches.
 function pending.pump(state, owner, now, submit)
-  if state.owner ~= owner then state.cursor, state.head, state.owner = nil, nil, nil end
+  if state.owner ~= owner then
+    state.cursor, state.head, state.receipts, state.owner = nil, nil, nil, nil
+  end
   if owner == nil or state.checked == owner then return end
   if state.owner == owner and now < state.nextAt then return end
   state.owner, state.nextAt = owner, now + 1
   local name = key(owner)
   local first, last = bounds(name)
   if not first then return end
-  if last == 0 then state.checked, state.head = owner, nil; return end
+  if last == 0 then state.checked, state.head, state.receipts = owner, nil, nil; return end
   -- A bad read or a delayed receipt must not starve later wins. The cursor
   -- is disposable. Only the durable index and receipts survive a restart.
   local index = state.cursor or first
@@ -72,8 +75,13 @@ function pending.pump(state, owner, now, submit)
   -- Keep at most one validated, immutable proof during provider delays.
   -- Still read the index on every pass, including after refused flushes.
   local head = index == first and state.head
+  -- Later wins may be acknowledged before the head. Remember only their
+  -- chunk lengths until cleanup succeeds, then the durable marker in gaps.
+  local receipt = state.receipts and state.receipts[index]
   local request, size
-  if head and head.slot == slot then
+  if receipt == "done" then request, size = "done", 0
+  elseif receipt then size = receipt
+  elseif head and head.slot == slot then
     request, size = head.request, head.size
   else
     request, size = readSlot(slot)
@@ -86,22 +94,27 @@ function pending.pump(state, owner, now, submit)
       end
     end
   end
-  if request ~= "done" and not (head and head.done) then
+  if not receipt and request ~= "done" and not (head and head.done) then
     local status = paths.decode(submit(request)).status
     if status == "owner-changed" then state.head = nil end
     if status ~= "done" then return end
-    if head then head.done = true end
+    if head then head.done = true
+    else
+      state.receipts = state.receipts or {}
+      state.receipts[index] = size
+    end
   end
   local middle = index ~= first and index ~= last
   if first == last then
     if not storage.restore(name, nil) then return end
-    state.checked = owner
+    state.checked, state.receipts = owner, nil
   elseif middle then
     -- Preserve the two outstanding ends without resubmitting this slot.
     if request ~= "done" and not storage.write(slot, "done") then return end
   elseif index == first then
     if not storage.write(name, (first + 1) .. " " .. last) then return end
   elseif not storage.write(name, first .. " " .. (last - 1)) then return end
+  if state.receipts then state.receipts[index] = middle and "done" or nil end
   if index == first then state.head = nil end
   for chunk = 0, math.ceil(size / paths.CHUNK) - 1 do
     love.filesystem.remove(slot .. ".body." .. chunk)

@@ -135,4 +135,41 @@ print("Submissions through refused cleanup", host.calls - calls)
 assert(host.calls == calls + 1 and retries == 0 and not store.durable[key])
 print("Later proofs pass a blocked head, survive restart and drain once")
 print("Pending wins survive Next and restart, respect owner and idle without reads")
+-- A blocked head can leave both later receipts waiting for local cleanup.
+-- Neither a refused marker nor a refused tail trim should resend the win.
+state, host.status = {}, "pending"
+for number = 9, 11 do
+  local route, board = fixture.win(host, number, fixture.map(), "22", first)
+  if number == 10 then route.actions = string.rep("2", paths.ACTIONS) end
+  assert(route:submit(board) == 1 and route.submitted)
+end
+local attemptsByLevel, laterReads = {}, 0
+local function acknowledge(request)
+  local proof = paths.decode(request)
+  assert(proof.expected_owner == first)
+  attemptsByLevel[proof.level] = (attemptsByLevel[proof.level] or 0) + 1
+  if proof.level == 9 and host.status == "pending" then return '{"status":"pending"}' end
+  return '{"status":"done"}'
+end
+store.writable = false
+for t = 150, 152 do pending.pump(state, first, t, acknowledge) end
+assert(store.durable[key] == "1 3" and attemptsByLevel[10] == 1 and attemptsByLevel[11] == 1)
+love.filesystem.read = function(name)
+  if name == key .. ".2" or name == key .. ".3" or name:find(".body.", 1, true) then laterReads = laterReads + 1 end
+  return storageRead(name)
+end
+for t = 153, 158 do pending.pump(state, first, t, acknowledge) end
+store.writable = true
+for t = 159, 164 do pending.pump(state, first, t, acknowledge) end
+love.filesystem.read = storageRead
+print("Later submissions and extra proof reads through refused cleanup", attemptsByLevel[10], attemptsByLevel[11], laterReads)
+assert(attemptsByLevel[10] == 1 and attemptsByLevel[11] == 1 and laterReads == 0)
+assert(store.durable[key] == "1 1" and not store.durable[key .. ".2.body.0"])
+-- A later win reuses a trimmed slot while the original head is still blocked.
+local fresh, nextBoard = fixture.win(host, 12, fixture.map(), "22", first)
+assert(fresh:submit(nextBoard) == 1 and fresh.submitted)
+host.status = "done"
+for t = 165, 170 do pending.pump(state, first, t, acknowledge) end
+assert(attemptsByLevel[12] == 1 and not store.durable[key])
+for name in pairs(store.durable) do assert(name == "language", name) end
 os.exit(0)
