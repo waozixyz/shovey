@@ -60,10 +60,12 @@ function results.get(host, pack, owner, level, board, par, now)
   return score
 end
 
-function results.record(host, pack, owner, level, board, moves, won)
+function results.record(host, pack, owner, level, board, moves, won, win)
   if not won or not integer(moves, 1, 2147483647) or not integer(board, 0, 4294967295) then return false end
   local key = results.key(pack, owner, level)
-  if not key or not host.ready() or not host.flush() then return false end
+  -- During a local win even an existing, possibly staged score will be
+  -- confirmed by the group flush before it enters the upload set.
+  if not key or not host.ready() or (not win and not host.flush()) then return false end
   local text = host.read(key)
   if not text or text == "" then
     if not host.missing() then return false end
@@ -73,7 +75,7 @@ function results.record(host, pack, owner, level, board, moves, won)
     if old.board == board and integer(old.moves, 1, 2147483647) and old.moves <= moves then return true, old.moves end
   end
   return host.write(key, string.format('{"pack":"%s","owner":"%s","level":%d,"board":%.0f,"moves":%d}',
-    pack, owner, level, board, moves)) and host.flush()
+    pack, owner, level, board, moves)) and (win ~= nil or host.flush())
 end
 
 local function bestKey(level, board)
@@ -307,7 +309,7 @@ function results.classicScore(view)
   return result
 end
 
-function results.rememberClassic(view, knownBest)
+function results.rememberClassic(view, knownBest, win)
   local game, path = view.game, view.completionPath
   local level, moves = game.level, game.moves
   if not game.won or game.lost or moves <= 0 or secret.key(level) or not currentBoard(view) or path.owner == nil then return true end
@@ -325,12 +327,19 @@ function results.rememberClassic(view, knownBest)
     end
   end
   local board = progress.ShoveyBoardMark(view.campaign, level)
-  local ok, existing = results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true)
+  local ok, existing = results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true, win)
   if not ok then
     defer(view, path.owner, level, board, moves)
     return false
   end
-  saved(view, path.owner, level, board, existing or moves)
+  if win then
+    win.score = function(durable)
+      if durable then saved(view, path.owner, level, board, existing or moves)
+      else defer(view, path.owner, level, board, moves) end
+    end
+  else
+    saved(view, path.owner, level, board, existing or moves)
+  end
   return true
 end
 

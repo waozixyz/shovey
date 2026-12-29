@@ -223,9 +223,15 @@ function path:submit(game, localFirst)
   local request = requestBody(self, game, owner)
   -- Keep provider work out of the winning input. The owner-scoped queue
   -- flushes the exact proof before Next can replace the active checkpoint.
-  if localFirst and self.host.defer and self.host.defer(owner, request) then
-    self.submitted = true
-    return 1
+  local flushed
+  if localFirst and self.host.defer then
+    -- A duplicate request is already safe but did not flush new files.
+    local accepted, wrote = self.host.defer(owner, request)
+    if wrote then flushed = accepted end
+    if accepted then
+      self.submitted = true
+      return 1, flushed
+    end
   end
   local status = path.decode(self.host.submit(request)).status
   self.submitted = status == "done"
@@ -233,7 +239,7 @@ function path:submit(game, localFirst)
     self.submitted = self.host.defer(owner, request)
   end
   self.rejected = status == "rejected"
-  return status == "owner-changed" and 2 or 1
+  return status == "owner-changed" and 2 or 1, flushed
 end
 
 -- Recover a checkpoint saved before the local handoff finished.

@@ -345,7 +345,7 @@ local function loadProgress()
   shared.restore(view.progress, view.progressSession.record, view.campaign.count)
   view.pendingWins = {}
   local pathHost = {
-    read = storage.read, write = love.filesystem.write,
+    read = storage.read, write = love.filesystem.write, flush = love.filesystem.flush,
     checkpoint = function(game) return engine.ShoveySave(view.campaign, game) end,
     submit = account.completions,
     guestTransferable = joinedAccount.guestTransferable,
@@ -414,7 +414,7 @@ function view.load()
   loadingTime, splashShown, completed = 0, false, 0
 end
 
-function view:earnedWin(owner)
+function view:earnedWin(owner, win)
   local session = self.progressSession
   if not session or owner ~= session.owner then
     if session then session.poll_at = 0 end
@@ -423,7 +423,7 @@ function view:earnedWin(owner)
   session.now = self.now
   -- The winning move waits only for its local record. The next background
   -- poll confirms the owner and merges before publishing the pending win.
-  return shared.save(session, self.game.level, self.game.won, true)
+  return shared.save(session, self.game.level, self.game.won, true, win)
 end
 
 local function earnedProgress(playing)

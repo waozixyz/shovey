@@ -79,13 +79,19 @@ function shared.new(game, host)
     bound = false, hydrated = false, dirty = false, durable = false, poll_at = 0, read_at = 0, now = 0 }
 end
 
-local function persist(session, pending)
+local function persist(session, pending, win)
   local host = session.host
   if not host.ready() then session.durable = false; return false end
   local name = shared.name(session.owner, session.record.game)
   if not name then return false end
   local text = '{"pending":' .. (pending and "true" or "false") .. ',"earned":' .. shared.text(session.record) .. '}'
-  session.durable = host.write(name, text) and host.flush()
+  session.durable = false
+  if not host.write(name, text) then return false end
+  if win then
+    win.progress = session
+    return true
+  end
+  session.durable = host.flush()
   return session.durable
 end
 
@@ -247,18 +253,21 @@ function shared.shouldPublish(won, newlyEarned)
   return won and newlyEarned
 end
 
-function shared.save(session, level, won, localOnly)
+function shared.save(session, level, won, localOnly, win)
   if not won then return true end
   if not integer(level, 1, shared.LIMIT - 1) or not session.bound then return false end
   local marks = session.record.completed
-  if not shared.shouldPublish(won, string.sub(marks, level, level) ~= "1") then return session.durable end
+  if not shared.shouldPublish(won, string.sub(marks, level, level) ~= "1") then
+    if win and not session.durable then return persist(session, session.dirty, win) end
+    return session.durable
+  end
   local nextRecord = shared.empty(session.record.game)
   nextRecord.unlocked = session.record.unlocked
   nextRecord.updated_at = math.floor(session.now * 1000)
   marks = marks .. string.rep("0", math.max(0, level - #marks))
   nextRecord.completed = string.sub(marks, 1, level - 1) .. "1" .. string.sub(marks, level + 1)
   session.record, session.dirty = nextRecord, true
-  if not persist(session, true) then retryStorage(session, session.now); return false end
+  if not persist(session, true, win) then retryStorage(session, session.now); return false end
   if session.owner == "" then return true end
   if localOnly then session.poll_at = 0; return true end
   local identity = status(session)

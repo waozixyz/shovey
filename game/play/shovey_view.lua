@@ -59,6 +59,34 @@ function play.sound(view, event)
   end
 end
 
+-- The player's progress, score and proof use the same filesystem. Only a
+-- completed flush covers all three, even when the route was already queued.
+local function saveWin(view, path, game, checkpoint)
+  local win = path.host.flush and {}
+  if view.earnedWin and not view:earnedWin(path.owner, win) then view.saveFailed = true end
+  if view.achievements then view.achievements.dirty = true end
+  local kept, best = path:keepBest(game)
+  local status, flushed
+  if kept then
+    if view.levelResultsHost and not levelResults.rememberClassic(view, best, win) then view.saveFailed = true end
+    if not path.submitted then
+      status, flushed = path:submit(game, true)
+      if status == 2 and view.progressSession then view.progressSession.poll_at = 0 end
+      if path.submitted and not path:save(game, checkpoint) then view.saveFailed = true end
+    end
+  else
+    -- A busy proof file must not prevent the player earning the unlock.
+    view.saveFailed = true
+  end
+  if win then
+    if flushed == nil then flushed = path.host.flush() end
+    if win.progress then win.progress.durable = flushed end
+    if win.score then win.score(flushed) end
+    if not flushed then view.saveFailed = true end
+  end
+  view.checkpointPending = view.saveFailed
+end
+
 function play.save(view)
   local game = view.game
   view.saveDue = nil
@@ -116,22 +144,7 @@ function play.save(view)
       if not game.won then view.stepRetryAt = view.now + 1 end
       return
     end
-    if game.won then
-      -- A busy proof file must not prevent the player earning the unlock.
-      if view.earnedWin and not view:earnedWin(path.owner) then view.saveFailed = true end
-      if view.achievements then view.achievements.dirty = true end
-      local kept, best = path:keepBest(game)
-      if not kept then view.saveFailed, view.checkpointPending = true, true; return end
-      if view.levelResultsHost and not levelResults.rememberClassic(view, best) then view.saveFailed = true end
-      -- The first save already includes any earlier receipt. Rewrite it
-      -- only when this handoff actually changed the submitted flag.
-      if not path.submitted then
-        if path:submit(game, true) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
-        if path.submitted and not path:save(game, checkpoint) then view.saveFailed = true end
-      end
-      -- A receipt alone says nothing about the separate score or unlock.
-      view.checkpointPending = view.saveFailed
-    end
+    if game.won then saveWin(view, path, game, checkpoint) end
   end
   if coinFailed then view.saveFailed = true end
 end

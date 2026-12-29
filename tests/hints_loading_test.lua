@@ -4,7 +4,7 @@ local player = require("../game/player")
 local mini = os.getenv("SHOVEY_TEST_MINI") == "1"
 local clock, titleImages = 0, 0
 love.timer = { getTime = function() clock = clock + 0.01; return clock end }
-local ready, images, drawings, reads = false, 0, 0, 0
+local ready, images, drawings, reads, flushes = false, 0, 0, 0, 0
 local stored = {
   ["legacy-import.v1"] = "1", ["legacy-wallet-import.v1"] = "1", ["legacy-progress-import.v1"] = "1",
   language = "en", controls = "on", sound = mini and "on" or "muted",
@@ -12,7 +12,8 @@ local stored = {
 }
 love.filesystem = {
   isReady = function() return ready end,
-  flush = function() return ready end,
+  flush = function() flushes = flushes + 1; return ready end,
+  remove = function(path) assert(ready and stored[path]); stored[path] = nil; return true end,
   isMissing = function(path) return ready and not stored[path] end,
   getInfo = function(path) return stored[path] and { type = "file" } end,
   read = function(path)
@@ -144,9 +145,11 @@ if android then
     player.game = moves.act(player.completionPath, player.game, route:sub(i, i))
   end
   assert(player.game.won)
-  local before, documents = polls, requests
+  local before, documents, previousFlushes = polls, requests, flushes
   require("../game/play/shovey_view").save(player)
   print("Winning step status checks and document requests", polls - before, requests - documents)
+  print("Winning step storage flushes", flushes - previousFlushes)
+  assert(flushes == previousFlushes + 1 and stored["earned.shovey.wins.guest.v1"] == "1 1")
   assert(not player.saveFailed and not player.checkpointPending and player.completionPath.submitted)
   assert(polls == before and requests == documents)
   local shared = require("../game/profile/shared_progress")
@@ -155,6 +158,7 @@ if android then
   player:back()
   love.window = { hasFocus = function() return false end }
   love.update(0.1)
+  assert(not stored["earned.shovey.wins.guest.v1"] and not stored["earned.shovey.wins.guest.v1.1"])
   assert(requests > documents and player.progressSession.dirty and player.progress.completed[1] and player.progress.completed[2])
   assert(not player:earnedWin(string.rep("b", 64)))
   print("First tap played level 2, background sync pending with the local win intact")

@@ -118,4 +118,76 @@ love.filesystem.write = persist
 play.retryRewards(waiting)
 assert(not waiting.pendingCompletionCoin and not waiting.pendingCollectible)
 assert(coins.total("") == 15 and items.found(1, "") and waiting.progress.completed[3])
+
+-- Local progress, best, score and queued route share one durability barrier.
+-- Use independent staged and durable files so reopening really drops writes.
+local shared = require("../game/profile/shared_progress")
+local records = require("../game/profile/local_records")
+local storage = require("../game/shop/storage")
+local pending = require("../game/profile/pending_wins")
+local function grouped(who)
+  local session = shared.new("shovey.classic", records.host())
+  assert(shared.openLocal(session, who))
+  local localHost, queue = fixture.new(), {}
+  localHost.read, localHost.write, localHost.flush = storage.read, love.filesystem.write, love.filesystem.flush
+  localHost.status = "pending"
+  localHost.defer = function(account, request) return pending.add(queue, account, request) end
+  local route, state = fixture.start(localHost, 1, map, who)
+  for i = 1, 2 do state = fixture.act(route, state, "2") end
+  assert(state.won)
+  return { game = state, campaign = localHost.campaign, progress = progress.ShoveyProgressNew(),
+    rewards = { campaign = 1 }, now = 1, levelResultsHost = records.host(), completionPath = route,
+    progressSession = session, bestMoves = { owner = who, own = {} },
+    earnedWin = function(v, id, group)
+      assert(id == session.owner)
+      return shared.save(session, v.game.level, true, true, group)
+    end }
+end
+local function verifyWin(v, who)
+  local suffix = who == "" and "guest" or who
+  local index = "earned.shovey.wins." .. suffix .. ".v1"
+  local proof = v.completionPath.decode(store.durable[index .. ".1"])
+  assert(store.durable[index] == "1 1" and proof.expected_owner == who and proof.actions == "22")
+  assert(v.completionPath.decode(store.durable[shared.name(who, "shovey.classic")]).earned.completed == "1")
+  assert(v.completionPath.decode(store.durable[results.key("shovey.classic", who, 1)]).moves == 2)
+  assert(store.durable["local.campaign"] and store.durable[prefix .. "index"])
+  assert(v.progressSession.durable and not v.checkpointPending and next(v.bestMoves.own))
+end
+local player = grouped("")
+local before = store.flushes
+play.save(player)
+assert(store.flushes == before + 1 and player.completionPath.host.calls == 0)
+store:reload()
+verifyWin(player, "")
+-- The durable checkpoint may predate the queue acknowledgement. A duplicate
+-- route must still flush the repaired score without adding a second entry.
+store.staged[key], store.durable[key] = nil, nil
+local resumed = grouped("")
+assert(resumed.completionPath:restore(resumed.game) and not resumed.completionPath.submitted)
+before = store.flushes
+play.save(resumed)
+assert(store.flushes == before + 1)
+store:reload()
+verifyWin(resumed, "")
+local retry = grouped(store.a)
+store.flushable = false
+play.save(retry)
+assert(retry.checkpointPending and not retry.progressSession.durable and not retry.completionPath.submitted)
+assert(not next(retry.bestMoves.own) and not store.durable[results.key("shovey.classic", store.a, 1)])
+store.flushable = true
+play.save(retry)
+store:reload()
+verifyWin(retry, store.a)
+verifyWin(resumed, "")
+local blockedBest = grouped(store.b)
+local previousRead = blockedBest.completionPath.host.read
+blockedBest.completionPath.host.read = function(name)
+  if name == prefix .. "index" then return nil, false end
+  return previousRead(name)
+end
+play.save(blockedBest)
+assert(blockedBest.checkpointPending and blockedBest.progressSession.durable and not blockedBest.completionPath.submitted)
+store:reload()
+assert(blockedBest.completionPath.decode(store.durable[shared.name(store.b, "shovey.classic")]).earned.completed == "1")
+print("One flush per win, immediate restart, duplicate queue, refused flush and blocked best preserved both profiles")
 os.exit(0)
