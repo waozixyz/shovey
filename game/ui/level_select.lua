@@ -101,9 +101,13 @@ end
 local function visibleLabels(view, first, last, width)
   local font = theme.font(21)
   local labels = view.lockLabels
-  if not labels or labels.font ~= font or labels.width ~= width or labels.first ~= first or labels.last ~= last then
+  if not labels or labels.font ~= font or labels.width ~= width or labels.last < first or last < labels.first then
     labels = { font = font, width = width, first = first, last = last }
     view.lockLabels = labels
+  elseif labels.first ~= first or labels.last ~= last then
+    for number = labels.first, first - 1 do labels[number] = nil end
+    for number = last + 1, labels.last do labels[number] = nil end
+    labels.first, labels.last = first, last
   end
   return labels
 end

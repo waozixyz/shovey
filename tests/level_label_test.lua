@@ -33,6 +33,20 @@ end
 draw()
 draw()
 assert(labels[20] == 21 and reads == 0 and sets == 3)
+for _, direction in ipairs({ 1, -1 }) do
+  local before = labels
+  view.scroll = view.scroll + direction * view.levelStep * 2
+  draw()
+  local entering = 0
+  for number in pairs(labels) do
+    if not before[number] then entering = entering + 1 end
+  end
+  print("One row, new labels and width reads", entering, reads)
+  assert(entering == 3 and reads == entering)
+  for number in pairs(before) do
+    if not labels[number] then assert(not view.lockLabels[number]) end
+  end
+end
 view.width, view.scroll = 130, 99999
 draw()
 assert(labels[176] == 18 and reads > 0)
