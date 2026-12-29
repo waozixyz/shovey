@@ -38,6 +38,41 @@ layers.changes = layers.changes + 1
 draw()
 assert(paints == 2 and canvases == 1)
 
+local sprite, builds = board.PlayerSprite, 0
+board.PlayerSprite = function(...)
+  builds = builds + 1
+  return sprite(...)
+end
+local function checkPlayer(skin)
+  pictures = {}
+  board.draw(sheet, game, grid, layers, skin, true, 0)
+  local x, y = board.cellPosition(grid, game.player)
+  assert(#pictures == 1 and pictures[1][1] == sprite(game, grid.landscape, skin))
+  assert(pictures[1][2] == x and pictures[1][3] == y)
+end
+for i = 1, 120 do checkPlayer(1) end
+print("Player sprite names built in 120 frames", builds)
+assert(builds == 1)
+game.moves, game.direction = 0, 3
+checkPlayer(1)
+game.moves = 1
+checkPlayer(1)
+game.direction = 0
+checkPlayer(1)
+game.powers = rules.SHOVEY_CHARGED
+checkPlayer(1)
+checkPlayer(0)
+game.powers, game.moves = 0, 0
+assert(paints == 2 and canvases == 1)
+local portrait = grid
+grid = board.layout(0, 0, 320, 320, true, true)
+checkPlayer(0)
+grid = portrait
+checkPlayer(0)
+assert(paints == 4 and canvases == 1)
+board.PlayerSprite = sprite
+pictures = {}
+
 local before = rules.ShoveyCopy(game)
 for at = 14, 22 do game.ground[at] = rules.SHOVEY_BOAT end
 assert(board.afterMove(layers, before, game, 0, false, {}) == nil)
@@ -60,6 +95,6 @@ for _, sideways in ipairs({ false, true }) do
   assert(pictures[2][1] == board.PlayerSprite(game, sideways, 0))
   assert(pictures[3][1] == "boat-big-hull" and pictures[4][1] == "boat-wake-3")
 end
-assert(paints == 4 and canvases == 1)
+assert(paints == 6 and canvases == 1)
 print("Boat layers passed stationary, sailing, terrain change and eight-boat limit checks")
 os.exit(0)

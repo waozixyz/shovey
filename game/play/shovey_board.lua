@@ -462,9 +462,21 @@ function board.sailTravel(sail)
   return 14 * way * way
 end
 
-local function drawBoats(sheet, game, grid, boats, player, skin, time, sail)
+local function playerSprite(layers, game, landscape, skin)
+  local actor = layers.actor
+  local facing = game.moves == 0 and -1 or game.direction
+  if not actor or actor.facing ~= facing or actor.powers ~= game.powers or
+    actor.landscape ~= landscape or actor.skin ~= skin then
+    actor = { facing = facing, powers = game.powers, landscape = landscape, skin = skin,
+      name = board.PlayerSprite(game, landscape, skin) }
+    layers.actor = actor
+  end
+  return actor.name
+end
+
+local function drawBoats(sheet, game, grid, layers, player, skin, time, sail)
   local cell, landscape = grid.cell, grid.landscape
-  for _, at in ipairs(boats) do
+  for _, at in ipairs(layers.boats) do
     local x, y = board.cellPosition(grid, at)
     local size, aboard = cell * 3, sail and player and at == game.player
     y = y - cell * 2
@@ -485,7 +497,7 @@ local function drawBoats(sheet, game, grid, boats, player, skin, time, sail)
         riderY = startY + (riderY - startY) * eased - math.sin(math.pi * hop) * cell * 1.1
         rider = cell + (rider - cell) * eased
       end
-      atlas.draw(sheet, board.PlayerSprite(game, landscape, skin), landscape, riderX, riderY, rider, rider)
+      atlas.draw(sheet, playerSprite(layers, game, landscape, skin), landscape, riderX, riderY, rider, rider)
       if hop >= 0.5 then atlas.draw(sheet, "boat-big-hull", landscape, x, y, size, size) end
     end
     local wake = math.floor(time / (aboard and sail > BOAT_HOP and 0.09 or 0.28)) % 4
@@ -798,10 +810,10 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
       end
     end
   end
-  drawBoats(sheet, game, grid, layers.boats, player, skin, time or 0, sail)
+  if #layers.boats > 0 then drawBoats(sheet, game, grid, layers, player, skin, time or 0, sail) end
   if player and game.player >= 0 and not (sail and game.ground[game.player] == rules.SHOVEY_BOAT) then
-    local sprite = board.PlayerSprite(game, grid.landscape, skin)
-    local x, y = board.cellPosition(grid, pose and pose.at or game.player)
+    local sprite = playerSprite(layers, game, grid.landscape, skin)
+    local x, y = cellCorner(grid, pose and pose.at or game.player)
     if not pose then
       atlas.draw(sheet, sprite, grid.landscape, x, y, cell, cell)
     elseif pose.width >= 0.015 and pose.height >= 0.015 then
