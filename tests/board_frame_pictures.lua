@@ -118,6 +118,28 @@ function love.load()
       assert(picture(false, actions, state[3], state[4]) == full and kept.buttons == buttons)
       assert(view.boardFrame == kept and buttons[1] == view.targets[1])
     end
+    -- An island slide exposes the middle of the frame. The preceding
+    -- board may already have painted over it on the shared canvas.
+    local function crossing(direct)
+      view.edge, view.targets = true, {}
+      canvas:renderTo(function()
+        love.graphics.clear(1, 0, 1, 1)
+        assert(not play.surround(view, actions, true, 12, not direct))
+      end)
+      view.edge = nil
+      assert(#view.targets == 5 and view.targets[3].action() == "restart")
+      return canvas:newImageData():getString()
+    end
+    local direct = crossing(true)
+    kept.image:renderTo(function() love.graphics.clear(0, 1, 0, 1) end)
+    kept.terrainOwner = {}
+    assert(crossing(false) == direct, "old terrain leaked onto crossing")
+    local toolbar, rebuilds = play.toolbar, 0
+    play.toolbar = function(...) rebuilds = rebuilds + 1; toolbar(...) end
+    assert(crossing(false) == direct and view.boardFrame == kept)
+    play.toolbar = toolbar
+    print("Warm crossing toolbar rebuilds", rebuilds)
+    assert(rebuilds == 0)
     view.mini, view.campaign = true, { count = 1003 }
     for _, count in ipairs({1003, 1004}) do
       view.campaign.count = count

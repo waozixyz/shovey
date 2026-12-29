@@ -491,10 +491,10 @@ end
 
 -- The snapped board is opaque. Keep the static frame at viewport size so
 -- garden sampling stays identical, and combine its margins with stable terrain during normal play.
--- A crossing can expose the space between islands, so paint it in full.
+-- Crossings expose the middle, so remove any old terrain once and draw the full frame.
 function play.surround(view, actions, showingHint, displayCount, combine)
   local grid, width, height = view.grid, view.width, view.height
-  if view.edge or grid.cell < 1 or not love.graphics.newCanvas or view.clip then
+  if (view.edge and not combine) or grid.cell < 1 or not love.graphics.newCanvas or view.clip then
     paintSurround(view)
     if actions then play.toolbar(view, actions, showingHint, displayCount) end
     return
@@ -511,7 +511,7 @@ function play.surround(view, actions, showingHint, displayCount, combine)
     frame = { image = image, width = width, height = height, dpi = dpi }
     view.boardFrame = frame
   end
-  if resize or frame.result or frame.mini ~= view.mini or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
+  if resize or frame.result or (view.edge and frame.terrainOwner) or frame.mini ~= view.mini or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
     frame.showingHint ~= showingHint or frame.displayCount ~= displayCount then
     frame.result, frame.terrainOwner, frame.mini = nil, nil, view.mini
     frame.actions, frame.level, frame.language = actions, level, language
@@ -528,6 +528,11 @@ function play.surround(view, actions, showingHint, displayCount, combine)
   elseif frame.buttons then
     -- The player starts a fresh hit list each frame. Feedback stays live.
     for _, button in ipairs(frame.buttons) do view.targets[#view.targets + 1] = button end
+  end
+  if view.edge then
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(frame.image, 0, 0)
+    return
   end
   if combine then return frame end
   -- Only a separately drawn board needs the four margin quads.

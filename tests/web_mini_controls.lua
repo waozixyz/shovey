@@ -46,6 +46,19 @@ for _, size in ipairs({ { 390, 600 }, { 800, 425 } }) do
   play.draw(player)
   assert(player.grid == grid and not grid.crossing and player.targets[1].action == levels)
   assert(grid.landscape == (player.width > player.height))
+  local toolbar, builds = play.toolbar, 0
+  play.toolbar = function(...) builds = builds + 1; toolbar(...) end
+  player.edge = { previous = player.game, crossedAt = 0, direction = 2 }
+  player.boardFrame.terrainOwner = {}
+  love.graphics.push, love.graphics.translate, love.graphics.pop, love.graphics.setScissor = noop, noop, noop, noop
+  for i = 0, 32 do
+    player.targets, player.now = {}, i / 60
+    play.draw(player)
+    assert(#player.targets == 2 and player.targets[1].action == levels)
+  end
+  play.toolbar, player.edge = toolbar, nil
+  print("Toolbar builds in 33 crossing frames", builds)
+  assert(builds == 1)
   player.targets[1].action()
   assert(player.page == "levels")
   player:back()
