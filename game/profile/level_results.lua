@@ -11,15 +11,22 @@ local function integer(value, minimum, maximum)
   return type(value) == "number" and value >= minimum and value <= maximum and value == math.floor(value)
 end
 
-function results.key(pack, owner, level)
+-- Guest adoption alternates between the same two validated namespaces.
+local current, previous
+local function resultPrefix(pack, owner)
+  if current and current.pack == pack and current.owner == owner then return current.prefix end
+  if previous and previous.pack == pack and previous.owner == owner then return previous.prefix end
   local namespace = shared.name(owner, pack)
-  if not namespace or not integer(level, 1, 1003) then return end
-  local hash = 2166136261
-  for at = 1, #namespace do
-    local word = bit.bxor(hash, string.byte(namespace, at)) % 4294967296
-    hash = ((word % 65536) * 16777619 + math.floor(word / 65536) * 403 * 65536) % 4294967296
-  end
-  return string.format("local.result.%.0f.%d", hash, level)
+  if not namespace then return end
+  local prefix = string.format("local.result.%.0f.", progress.checksum(namespace))
+  previous, current = current, { pack = pack, owner = owner, prefix = prefix }
+  return prefix
+end
+
+function results.key(pack, owner, level)
+  if not integer(level, 1, 1003) then return end
+  local prefix = resultPrefix(pack, owner)
+  if prefix then return prefix .. string.format("%d", level) end
 end
 
 function results.score(moves, par)

@@ -513,8 +513,35 @@ local function backgroundWin()
   assert(not storage.remote.second and storage.stats.writes == 1 and not pending(storage, "first"))
 end
 
+local function repeatedScores()
+  local marks, guests, profiles = {}, {}, {}
+  local owner = string.rep("a", 64)
+  local bxor, calls = bit.bxor, 0
+  bit.bxor = function(a, b) calls = calls + 1; return bxor(a, b) end
+  for level = 1, campaign.count do
+    marks[level] = progress.ShoveyBoardMark(campaign, level)
+    guests[level] = results.key(gameId, "", level)
+    profiles[level] = results.key(gameId, owner, level)
+  end
+  local cold = calls
+  for level = 1, campaign.count do
+    assert(marks[level] == progress.ShoveyBoardMark(campaign, level))
+    assert(guests[level] == results.key(gameId, "", level))
+    assert(profiles[level] == results.key(gameId, owner, level))
+  end
+  bit.bxor = bxor
+  print("Board and score bytes hashed", campaign.count, cold, calls - cold)
+  assert(calls == cold)
+  local edited = { boards = { campaign.boards[1] } }
+  assert(progress.ShoveyBoardMark(edited, 1) == marks[1])
+  edited.boards[1] = campaign.boards[2]
+  assert(progress.ShoveyBoardMark(edited, 1) == marks[2] and marks[1] ~= marks[2])
+  assert(results.key(gameId, "other", 1) ~= profiles[1])
+  assert(results.key(gameId, "", 1) == guests[1])
+end
+
 local failed = false
-for _, test in ipairs({ backgroundWin, switchDuringRead, offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ repeatedScores, backgroundWin, switchDuringRead, offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end

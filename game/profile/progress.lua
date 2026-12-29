@@ -29,12 +29,7 @@ function progress.ShoveyRecordWin(campaign, state, game)
   end
 end
 
--- Only the serialized board participates in this hash. Updated campaign
--- data at the same level must invalidate it immediately.
-local markedData, boardMark
-function progress.ShoveyBoardMark(campaign, level)
-  local data = levels.ShoveyLevelData(campaign, level)
-  if markedData == data then return boardMark end
+function progress.checksum(data)
   local mark = 2166136261
   for index = 1, #data do
     local word = bit.bxor(mark, string.byte(data, index)) % 4294967296
@@ -42,7 +37,18 @@ function progress.ShoveyBoardMark(campaign, level)
     local low = word % 65536
     mark = (low * 16777619 + high * 403 * 65536) % 4294967296
   end
-  markedData, boardMark = data, mark
+  return mark
+end
+
+-- Keep the cache with its campaign. Editors can replace a board in place.
+function progress.ShoveyBoardMark(campaign, level)
+  local data = levels.ShoveyLevelData(campaign, level)
+  if data == "" then return progress.checksum(data) end
+  if not campaign.boardMarks then campaign.boardMarks = {} end
+  local cached = campaign.boardMarks[level]
+  if cached and cached.data == data then return cached.mark end
+  local mark = progress.checksum(data)
+  campaign.boardMarks[level] = { data = data, mark = mark }
   return mark
 end
 
