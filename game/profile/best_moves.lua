@@ -32,8 +32,15 @@ function best.pump(view, playing)
     state = { owner = session.owner, wait = 0 }
     view.bestMoves = state
   end
-  if view.now < state.wait or (state.done and state.revision == session.revision and
-    state.campaign == view.campaign) then return end
+  if view.now < state.wait then return end
+  local deferred = view.scoresChecked == session.owner and view.scoresDeferred
+  local completed = session.record.completed
+  if state.done and state.revision == session.revision and state.campaign == view.campaign then
+    if not deferred or (state.deferred == deferred and state.completed == completed) then return end
+    state.deferred, state.completed = deferred, completed
+    if not results.mergeDeferred(state.own, deferred, completed) then return end
+    state.done = false
+  end
 
   local reply = call(session, '{"operation":"get","kind":"game-best","game":"' .. best.GAME .. '"}')
   local document = reply.status == "done" and reply.document
@@ -45,6 +52,10 @@ function best.pump(view, playing)
   if not state.own then
     state.done, state.wait = false, view.now + best.WAIT
     return
+  end
+  if deferred and (state.deferred ~= deferred or state.completed ~= completed) then
+    results.mergeDeferred(state.own, deferred, completed)
+    state.deferred, state.completed = deferred, completed
   end
   if not shared.confirmOwner(session, view.now) then return end
   if better(state.own, document.best) then

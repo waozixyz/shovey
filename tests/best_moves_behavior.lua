@@ -460,7 +460,11 @@ local function offlineRevision()
   host.read = function(name) reads = reads + 1; return read(name) end
   for frame = 1, 120 do assert(results.retry(reopened, "one")) end
   local idle = reads
-  assert(idle == 0 and remote.puts == 0)
+  local second = signedIn("one", remote)
+  second.pump()
+  print("Second device stars before first board returns", best(second, 1).stars)
+  assert(idle == 0 and remote.puts == 1 and best(second, 1).stars == 3)
+  assert(best(reopened, 1).stars == 0 and not remote.best[key(1, board2)])
   reopened.campaign = campaign
   assert(results.retry(reopened, "one") and best(reopened, 1).stars == 3)
   reopened.pump()
@@ -494,3 +498,34 @@ local function savedRevision()
   assert(best(reopened, 3).best_moves == 47)
 end
 savedRevision()
+
+-- A journal can become readable after the normal score sync has settled.
+-- Publish only completed levels of the bound owner, once per improvement.
+local function lateJournal()
+  local shared = require("../game/profile/shared_progress")
+  local remote = account()
+  local view = signedIn("one", remote)
+  local host = view.levelResultsHost
+  view.campaign = { count = 1, boards = { campaign.boards[2] } }
+  view.progressSession.record.completed = "1"
+  host.files[shared.name("two", "shovey.scores")] = string.format('{"%s":1}', key(1, board1))
+  host.files[shared.name("one", "shovey.scores")] = string.format(
+    '{"%s":51,"%s":32,"01.7":5,"1.4294967296":3}', key(1, board1), key(2, board2))
+  assert(results.retry(view, "two"))
+  view.pump()
+  assert(remote.puts == 0)
+  assert(results.retry(view, "one"))
+  view.pump()
+  assert(remote.puts == 1 and remote.best[key(1, board1)] == 51 and not remote.best[key(2, board2)])
+  assert(not remote.best["01.7"] and not remote.best["1.4294967296"])
+  view.pump()
+  view.progressSession.record.completed = "11"
+  view.pump()
+  assert(remote.puts == 2 and remote.best[key(2, board2)] == 32)
+  view.pump()
+  local gets = remote.gets
+  for frame = 1, 120 do view.pump() end
+  print("Deferred scores, settled reads and total uploads", remote.gets - gets, remote.puts)
+  assert(remote.gets == gets and remote.puts == 2 and best(view, 1).stars == 0)
+end
+lateJournal()

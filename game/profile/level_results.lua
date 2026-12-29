@@ -180,6 +180,22 @@ function results.give(view, owner)
   return best
 end
 
+-- The account can store multiple revisions, even when the current device
+-- cannot display them. Only send canonical keys for completed levels.
+function results.mergeDeferred(best, deferred, completed)
+  local changed = false
+  for name, moves in pairs(deferred) do
+    local number, mark = name:match("^(%d+)%.(%d+)$")
+    local level, board = tonumber(number), tonumber(mark)
+    if integer(level, 1, math.min(1003, #completed)) and completed:sub(level, level) == "1" and
+      integer(board, 0, 4294967295) and name == bestKey(level, board) and
+      (not best[name] or moves < best[name]) then
+      best[name], changed = moves, true
+    end
+  end
+  return changed
+end
+
 -- Keeps the results of the account that are better than this device's. A result
 -- of another map version stays with the account. Returns whether one was kept.
 function results.take(view, owner, best)
