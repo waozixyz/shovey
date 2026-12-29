@@ -19,7 +19,11 @@ end
 
 function effects.wander(state, game, now)
   if game.noAnimals or game.won or game.lost or game.level == game.finale_level then return state, false end
-  local moved, steps = false, nil
+  -- No rolls or movement can occur before the earliest scheduled step.
+  if state and state.animalGround == game.ground and state.nextAnimal and now < state.nextAnimal then
+    return state, false
+  end
+  local moved, steps, earliest = false, nil, math.huge
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if rules.ShoveyAnimal(game.ground[at]) then
       state = state or { list = {}, glides = {} }
@@ -35,10 +39,16 @@ function effects.wander(state, game, now)
           state.glides[to] = { from = at, start = now }
           steps = steps or {}
           moved, steps[to] = true, at
+          due = state.animalDue[to]
+        else
+          -- Blocked animals roll a new deadline on the very next frame.
+          due = now
         end
       end
+      earliest = math.min(earliest, due or state.animalDue[at])
     end
   end
+  if state then state.nextAnimal, state.animalGround = earliest, game.ground end
   return state, moved, steps
 end
 

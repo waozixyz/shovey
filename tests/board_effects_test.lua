@@ -190,6 +190,31 @@ local function wallPictures()
   end
 end
 
+local function wander()
+  local game = { level = 1, player = 0, ground = {}, objects = {}, light_from = {} }
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    game.ground[at], game.objects[at], game.light_from[at] = 12, 0, 4
+  end
+  -- One blocked animal, one that can only move to an earlier cell.
+  game.ground[50], game.ground[100], game.ground[99] = rules.SHOVEY_DOG, rules.SHOVEY_DOG, 0
+  local state = { list = {}, glides = {}, animalDue = { [50] = 2, [100] = 1 } }
+  local _, moved = effects.wander(state, game, 0)
+  assert(not moved and state.nextAnimal == 1)
+  local _, stepped, steps = effects.wander(state, game, 1)
+  assert(stepped and steps[99] == 100 and state.glides[99].from == 100)
+  assert(state.nextAnimal == math.min(state.animalDue[99], 2))
+  effects.wander(state, game, 2)
+  assert(state.nextAnimal == 2 and not state.animalDue[50])
+  effects.wander(state, game, 2.01)
+  assert(state.animalDue[50] > 2.01 and state.nextAnimal > 2.01)
+  local fresh = {}
+  for at = 0, rules.SHOVEY_CELLS - 1 do fresh[at] = 12 end
+  fresh[80], game.ground = rules.SHOVEY_DOG, fresh
+  effects.wander(state, game, 2.02)
+  assert(state.animalDue[80] == state.nextAnimal and state.nextAnimal > 2.02)
+end
+
+wander()
 starts()
 starMerges()
 firstCharge()

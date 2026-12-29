@@ -337,3 +337,12 @@ portrait slide including the first build measured 282.738/11.258, 290.530/11.963
 273.873/14.864, 228.785/13.733 and 180.643/6.356 ms fresh/reused. Medians were
 273.873 and 11.963 ms on shared Omega under load 34.81 during a web build on
 December 28. This isolates layer preparation and excludes drawing and presentation.
+
+### Animal updates between moves
+
+Run `./scripts/ziran.sh run tools/bench/animal-idle.lua` on pinned ZX. Level 1
+scheduled its first step at 1.201 s. The same 60 earlier timestamps required
+14,400 animal checks with the scan forced and zero with the deadline retained.
+Five alternating CPU pairs on shared Omega (load 9.11, December 28) measured
+13.503/0.233, 13.745/0.234, 13.932/0.237, 14.539/0.264 and 14.634/0.245 ms.
+Medians were 13.932 and 0.237 ms. This excludes movement and drawing.

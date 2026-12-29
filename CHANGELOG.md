@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Island crossings reuse the departing board while its sprites animate.
+- Island crossings reuse the departing board. Animals skip idle checks between moves.
 - Guests can play and save offline while temporary profile setup retries less often.
 - Ordinary steps skip copying and rechecking the whole board.
 - Boards without shooters skip checking every tile for aiming effects each frame.
