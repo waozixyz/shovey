@@ -63,7 +63,17 @@ await withGame(
       return directory;
     };
     let refusal;
-    if (process.env.WEB_REFUSE_TEMPORARY) {
+    const pendingProfile = Boolean(process.env.WEB_PENDING_PROFILE);
+    if (pendingProfile) {
+      refusal = await command("Page.addScriptToEvaluateOnNewDocument", { source: `
+        window.waitingForProfile = false;
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function(name, ...args) {
+          if (name !== "ziran-documents") return open.call(this, name, ...args);
+          window.waitingForProfile = true;
+          return new EventTarget();
+        };` });
+    } else if (process.env.WEB_REFUSE_TEMPORARY) {
       refusal = await command("Page.addScriptToEvaluateOnNewDocument", { source: `
         window.refusedKeys = 0;
         const put = IDBObjectStore.prototype.put;
@@ -82,8 +92,10 @@ await withGame(
       console.log("Current browser player initialized and drew its first cover");
       return;
     }
-    const guest = Boolean(process.env.WEB_REFUSE_TEMPORARY);
-    if (guest) {
+    const guest = pendingProfile || Boolean(process.env.WEB_REFUSE_TEMPORARY);
+    if (pendingProfile) {
+      assert(await evaluate("window.waitingForProfile"), "Profile database was not requested");
+    } else if (guest) {
       await until(() => evaluate("window.refusedKeys > 0"), "No temporary key write was refused");
       assert.equal(await evaluate(temporaryAccount), "");
     }
@@ -149,7 +161,8 @@ await withGame(
     clear();
     await command("Page.reload");
     await page("title");
-    assert.equal(await evaluate(temporaryAccount), owner);
+    if (pendingProfile) assert(await evaluate("window.waitingForProfile"));
+    else assert.equal(await evaluate(temporaryAccount), owner);
     assert.equal(await evaluate(chestRecord), claimed);
     await gameButton("missions");
     const reopened = await page("rewards");

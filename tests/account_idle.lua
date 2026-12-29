@@ -48,3 +48,49 @@ before = polls
 frames(3061, 60)
 assert(polls == before + 60, "signed services must keep running")
 print("Guest storage refusal: 1800 menu frames, polls", idlePolls, "one attempt, recovery and signed sync passed")
+-- Game storage may open first. Only the device guest can be bound then.
+local shared = require("../game/profile/shared_progress")
+local localRecords = require("../game/profile/local_records")
+local files, waiting, calls = {}, true, 0
+love = { filesystem = {
+  isReady = function() return true end, flush = function() return true end,
+  isMissing = function(name) return files[name] == nil end,
+  read = function(name) return files[name] end,
+  write = function(name, text) files[name] = text; return true end,
+} }
+local host = { records = function(request)
+  assert(request == '{"operation":"status"}')
+  calls = calls + 1
+  return waiting and '{"status":"unavailable"}' or status()
+end, temporaryAccounts = function() error("attempted key creation before profile opened") end }
+local function start()
+  account.install(host)
+  account.pump(false)
+  assert(account.owner() == nil)
+  account.pump(false, true)
+  assert(account.owner() == "", "local game must open without a profile")
+  local state = shared.new("shovey.classic", localRecords.host())
+  shared.pump(state, 0, false)
+  assert(state.bound and state.owner == "" and state.durable)
+  return state
+end
+local state = start()
+assert(shared.save(state, 1, true))
+state = start()
+assert(state.record.completed == "1")
+view = { now = 0, page = "title", progressSession = state, allowTemporary = true }
+for i = 1, 120 do
+  view.now = i / 60
+  account.background(view, false)
+  shared.pump(state, view.now, false)
+end
+assert(calls < 30 and account.owner() == "")
+waiting, view.now = false, 4
+assert(account.background(view, false) and account.owner() == owner)
+assert(shared.pump(state, 4, false) == 2 and not state.bound)
+assert(not files[shared.name(owner, "shovey.classic")])
+waiting = true
+account.pump()
+assert(account.owner() == nil, "a later outage cannot silently sign an account out to guest")
+print("Unresolved profile starts offline, guest win survives restart and stays out of an unrelated account")
+os.exit(0)

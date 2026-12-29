@@ -313,9 +313,6 @@ local loadingTime, splashShown, completed = 0, false, 0
 
 local function loadCampaign()
   local browser = love.system.getOS() == "Web"
-  -- Resolve the existing local identity before restoring a browser save.
-  -- An empty owner is a usable guest, even if key creation cannot succeed.
-  if browser and account.owner() == nil then return end
   view.mini = browser and love.system.getURLParameter("mini") ~= nil
   view.flushCheckpoint = browser and love.filesystem.flush or nil
   if love.mouse.isCursorSupported() then
@@ -486,13 +483,13 @@ function love.update(dt)
     loadingTime = loadingTime + dt
     if not splashShown then return end
     if completed == 0 then
-      account.pump()
-      if not love.filesystem.isReady() then return end
+      local ready = love.filesystem.isReady()
+      account.pump(false, ready and view.web)
+      if not ready then return end
     end
     local start = love.timer.getTime()
     repeat
       startup[completed + 1]()
-      if not view.campaign then return end -- browser account still opening
       completed = completed + 1
     until view.loaded or love.timer.getTime() - start >= 0.006
     return

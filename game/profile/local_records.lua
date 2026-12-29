@@ -8,6 +8,7 @@ function records.host()
     ready = function() return love.filesystem.isReady() end,
     flush = function() return love.filesystem.flush() end,
     missing = function() return lastPath ~= nil and love.filesystem.isMissing(lastPath) end,
+    openingGuest = account.openingGuest,
     service = account.records,
     dew = account.dew,
   }

@@ -68,7 +68,9 @@ local function persist(session, pending)
   return session.durable
 end
 
+local deviceGuest = { account = "" }
 local function status(session)
+  if session.host.openingGuest and session.host.openingGuest() then return deviceGuest end
   -- Check the host on every poll, including the identity check before a put.
   local raw = session.host.service('{"operation":"status"}')
   if raw == session.statusText then return session.statusValue end

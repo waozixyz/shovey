@@ -1,10 +1,10 @@
 local json = require("../puzzle/json")
 local account = {}
-local provider, currentOwner, lastStatus
+local provider, currentOwner, lastStatus, openingGuest
 local temporary, replaced = false, nil
 
 function account.install(value)
-  provider, currentOwner, lastStatus = value, nil, nil
+  provider, currentOwner, lastStatus, openingGuest = value, nil, nil, false
   temporary, replaced = false, nil
 end
 
@@ -26,17 +26,27 @@ function account.leaderboard(value) return request("leaderboard", value) end
 function account.completions(value) return request("completions", value) end
 function account.publications(value) return request("publications", value) end
 
-function account.pump(playing)
+-- Only an initial local launch can start a guest while Entity is opening.
+-- A later unavailable status must never reassign an existing profile's saves.
+function account.openingGuest() return openingGuest end
+
+function account.pump(playing, localLaunch)
   if provider and provider.pumpAccounts then provider.pumpAccounts() end
   if playing then return false end
+  if localLaunch and currentOwner == nil then currentOwner, openingGuest = "", true end
   local status = account.records('{"operation":"status"}')
   if status == lastStatus then return false end
   lastStatus = status
   temporary, replaced = false, nil
   local ok, value = pcall(json.decode, status)
-  if not ok or type(value) ~= "table" or value.status ~= "done" or value.game_progress ~= "account-v1" then currentOwner = nil; return false end
-  local owner = value.account == "local" and "" or value.account
-  if type(owner) ~= "string" or (owner ~= "" and not identity(owner)) then currentOwner = nil; return false end
+  local owner = ok and type(value) == "table" and value.status == "done" and
+    value.game_progress == "account-v1" and value.account
+  if owner == "local" then owner = "" end
+  if owner ~= "" and not identity(owner) then
+    if not openingGuest then currentOwner = nil end
+    return false
+  end
+  openingGuest = false
   local changed = currentOwner ~= owner
   currentOwner = owner
   temporary = owner ~= "" and value.temporary == true
@@ -55,7 +65,7 @@ function account.background(view, playing)
 
   -- Entity finishes pending writes even when starting another is disabled.
   -- Do not regenerate keys every two seconds on a storage-refusing device.
-  if view.allowTemporary and not playing and currentOwner ~= nil then
+  if view.allowTemporary and not openingGuest and not playing and currentOwner ~= nil then
     local enable = not guest or not view.retryTemporaryAt or now >= view.retryTemporaryAt
     if not guest then
       view.retryTemporaryAt, view.keyStartedAt = nil, nil
