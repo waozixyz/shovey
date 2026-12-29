@@ -130,7 +130,8 @@ local function defer(view, owner, level, board, moves)
 end
 
 function results.retry(view, owner)
-  if owner == nil or view.scoresChecked == owner then return true end
+  if owner == nil or (view.scoresChecked == owner and
+    (not view.scoresDeferred or view.scoresCampaign == view.campaign)) then return true end
   local now = view.now or 0
   if view.scoresRetryOwner == owner and view.scoresRetryAt and now < view.scoresRetryAt then return false end
   view.scoresRetryOwner, view.scoresRetryAt = owner, now + 1
@@ -139,7 +140,6 @@ function results.retry(view, owner)
   if not key then return false end
   local changed, failed = false, false
   for name, moves in pairs(entries) do
-    local keep = false
     local level = tonumber(name:match("^(%d+)"))
     if integer(level, 1, view.campaign.count) then
       local board = progress.ShoveyBoardMark(view.campaign, level)
@@ -148,15 +148,18 @@ function results.retry(view, owner)
         if ok then
           saved(view, owner, level, board, existing or moves)
           if view.achievements then view.achievements.dirty = true end
-        else keep = true end
+          entries[name], changed = nil, true
+        else failed = true end
       end
     end
-    if keep then failed = true
-    else entries[name], changed = nil, true end
   end
   -- Retire successes even when a different level is still unavailable.
   if changed and not saveJournal(host, key, entries) then return false end
   if failed then return false end
+  -- Unmatched revisions stay dormant until their campaign returns. They
+  -- are durable and must not block adoption or trigger per-frame retries.
+  view.scoresDeferred = next(entries) and entries or nil
+  view.scoresCampaign = view.scoresDeferred and view.campaign or nil
   view.scoresChecked, view.scoresRetryAt = owner, nil
   return true
 end
@@ -212,6 +215,19 @@ end
 function results.join(view, previous, owner)
   if not results.retry(view, previous) then return false end
   local host, completed = view.levelResultsHost, view.progressSession.record.completed
+  if view.scoresDeferred then
+    local key, entries = journal(host, owner)
+    if not key then return false end
+    local changed = false
+    for name, moves in pairs(view.scoresDeferred) do
+      local level = tonumber(name:match("^(%d+)"))
+      if integer(level, 1, #completed) and completed:sub(level, level) == "1" and
+        (not entries[name] or moves < entries[name]) then
+        entries[name], changed = moves, true
+      end
+    end
+    if changed and not saveJournal(host, key, entries) then return false end
+  end
   for level = 1, math.min(view.campaign.count, #completed) do
     if string.sub(completed, level, level) == "1" then
       local text = host.read(results.key(CLASSIC, previous, level))

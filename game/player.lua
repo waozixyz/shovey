@@ -584,6 +584,7 @@ function love.update(dt)
     local updated = campaignUpdates.pump(view.campaignUpdates, view.now)
     if updated then
       view.campaign, view.previews = updated, {}
+      if view.scoresDeferred then view.scoresChecked = nil end
       if view.levelReplay then view.levelReplay:reset(account.owner()) end
       if view.game.moves == 0 and not view.game.won and not view.game.lost and not view.secretParent then
         engine.ShoveyLoad(updated, view.game, view.game.level)

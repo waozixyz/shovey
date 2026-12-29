@@ -427,3 +427,45 @@ local function partialRecovery()
   assert(best(view, 1).best_moves == 51 and best(view, 2).best_moves == 32)
 end
 partialRecovery()
+
+-- An offline win may outlive a downloaded map. Let the guest handoff finish
+-- without applying that score to a different puzzle at the same level.
+local function offlineRevision()
+  local shared = require("../game/profile/shared_progress")
+  local guest = device("")
+  local host = guest.levelResultsHost
+  local source, destination = shared.name("", "shovey.scores"), shared.name("one", "shovey.scores")
+  local write = host.write
+  guest.game = { level = 1, won = true, moves = 51 }
+  guest.completionPath = { level = 1, map = campaign.boards[1], owner = "" }
+  host.write = function(name, value) return name == source and write(name, value) end
+  assert(not results.rememberClassic(guest, 51) and host.files[source])
+  guest.campaign = { count = 1, boards = { campaign.boards[2] } }
+  host.write = write
+  assert(results.retry(guest, ""))
+  print("Pending guest moves after a campaign change", json.decode(host.files[source])[key(1, board1)])
+  assert(json.decode(host.files[source])[key(1, board1)] == 51 and best(guest, 1).stars == 0)
+  host.write = function(name, value) return name ~= destination and write(name, value) end
+  assert(not results.join(guest, "", "one") and not host.files[destination])
+  host.write = write
+  assert(results.join(guest, "", "one"))
+  local writes = host.writes
+  assert(results.join(guest, "", "one") and host.writes == writes)
+  local remote = account()
+  local reopened = signedIn("one", remote)
+  reopened.levelResultsHost, reopened.campaign = host, guest.campaign
+  assert(results.retry(reopened, "one") and best(reopened, 1).stars == 0)
+  reopened.pump()
+  local read, reads = host.read, 0
+  host.read = function(name) reads = reads + 1; return read(name) end
+  for frame = 1, 120 do assert(results.retry(reopened, "one")) end
+  local idle = reads
+  assert(idle == 0 and remote.puts == 0)
+  reopened.campaign = campaign
+  assert(results.retry(reopened, "one") and best(reopened, 1).stars == 3)
+  reopened.pump()
+  assert(remote.puts == 1 and remote.best[key(1, board1)] == 51 and host.files[destination] == "{}")
+  assert(results.retry(reopened, "two") and results.classicBest(reopened, "two", 1).stars == 0)
+  print("Guest revision recovered after handoff and restart, idle reads and uploads", idle, remote.puts)
+end
+offlineRevision()
