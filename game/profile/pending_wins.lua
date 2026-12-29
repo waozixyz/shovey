@@ -101,7 +101,9 @@ function pending.pump(state, owner, now, submit)
   if not receipt and request ~= "done" and not (head and head.done) then
     local status = paths.decode(submit(request)).status
     if status == "owner-changed" then state.head = nil end
-    if status ~= "done" then return end
+    -- As in adoption, a permanent rejection ends delivery. The local
+    -- best and campaign mark remain independent of this queue entry.
+    if status ~= "done" and status ~= "rejected" then return end
     if head then head.done = true
     else
       state.receipts = state.receipts or {}

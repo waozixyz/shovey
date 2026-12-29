@@ -209,21 +209,27 @@ function path:keepBest(game)
   return self.host.write(indexKey, '{"count":' .. (count + 1) .. "}"), math.min(best, game.moves)
 end
 
-local function enqueue(self, game, owner)
-  local text = '{"operation":"put","expected_owner":' .. path.quote(owner) ..
+local function requestBody(self, game, owner)
+  return '{"operation":"put","expected_owner":' .. path.quote(owner) ..
     ',"game":"shovey.classic","level":' .. game.level .. ',"map_hash":' .. path.quote(self.map_hash) ..
     ',"moves":' .. game.moves .. ',"actions":' .. path.quote(self.actions) .. ',"trace":' .. path.quote(self.trace) ..
     ',"evidence_complete":' .. tostring(self.complete) .. "}"
-  return path.decode(self.host.submit(text)).status, text
 end
 
-function path:submit(game)
+function path:submit(game, localFirst)
   if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
   -- Temporary profiles have no signed queue of their own.
   local owner = self.host.evidenceOwner and self.host.evidenceOwner(self.owner) or self.owner
-  local status, request = enqueue(self, game, owner)
+  local request = requestBody(self, game, owner)
+  -- Keep provider work out of the winning input. The owner-scoped queue
+  -- flushes the exact proof before Next can replace the active checkpoint.
+  if localFirst and self.host.defer and self.host.defer(owner, request) then
+    self.submitted = true
+    return 1
+  end
+  local status = path.decode(self.host.submit(request)).status
   self.submitted = status == "done"
-  if status ~= "rejected" and not self.submitted and self.host.defer then
+  if not localFirst and status ~= "rejected" and not self.submitted and self.host.defer then
     self.submitted = self.host.defer(owner, request)
   end
   self.rejected = status == "rejected"
@@ -294,7 +300,8 @@ function path.adopt(host, cursor, limit, now)
         saved.trace, retry = path.chunksRead(host, slot, "t", trace)
         if retry then return retryAdoption(cursor, now) end
         if saved.actions and saved.trace and not saved.actions:find("[^0123ft]") and not saved.trace:find("[^0-9a-f]") then
-          local status, request = enqueue(saved, saved, cursor.owner)
+          local request = requestBody(saved, saved, cursor.owner)
+          local status = path.decode(host.submit(request)).status
           if status ~= "done" and status ~= "rejected" then
             cursor.request = request
             return retryAdoption(cursor, now)

@@ -126,7 +126,7 @@ function play.save(view)
       -- The first save already includes any earlier receipt. Rewrite it
       -- only when this handoff actually changed the submitted flag.
       if not path.submitted then
-        if path:submit(game) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
+        if path:submit(game, true) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
         if path.submitted and not path:save(game, checkpoint) then view.saveFailed = true end
       end
       -- A receipt alone says nothing about the separate score or unlock.

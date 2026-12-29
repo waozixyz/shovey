@@ -287,4 +287,33 @@ pending.pump(state, first, 183, acknowledge)
 assert(attemptsByLevel[17] == 1 and attemptsByLevel[18] == 1)
 for name in pairs(store.durable) do assert(name == "language", name) end
 print("Interrupted index trim skips only confirmed empty slots")
+-- Input waits for the local queue only. Next can replace the checkpoint
+-- and a restart can discard memory before the first provider call.
+state, host.status = {}, "done"
+local beforeCalls = host.calls
+for level = 19, 20 do
+  local won, board = fixture.win(host, level, fixture.map(), "22", first)
+  assert(won:submit(board, true) == 1 and won.submitted and won:save(board))
+end
+assert(host.calls == beforeCalls and store.durable[key] == "1 2")
+store:reload()
+state = {}
+pending.pump(state, other, 190, host.submit)
+assert(host.calls == beforeCalls)
+host.status = "rejected"
+pending.pump(state, first, 191, host.submit)
+assert(host.submitted.level == 19 and host.records["local.path.best.19.0.meta"])
+host.status = "done"
+pending.pump(state, first, 192, host.submit)
+assert(host.calls == beforeCalls + 2 and host.submitted.level == 20 and not store.durable[key])
+local failed, board = fixture.win(host, 21, fixture.map(), "22", first)
+store.writable, host.status = false, "pending"
+assert(failed:submit(board, true) == 1 and not failed.submitted)
+store.writable = true
+assert(failed:retry(board, first, 193) and store.durable[key] == "1 1")
+store:reload()
+host.status = "done"
+pending.pump({}, first, 194, host.submit)
+assert(host.submitted.level == 21 and not store.durable[key])
+print("Winning input queued two local proofs without provider calls, recovered after restart and refused writes")
 os.exit(0)
