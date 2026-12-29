@@ -213,10 +213,10 @@ function shop.owned(id)
   return state ~= nil and bit.band(state.owned, bit.lshift(1, id)) ~= 0
 end
 
-function shop.skin()
+function shop.skin(localOnly)
   local current = bind()
   local skin = state and shop.owned(state.selected) and state.selected or 0
-  if current and current ~= "" and skin ~= reportedSkin then
+  if not localOnly and current and current ~= "" and skin ~= reportedSkin then
     local reply = decode(account.leaderboard("skin " .. skin))
     account.pump()
     if bind() ~= current then return 0 end

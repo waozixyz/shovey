@@ -340,7 +340,7 @@ local function loadProgress()
   view.levelResultsHost = localRecords.host()
   view.achievements = achievements.new(localRecords.host())
   view.coinRecords = coinRecords.new(localRecords.host())
-  shared.pump(view.progressSession, view.now, false)
+  shared.openLocal(view.progressSession, account.owner())
   shared.restore(view.progress, view.progressSession.record, view.campaign.count)
   view.pendingWins = {}
   local pathHost = {
@@ -359,22 +359,23 @@ end
 
 local function loadPlayer()
   local browser = love.system.getOS() == "Web"
-  shop.refresh(view)
   collectibles.read()
   collectibles.pump(view)
   settings.load(view)
   view.offerControls = browser and not view.mini
   if view.mini then view.pad = false end
   view.rewards = rewards.load()
-  if browser and account.temporary() then
-    -- Adopt the old browser save before Play, Claim or Create can run.
-    rewards.sync(view.rewards, view.now)
-    achievements.pump(view, false)
-    coinRecords.pump(view.coinRecords, view.now, false)
+  if view.allowTemporary and account.temporary() then
+    -- Adopt an existing device guest before the first tap, even offline.
+    local owner = account.owner()
+    shared.openLocal(view.rewards.shared, owner)
+    shared.openLocal(view.achievements.session, owner)
+    coinRecords.pump(view.coinRecords, view.now, false, true)
     joinedAccount.pump(view)
+    rewards.restoreLocal(view.rewards)
     shared.restore(view.progress, view.progressSession.record, view.campaign.count)
-    shop.refresh(view)
   end
+  shop.refresh(view, true)
   local fill = theme.background
   love.graphics.setBackgroundColor(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255)
   view.loaded = true
@@ -481,8 +482,14 @@ function love.update(dt)
     if not splashShown then return end
     if completed == 0 then
       local ready = love.filesystem.isReady()
-      account.pump(false, ready)
-      if not ready then return end
+      if not ready then
+        -- Keep provider callbacks moving without rereading status every frame.
+        account.pump(view.waitingForStorage)
+        view.waitingForStorage = true
+        return
+      end
+      view.waitingForStorage = nil
+      account.pump(false, true)
     end
     local start = love.timer.getTime()
     repeat

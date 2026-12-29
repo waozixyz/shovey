@@ -103,6 +103,14 @@ local function bind(session, sparse)
   return true
 end
 
+-- Startup already has a local identity. Bind fresh sessions from disk only.
+-- The first background poll still checks the owner before any remote work.
+function shared.openLocal(session, owner, sparse)
+  if owner == nil or session.owner_known then return false end
+  session.owner, session.owner_known = owner, true
+  return bind(session, sparse)
+end
+
 function shared.merging(session)
   return session.available and session.owner_known and session.bound and session.owner ~= "" and
     not session.read_failed and session.merge_since and session.now - session.merge_since < shared.MERGE_WAIT and

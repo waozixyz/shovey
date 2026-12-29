@@ -46,13 +46,27 @@ love.audio = {
   end,
 }
 love.mouse = { isCursorSupported = function() return false end }
-love.system = { getOS = function() return "Linux" end }
+local android = os.getenv("SHOVEY_TEST_ANDROID_GUEST") == "1"
+love.system = { getOS = function() return android and "Android" or "Linux" end }
+local owner, requests, polls = string.rep("a", 64), 0, 0
+if android then
+  stored["earned.shovey.rewards.guest.v1"] = '{"pending":true,"earned":{"game":"shovey.rewards","unlocked":1,"completed":"1"}}'
+  stored["earned.shovey.classic.guest.v1"] = '{"pending":true,"earned":{"game":"shovey.classic","unlocked":2,"completed":"1"}}'
+end
 
 local profileReady = false
-player:installEntity({ records = function()
+player:installEntity({ records = function(request)
+    if request ~= '{"operation":"status"}' then
+      requests = requests + 1
+      return '{"status":"pending"}'
+    end
+    polls = polls + 1
+    if android then return '{"status":"done","game_progress":"account-v1","temporary":true,"account":"' .. owner .. '"}' end
     if not profileReady then return '{"status":"unavailable"}' end
     return '{"status":"done","game_progress":"account-v1","account":"local"}'
-  end }, {})
+  end, temporaryAccounts = function(enabled) assert(enabled and player.loaded) end,
+  leaderboard = function() assert(player.loaded); return '{"status":"saved"}' end,
+  gameShop = function() assert(player.loaded); return '{"status":"unavailable"}' end }, {}, { alarms = function() error("unexpected alarm during startup") end })
 
 ready = true
 player.load()
@@ -81,6 +95,23 @@ assert(player.loaded and player.campaign.count == 175 and player.game.level == 1
 assert(#player.sounds == 9, "all movement and result sounds are loaded before play")
 assert(player.sheet and images == 3 and player.pad and player.muted and not player.saveFailed)
 local account = require("../game/profile/account")
+if android then
+  print("Android startup status and document requests", polls, requests)
+  assert(player.allowTemporary and account.temporary() and player.completionPath.owner == owner)
+  assert(player.continued == owner and player:latestLevel() == 2, "first tap missed guest progress")
+  assert(stored["earned.shovey.guest-adopted.v1"] == owner)
+  assert(player.progressSession.durable and player.progressSession.dirty and player.progress.completed[1])
+  assert(player.rewards.owner == owner and player.rewards.chest == 1)
+  assert(polls == 2 and requests == 0, "document sync must wait until after local startup")
+  love.keypressed("return")
+  assert(player.page == "play" and player.game.level == 2)
+  player:back()
+  love.window = { hasFocus = function() return false end }
+  love.update(0.1)
+  assert(requests > 0 and player.progressSession.dirty and player.progress.completed[1])
+  print("First tap played level 2, background sync pending with the local win intact")
+  os.exit(0)
+end
 assert(account.openingGuest() and account.owner() == "", "native launch needs a local guest while profile storage opens")
 assert(not player.allowTemporary and player.completionPath.owner == "")
 assert(player.progressSession.bound and player.progressSession.durable and player.progressSession.owner == "")

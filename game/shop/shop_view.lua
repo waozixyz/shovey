@@ -26,10 +26,10 @@ local function amount(value, x, y, width, compact, dew)
   theme.text(tostring(value), x + icon + 4, y, width - icon - 4, icon + 4, compact and 14 or 16, "left")
 end
 
-local function refresh(view)
+local function refresh(view, localOnly)
   wallet.load()
-  wallet.pump(view.now)
-  view.coins, view.skin = wallet.balance(), wallet.skin()
+  if not localOnly then wallet.pump(view.now) end
+  view.coins, view.skin = wallet.balance(), wallet.skin(localOnly)
   view.chest = chest.load()
 end
 

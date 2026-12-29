@@ -36,19 +36,7 @@ end
 function rewards.load(host)
   return rewards.new(host or require("../profile/local_records").host())
 end
-function rewards.sync(state, now)
-  local session = state.shared
-  local changed = shared.pump(session, now or 0, false, false)
-  if changed == 2 then
-    if state.owner ~= "" then
-      state.chest, state.campaign = 0, 0
-      state.fresh, state.asked, state.offered, state.modal, state.claiming = {}, {}, {}, nil, nil
-      state.localAllowed = false
-    end
-    state.owner = ""
-    return
-  end
-  if not session.available or not session.owner_known or session.owner == "" then return end
+local function apply(state, session, publish)
   if state.owner ~= session.owner then
     local previous = state.host.read("reward.owner") or ""
     state.localAllowed = previous == "" or previous == session.owner
@@ -64,9 +52,29 @@ function rewards.sync(state, now)
     if before < 2 and state[reward] == 2 and state.modal and state.modal.reward == reward then
       state.modal.empty, state.modal.signin, state.modal.amount = true, false, nil
     end
-    for milestone = 1, state[reward] do shared.save(session, (at - 1) * 2 + milestone, true) end
+    if publish then
+      for milestone = 1, state[reward] do shared.save(session, (at - 1) * 2 + milestone, true) end
+    end
   end
   reload(state)
+end
+function rewards.restoreLocal(state)
+  if state.shared.bound then apply(state, state.shared, false) end
+end
+function rewards.sync(state, now)
+  local session = state.shared
+  local changed = shared.pump(session, now or 0, false, false)
+  if changed == 2 then
+    if state.owner ~= "" then
+      state.chest, state.campaign = 0, 0
+      state.fresh, state.asked, state.offered, state.modal, state.claiming = {}, {}, {}, nil, nil
+      state.localAllowed = false
+    end
+    state.owner = ""
+    return
+  end
+  if not session.available or not session.owner_known or session.owner == "" then return end
+  apply(state, session, true)
 end
 local function save(state, now)
   local saved = true

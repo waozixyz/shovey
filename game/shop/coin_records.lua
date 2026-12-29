@@ -354,7 +354,7 @@ function records.reserveGuest(owner)
 end
 
 -- Returns true when the wallet files of the current owner changed.
-function records.pump(state, now, playing)
+function records.pump(state, now, playing, localOnly)
   local owner = account.owner()
   if playing then return false end
   if state.transferOwner and (state.transferOwner ~= owner or not account.temporary() or account.replaced()) then
@@ -387,7 +387,7 @@ function records.pump(state, now, playing)
     state.transferOwner, state.transferDelay, state.transferAt = nil, nil, nil
   end
   if now < state.at then return adopted end
-  state.at = now + 1
+  if not localOnly then state.at = now + 1 end
   if owner == "" then
     note(state, now, owner, "play")
     return adopted
@@ -399,9 +399,11 @@ function records.pump(state, now, playing)
   local ready = true
   local batch = { host = state.host, sparse = true }
   for _, session in ipairs(sessions(state)) do
-    shared.pump(session, now, false, false, batch)
+    if localOnly then shared.openLocal(session, owner, true)
+    else shared.pump(session, now, false, false, batch) end
     if not session.bound or not session.durable or session.owner ~= owner then ready = false end
   end
+  if localOnly then return adopted end
   local pulled = false
   if ready then
     if mergeLevels(state, owner) then pulled = true end
