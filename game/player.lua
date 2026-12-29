@@ -240,10 +240,7 @@ function view:latestLevel()
 end
 
 function view:openLatest()
-  if self.pendingCompletionCoin then
-    play.retryRewards(self)
-    if self.pendingCompletionCoin then return end
-  end
+  if self.pendingCompletionCoin then play.retryRewards(self) end
   if self.game.won and self.game.level == self.campaign.count and not self.finaleDismissed then
     self:open("play")
     return
@@ -274,7 +271,6 @@ function view:resume()
     if self.page == "play" then
       if self.slide or not levelChange.continues(levelChange.elapsed(self.now, self.wonAt)) then return end
       play.retryRewards(self)
-      if self.pendingCompletionCoin then return end
     end
     self:play(self.game.level + 1)
   elseif self.page ~= "play" then

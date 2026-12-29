@@ -62,23 +62,21 @@ end
 function play.save(view)
   local game = view.game
   view.saveDue = nil
-  local pending = view.pendingCompletionCoin
-  if not pending and game.won and game.level >= 1 and game.level <= view.campaign.count and game.level % 3 == 0 and
+  local coinFailed = false
+  if game.won and game.level >= 1 and game.level <= view.campaign.count and game.level % 3 == 0 and
     not view.progress.completed[game.level] and progress.ShoveyLevelUnlocked(view.campaign, view.progress, game.level) then
-    pending = { game = game, owner = attemptOwner(view) }
-    view.pendingCompletionCoin = pending
-  end
-  if pending then
-    if pending.owner == nil and pending.game == game then pending.owner = attemptOwner(view) end
+    local owner = attemptOwner(view)
     local award
-    if pending.owner ~= nil then award = coins.award(pending.game.level, pending.owner) end
+    if owner ~= nil then award = coins.award(game.level, owner) end
     if award == nil then
-      pending.retryAt = view.now + 0.25
-      view.saveFailed = true
-      return
-    end
-    view.pendingCompletionCoin = nil
-    if award > 0 and pending.game == game and pending.owner == account.owner() then
+      coinFailed = owner == nil or not coins.defer(game.level, owner)
+      local previous = view.pendingCompletionCoin
+      if previous then
+        previous.game = nil
+        if previous.owner == owner or previous.owner == nil then previous = previous.next end
+      end
+      view.pendingCompletionCoin = { game = game, owner = owner, retryAt = view.now + 0.25, next = previous }
+    elseif award > 0 and owner == account.owner() then
       view.reward, view.coins = award, shop.balance()
       play.sound(view, 4)
     end
@@ -121,6 +119,7 @@ function play.save(view)
       view.checkpointPending = view.saveFailed
     end
   end
+  if coinFailed then view.saveFailed = true end
 end
 
 local function saveCollectible(view)
@@ -138,7 +137,20 @@ end
 -- Updates supply the clock. Explicit actions such as Next retry immediately.
 function play.retryRewards(view, now)
   local coin, item = view.pendingCompletionCoin, view.pendingCollectible
-  if coin and (not now or not coin.retryAt or now >= coin.retryAt) then play.save(view) end
+  if coin and (not now or now >= coin.retryAt) then
+    if coin.owner == nil and coin.game == view.game then
+      coin.owner = attemptOwner(view)
+      if coin.owner ~= nil then coins.defer(coin.game.level, coin.owner) end
+    end
+    local done, changed
+    if coin.owner ~= nil then done, changed = coins.recover(coin.owner) end
+    if done or (coin.owner == nil and coin.game ~= view.game) then view.pendingCompletionCoin = coin.next
+    else coin.retryAt = view.now + 0.25 end
+    if changed and coin.owner == account.owner() then
+      view.coins = shop.balance()
+      if coin.game == view.game then view.reward = coins.AMOUNT; play.sound(view, 4) end
+    end
+  end
   if item and (not now or not item.retryAt or now >= item.retryAt) then saveCollectible(view) end
 end
 

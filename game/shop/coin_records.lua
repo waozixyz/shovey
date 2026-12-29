@@ -249,6 +249,7 @@ end
 -- A sign-in can beat the next wallet pump. Include the last committed
 -- changes even if the temporary account never published their marks.
 function records.join(state, previous)
+  if not coins.recover(previous) then return false end
   local plan, own, marks = chest.read(previous), shop.read(previous), coins.marks(previous)
   return plan and own and marks and publishLogins(state, plan.logins) and
     shared.add(state.levels, marks) and publishShop(state, own) and
@@ -295,6 +296,7 @@ end
 -- the device moves to it. Only an empty account takes it, and its chest is
 -- then handed over to the records like any earlier total.
 function records.takeDevice(owner)
+  if not coins.recover("") or not coins.recover(owner) then return false end
   local marks, plan, own = coins.marks(""), chest.read(""), shop.read("")
   local mine, saved, wallet = coins.marks(owner), chest.read(owner), shop.read(owner)
   if not marks or not plan or not own or not mine or not saved or not wallet then return false end
@@ -360,6 +362,12 @@ function records.pump(state, now, playing)
   if owner == nil then return false end
   -- A chest can be opened before the next periodic wallet poll.
   local adopted = false
+  if state.recovered ~= owner and (state.recoverOwner ~= owner or now >= state.recoverAt) then
+    local done, changed = coins.recover(owner)
+    if done then state.recovered = owner end
+    state.recoverOwner, state.recoverAt = owner, now + 1
+    adopted = changed or false
+  end
   if account.temporary() and state.taken ~= owner and not account.replaced() then
     -- Retry a brief refusal promptly, then leave slow storage alone between
     -- attempts. A different profile never inherits this deadline.
@@ -380,7 +388,7 @@ function records.pump(state, now, playing)
   state.at = now + 1
   if owner == "" then
     note(state, now, owner, "play")
-    return false
+    return adopted
   end
   for window = FIRST_WINDOW, math.floor(chest.today() / DAYS) do
     state.chest[window] = state.chest[window] or shared.new(CHEST .. window, state.host)

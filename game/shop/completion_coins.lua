@@ -46,6 +46,56 @@ function coins.total(owner)
   return count * coins.AMOUNT
 end
 
+-- A failed award must not hold the campaign checkpoint or the next board.
+-- Keep one bit per earned level, including in memory during a full outage.
+local unsaved = {}
+local function combine(marks, extra)
+  if not extra then return marks end
+  for slot in extra:gmatch("()1") do
+    if marks:sub(slot, slot) ~= "1" then marks = marks:sub(1, slot - 1) .. "1" .. marks:sub(slot + 1) end
+  end
+  return marks
+end
+
+local function pending(name)
+  local marks, missing = storage.read(name .. ".pending")
+  if missing then return unsaved[name], true, true end
+  if not marks or #marks ~= slots or marks:find("[^01]") then return nil, false end
+  return combine(marks, unsaved[name]), true
+end
+
+function coins.defer(level, owner)
+  if owner == nil then return false end
+  local name = record(owner)
+  if not name or level < 1 or level > 999 or level % 3 ~= 0 then return false end
+  local slot = level / 3
+  local marks = unsaved[name] or string.rep("0", slots)
+  unsaved[name] = marks:sub(1, slot - 1) .. "1" .. marks:sub(slot + 1)
+  local all = pending(name)
+  if not all or not storage.write(name .. ".pending", all) then return false end
+  unsaved[name] = nil
+  return true
+end
+
+-- Flush the union first. Interrupted cleanup is safe to repeat, and must
+-- finish before transferring the guest wallet to a different identity.
+function coins.recover(owner)
+  if owner == nil then return false end
+  local name = record(owner)
+  if not name then return false end
+  local extra, readable, missing = pending(name)
+  if not extra then return readable, false end
+  local marks = read(name)
+  if not marks then return false end
+  local all = combine(marks, extra)
+  if all ~= marks and not storage.write(name, all) then
+    if unsaved[name] and storage.write(name .. ".pending", extra) then unsaved[name] = nil end
+    return false
+  end
+  unsaved[name] = nil
+  return missing or storage.restore(name .. ".pending", nil), all ~= marks
+end
+
 function coins.award(level, owner)
   if level < 1 or level > 999 or level % 3 ~= 0 then
     return 0
