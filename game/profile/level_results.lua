@@ -160,18 +160,22 @@ function results.classicScore(view)
   return results.score(view.game.moves, target)
 end
 
-function results.rememberClassic(view)
+function results.rememberClassic(view, knownBest)
   local game, path = view.game, view.completionPath
   local level, moves = game.level, game.moves
   if not game.won or game.lost or moves <= 0 or secret.key(level) or not currentBoard(view) or path.owner == nil then return true end
-  local prefix = "local.path.best." .. level
-  local index = path.decode(path.host.read(prefix .. ".index"))
-  for slot = 0, path.number(index.count) - 1 do
-    local text = path.host.read(prefix .. "." .. slot .. ".meta")
-    if not text or text == "" then break end
-    local old = path.decode(text)
-    if old.complete == true and old.owner == path.owner and old.map_hash == path.map_hash and
-      integer(old.moves, 1, moves - 1) then moves = old.moves end
+  if knownBest then
+    moves = math.min(moves, knownBest)
+  else
+    local prefix = "local.path.best." .. level
+    local index = path.decode(path.host.read(prefix .. ".index"))
+    for slot = 0, path.number(index.count) - 1 do
+      local text = path.host.read(prefix .. "." .. slot .. ".meta")
+      if not text or text == "" then break end
+      local old = path.decode(text)
+      if old.complete == true and old.owner == path.owner and old.map_hash == path.map_hash and
+        integer(old.moves, 1, moves - 1) then moves = old.moves end
+    end
   end
   local board = progress.ShoveyBoardMark(view.campaign, level)
   if not results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true) then return false end

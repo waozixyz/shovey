@@ -1,6 +1,7 @@
 local rewardCard = require("./shop/reward_card")
 local shared = require("./profile/shared_progress")
 local localRecords = require("./profile/local_records")
+local storage = require("./shop/storage")
 local levelResults = require("./profile/level_results")
 local bestMoves = require("./profile/best_moves")
 local account = require("./profile/account")
@@ -350,7 +351,7 @@ local function loadProgress()
   shared.restore(view.progress, view.progressSession.record, view.campaign.count)
   view.pendingWins = {}
   local pathHost = {
-    read = love.filesystem.read, write = love.filesystem.write,
+    read = storage.read, write = love.filesystem.write,
     checkpoint = function(game) return engine.ShoveySave(view.campaign, game) end,
     submit = account.completions,
     guestTransferable = joinedAccount.guestTransferable,
@@ -555,7 +556,12 @@ function love.update(dt)
   joinedAccount.pump(view)
   if not playing and view.pendingWins then
     if path and view.game.won and not view.slide and not view.secretParent then
-      if path:retry(view.game, account.owner(), view.now) == false then view.saveFailed = true end
+      if view.checkpointPending then
+        if path.owner == account.owner() and (not path.retryAt or view.now >= path.retryAt) then
+          path.retryAt = view.now + 1
+          play.save(view)
+        end
+      elseif path:retry(view.game, account.owner(), view.now) == false then view.saveFailed = true end
     end
     pendingWins.pump(view.pendingWins, account.temporary() and "" or account.owner(), view.now, account.completions)
   end

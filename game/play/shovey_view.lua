@@ -104,10 +104,12 @@ function play.save(view)
   if path and path.level == game.level and not view.saveFailed then
     if not path:save(game, checkpoint) then view.saveFailed, view.checkpointPending = true, true; return end
     if game.won then
-      if not path:keepBest(game) then view.saveFailed = true; return end
-      if view.levelResultsHost and not levelResults.rememberClassic(view) then view.saveFailed = true end
+      -- A busy proof file must not prevent the player earning the unlock.
       if view.earnedWin and not view:earnedWin(path.owner) then view.saveFailed = true end
       if view.achievements then view.achievements.dirty = true end
+      local kept, best = path:keepBest(game)
+      if not kept then view.saveFailed, view.checkpointPending = true, true; return end
+      if view.levelResultsHost and not levelResults.rememberClassic(view, best) then view.saveFailed = true end
       if path:submit(game) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
       if not path:save(game, checkpoint) then view.saveFailed = true end
     end

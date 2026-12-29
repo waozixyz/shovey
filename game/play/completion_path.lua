@@ -146,19 +146,27 @@ function path:keepBest(game)
   if not game.won or not self.complete or self.map_hash == "" or self.owner == nil then return true end
   local prefix = "local.path.best." .. game.level
   local indexKey = prefix .. ".index"
-  local count = math.max(0, path.number(path.decode(self.host.read(indexKey)).count))
+  -- An unavailable index is not an empty history. Never reuse published
+  -- slots, even if a metadata file has gone missing.
+  local index, missing = self.host.read(indexKey)
+  if (not index or index == "") and missing == false then return false end
+  local count = 0
+  if index and index ~= "" then
+    count = path.number(path.decode(index).count)
+    if count < 0 then return false end
+  end
   local best, eligible = 2147483647, 2147483647
   for slot = 0, count - 1 do
-    local text = self.host.read(prefix .. "." .. slot .. ".meta")
-    if not text or text == "" then count = slot; break end
+    local text, absent = self.host.read(prefix .. "." .. slot .. ".meta")
+    if not text and absent == false then return false end
     local old = path.decode(text)
     local moves = path.number(old.moves)
-    if old.complete == true and moves >= 0 and old.owner == self.owner and old.map_hash == self.map_hash then
+    if old.complete == true and moves > 0 and old.owner == self.owner and old.map_hash == self.map_hash then
       best = math.min(best, moves)
       if moves >= 10 then eligible = math.min(eligible, moves) end
     end
   end
-  if game.moves >= best and (game.moves < 10 or game.moves >= eligible) then return true end
+  if game.moves >= best and (game.moves < 10 or game.moves >= eligible) then return true, best end
   local deviceOnly = false
   if self.owner == "" and self.host.guestTransferable then
     local eligible = self.host.guestTransferable()
@@ -168,7 +176,7 @@ function path:keepBest(game)
   local slot = prefix .. "." .. count
   if not path.chunksSave(self.host, slot, "a", self.actions) or not path.chunksSave(self.host, slot, "t", self.trace) or
     not self.host.write(slot .. ".meta", self:metadata(game, false, deviceOnly)) then return false end
-  return self.host.write(indexKey, '{"count":' .. (count + 1) .. "}")
+  return self.host.write(indexKey, '{"count":' .. (count + 1) .. "}"), math.min(best, game.moves)
 end
 
 local function enqueue(self, game, owner)
