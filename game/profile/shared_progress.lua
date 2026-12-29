@@ -113,6 +113,13 @@ end
 -- changes still reset the deadline immediately.
 local pendingInterval = 0.25
 
+-- A refused local write is still pending. Do not repeat the entire status,
+-- encoding and flush sequence on every frame while storage is unavailable.
+local function retryStorage(session, now)
+  session.poll_at = now + pendingInterval
+  return 0
+end
+
 function shared.pump(session, now, playing, retireLegacy, batch)
   session.now = now
   if playing or now < session.poll_at then return 0 end
@@ -126,7 +133,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   if not remote then session.poll_at = now + 15; return 0 end
   if session.owner_known and session.owner ~= remote.account then
     -- Finish the old local write before dropping its only in-memory copy.
-    if session.bound and not session.durable and not persist(session, session.dirty) then return 0 end
+    if session.bound and not session.durable and not persist(session, session.dirty) then return retryStorage(session, now) end
     local fresh = shared.new(session.record.game, session.host)
     for key in pairs(session) do session[key] = nil end
     for key, value in pairs(fresh) do session[key] = value end
@@ -134,7 +141,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   end
   session.owner, session.owner_known = remote.account, true
   session.merge_since = session.merge_since or now
-  if not session.bound and not bind(session, batch and batch.sparse) then return 0 end
+  if not session.bound and not bind(session, batch and batch.sparse) then return retryStorage(session, now) end
   if session.owner == "" then
     session.poll_at = now + 1
     if not session.durable then persist(session, session.dirty) end
@@ -146,7 +153,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   if remote.revision ~= nil and remote.revision ~= session.revision then session.read_at = 0 end
   session.revision, session.sync_pending = remote.revision, syncing
   session.poll_at = now + (syncing and 0.1 or 1)
-  if not session.durable and not persist(session, session.dirty) then session.poll_at = now; return 0 end
+  if not session.durable and not persist(session, session.dirty) then return retryStorage(session, now) end
 
   if idle and now < session.read_at then batch.remote = remote end
   if not session.hydrated or now >= session.read_at or session.awaiting_ack then
@@ -168,7 +175,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
     session.read_at = now + 15
     session.dirty = needsPut
     session.awaiting_ack = false
-    if write and not persist(session, session.dirty) then session.poll_at = now; return 0 end
+    if write and not persist(session, session.dirty) then return retryStorage(session, now) end
     if not needsPut then session.retiring = true end
     if session.settled_read and not syncing then session.settled_read = false end
   end
@@ -209,13 +216,13 @@ function shared.save(session, level, won)
   marks = marks .. string.rep("0", math.max(0, level - #marks))
   nextRecord.completed = string.sub(marks, 1, level - 1) .. "1" .. string.sub(marks, level + 1)
   session.record, session.dirty = nextRecord, true
-  local saved = persist(session, true)
-  if session.owner == "" then return saved end
+  if not persist(session, true) then retryStorage(session, session.now); return false end
+  if session.owner == "" then return true end
   local identity = status(session)
   if not identity or identity.account ~= session.owner then session.poll_at = 0; return false end
   session.poll_at = 0
   shared.pump(session, session.now, false)
-  return saved and session.durable
+  return session.durable
 end
 
 -- Adds several marks in one durable write. The next pump publishes them.

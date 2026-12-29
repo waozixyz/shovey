@@ -398,8 +398,40 @@ local function slowService()
   assert(reads >= 2 and reads <= 9 and writes >= 2 and writes <= 9, "pending calls repeated at frame rate")
 end
 
+local function refusedStorage()
+  local storage = newStorage()
+  storage.flush = false
+  local session = start(storage, 0)
+  for frame = 1, 119 do shared.pump(session, frame / 60, false) end
+  local binds = storage.stats.calls
+  assert(not session.bound and storage.stats.reads == 0)
+  storage.flush = true
+  step(session, 2)
+  assert(session.bound and session.durable)
+  local flush, attempts = session.host.flush, 0
+  session.host.flush = function() attempts = attempts + 1; return flush() end
+  storage.flush = false
+  assert(not shared.save(session, 2, true))
+  for frame = 1, 119 do shared.pump(session, 2.05 + frame / 60, false) end
+  assert(not session.durable and storage.stats.writes == 0)
+  local saves = attempts
+  storage.owner, session.poll_at = "second", 0
+  for frame = 0, 119 do shared.pump(session, 4.05 + frame / 60, false) end
+  assert(session.owner == "first" and mark(session.record, 2) and not storage.remote.second)
+  print("Refused progress bind, save and switch attempts in two seconds", binds, saves, attempts - saves)
+  assert(binds <= 9 and saves <= 9 and attempts - saves <= 9)
+  storage.flush = true
+  assert(shared.pump(session, 7, false) == 2 and pending(storage, "first"))
+  step(session, 8)
+  assert(session.bound and session.owner == "second" and not mark(session.record, 2))
+  storage.owner = "first"
+  session = start(storage, 9)
+  step(session, 10)
+  assert(mark(storage.remote.first, 2) and storage.stats.writes == 1 and not storage.remote.second)
+end
+
 local failed = false
-for _, test in ipairs({ slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end
