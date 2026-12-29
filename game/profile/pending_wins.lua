@@ -20,6 +20,7 @@ end
 local function readSlot(slot)
   local request = storage.read(slot)
   if not request then return end
+  if request == "done" then return request, 0 end
   local size = 0
   if request:sub(1, 1) ~= "{" then
     size = paths.number(tonumber(request))
@@ -52,26 +53,40 @@ end
 function pending.pump(state, owner, now, submit)
   if owner == nil or state.checked == owner then return end
   if state.owner == owner and now < state.nextAt then return end
+  if state.owner ~= owner then state.cursor = nil end
   state.owner, state.nextAt = owner, now + 1
   local name = key(owner)
   local first, last = bounds(name)
   if not first then return end
   if last == 0 then state.checked = owner; return end
-  local slot = name .. "." .. first
+  -- A bad read or a delayed receipt must not starve later wins. The cursor
+  -- is disposable. Only the durable index and receipts survive a restart.
+  local index = state.cursor or first
+  if index < first or index > last then index = first end
+  state.cursor = index < last and index + 1 or nil
+  local slot = name .. "." .. index
   local request, size = readSlot(slot)
-  local proof = paths.decode(request)
-  if proof.expected_owner ~= owner or proof.operation ~= "put" or proof.game ~= "shovey.classic" then return end
-  local status = paths.decode(submit(request)).status
-  if status ~= "done" then return end
+  if request ~= "done" then
+    local proof = paths.decode(request)
+    if proof.expected_owner ~= owner or proof.operation ~= "put" or proof.game ~= "shovey.classic" then return end
+    if paths.decode(submit(request)).status ~= "done" then return end
+  end
+  local middle = index ~= first and index ~= last
   if first == last then
     if not storage.restore(name, nil) then return end
     state.checked = owner
-  elseif not storage.write(name, (first + 1) .. " " .. last) then return end
-  for index = 0, math.ceil(size / paths.CHUNK) - 1 do
-    love.filesystem.remove(slot .. ".body." .. index)
+  elseif middle then
+    -- Preserve the two outstanding ends without resubmitting this slot.
+    if request ~= "done" and not storage.write(slot, "done") then return end
+  elseif index == first then
+    if not storage.write(name, (first + 1) .. " " .. last) then return end
+  elseif not storage.write(name, first .. " " .. (last - 1)) then return end
+  for chunk = 0, math.ceil(size / paths.CHUNK) - 1 do
+    love.filesystem.remove(slot .. ".body." .. chunk)
   end
-  storage.restore(slot, nil)
-  state.nextAt = now
+  if not middle then storage.restore(slot, nil)
+  elseif size > 0 then love.filesystem.flush() end
+  if state.cursor then state.nextAt = now end
 end
 
 return pending

@@ -7,7 +7,7 @@
 - Guests can play and save offline while temporary profile setup retries less often.
 - Ordinary steps reuse saved board cells while updating the player and route.
 - Boards without shooters skip checking every tile for aiming effects each frame.
-- Offline wins retry interrupted queue writes and preserve earlier routes when reads fail. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
+- A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
 - Naming a temporary profile or signing in now queues its saved winning routes for sync, including adopted guest wins. Later signed-out wins stay on the device. Pending transfers retry once a second.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 
