@@ -190,5 +190,6 @@ function collectibles.available(level, owner, pending, cell, now)
   elseif not collectibles.found(index, owner) then return index end
 end
 
+collectibles.onLevel = onLevel
 collectibles.items = items
 return collectibles

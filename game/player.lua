@@ -514,7 +514,7 @@ function love.update(dt)
     end
   end
   view.now = view.now + dt
-  play.saveStep(view)
+  if view.saveDue or view.stepRetryAt then play.saveStep(view) end
   if view.page == "levels" and view.levelVelocity then selector.coast(view, dt) end
   if view.checkpointFlushAt and view.now >= view.checkpointFlushAt then
     view.checkpointFlushFailed = not view.flushCheckpoint()
@@ -524,7 +524,7 @@ function love.update(dt)
   -- playable board, including the wait for the first move and the win fade.
   local playing = playingBoard()
   if playing and not rewardCard.active(view) then
-    play.retryRewards(view, view.now)
+    if view.pendingHints or view.pendingCompletionCoin or view.pendingCollectible then play.retryRewards(view, view.now) end
     play.update(view)
     return
   end
@@ -539,7 +539,7 @@ function love.update(dt)
     chestReminder.pump(view.chestReminder, os.time())
   end
   if island then island.pump(view) end
-  play.retryRewards(view, view.now)
+  if view.pendingHints or view.pendingCompletionCoin or view.pendingCollectible then play.retryRewards(view, view.now) end
   earnedProgress(playing)
   local path = view.completionPath
   -- Bind an untouched board as soon as its owner is known. Progress can

@@ -326,22 +326,26 @@ function play.update(view)
       play.save(view)
     end
   end
-  if not pip.active(view) and (not view.game.won or view.finaleDismissed) then finale.update(view, play.act) end
+  if view.game.level == view.campaign.count and (not view.game.won or view.finaleDismissed) and not pip.active(view) then
+    finale.update(view, play.act)
+  end
   if not view.slide and not view.edge then
     if view.now >= view.tickAt then
       if rules.ShoveyBlocksTick(view.game) then view.layers, view.checkpointCache = nil, nil end
       view.tickAt = view.now + 1
     end
-    local moved, steps
-    view.effects, moved, steps = effects.wander(view.effects, view.game, view.now)
-    if moved then view.checkpointCache = nil end
-    if moved and view.layers then
-      view.layers.hintTarget = nil
-      board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls)
+    if not view.game.noAnimals then
+      local moved, steps
+      view.effects, moved, steps = effects.wander(view.effects, view.game, view.now)
+      if moved then view.checkpointCache = nil end
+      if moved and view.layers then
+        view.layers.hintTarget = nil
+        board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls)
+      end
     end
   end
   if not view.game.lost then
-    local owner = attemptOwner(view)
+    local owner = collectibles.onLevel[view.game.level] and attemptOwner(view)
     local index = owner and collectibles.available(view.game.level, owner, view.pendingCollectible, view.game.player)
     if index then
       local item = { index = index, owner = owner, next = view.pendingCollectible }
@@ -674,8 +678,8 @@ function play.draw(view)
     local size = view.grid.cell
     theme.art(art .. "hint.png", x + size * 0.17, y + size * 0.17, size * 0.66, size * 0.66)
   end
-  local owner, pending = attemptOwner(view), view.pendingCollectible
-  local index = collectibles.available(game.level, owner, pending, nil, view.now)
+  local index = collectibles.onLevel[game.level] and
+    collectibles.available(game.level, attemptOwner(view), view.pendingCollectible, nil, view.now)
   local item = collectibles.items[index]
   if item and
     item.cell ~= game.player and game.objects[item.cell] == 0 and

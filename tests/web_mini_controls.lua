@@ -76,6 +76,30 @@ for _, size in ipairs({ { 390, 600 }, { 800, 425 } }) do
   assert(player.page == "play")
 end
 print("Mini board draws its level number and exactly Levels and Restart in both orientations")
+local idleCalls = 0
+local watched = {
+  { play, "retryRewards" }, { play, "saveStep" },
+  { require("../game/play/finale"), "update" }, { require("../game/shop/collectibles"), "available" },
+}
+for _, entry in ipairs(watched) do
+  local fn = entry[1][entry[2]]
+  entry[3] = fn
+  entry[1][entry[2]] = function(...) idleCalls = idleCalls + 1; return fn(...) end
+end
+player.loaded, player.now = true, 0
+player.completionPath = { level = 1, owner = "" }
+for i = 1, 120 do
+  love.update(1 / 60)
+  player.targets = {}
+  play.draw(player)
+end
+assert(player.effects and player.effects.nextAnimal, "opening animals still need their scheduled updates")
+player.effects, player.layers, player.now, player.tickAt = nil, nil, 0, 1
+assert(engine.ShoveyLoad(player.campaign, player.game, 1))
+player.completionPath = nil
+for _, entry in ipairs(watched) do entry[1][entry[2]] = entry[3] end
+print("Idle reward, save, finale and collectible calls", idleCalls)
+assert(idleCalls == 0)
 local hints = require("../game/guide/hints")
 local rules = require("../game/puzzle/rules")
 local same, scans = hints.same, 0
