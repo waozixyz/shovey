@@ -105,7 +105,11 @@ function effects.record(state, before, game, now)
     end
   end
 
-  for at = 0, rules.SHOVEY_CELLS - 1 do
+  -- Only animals can glide and only cracked walls can explode. Without
+  -- either, the fixed shooter cells are the only possible ground effects.
+  local shooters = before.noAnimals and before.noCrackedWalls and before.shooters
+  for index = 1, shooters and #shooters or rules.SHOVEY_CELLS do
+    local at = shooters and string.byte(shooters, index) or index - 1
     local kind = game.ground[at]
     if before.ground[at] ~= kind then state.glides[at] = nil end
     if before.ground[at] == rules.SHOVEY_CRACKED_WALL and kind ~= rules.SHOVEY_CRACKED_WALL then

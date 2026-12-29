@@ -478,15 +478,16 @@ function rules.ShoveyCheckActors(game)
   local ground, objects = game.ground, game.objects
   -- Fixed shooters fit in one byte per cell index. Copies can share the string.
   local noShadow, shooters = true, ""
-  local noBlocks, noAnimals = true, true
+  local noBlocks, noAnimals, noCrackedWalls = true, true, true
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if objects[at] == 40 then noShadow = false end
     local kind = ground[at]
     if rules.ShoveyShooter(kind) then shooters = shooters .. string.char(at) end
     if kind == 29 then noBlocks = false end
+    if kind == rules.SHOVEY_CRACKED_WALL then noCrackedWalls = false end
     if rules.ShoveyAnimal(kind) then noAnimals = false end
   end
-  game.shooters = shooters
+  game.shooters, game.noCrackedWalls = shooters, noCrackedWalls
   game.noShadow, game.noShooters = noShadow, #shooters == 0
   game.noBlocks, game.noAnimals = noBlocks, noAnimals
 end
@@ -1287,7 +1288,9 @@ function rules.ShoveyEvent(before, after)
   if bit.band(before.powers, rules.SHOVEY_AMMO) ~= 0 and bit.band(after.powers, rules.SHOVEY_AMMO) == 0 then
     return rules.SHOVEY_EVENT_SHOT
   end
-  for at = 0, rules.SHOVEY_CELLS - 1 do
+  local shooters = before.shooters
+  for index = 1, shooters and #shooters or rules.SHOVEY_CELLS do
+    local at = shooters and string.byte(shooters, index) or index - 1
     if rules.ShoveyShooter(before.ground[at]) and rules.ShoveyShooterPhase(before, at) == rules.SHOVEY_SHOOTER_INTERVAL - 1 and
     rules.ShoveyShooterPhase(after, at) == 0 then
       return rules.SHOVEY_EVENT_SHOT

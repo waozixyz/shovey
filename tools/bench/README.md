@@ -459,3 +459,13 @@ reduced those counts to zero quads and one query. Direct pixels matched
 through result return, target changes and switches between canvas modes.
 One-minute load started at 29.35 before the change and ranged from 28.14
 to 26.20 on the final run. These are operation counts only.
+
+### Move effects on the 175 Classic boards
+
+`tests/board_effects_test.lua` compares one synthetic move counter change
+per starting board with and without the actor index. Identical projectile
+order, origins, destinations and distances took 42,060 shooter checks on
+the full path and 4,149 with the index on ZX. This includes projectile
+collision checks. Boards with wandering animals or breakable walls still
+scan the ground for changes. This measures calls during effect recording,
+not a replay, rendered frame rate or elapsed time.

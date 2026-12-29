@@ -37,6 +37,8 @@ for direction = 0, 3 do
   assert(rules.ShoveyMove(dodged, side), "step into alcove on firing turn")
   assert(not dodged.lost and rules.ShoveyShooterPhase(dodged, shooter) == 0, "alcove dodges firing turn")
   assert(rules.ShoveyEvent(before_fire, dodged) == rules.SHOVEY_EVENT_SHOT, "dodged enemy shot reports shot event")
+  rules.ShoveyCheckActors(before_fire)
+  assert(rules.ShoveyEvent(before_fire, dodged) == rules.SHOVEY_EVENT_SHOT, "indexed shooter lost its shot sound")
 end
 
 -- A pushed piece (crate) blocks enemy shots and shields Shovey behind it.

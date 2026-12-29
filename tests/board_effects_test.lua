@@ -254,6 +254,45 @@ local function wander()
   assert(state.animalDue[80] == state.nextAnimal and state.nextAnimal > 2.02)
 end
 
+-- Compare the indexed path with the same boards without actor metadata.
+local function actorEffects()
+  local campaign = fixture.campaign()
+  local shooter, checks = rules.ShoveyShooter, 0
+  local function counted(kind) checks = checks + 1; return shooter(kind) end
+  local full, indexed = 0, 0
+  for level = 1, campaign.count do
+    local before = {}
+    assert(rules.ShoveyLoadData(before, level, campaign.boards[level]))
+    local after = copy(before)
+    after.moves = 1
+    rules.ShoveyShooter = counted
+    checks = 0
+    local actual = effects.record(nil, before, after, 1)
+    indexed = indexed + checks
+    before.noAnimals, before.shooters = nil, nil
+    checks = 0
+    local expected = effects.record(nil, before, after, 1)
+    full = full + checks
+    rules.ShoveyShooter = shooter
+    assert(#actual.list == #expected.list)
+    for i, entry in ipairs(expected.list) do
+      local got = actual.list[i]
+      assert(got.kind == entry.kind and got.at == entry.at and got.to == entry.to and got.cells == entry.cells)
+    end
+  end
+  print("Campaign effect shooter checks, full and indexed", full, indexed)
+  assert(indexed < full)
+  local before = fixture.board(13)
+  before.ground[15], before.ground[20] = rules.SHOVEY_CRACKED_WALL, rules.SHOVEY_SHOOTER_LEFT
+  rules.ShoveyCheckActors(before)
+  local after = copy(before)
+  after.ground[15], after.moves = 0, 1
+  local state = effects.record(nil, before, after, 1)
+  assert(state.list[1].kind == "blast" and state.list[2].kind == "enemy")
+end
+
+actorEffects()
+
 lavaFrames()
 wander()
 starts()
