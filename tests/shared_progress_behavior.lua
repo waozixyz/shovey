@@ -359,6 +359,21 @@ local function interruptedAdoption()
   assert(not mark(start(storage, 6).record, 3))
 end
 
+local function sparseMerge()
+  local left, right = shared.empty(gameId), shared.empty(gameId)
+  left.completed = "1" .. string.rep("0", 4095)
+  right.completed = string.rep("0", 4093) .. "11"
+  left.unlocked, right.updated_at = 42, 88
+  local sub, slices = string.sub, 0
+  string.sub = function(text, first, last) slices = slices + 1; return sub(text, first, last) end
+  local result = shared.merge(left, right)
+  string.sub = sub
+  assert(result.completed == "1" .. string.rep("0", 4092) .. "110")
+  assert(result.unlocked == 42 and result.updated_at == 88 and shared.same(result, shared.merge(right, left)))
+  print("String slices merging two sparse 4096 and 4095 mark profiles", slices)
+  assert(slices < 10)
+end
+
 local function sparseAdd()
   local storage = newStorage()
   local session = start(storage, 0)
@@ -370,7 +385,14 @@ local function sparseAdd()
       string.rep("0", 4011) .. "1", "10001" .. string.rep("0", 4089) .. "1" }) do
     local book = shared.empty(gameId)
     book.completed = marks
-    expected = shared.merge(session.record, book).completed:gsub("0+$", "")
+    local union = {}
+    for i = 1, math.max(#expected, #marks) do
+      union[i] = (expected:sub(i, i) == "1" or marks:sub(i, i) == "1") and "1" or "0"
+    end
+    expected = table.concat(union)
+    assert(shared.merge(session.record, book).completed == expected)
+    assert(shared.merge(book, session.record).completed == expected)
+    expected = expected:gsub("0+$", "")
     assert(shared.add(session, marks) and session.record.completed == expected)
     local applied = session.record
     assert(shared.add(session, marks) and session.record == applied)
@@ -541,7 +563,7 @@ local function repeatedScores()
 end
 
 local failed = false
-for _, test in ipairs({ repeatedScores, backgroundWin, switchDuringRead, offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ repeatedScores, backgroundWin, switchDuringRead, offlineRecovery, refusedStorage, slowService, sparseMerge, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end

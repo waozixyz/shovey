@@ -37,14 +37,35 @@ function shared.same(left, right)
   return left.game == right.game and left.unlocked == right.unlocked and left.completed == right.completed
 end
 
+-- Add runs of earned marks, leaving untouched ranges and trailing padding
+-- in the base record intact. Wallet additions may extend it to the last win.
+local function addMarks(current, marks)
+  if current == marks or marks == "" then return current end
+  local parts, start, scan = nil, 1, 1
+  while true do
+    local first, last = string.find(marks, "1+", scan)
+    if not first then break end
+    if last > #current or string.find(string.sub(current, first, last), "0") then
+      parts = parts or {}
+      parts[#parts + 1] = string.sub(current, start, first - 1)
+      local gap = first - math.max(start, #current + 1)
+      if gap > 0 then parts[#parts + 1] = string.rep("0", gap) end
+      parts[#parts + 1] = string.sub(marks, first, last)
+      start = last + 1
+    end
+    scan = last + 1
+  end
+  if not parts then return current end
+  parts[#parts + 1] = string.sub(current, start)
+  return table.concat(parts)
+end
+
 function shared.merge(left, right)
   if not shared.valid(left) or not shared.valid(right, left.game) then return nil end
-  local marks = {}
-  for index = 1, math.max(#left.completed, #right.completed) do
-    marks[index] = (string.sub(left.completed, index, index) == "1" or
-      string.sub(right.completed, index, index) == "1") and "1" or "0"
-  end
-  return { game = left.game, unlocked = math.max(left.unlocked, right.unlocked), completed = table.concat(marks),
+  -- A merge preserves the width of the longer document, including zeroes.
+  local base, incoming = left.completed, right.completed
+  if #base < #incoming then base, incoming = incoming, base end
+  return { game = left.game, unlocked = math.max(left.unlocked, right.unlocked), completed = addMarks(base, incoming),
     updated_at = math.max(left.updated_at or 0, right.updated_at or 0) }
 end
 
@@ -255,23 +276,10 @@ function shared.add(session, marks)
   -- Wallet records use fixed-width fields. An unused field contributes
   -- no marks, even when it contains thousands of padding zeroes.
   local current = session.record.completed
-  local parts, start, scan = nil, 1, 1
-  while true do
-    local first, last = string.find(marks, "1+", scan)
-    if not first then break end
-    if last > #current or string.find(string.sub(current, first, last), "0") then
-      parts = parts or {}
-      parts[#parts + 1] = string.sub(current, start, first - 1)
-      parts[#parts + 1] = string.rep("0", math.max(0, first - math.max(start, #current + 1)))
-      parts[#parts + 1] = string.sub(marks, first, last)
-      start = last + 1
-    end
-    scan = last + 1
-  end
-  if not parts then return session.durable end
-  parts[#parts + 1] = string.sub(current, start)
+  local completed = addMarks(current, marks)
+  if completed == current then return session.durable end
   local merged = { game = session.record.game, unlocked = session.record.unlocked,
-    completed = table.concat(parts), updated_at = math.max(session.record.updated_at or 0, math.floor(session.now * 1000)) }
+    completed = completed, updated_at = math.max(session.record.updated_at or 0, math.floor(session.now * 1000)) }
   session.record, session.dirty = merged, true
   session.poll_at = 0
   return persist(session, true)
