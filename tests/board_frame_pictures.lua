@@ -44,6 +44,21 @@ local function results(view, canvas)
   print("Warm animated result text draws", labels)
   assert(labels == 0)
   theme.text = label
+  local function checkStars(now, expected)
+    local direct = picture(now, true)
+    calls = 0
+    assert(direct == picture(now), "star animation differs at " .. now)
+    print("Result stars drawn", now, calls)
+    assert(calls == expected)
+  end
+  checkStars(0.30, 3)
+  checkStars(0.35, 2)
+  checkStars(0.38, 2)
+  checkStars(0.44, 1)
+  checkStars(0.46, 1)
+  checkStars(0.50, 0)
+  -- Replay can return to an earlier phase with the same score and locale.
+  checkStars(0.15, 3)
   local expected = picture(1, true)
   assert(expected == picture(1), "settled result differs")
   calls = 0

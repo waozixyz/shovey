@@ -10,20 +10,18 @@ local function sparkle(x, y, size)
   love.graphics.polygon("fill", x - size, y, x, y + size * 0.22, x + size, y)
 end
 
-local function paintStars(width, compact, starY, stars, elapsed)
+local function paintStars(width, compact, starY, stars, elapsed, first, last)
   local spacing = compact and 66 or 80
-  for index = 1, 3 do
+  for index = first, last do
     local settle = math.min(1, math.max(0, (elapsed - (index - 1) * 0.08) / 0.3))
     local pop = 1 - (1 - settle) ^ 3
     local radius = (compact and 25 or 32) * (index == 2 and 1.2 or 1)
     theme.star(width / 2 + (index - 2) * spacing, starY + (index == 2 and -6 or 4),
       radius * (0.7 + 0.3 * pop), index <= stars)
   end
-  sparkle(width / 2 - spacing * 1.45, starY - 22, 6)
-  sparkle(width / 2 + spacing * 1.43, starY + 16, 4)
 end
 
-local function paint(view, score, stars, elapsed)
+local function paint(view, score, stars, elapsed, last)
   local width, height = view.width, view.height
   local compact = height < 540
   local reward = view.reward and view.reward > 0
@@ -41,7 +39,9 @@ local function paint(view, score, stars, elapsed)
   local spacing = compact and 66 or 80
   theme.color(0xf6e6ae, 0.35)
   love.graphics.ellipse("fill", width / 2, starY + 2, spacing * 1.62, compact and 38 or 50)
-  if elapsed then paintStars(width, compact, starY, stars, elapsed) end
+  if last > 0 then paintStars(width, compact, starY, stars, elapsed, 1, last) end
+  sparkle(width / 2 - spacing * 1.45, starY - 22, 6)
+  sparkle(width / 2 + spacing * 1.43, starY + 16, 4)
 
   theme.text(text("shovey_result_score"), x + 24, y + (compact and 126 or 182),
     panelWidth - 48, 22, compact and 13 or 15, "center", 0x6b745f)
@@ -73,7 +73,7 @@ local function paint(view, score, stars, elapsed)
 end
 
 -- Reuse the board margins for the static card. Only the stars move.
--- Once they settle, add them to the same canvas for subsequent frames.
+-- Add each star to the same canvas as soon as it reaches its final size.
 function result.draw(view)
   if view.resultGame ~= view.game then
     view.resultGame, view.resultAt = view.game, view.now
@@ -83,18 +83,20 @@ function result.draw(view)
   local score, stars = view:score()
   local frame = view.boardFrame
   if not frame or view.clip or frame.width ~= view.width or frame.height ~= view.height then
-    return paint(view, score, stars, elapsed)
+    return paint(view, score, stars, elapsed, 3)
   end
   local target = love.graphics.getCanvas()
   local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
-  if frame.dpi ~= dpi then return paint(view, score, stars, elapsed) end
-  local settled = elapsed >= 0.46
+  if frame.dpi ~= dpi then return paint(view, score, stars, elapsed, 3) end
+  local settled = elapsed >= 0.46 and 3 or elapsed >= 0.38 and 2 or elapsed >= 0.30 and 1 or 0
   local saved, language = frame.result, locales.code()
   if saved and saved.level == view.game.level and saved.score == score and saved.stars == stars and
-    (settled or not saved.settled) and saved.reward == view.reward and saved.language == language then
-    if settled and not saved.settled then
-      frame.image:renderTo(function() paintStars(view.width, view.height < 540, saved.starY, stars, elapsed) end)
-      saved.settled = true
+    settled >= saved.settled and saved.reward == view.reward and saved.language == language then
+    if settled > saved.settled then
+      frame.image:renderTo(function()
+        paintStars(view.width, view.height < 540, saved.starY, stars, elapsed, saved.settled + 1, settled)
+      end)
+      saved.settled = settled
     end
     for _, button in ipairs(saved.buttons) do view.targets[#view.targets + 1] = button end
   else
@@ -102,7 +104,7 @@ function result.draw(view)
     frame.image:renderTo(function()
       local fill = theme.background
       love.graphics.clear(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255, 1)
-      starY = paint(view, score, stars, settled and elapsed)
+      starY = paint(view, score, stars, elapsed, settled)
     end)
     local buttons = {}
     for i = first, #view.targets do buttons[#buttons + 1] = view.targets[i] end
@@ -111,7 +113,7 @@ function result.draw(view)
   end
   love.graphics.setColor(1, 1, 1, 1)
   love.graphics.draw(frame.image, 0, 0)
-  if not settled then paintStars(view.width, view.height < 540, frame.result.starY, stars, elapsed) end
+  if settled < 3 then paintStars(view.width, view.height < 540, frame.result.starY, stars, elapsed, settled + 1, 3) end
 end
 
 return result
