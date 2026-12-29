@@ -112,35 +112,42 @@ local function walker(board, armed)
   return board.player * 4 + (armed and board.direction or 0)
 end
 
+-- The lookup runs in short turns. Each search calls done with its result, and
+-- a turn returns the function that goes on in the next one, or nil at the end.
+
 -- A detour can rejoin at any reachable point on the route. The closest point
 -- by straight-line distance may be on the far side of a one-way passage.
-local function walkToRoute(target, joins, armed)
+local function walkToRoute(target, joins, armed, done)
   local root = walker(target, armed)
   local queue, parent, letters = { root }, { [root] = root }, {}
   local head = 1
-  while head <= #queue do
-    local current = queue[head]
-    local at = joins[current]
-    if at then
-      local backwards = {}
-      while current ~= root do
-        backwards[#backwards + 1], current = letters[current], parent[current]
+  local function turn()
+    while head <= #queue do
+      local current = queue[head]
+      local at = joins[current]
+      if at then
+        local backwards = {}
+        while current ~= root do
+          backwards[#backwards + 1], current = letters[current], parent[current]
+        end
+        return done(at, string.reverse(table.concat(backwards)))
       end
-      return at, string.reverse(table.concat(backwards))
-    end
-    for side = 0, 3 do
-      local board = rules.ShoveyCopy(target)
-      board.player, board.direction = math.floor(current / 4), current % 4
-      rules.ShoveyMove(board, side)
-      local nextPosition = walker(board, armed)
-      if not parent[nextPosition] and hints.same(board, target, true, true) then
-        parent[nextPosition], letters[nextPosition] = current, tostring(side)
-        queue[#queue + 1] = nextPosition
+      for side = 0, 3 do
+        local board = rules.ShoveyCopy(target)
+        board.player, board.direction = math.floor(current / 4), current % 4
+        rules.ShoveyMove(board, side)
+        local nextPosition = walker(board, armed)
+        if not parent[nextPosition] and hints.same(board, target, true, true) then
+          parent[nextPosition], letters[nextPosition] = current, tostring(side)
+          queue[#queue + 1] = nextPosition
+        end
       end
+      head = head + 1
+      if head % 8 == 1 then return turn end
     end
-    if head % 8 == 0 then coroutine.yield() end
-    head = head + 1
+    return done()
   end
+  return turn()
 end
 
 local function animalInWay(board)
@@ -152,24 +159,30 @@ end
 -- The player can wait while reading the board. A wagon that has already
 -- advanced needs fewer waits, and an animal may now block a walk or push.
 -- Only return the edited route if it wins from the actual position.
-local function verify(hint, route)
+local function verify(hint, route, done)
   hint.verifying = true
-  local board, steps = rules.ShoveyCopy(hint.target), {}
-  for index = 1, #route do
-    local letter = string.sub(route, index, index)
-    local moved = replay.action(board, letter)
-    if not moved and tonumber(letter) and animalInWay(board) then
-      for _ = 1, 12 do
-        if not rules.ShoveyTick(board) then break end
-        steps[#steps + 1] = "t"
-        if replay.action(board, letter) then break end
+  local board, steps, first = rules.ShoveyCopy(hint.target), {}, 1
+  local function turn()
+    local last = math.min(first + 95, #route)
+    for index = first, last do
+      local letter = string.sub(route, index, index)
+      local moved = replay.action(board, letter)
+      if not moved and tonumber(letter) and animalInWay(board) then
+        for _ = 1, 12 do
+          if not rules.ShoveyTick(board) then break end
+          steps[#steps + 1] = "t"
+          if replay.action(board, letter) then break end
+        end
       end
+      steps[#steps + 1] = letter
+      if board.lost then return done() end
+      if board.won then return done(table.concat(steps)) end
     end
-    steps[#steps + 1] = letter
-    if board.lost then return end
-    if board.won then return table.concat(steps) end
-    if index % 96 == 0 then coroutine.yield() end
+    first = last + 1
+    if first > #route then return done() end
+    return turn
   end
+  return turn()
 end
 
 -- Track paint is permanent. A wagon can pass its planned stopping point
@@ -185,79 +198,102 @@ local function wagonPositions(board)
   return table.concat(positions)
 end
 
-local function retime(hint, clock, route)
+local function retime(hint, clock, route, done)
   local _, waits = string.gsub(route, "t", "")
-  local phases = {}
-  for tick = 0, math.min(waits, rules.SHOVEY_CELLS) do
-    local key = wagonPositions(clock)
-    if key == "" or phases[key] then break end
-    phases[key] = tick
-    if not rules.ShoveyBlocksTick(clock) then break end
-    if tick % 16 == 15 then coroutine.yield() end
-  end
+  local phases, tick, last = {}, 0, math.min(waits, rules.SHOVEY_CELLS)
   local board = rules.ShoveyCopy(hint.target)
   local tried, attempts = {}, 0
-  for tick = 0, rules.SHOVEY_CELLS do
-    local phase = phases[wagonPositions(board)]
-    if phase and not tried[phase - tick] then
-      local skip = phase - tick
-      local adjusted = skip > 0 and string.gsub(route, "t", "", skip) or string.rep("t", -skip) .. route
-      local candidate = verify(hint, adjusted)
-      if candidate then return candidate end
-      tried[skip], attempts = true, attempts + 1
-      if attempts == 4 then break end
-      coroutine.yield()
-    end
-    if not rules.ShoveyBlocksTick(board) then break end
-    if tick % 16 == 15 then coroutine.yield() end
+  local attempt
+  local function advance()
+    if not rules.ShoveyBlocksTick(board) then return done() end
+    tick = tick + 1
+    if tick % 16 == 0 then return attempt end
+    return attempt()
   end
+  attempt = function()
+    if tick > rules.SHOVEY_CELLS then return done() end
+    local phase = phases[wagonPositions(board)]
+    if not phase or tried[phase - tick] then return advance() end
+    local skip = phase - tick
+    local adjusted = skip > 0 and string.gsub(route, "t", "", skip) or string.rep("t", -skip) .. route
+    return verify(hint, adjusted, function(candidate)
+      if candidate then return done(candidate) end
+      tried[skip], attempts = true, attempts + 1
+      if attempts == 4 then return done() end
+      return advance
+    end)
+  end
+  local function collect()
+    while tick <= last do
+      local key = wagonPositions(clock)
+      if key == "" or phases[key] then break end
+      phases[key] = tick
+      if not rules.ShoveyBlocksTick(clock) then break end
+      tick = tick + 1
+      if tick % 16 == 0 and tick <= last then return collect end
+    end
+    tick = 0
+    return attempt()
+  end
+  return collect()
 end
 
 local function lookup(hint)
   local target, route = hint.target, hint.route
   local board = rules.ShoveyCopy(hint.initial)
   local armed = bit.band(target.powers, rules.SHOVEY_AMMO) ~= 0
-  local joins, exact, timed, clock = {}
-  for index = 1, #route do
-    if not target.lost then
-      if hints.same(target, board) then
-        exact = index
-      elseif not exact and hints.same(target, board, true, true) then
-        joins[walker(board, armed)] = index
-      elseif not exact and not timed and hints.same(target, board, true, false, true) then
-        timed, clock = index, rules.ShoveyCopy(board)
+  local joins, first, exact, timed, clock = {}, 1
+  local function finish(candidate)
+    if not candidate then return end
+    hint.route, hint.match = candidate, 1
+    actions(hint, candidate, target)
+  end
+  local function wait(candidate)
+    if candidate or not timed then return finish(candidate) end
+    return retime(hint, clock, string.sub(route, timed), finish)
+  end
+  local function compare()
+    if not board.won or board.lost then hint.route = ""; return end
+    if target.lost then
+      hint.restart = true
+      actions(hint, route, hint.initial)
+    elseif exact then
+      -- The scan already replayed this exact state through to victory.
+      hint.match = exact
+      actions(hint, string.sub(route, exact), target)
+    elseif next(joins) then
+      return walkToRoute(target, joins, armed, function(at, prefix)
+        if not at then return wait() end
+        return verify(hint, prefix .. string.sub(route, at), wait)
+      end)
+    else
+      return wait()
+    end
+  end
+  local function scan()
+    local last = math.min(first + 95, #route)
+    for index = first, last do
+      if not target.lost then
+        if hints.same(target, board) then
+          exact = index
+        elseif not exact and hints.same(target, board, true, true) then
+          joins[walker(board, armed)] = index
+        elseif not exact and not timed and hints.same(target, board, true, false, true) then
+          timed, clock = index, rules.ShoveyCopy(board)
+        end
+      end
+      replay.action(board, string.sub(route, index, index))
+      if board.lost or board.won then
+        route = string.sub(route, 1, index)
+        hint.route = route
+        return compare()
       end
     end
-    replay.action(board, string.sub(route, index, index))
-    if board.lost or board.won then
-      route = string.sub(route, 1, index)
-      hint.route = route
-      break
-    end
-    if index % 96 == 0 then coroutine.yield() end
+    first = last + 1
+    if first > #route then return compare() end
+    return scan
   end
-  if not board.won or board.lost then hint.route = ""; return end
-  if target.lost then
-    hint.restart = true
-    actions(hint, route, hint.initial)
-  elseif exact then
-    -- The scan already replayed this exact state through to victory.
-    hint.match = exact
-    actions(hint, string.sub(route, exact), target)
-  else
-    local candidate
-    if next(joins) then
-      local at, prefix = walkToRoute(target, joins, armed)
-      if at then candidate = verify(hint, prefix .. string.sub(route, at)) end
-    end
-    if not candidate and timed then
-      candidate = retime(hint, clock, string.sub(route, timed))
-    end
-    if candidate then
-      hint.route, hint.match = candidate, 1
-      actions(hint, candidate, target)
-    end
-  end
+  return scan
 end
 
 local function search(hint)
@@ -279,7 +315,7 @@ function hints.start(campaign, board)
     hint.status = "unavailable"
   elseif type(route) == "string" and route ~= "" and not string.find(route, "[^0-3ft]") and
     engine.ShoveyLoad(campaign, hint.initial, board.level) then
-    hint.lookup = coroutine.create(function() lookup(hint) end)
+    hint.lookup = lookup(hint)
   else
     hint.route = ""
     search(hint)
@@ -290,10 +326,8 @@ end
 function hints.step(hint)
   if hint.status ~= "thinking" then return end
   if hint.lookup then
-    local ok, message = coroutine.resume(hint.lookup)
-    assert(ok, message)
-    if coroutine.status(hint.lookup) ~= "dead" then return end
-    hint.lookup = nil
+    hint.lookup = hint.lookup()
+    if hint.lookup then return end
     if hint.status == "thinking" then search(hint) end
     return
   end
