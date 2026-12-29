@@ -609,14 +609,18 @@ function rules.ShoveyGateOpen(game, position)
   return starts_open
 end
 
+local function unfinished(game, at, ground, object, ball)
+  return ball or object == 19 or object == 28 or object == 40 or ground == 21 or ground == 56 or
+    (ground == 18 and not rules.ShoveyCrate(object)) or (rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object)) or ground == 29 or ground == 30 or
+    (ground == rules.SHOVEY_LASER_RECEIVER and not rules.ShoveyLaserLit(game, at))
+end
+
 function rules.ShoveyRemaining(game)
   local remaining = 0
+  local objects, ground = game.objects, game.ground
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    local object = game.objects[at]
-    local ground = game.ground[at]
-    if rules.ShoveyBallColor(object) > 0 or object == 19 or object == 28 or object == 40 or ground == 21 or ground == 56 or
-    (ground == 18 and not rules.ShoveyCrate(object)) or (rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object)) or ground == 29 or ground == 30 or
-    (ground == rules.SHOVEY_LASER_RECEIVER and not rules.ShoveyLaserLit(game, at)) then
+    local object = objects[at]
+    if unfinished(game, at, ground[at], object, object ~= 0 and rules.ShoveyBallColor(object) > 0) then
       remaining = remaining + 1
     end
   end
@@ -1215,26 +1219,26 @@ rules.SHOVEY_EVENT_TELEPORT = 6
 rules.SHOVEY_EVENT_SHOT = 7
 rules.SHOVEY_EVENT_WON = 8
 rules.SHOVEY_EVENT_LOST = 9
-function rules.ShoveyCount(game)
-  local tally = {balls = 0, apples = 0, closed = 0}
-  local pressed
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    local object = game.objects[at]
-    local ground = game.ground[at]
-    if rules.ShoveyBallColor(object) > 0 then
-      tally.balls = tally.balls + 1
-    end
-    if ground == 21 or ground == 56 then
-      tally.apples = tally.apples + 1
-    end
-    if rules.ShoveyMossColor(ground) >= 0 then
-      pressed = pressed or rules.ShoveyPressedButtons(game)
-      if not rules.ShoveyDoorOpen(game, at, pressed) then tally.closed = tally.closed + 1 end
-    elseif ground == 34 or rules.ShoveyClosedDoor(ground) or (rules.ShoveyGateColor(ground) >= 0 and not rules.ShoveyGateOpen(game, at)) then
-      tally.closed = tally.closed + 1
-    end
+-- Equal cells cancel out of the before/after totals, except for receivers,
+-- gates and moss walls, which can change state when another cell changes.
+local remoteEffect = {}
+for kind = 0, 255 do
+  if kind == rules.SHOVEY_LASER_RECEIVER or rules.ShoveyMossColor(kind) >= 0 or rules.ShoveyGateColor(kind) >= 0 then
+    remoteEffect[kind] = true
   end
-  return tally
+end
+
+local function countEventCell(tally, game, at, ground, object)
+  local ball = rules.ShoveyBallColor(object) > 0
+  if ball then tally.balls = tally.balls + 1 end
+  if ground == 21 or ground == 56 then tally.apples = tally.apples + 1 end
+  if unfinished(game, at, ground, object, ball) then tally.remaining = tally.remaining + 1 end
+  if rules.ShoveyMossColor(ground) >= 0 then
+    tally.pressed = tally.pressed or rules.ShoveyPressedButtons(game)
+    if not rules.ShoveyDoorOpen(game, at, tally.pressed) then tally.closed = tally.closed + 1 end
+  elseif ground == 34 or rules.ShoveyClosedDoor(ground) or (rules.ShoveyGateColor(ground) >= 0 and not rules.ShoveyGateOpen(game, at)) then
+    tally.closed = tally.closed + 1
+  end
 end
 
 -- The most meaningful event first
@@ -1258,15 +1262,26 @@ function rules.ShoveyEvent(before, after)
     end
     return rules.SHOVEY_EVENT_NONE
   end
-  local was = rules.ShoveyCount(before)
-  local now = rules.ShoveyCount(after)
+  local was = { balls = 0, apples = 0, closed = 0, remaining = 0 }
+  local now = { balls = 0, apples = 0, closed = 0, remaining = 0 }
+  local ag, bg, ao, bo = before.ground, after.ground, before.objects, after.objects
+  local pushed = false
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local old, new, from, to = ag[at], bg[at], ao[at], bo[at]
+    if old ~= new or from ~= to or remoteEffect[old] then
+      countEventCell(was, before, at, old, from)
+      countEventCell(now, after, at, new, to)
+      -- The shadow moves by itself with every step.
+      if from ~= to and from ~= 40 and to ~= 40 then pushed = true end
+    end
+  end
   if now.balls < was.balls then
     return rules.SHOVEY_EVENT_PIT
   end
 
   -- A crate or colour block on its goal, stars that meet, a target or
   -- the shadow cleared. An eaten apple is a pickup, not a goal.
-  if rules.ShoveyRemaining(after) + was.apples - now.apples < rules.ShoveyRemaining(before) then
+  if now.remaining + was.apples - now.apples < was.remaining then
     return rules.SHOVEY_EVENT_GOAL
   end
   if now.closed < was.closed then
@@ -1278,13 +1293,7 @@ function rules.ShoveyEvent(before, after)
   if now.apples < was.apples or after.keys > before.keys or bit.band(after.powers, bit.bnot(before.powers)) ~= 0 then
     return rules.SHOVEY_EVENT_PICKUP
   end
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-
-    -- The shadow moves by itself with every step.
-    if before.objects[at] ~= after.objects[at] and before.objects[at] ~= 40 and after.objects[at] ~= 40 then
-      return rules.SHOVEY_EVENT_PUSH
-    end
-  end
+  if pushed then return rules.SHOVEY_EVENT_PUSH end
   if bit.band(before.powers, rules.SHOVEY_AMMO) ~= 0 and bit.band(after.powers, rules.SHOVEY_AMMO) == 0 then
     return rules.SHOVEY_EVENT_SHOT
   end
