@@ -95,6 +95,22 @@ end
 for i = 1, 120 do frame(i / 60) end
 print("Effect calls on 120 idle Level 1 frames", calls)
 assert(calls == 0)
+-- Draw two frames per move along the opening route. The winning step
+-- switches to the result screen and is checked by the win tests.
+local route = player.campaign.solutions[1]
+local walking = { campaign = player.campaign, game = {}, mini = true, muted = true,
+  width = player.width, height = player.height, page = "play", rewards = { chest = 0 } }
+assert(engine.ShoveyLoad(walking.campaign, walking.game, 1) and #route == 51)
+for i = 1, #route - 1 do
+  walking.now = i / 30
+  play.act(walking, tonumber(route:sub(i, i)))
+  for j = 0, 1 do
+    walking.now, walking.targets = i / 30 + j / 60, {}
+    play.draw(walking)
+  end
+end
+print("Effect calls across the first 50 moves", calls, walking.game.moves)
+assert(walking.game.moves == 50 and calls == 0)
 -- No animation state is needed to show shooter warnings or the aiming line.
 local overlays = 0
 effects.draw = function() overlays = overlays + 1 end
