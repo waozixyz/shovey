@@ -332,12 +332,17 @@ function board.afterMove(layers, before, game, now, landscape, walls)
   end
   if dirty then
     layers.ready, layers.moss, layers.crossing = nil, nil, nil
-    if layers.changes then layers.changes = layers.changes + 1 end
+    local repaint = false
     wallMasks(game, landscape, walls, dirty)
     for at in pairs(dirty) do
+      local floor, ground, decor = layers[1][at], layers[2][at], layers[3][at]
       layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
       cellLayers(layers, game, at, now, landscape, walls)
+      repaint = repaint or floor ~= layers[1][at] or ground ~= layers[2][at] or decor ~= layers[3][at]
     end
+    -- Objects draw over the cached terrain. A button or beam can change it too.
+    if repaint and layers.changes then layers.changes = layers.changes + 1 end
+    layers.steps = (layers.steps or 0) + 1
   end
   return layers
 end

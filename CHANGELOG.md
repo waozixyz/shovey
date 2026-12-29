@@ -5,7 +5,7 @@
 - The puzzle toolbar reuses its artwork and buttons until the layout or content changes.
 - Island crossings reuse the departing board and skip empty upper layers. Fish reuse the water underneath them. Animals skip idle checks between moves.
 - Guests can play and save offline while temporary profile setup retries less often.
-- Ordinary steps reuse saved board cells while updating the player and route.
+- Ordinary steps reuse saved board cells. Crate pushes reuse unchanged terrain.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
 - Naming a temporary profile or signing in now queues its saved winning routes for sync, including adopted guest wins. Later signed-out wins stay on the device. Pending transfers retry once a second.

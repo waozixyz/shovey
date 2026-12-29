@@ -27,6 +27,7 @@ end
 
 function love.load()
   assert(love.filesystem.setSource("."))
+  local reused = 0
   local campaign = fixture.campaign()
   local sheet, compared, moved, wandered = atlas.load(), 0, 0, 0
   for number = 1, campaign.count do
@@ -46,7 +47,9 @@ function love.load()
             local before = rules.ShoveyCopy(game)
             replay.action(game, string.sub(solution, step, step))
             now = now + 0.53
+            local changes, objects = layers.changes, layers.steps
             local kept = board.afterMove(layers, before, game, now, landscape, walls)
+            if kept and kept.steps ~= objects and kept.changes == changes then reused = reused + 1 end
             if kept then moved = moved + 1 end
             layers = kept or board.layers(game, now, landscape, walls)
             layers.changes = layers.changes or 0
@@ -84,5 +87,6 @@ function love.load()
   end
   assert(compared > 0 and moved > 0 and wandered > 0)
   print(string.format("Kept boards match in %d pictures of part %d; %d followed a move, %d an animal", compared, part, moved, wandered))
+  print("Object updates retaining terrain: " .. reused)
   love.event.quit()
 end
