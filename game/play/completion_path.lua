@@ -103,10 +103,13 @@ function path.chunksRead(host, prefix, kind, count)
 end
 
 function path:metadata(game, checkpoint, deviceOnly)
-  local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":%s',
-    self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), path.quote(self.map_hash))
+  -- Both start and restore validate the hexadecimal map and its digest.
+  -- ShoveySave emits only a P1/P2/P3 header and hexadecimal bytes. Keep
+  -- escaping the owner, which can also come from a restored record.
+  local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":"%s"',
+    self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), self.map_hash)
   if deviceOnly then text = text .. ',"device_only":true' end
-  if checkpoint then text = text .. ',"map":' .. path.quote(self.map) .. ',"checkpoint":' .. path.quote(checkpoint) end
+  if checkpoint then text = text .. ',"map":"' .. self.map .. '","checkpoint":"' .. checkpoint .. '"' end
   return text .. "}"
 end
 

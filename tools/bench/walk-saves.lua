@@ -6,10 +6,21 @@ local progress = require("../../game/profile/progress")
 local fixture = require("../../tests/completion_path_fixture")
 local campaign = require("../../tests/test_support").campaign()
 local solution = campaign.solutions[1]
-local function run(tracked, verify)
+local path = require("../../game/play/completion_path")
+-- The original encoder is kept here for matched measurements only.
+local function escaped(self, game, checkpoint, deviceOnly)
+  local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":%s',
+    self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), path.quote(self.map_hash))
+  if deviceOnly then text = text .. ',"device_only":true' end
+  if checkpoint then text = text .. ',"map":' .. path.quote(self.map) .. ',"checkpoint":' .. path.quote(checkpoint) end
+  return text .. "}"
+end
+
+local function run(tracked, verify, legacy)
   local disk = fixture.new()
   love = { filesystem = { write = disk.write } }
   local path, game = fixture.start(disk, 1, campaign.boards[1], "")
+  if legacy then path.metadata = escaped end
   local view = { game = game, campaign = campaign, page = "play", completionPath = path,
     progress = progress.ShoveyProgressNew(), muted = true, mini = true, now = 0,
     checkpointCache = { tracked = tracked } }
@@ -24,6 +35,7 @@ local function run(tracked, verify)
       assert(view.game.moves == i and not view.saveFailed and view.checkpointCache.tracked == tracked)
       local checkpoint = engine.ShoveySave(campaign, view.game)
       assert(disk.records["local.campaign"] == progress.ShoveyCampaignSave(campaign, view.progress, view.game, checkpoint))
+      assert(disk.records["local.path.meta"] == escaped(path, view.game, checkpoint))
       assert(path.decode(disk.records["local.path.meta"]).checkpoint == checkpoint)
       assert(path.actions == solution:sub(1, i))
     end
@@ -39,5 +51,13 @@ for pair = 1, 5 do
   if pair % 2 == 1 then full = run(false); kept = run(true)
   else kept = run(true); full = run(false) end
   print("Level 1 CPU ms snapshot / tracked", full, kept)
+end
+local _, legacyWrites = run(true, true, true)
+assert(legacyWrites == actual)
+for pair = 1, 5 do
+  local old, current
+  if pair % 2 == 1 then old = run(true, false, true); current = run(true)
+  else current = run(true); old = run(true, false, true) end
+  print("Level 1 CPU ms escaped / fixed alphabet", old, current)
 end
 os.exit(0)

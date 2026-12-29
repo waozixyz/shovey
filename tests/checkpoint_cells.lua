@@ -57,4 +57,33 @@ assert(engine.ShoveyLoad(view.campaign, view.game, 1))
 play.save(view)
 exact()
 print("Checkpoint bytes matched pushes, queued walks, slides, block and animal ticks, retry and reload")
+-- Play the matched route through the winning checkpoint. Only the owner
+-- can need JSON escaping in metadata produced by the checkpoint writer.
+local paths = require("../game/play/completion_path")
+local campaign = require("./test_support").campaign()
+local route, owner = campaign.solutions[1], 'local"guest\test'
+assert(#route == 51)
+disk = fixture.new()
+love.filesystem.write = disk.write
+view.campaign, view.progress = campaign, progress.ShoveyProgressNew()
+view.completionPath, view.game = fixture.start(disk, 1, campaign.boards[1], owner)
+local quote, scanned = paths.quote, 0
+paths.quote = function(value)
+  if #value >= 1440 then scanned = scanned + #value end
+  return quote(value)
+end
+for i = 0, #route do
+  if i == 0 then play.save(view) else
+    play.act(view, tonumber(route:sub(i, i)))
+    play.saveStep(view)
+  end
+  exact()
+  local saved = paths.new(disk)
+  assert(saved:restore(view.game) and saved.owner == owner and saved.map == campaign.boards[1])
+  assert(saved.actions == route:sub(1, i) and saved.trace == view.completionPath.trace)
+end
+paths.quote = quote
+assert(view.game.won and view.game.player == 226 and disk.calls == 1 and disk.submitted.expected_owner == owner)
+print("Bytes of map and checkpoint scanned for escaping on the 51-move route", scanned)
+assert(scanned == 0)
 os.exit(0)

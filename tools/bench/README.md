@@ -359,6 +359,16 @@ with layer comparisons and tracked invalidation respectively. Medians were
 validation, final win, disk, sound and rendering. `tests/checkpoint_cells.lua`
 checks invalidation after pushes, slides, moving blocks, animal steps and reload.
 
+The second comparison in `walk-saves.lua` holds tracked invalidation constant.
+It checks each route metadata string byte for byte against the previous JSON
+encoder. On December 29 the same 203 synthetic writes took 24.902/12.891,
+22.117/13.639, 21.419/13.909, 18.766/12.637 and 19.995/12.675 CPU ms with
+general escaping and fixed-alphabet fields respectively. Medians were 21.419
+and 12.891 ms on pinned ZX, alternating order on shared Omega at one-minute
+load 16.43 before and after. The same exclusions apply. Separately,
+`tests/checkpoint_cells.lua` restores each checkpoint including the win and
+checks the route, an escaped owner and final cell 226.
+
 ### Direct drawing during island crossings
 
 `./scripts/ziran.sh run tools/bench/crossing-draw.lua` compares all 132 ordered
