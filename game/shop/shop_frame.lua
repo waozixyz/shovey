@@ -13,10 +13,29 @@ local function balance(path, value, x, width)
   theme.text(tostring(value), x + size, 12, width - size - 4, 32, 17, "center", cream, true)
 end
 
+local function gardenImage(view)
+  return "assets/player/shovey" .. (view.height > view.width and "-portrait.jpg" or "-landscape.jpg")
+end
+
 function frame.garden(view)
   local w, h = view.width, view.height
-  theme.art("assets/player/shovey" .. (h > w and "-portrait.jpg" or "-landscape.jpg"), 0, 0, w, h, true)
+  theme.art(gardenImage(view), 0, 0, w, h, true)
   theme.box(0, 0, w, h, 0x0e0920, nil, nil, 0.83)
+end
+
+-- Repaint part of the garden over a list that scrolls past its edge. Changing
+-- the scissor instead makes software displays redraw the whole window.
+function frame.gardenStrip(view, y, height)
+  local width = view.width
+  local image = theme.image(gardenImage(view))
+  local imageWidth, imageHeight = image:getDimensions()
+  local scale = math.max(width / imageWidth, view.height / imageHeight)
+  local left = (imageWidth - width / scale) / 2
+  local top = (imageHeight - view.height / scale) / 2 + y / scale
+  theme.color(0xffffff)
+  love.graphics.draw(image, love.graphics.newQuad(left, top, width / scale, height / scale, imageWidth, imageHeight),
+    0, y, 0, scale, scale)
+  theme.box(0, y, width, height, 0x0e0920, nil, nil, 0.83)
 end
 
 function frame.backdrop(view, dew)

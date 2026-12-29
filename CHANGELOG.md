@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Levels redraws only what changed on Linux displays without a graphics card, so the open page runs smoothly there.
 - Shop and Missions read the chest once per frame and retry offline skin sync during wallet refreshes.
 - Startup loads extra skins and moss artwork on first use. Muted games skip sound loading until you turn sound on. Embedded play skips the title logo.
 - The board and toolbar share one canvas and skip unused image regions, including in the embedded game. The result screen opens before background sync, spreads wallet checks across frames, skips blank margins and reuses scores, artwork, buttons and each star as it settles. The guide skips movement setup for earlier boards and reuses lessons after a simple walk to the exit. Guide text and the direction pad reuse their layouts. Scrolling keeps the measurements of visible level numbers. The player reuses unchanged artwork on land and aboard boats. Highlighted hints skip repeated board checks.

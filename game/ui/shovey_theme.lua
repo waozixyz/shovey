@@ -220,6 +220,9 @@ function theme.buttonFeedback(view)
   end
   if not active then return end
   local clip = target.clip
+  -- Only a target cut off by its list needs the clip.
+  if target.left == target.x and target.top == target.y and target.right == target.x + target.width and
+    target.bottom == target.y + target.height then clip = nil end
   if clip then love.graphics.setScissor(clip.x, clip.y, clip.width, clip.height) end
   theme.color(pointer and 0x162418 or 0xfffae7, pointer and 0.2 or 0.14)
   love.graphics.rectangle("fill", target.x, target.y, target.width, target.height, target.radius, target.radius, 12)

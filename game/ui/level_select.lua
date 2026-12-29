@@ -112,9 +112,8 @@ local function visibleLabels(view, first, last, width)
   return labels
 end
 
-function selector.draw(view)
-  local width, height = view.width, view.height
-  frame.garden(view)
+local function header(view)
+  local width = view.width
   theme.box(0, 0, width, 56, 0x271834, 0x986039)
   frame.close(view, 30, 28, "back")
   theme.text(text("shovey_levels"), 58, 4, width - 184, 44, 26, "center", 0xfff3cb, true)
@@ -124,6 +123,11 @@ function selector.draw(view)
   love.graphics.polygon("fill", width - 107, 19, width - 107, 33, width - 96, 26)
   theme.text(text("shovey_continue"), width - 92, 5, 71, 42, 16, "center", 0x56280f, true)
   theme.hit(view, width - 120, 6, 108, 44, function() view:resume() end, 18, "continue")
+end
+
+function selector.draw(view)
+  local width, height = view.width, view.height
+  frame.garden(view)
   local columns = math.max(2, math.floor((width - 24) / 112))
   local cell = (width - 42 - (columns - 1) * 8) / columns
   local previewHeight = (cell - 12) * (view.landscape and 3 / 5 or 5 / 3)
@@ -162,7 +166,10 @@ function selector.draw(view)
   end
   local owner, scrolling = account.owner(), selector.scrolling(view)
   theme.prepareStars(9)
-  theme.scrollClip(view, 16, 64, width - 42, window)
+  -- The clip limits taps. Cards reach past it until the garden and the header
+  -- cover them below, so an unchanged page needs no redraw.
+  view.clip = { x = 16, y = 64, width = width - 42, height = window }
+  view.scrollArea = view.clip
   -- Cards do not overlap. Submit all lock illustrations together so that each
   -- number does not switch the renderer from the canvas to the font and back.
   love.graphics.setColor(1, 1, 1, 1)
@@ -215,7 +222,10 @@ function selector.draw(view)
       love.graphics.circle("fill", x + cell - 14, y + 14, 4)
     end
   end
-  theme.unclip(view)
+  view.clip = nil
+  frame.gardenStrip(view, 56, 8)
+  frame.gardenStrip(view, height - 16, 16)
+  header(view)
   if view.scrollMax > 0 then
     local thumb = math.min(window, math.max(56, window * window / content))
     local top = 64 + view.scroll / view.scrollMax * (window - thumb)

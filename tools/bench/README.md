@@ -611,3 +611,41 @@ The winning input was slower in both pairs, including higher sound startup
 times. The 100 frames span different durations, so the totals include different
 numbers of periodic polls. Phone load varied and one-minute build host load
 samples ranged from 75 to 100. These checks cover only the opening puzzle.
+
+## Linux frame pacing, 29 December 2026
+
+`frames.py` runs the packaged player with a disposable profile and no network,
+and times every presented frame through the preloaded `frames.c`. Start it on a
+private display:
+
+```sh
+python3 tools/bench/frames.py --player build --sizes 1152x720 --output frames.json
+```
+
+It covers the title, scrolling and then resting on Levels, a still board and a
+walk on Level 1. It fails if the saved move count differs from the steps sent.
+
+These runs used Alpha (i7-8700, two CPUs allowed) while its GPU was also busy
+with other work. The nested rows are Xephyr without DRI3, so Mesa draws on the
+CPU; `LP_NUM_THREADS=1` kept both builds inside the CPU limit. Values are
+milliseconds between frames at 1152 by 720, median and 95th percentile, from one
+five-second run per screen.
+
+| Screen | Nested before | Nested after |
+| --- | --- | --- |
+| Title | 11.3 / 11.7 | 11.7 / 13.8 |
+| Levels | 29.7 / 30.9 | 9.3 / 30.9 |
+| Board | 12.2 / 14.6 | 11.0 / 11.9 |
+| Walk | 11.9 / 13.1 | 11.1 / 12.0 |
+
+Only Levels changed. It no longer sets a scissor, which had made every frame
+redraw the window; its picture is identical. Scrolling still redraws everything
+and accounts for the 95th percentile. Differences on the other screens are noise.
+
+On the RTX 5060 Ti the new build held 9.2 to 9.4 ms on every screen at 480 by
+820 and 1920 by 1080, the same rate as a program that only clears its window on
+that display. The game used 1.4 to 4.4 ms of CPU per frame and at most 0.09 ms of
+GPU time at the median. The pinned `ziran/love` cannot open a window with
+NVIDIA's driver, so those runs preloaded a stand-in for the fix in love 989b351.
+
+The results are in `frames-20261229.json`.

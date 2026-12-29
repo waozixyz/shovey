@@ -7,8 +7,10 @@ love.graphics = {
   rectangle = noop, circle = noop, line = noop, polygon = noop, setColor = noop,
   draw = noop, setScissor = noop, setLineWidth = noop,
   newImage = function()
-    return { setFilter = noop, getWidth = function() return 64 end, getHeight = function() return 64 end }
+    return { setFilter = noop, getWidth = function() return 64 end, getHeight = function() return 64 end,
+      getDimensions = function() return 64, 64 end }
   end,
+  newQuad = noop,
   newCanvas = function() return { renderTo = function(_, draw) draw() end } end,
   newFont = function(_, size)
     return { size = size, getHeight = function() return size end, getWidth = function(_, value)
