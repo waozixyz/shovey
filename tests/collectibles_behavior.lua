@@ -71,4 +71,20 @@ assert(not view.pendingCollectible)
 assert(collectibles.found(2, guest) and collectibles.found(3, guest), "a later guest pickup was lost")
 assert(collectibles.found(4, a) and not collectibles.found(4, guest), "pending guest blocked another profile")
 print("Both pending pickups recovered for the guest and did not block the new profile")
+-- Import the complete book in one durable update, preserving destination-only bits.
+local destination = "collectibles.v1." .. a
+store.staged[destination] = store.staged[destination]:sub(1, 63) .. "1"
+assert(love.filesystem.flush())
+local before = store.durable[destination]
+store.flushable = false
+assert(not collectibles.join(b, a) and store.staged[destination] == before)
+store.flushable = true
+local writes, flushes = store.writes, store.flushes
+assert(collectibles.join(b, a))
+print("Book import writes and flushes", store.writes - writes, store.flushes - flushes)
+assert(store.writes == writes + 1 and store.flushes <= flushes + 2)
+assert(store.durable[destination] == string.rep("1", 16) .. string.rep("0", 47) .. "1")
+store:reload()
+assert(collectibles.read() and collectibles.found(16, a))
+assert(collectibles.join(b, a) and store.writes == writes + 1)
 os.exit(0)

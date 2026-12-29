@@ -63,14 +63,8 @@ function collectibles.found(index, owner)
   return marks ~= nil and string.sub(marks, index, index) == "1"
 end
 
-function collectibles.record(index, owner)
-  if not items[index] then return 0 end
-  if owner == nil then owner = account.owner() end
-  local name = recordName(owner)
-  local current, missing = read(name)
-  if not current then return -1 end
-  if string.sub(current, index, index) == "1" then return 0 end
-  local nextMarks = string.sub(current, 1, index - 1) .. "1" .. string.sub(current, index + 1)
+local function store(owner, name, current, missing, nextMarks)
+  if current == nextMarks then return 0 end
   local durable, staged = storage.write(name, nextMarks)
   if not durable then
     if staged then
@@ -83,13 +77,36 @@ function collectibles.record(index, owner)
   return 1
 end
 
+local function mark(current, index)
+  if current:sub(index, index) == "1" then return current end
+  return current:sub(1, index - 1) .. "1" .. current:sub(index + 1)
+end
+
+function collectibles.record(index, owner)
+  if not items[index] then return 0 end
+  if owner == nil then owner = account.owner() end
+  local name = recordName(owner)
+  local current, missing = read(name)
+  if not current then return -1 end
+  return store(owner, name, current, missing, mark(current, index))
+end
+
+-- Import only known items. Leave the other owner's reserved bits untouched.
+local function merge(owner, earned)
+  if not earned:find("1") then return 0 end
+  local name = recordName(owner)
+  local current, missing = read(name)
+  if not current then return -1 end
+  local merged = current
+  for index in earned:gmatch("()1") do
+    if items[index] then merged = mark(merged, index) end
+  end
+  return store(owner, name, current, missing, merged)
+end
+
 function collectibles.join(previous, owner)
   local earned = read(recordName(previous))
-  if not earned then return false end
-  for index = 1, #items do
-    if string.sub(earned, index, index) == "1" and collectibles.record(index, owner) < 0 then return false end
-  end
-  return true
+  return earned ~= nil and merge(owner, earned) >= 0
 end
 
 function collectibles.pending(pending, owner, index)
