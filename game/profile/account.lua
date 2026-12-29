@@ -44,6 +44,43 @@ function account.pump(playing)
   return changed
 end
 
+-- Called only after the local player has opened. A guest needs no remote
+-- sync. Give a new key a short window to finish, then check once a second.
+function account.background(view, playing)
+  local now, page = view.now, view.page
+  local guest = currentOwner == ""
+  local menu = (page == "title" or page == "levels") and
+    (guest or (temporary and view.continued == currentOwner and not replaced))
+  if menu and view.accountMenu == page and now < view.accountPollAt then return false end
+
+  -- Entity finishes pending writes even when starting another is disabled.
+  -- Do not regenerate keys every two seconds on a storage-refusing device.
+  if view.allowTemporary and not playing and currentOwner ~= nil then
+    local enable = not guest or not view.retryTemporaryAt or now >= view.retryTemporaryAt
+    if not guest then
+      view.retryTemporaryAt, view.keyStartedAt = nil, nil
+    elseif enable then
+      view.retryTemporaryAt, view.keyStartedAt = now + 30, now
+    end
+    if enable ~= view.temporaryEnabled then
+      provider.temporaryAccounts(enable)
+      view.temporaryEnabled = enable
+    end
+  end
+  local changed = account.pump(playing)
+  if view.temporaryEnabled and currentOwner == "" then
+    provider.temporaryAccounts(false)
+    view.temporaryEnabled = false
+  end
+  view.accountMenu = menu and not changed and page or nil
+  local session = view.progressSession
+  local settled = menu and session.owner == currentOwner and session.durable and
+    ((guest and (not view.keyStartedAt or now - view.keyStartedAt >= 2)) or
+     (session.hydrated and not session.dirty and not session.awaiting_ack and not session.sync_pending))
+  view.accountPollAt = now + (settled and 1 or 0.1)
+  return changed
+end
+
 -- An account Entity made by itself so this device's records can be compared
 -- into the player's own account once they sign in.
 function account.temporary() return temporary end

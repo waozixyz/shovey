@@ -410,7 +410,7 @@ function view.load()
   view.web = platform == "Web"
   -- On mobile browsers the first canvas tap otherwise opens the soft keyboard.
   if view.web then love.keyboard.setTextInput(false) end
-  view.startTemporary = view.web or (platform == "Android" and view.edition ~= "fdroid")
+  view.allowTemporary = view.web or (platform == "Android" and view.edition ~= "fdroid")
   loadingTime, splashShown, completed = 0, false, 0
 end
 
@@ -520,32 +520,12 @@ function love.update(dt)
     play.update(view)
     return
   end
-  -- Let the local player open before allowing Entity to generate a key.
-  -- A mini game can go straight into play and defer this until its first menu.
-  if view.startTemporary then
-    view.startTemporary = false
-    view.entityProvider.temporaryAccounts(true)
-  end
-  -- An adopted temporary account has no remote sync scope. Poll its background
-  -- services at the sync interval while the browser stays on the same menu.
-  -- Startup, profile changes, joins and all other pages still pump every frame.
-  local menu = view.web and (view.page == "title" or view.page == "levels") and
-    account.temporary() and view.continued == account.owner() and not account.replaced()
-  if not menu or view.accountMenu ~= view.page or view.now >= view.accountPollAt then
-    if account.pump(playing) then
-      -- Do not let the old one-second poll deadline span an owner change.
-      view.progressSession.poll_at = 0
-      view.achievements.session.poll_at = 0
-      view.rewards.shared.poll_at, view.rewards.refreshAt = 0, 0
-      view.coinRecords.at = 0
-    end
-    view.accountMenu = menu and view.page or nil
-    -- Once progress is durable and caught up, use the same one-second
-    -- cadence as shared.pump. A pending sync still needs its faster poll.
-    local session = view.progressSession
-    local settled = menu and session.owner == account.owner() and session.hydrated and
-      session.durable and not session.dirty and not session.awaiting_ack and not session.sync_pending
-    view.accountPollAt = view.now + (settled and 1 or 0.1)
+  if account.background(view, playing) then
+    -- Do not let the old one-second poll deadline span an owner change.
+    view.progressSession.poll_at = 0
+    view.achievements.session.poll_at = 0
+    view.rewards.shared.poll_at, view.rewards.refreshAt = 0, 0
+    view.coinRecords.at = 0
   end
   if view.chestReminder and chestReminder.active(view.chestReminder, love.window.hasFocus(), view.page) then
     chestReminder.pump(view.chestReminder, os.time())
