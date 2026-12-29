@@ -77,8 +77,16 @@ end
 local function saved(view, owner, level, board, moves)
   if view.levelResults then view.levelResults[level] = nil end
   local state, name = view.bestMoves, bestKey(level, board)
-  if state and state.owner == owner and state.own and (not state.own[name] or moves < state.own[name]) then
-    state.own[name], state.done = moves, false
+  if state and state.owner == owner and state.own then
+    -- The upload set can contain several map versions. Only the last
+    -- result written for a level occupies its local file.
+    state.slots = state.slots or {}
+    state.slots[level] = { name = name, moves = moves }
+    if not state.own[name] or moves < state.own[name] then
+      state.own[name], state.done = moves, false
+    elseif moves > state.own[name] then
+      state.done, state.taken = false, nil
+    end
   end
 end
 
@@ -168,9 +176,13 @@ function results.take(view, owner, best)
   local host, taken, retry = view.levelResultsHost, false, false
   local state = view.bestMoves
   local known = state and state.owner == owner and state.own or {}
+  local slots = state and state.owner == owner and state.slots
   for name, moves in pairs(best) do
-    local level = (not known[name] or moves < known[name]) and tonumber(string.match(name, "^(%d+)%.%d+$"))
-    if level and integer(level, 1, view.campaign.count) and integer(moves, 1, 2147483647) then
+    local level = tonumber(string.match(name, "^(%d+)%.%d+$"))
+    local slot = slots and slots[level]
+    local current = slot and slot.name == name and slot.moves or (not slot and known[name])
+    if integer(level, 1, view.campaign.count) and integer(moves, 1, 2147483647) and
+      (not current or moves < current) then
       local board = progress.ShoveyBoardMark(view.campaign, level)
       if name == bestKey(level, board) then
         -- record flushes any previously staged result before comparing it.
@@ -261,11 +273,12 @@ function results.rememberClassic(view, knownBest)
     end
   end
   local board = progress.ShoveyBoardMark(view.campaign, level)
-  if not results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true) then
+  local ok, existing = results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true)
+  if not ok then
     defer(view, path.owner, level, board, moves)
     return false
   end
-  saved(view, path.owner, level, board, moves)
+  saved(view, path.owner, level, board, existing or moves)
   return true
 end
 

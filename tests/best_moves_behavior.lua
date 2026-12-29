@@ -275,6 +275,39 @@ updated.pump()
 assert(three.best[key(1, board1 + 1)] == 9 and best(updated, 1).best_moves == 51)
 print("Best moves reach every device and never get worse")
 
+-- The account retains both revisions. The device has only one slot per
+-- level, so restoring a campaign must restore the corresponding score too.
+local function revisit()
+  local remote = account()
+  local view = signedIn("one", remote)
+  local alternate = { count = 2, boards = { campaign.boards[2], campaign.boards[2] } }
+  remote.best[key(1, board1)], remote.best[key(1, board2)] = 51, 32
+  remote.best[key(2, board2)], remote.updated_at = 32, 1
+  view.pump()
+  assert(best(view, 1).stars == 3 and best(view, 2).stars == 3)
+  local read, unchanged = view.levelResultsHost.read, 0
+  local second = results.key(PACK, "one", 2)
+  view.levelResultsHost.read = function(name)
+    if name == second then unchanged = unchanged + 1 end
+    return read(name)
+  end
+  view.campaign = alternate
+  view.pump()
+  assert(best(view, 1).best_moves == 32)
+  view.campaign = campaign
+  view.pump()
+  print("Returning campaign stars, unchanged level reads, uploads", best(view, 1).stars, unchanged, remote.puts)
+  assert(best(view, 1).stars == 3 and unchanged == 0 and remote.puts == 0)
+  -- Replaying more slowly leaves the better on-disk score in place.
+  view.game = { level = 1, won = true, moves = 80 }
+  view.completionPath = { level = 1, map = campaign.boards[1], owner = "one" }
+  local gets = remote.gets
+  assert(results.rememberClassic(view, 80))
+  view.pump()
+  assert(remote.gets == gets and best(view, 1).best_moves == 51)
+end
+revisit()
+
 -- A transient local read error must not hide guest stars forever. The map
 -- and achievements can visit the same level many times before it recovers.
 local function guestStars()
