@@ -193,7 +193,14 @@ local function publishBundles(state, bundles)
   return shared.add(state.bundles, table.concat(marks))
 end
 
+local emptyHints = string.rep("0", 1004)
+local function blankShop(own)
+  return own.owned == 0 and own.spent == 0 and own.used == 0 and
+    own.free == emptyHints and own.loot == emptyHints
+end
+
 local function publishShop(state, own)
+  if blankShop(own) then return true end
   if not publishBundles(state, own.bundles) then return false end
   local skins, free = {}, {}
   for id = 1, 7 do
@@ -222,6 +229,9 @@ end
 local function mergeShop(state, owner)
   local own = shop.read(owner)
   if not own then return false end
+  -- No hint counts to expand or reconstruct for a fresh profile.
+  if state.shop.record.completed == "" and state.hints.record.completed == "" and
+      state.bundles.record.completed == "" and blankShop(own) then return false end
   local seen = state.seen
   if seen and seen.owner == owner and seen.shop == state.shop.record and seen.hints == state.hints.record and
       seen.bundles == state.bundles.record and seen.counts == table.concat(own.bundles, ",") and

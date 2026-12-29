@@ -137,17 +137,37 @@ print("Same-key promotion resumes once after restart and excludes unrelated rout
 -- Blank wallets have thousands of padding positions but no earned marks.
 store.owner = string.rep("c", 64)
 bind(store.owner, false)
-local puts = 0
+local puts, published = 0, {}
 host.service = function(raw)
   local request = json.decode(raw)
   if request.operation == "status" then return status end
-  if request.operation == "put" then puts = puts + 1; return '{"status":"done"}' end
+  if request.operation == "put" then
+    puts = puts + 1
+    published[request.document.game] = request.document
+    return '{"status":"done"}'
+  end
   assert(request.operation == "get")
+  local doc = published[request.game]
+  if doc then return '{"status":"done","document":' .. shared.text(doc) .. '}' end
   return '{"status":"missing"}'
 end
 state = records.new(host)
+local add = shared.add
+shared.add = function() error("blank wallet tried to add marks") end
 for tick = 1, 3 do records.pump(state, tick, false) end
+shared.add = add
 assert(puts == 0 and state.hints.hydrated and state.shop.hydrated and state.bundles.hydrated)
 assert(state.hints.record.completed == "" and state.shop.record.completed == "" and state.bundles.record.completed == "")
 print("Blank wallet publishes no empty progress documents")
+local wallet = require("../game/shop/shop_state")
+assert(wallet.hintUse(1) and wallet.hintUse(1) and wallet.hintReward(1003))
+for tick = 4, 6 do records.pump(state, tick, false) end
+assert(puts == 1 and published["shovey.wallet.hints"].completed == "11" .. string.rep("0", 4009) .. "1")
+-- An empty local wallet still has to receive the other device's marks.
+local secondDevice = require("./shop_storage_fixture").new()
+secondDevice.owner = store.owner
+state = records.new(host)
+for tick = 1, 3 do records.pump(state, tick, false) end
+assert(puts == 1 and wallet.load() and wallet.hintFree(1) == 1 and wallet.hintFound(1003))
+print("Sparse hint usage and last-level discovery synced to a blank second device without a duplicate put")
 os.exit(0)
