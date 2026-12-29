@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Island crossings reuse the departing board while its sprites animate.
 - Guests can play and save offline while temporary profile setup retries less often.
 - Ordinary steps skip copying and rechecking the whole board.
 - Boards without shooters skip checking every tile for aiming effects each frame.

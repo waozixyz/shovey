@@ -326,3 +326,14 @@ measured 132.558/7.584, 115.554/5.496, 94.184/4.966, 103.079/5.897 and
 107.466 and 5.516 ms. The comparison forces the full path in the same image.
 It excludes rendering, audio, disk I/O and the final win. Keep this diagnostic
 separate from rendered comparisons and campaign results.
+
+### Island crossing
+
+Run `./scripts/ziran.sh run tools/bench/crossing.lua` with the pinned toolchain.
+At 33 timestamps on Levels 1 and 29, all four departing layers and boat lists
+matched fresh builds in both orientations. Level 29 at the chest entrance took
+one build per orientation instead of 33. Five alternating ZX CPU pairs for a
+portrait slide including the first build measured 282.738/11.258, 290.530/11.963,
+273.873/14.864, 228.785/13.733 and 180.643/6.356 ms fresh/reused. Medians were
+273.873 and 11.963 ms on shared Omega under load 34.81 during a web build on
+December 28. This isolates layer preparation and excludes drawing and presentation.

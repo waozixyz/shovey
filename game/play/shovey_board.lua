@@ -379,6 +379,18 @@ function board.animate(layers, game, now, landscape)
   end
 end
 
+-- The departing island is frozen until the slide ends. Its sprites still
+-- follow the animation clock, including lava between sensor ticks.
+function board.crossingLayers(edge, now, landscape)
+  if not edge.layers or edge.landscape ~= landscape then
+    edge.layers = board.layers(edge.previous, now, landscape)
+    edge.landscape = landscape
+  elseif #edge.layers.animated > 0 then
+    board.animate(edge.layers, edge.previous, now, landscape)
+  end
+  return edge.layers
+end
+
 local BOAT_HOP = 0.08
 
 function board.sailTravel(sail)
