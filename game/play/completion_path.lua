@@ -3,7 +3,7 @@ local levels = require("../puzzle/levels")
 local rules = require("../puzzle/rules")
 local json = require("../puzzle/json")
 local sha256 = require("ziran/crypto/sha256").sha256
-local path = { CHUNK = 49152, ACTIONS = 60000, TRACE_BYTES = 240000 }
+local path = { INLINE = 8192, CHUNK = 49152, ACTIONS = 60000, TRACE_BYTES = 240000 }
 path.__index = path
 
 function path.decode(text)
@@ -111,12 +111,16 @@ function path.chunksRead(host, prefix, kind, count)
   return table.concat(chunks)
 end
 
-function path:metadata(game, checkpoint, deviceOnly)
+function path:metadata(game, checkpoint, deviceOnly, inline)
   -- Both start and restore validate the hexadecimal map and its digest.
   -- ShoveySave emits only a P1/P2/P3 header and hexadecimal bytes. Keep
   -- escaping the owner, which can also come from a restored record.
-  local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":"%s"',
-    self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), self.map_hash)
+  local text = string.format('{"format":%d,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":"%s"',
+    inline and 2 or 1, self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), self.map_hash)
+  if inline then
+    -- The move alphabet and hex trace cannot contain JSON delimiters.
+    text = text .. ',"route":"' .. self.actions .. '","cells":"' .. self.trace .. '"'
+  end
   if deviceOnly then text = text .. ',"device_only":true' end
   if checkpoint then text = text .. ',"map":"' .. self.map .. '","checkpoint":"' .. checkpoint .. '"' end
   return text .. "}"
@@ -124,6 +128,13 @@ end
 
 function path:save(game, checkpoint)
   if self.level ~= game.level or self.map_hash == "" then return true end
+  -- A normal move needs one proof write. Keep published bests and large
+  -- proofs chunked. On crossing the limit both chunks must start at zero.
+  if #self.actions + #self.trace <= path.INLINE then
+    if not self.host.write("local.path.meta", self:metadata(game, checkpoint or self.host.checkpoint(game), false, true)) then return false end
+    self.saved_actions, self.saved_trace = 0, 0
+    return true
+  end
   local prefix = "local.path." .. self.bank
   if not path.chunksSave(self.host, prefix, "a", self.actions, self.saved_actions) or
     not path.chunksSave(self.host, prefix, "t", self.trace, self.saved_trace) or
@@ -134,22 +145,29 @@ end
 
 function path:restore(game)
   local saved = path.decode(self.host.read("local.path.meta"))
-  if saved.format ~= 1 or saved.level ~= game.level or saved.checkpoint ~= self.host.checkpoint(game) then return false end
+  if (saved.format ~= 1 and saved.format ~= 2) or saved.level ~= game.level or saved.checkpoint ~= self.host.checkpoint(game) then return false end
   local actions, trace = path.number(saved.actions), path.number(saved.trace)
   local unknownOwner = saved.owner == json.null
   if (saved.bank ~= 0 and saved.bank ~= 1) or actions < 0 or actions > path.ACTIONS or trace < 2 or
     trace > path.TRACE_BYTES or trace % 2 ~= 0 or (not unknownOwner and (type(saved.owner) ~= "string" or #saved.owner > 64)) or
     type(saved.map_hash) ~= "string" or #saved.map_hash ~= 64 or path.mapHash(game.level, saved.map) ~= saved.map_hash then return false end
-  local prefix = "local.path." .. saved.bank
-  local moves = path.chunksRead(self.host, prefix, "a", actions)
-  local cells = path.chunksRead(self.host, prefix, "t", trace)
+  local moves, cells
+  if saved.format == 2 then
+    moves, cells = saved.route, saved.cells
+    if actions + trace > path.INLINE or type(moves) ~= "string" or type(cells) ~= "string" or
+        #moves ~= actions or #cells ~= trace then return false end
+  else
+    local prefix = "local.path." .. saved.bank
+    moves = path.chunksRead(self.host, prefix, "a", actions)
+    cells = path.chunksRead(self.host, prefix, "t", trace)
+  end
   if not moves or not cells or string.find(moves, "[^0123ft]") or string.find(cells, "[^0-9a-f]") then return false end
   for cell in string.gmatch(cells, "..") do if tonumber(cell, 16) >= rules.SHOVEY_CELLS then return false end end
   self:clear()
   self.level, self.bank, self.owner, self.map, self.map_hash = game.level, saved.bank, saved.owner, saved.map, saved.map_hash
   if unknownOwner then self.owner = nil end
   self.actions, self.trace, self.complete, self.submitted = moves, cells, saved.complete == true and not unknownOwner, saved.submitted == true
-  self.saved_actions, self.saved_trace = actions, trace
+  if saved.format == 1 then self.saved_actions, self.saved_trace = actions, trace end
   return true
 end
 

@@ -10,7 +10,20 @@ for _ = 1, 50 do
   assert(path:save(game) and path:submit(game) == 0)
 end
 assert(host.calls == 0 and #path.actions == 100 and game.moves == 100)
+local packed = host.read("local.path.meta")
+assert(paths.decode(packed).format == 2 and host.writes == 50)
 local restored = paths.new(host)
+-- Old chunked saves remain readable. Invalid packed data must never pick up
+-- stale chunks from a previous attempt in the same bank.
+local prefix = "local.path." .. path.bank
+assert(paths.chunksSave(host, prefix, "a", path.actions) and paths.chunksSave(host, prefix, "t", path.trace))
+host.records["local.path.meta"] = path:metadata(game, host.checkpoint(game))
+assert(restored:restore(game) and restored.actions == path.actions and restored.trace == path.trace)
+host.records["local.path.meta"] = packed:gsub('"route":"', '"route":"1')
+assert(not restored:restore(game))
+host.records["local.path.meta"] = packed:gsub('"cells":"..', '"cells":"ff')
+assert(not restored:restore(game))
+host.records["local.path.meta"] = packed
 assert(restored:restore(game) and restored.complete and restored.actions == path.actions and restored.trace == path.trace and restored.owner == "first")
 game = fixture.act(restored, game, "2"); game = fixture.act(restored, game, "2")
 assert(game.won and game.moves == 102 and restored:keepBest(game))
@@ -59,6 +72,12 @@ fixture.win(host, 4, fixture.map({ { 2, 20, 135 } }), "22")
 assert(count(4) == 4)
 
 path, game = fixture.start(host, 5, original)
+path.actions = string.rep("2", paths.INLINE - #path.trace)
+assert(path:save(game) and paths.decode(host.read("local.path.meta")).format == 2)
+assert(path:restore(game))
+path.actions = path.actions .. "3"
+assert(path:save(game) and paths.decode(host.read("local.path.meta")).format == 1)
+assert(path:restore(game) and path.actions:sub(-1) == "3" and path.trace == "0d")
 path.actions = string.rep("2", paths.ACTIONS)
 path.trace = path.trace .. string.rep("0", paths.TRACE_BYTES - 2)
 assert(path:save(game))

@@ -116,6 +116,10 @@ for i = 0, #route do
     play.saveStep(view)
   end
   exact()
+  if i == 50 then
+    print("Campaign and proof writes for initial checkpoint and 50 walks", disk.writes)
+    assert(disk.writes == 102)
+  end
   local saved = paths.new(disk)
   assert(saved:restore(view.game) and saved.owner == owner and saved.map == campaign.boards[1])
   assert(saved.actions == route:sub(1, i) and saved.trace == view.completionPath.trace)

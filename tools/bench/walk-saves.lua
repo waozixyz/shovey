@@ -7,10 +7,11 @@ local fixture = require("../../tests/completion_path_fixture")
 local campaign = require("../../tests/test_support").campaign()
 local solution = campaign.solutions[1]
 local path = require("../../game/play/completion_path")
--- The original encoder is kept here for matched measurements only.
-local function escaped(self, game, checkpoint, deviceOnly)
-  local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":%s',
-    self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), path.quote(self.map_hash))
+-- Use the same record format with fully escaped fields for comparison.
+local function escaped(self, game, checkpoint, deviceOnly, inline)
+  local text = string.format('{"format":%d,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":%s',
+    inline and 2 or 1, self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), path.quote(self.map_hash))
+  if inline then text = text .. ',"route":' .. path.quote(self.actions) .. ',"cells":' .. path.quote(self.trace) end
   if deviceOnly then text = text .. ',"device_only":true' end
   if checkpoint then text = text .. ',"map":' .. path.quote(self.map) .. ',"checkpoint":' .. path.quote(checkpoint) end
   return text .. "}"
@@ -35,7 +36,7 @@ local function run(tracked, verify, legacy)
       assert(view.game.moves == i and not view.saveFailed and view.checkpointCache.tracked == tracked)
       local checkpoint = engine.ShoveySave(campaign, view.game)
       assert(disk.records["local.campaign"] == progress.ShoveyCampaignSave(campaign, view.progress, view.game, checkpoint))
-      assert(disk.records["local.path.meta"] == escaped(path, view.game, checkpoint))
+      assert(disk.records["local.path.meta"] == escaped(path, view.game, checkpoint, false, true))
       assert(path.decode(disk.records["local.path.meta"]).checkpoint == checkpoint)
       assert(path.actions == solution:sub(1, i))
     end
