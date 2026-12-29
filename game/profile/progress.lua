@@ -25,7 +25,10 @@ end
 
 function progress.ShoveyRecordWin(campaign, state, game)
   if game.won and game.level <= campaign.count and progress.ShoveyLevelUnlocked(campaign, state, game.level) then
-    state.completed[game.level] = true
+    if not state.completed[game.level] then
+      state.completed[game.level] = true
+      state.completedRevision = (state.completedRevision or 0) + 1
+    end
   end
 end
 
@@ -52,7 +55,11 @@ function progress.ShoveyBoardMark(campaign, level)
   return mark
 end
 
-function progress.ShoveyCampaignSave(campaign, state, game, checkpoint)
+-- Only the player tracks writes through RecordWin and shared.restore.
+-- Editors and other callers can mutate completed directly and omit cache.
+local function campaignHeader(state, cache)
+  if cache and cache.completed == state.completed and cache.revision == state.completedRevision and
+      cache.unlocked == state.unlocked then return cache.header end
   local fields = { "C6", string.format("%04x", state.unlocked) }
   local last = 0
   for level, won in pairs(state.completed) do
@@ -62,9 +69,17 @@ function progress.ShoveyCampaignSave(campaign, state, game, checkpoint)
     fields[level + 2] = state.completed[level] and "1" or "0"
   end
   fields[last + 3] = string.rep("0", marks - last)
-  fields[last + 4] = checkpoint or engine.ShoveySave(campaign, game)
-  fields[last + 5] = string.format("%08x", progress.ShoveyBoardMark(campaign, game.level))
-  return table.concat(fields)
+  local header = table.concat(fields)
+  if cache then
+    cache.completed, cache.revision, cache.unlocked = state.completed, state.completedRevision, state.unlocked
+    cache.header = header
+  end
+  return header
+end
+
+function progress.ShoveyCampaignSave(campaign, state, game, checkpoint, cache)
+  return campaignHeader(state, cache) .. (checkpoint or engine.ShoveySave(campaign, game)) ..
+    string.format("%08x", progress.ShoveyBoardMark(campaign, game.level))
 end
 
 function progress.ShoveyCampaignRestore(campaign, text)
@@ -96,17 +111,13 @@ function progress.ShoveyCampaignRestore(campaign, text)
   if state.unlocked < 1 or state.unlocked > engine.ShoveyLevelLimit(campaign) then
     return nil
   end
-  for level = 1, numberOfMarks do
-    local value = string.sub(text, header + level, header + level)
-    if value ~= "0" and value ~= "1" then
-      return nil
-    end
-    if value == "1" then
-      if not sparse and level >= state.unlocked then
-        return nil
-      end
-      state.completed[level] = true
-    end
+  local completed = string.sub(text, header + 1, start)
+  if string.find(completed, "[^01]") then return nil end
+  local level = string.find(completed, "1", 1, true)
+  while level do
+    if not sparse and level >= state.unlocked then return nil end
+    state.completed[level] = true
+    level = string.find(completed, "1", level + 1, true)
   end
 
   local position = {}

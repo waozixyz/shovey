@@ -126,4 +126,39 @@ paths.quote = quote
 assert(view.game.won and view.game.player == 226 and disk.calls == 1 and disk.submitted.expected_owner == owner)
 print("Bytes of map and checkpoint scanned for escaping on the 51-move route", scanned)
 assert(scanned == 0)
+-- A long campaign should not rebuild the progress header on every step.
+local shared = require("../game/profile/shared_progress")
+view.progress = progress.ShoveyProgressNew()
+view.progress.completed[499] = true
+start()
+local rep, rebuilt = string.rep, 0
+string.rep = function(text, count)
+  if text == "0" and count == 501 then rebuilt = rebuilt + 1 end
+  return rep(text, count)
+end
+for i = 1, 50 do
+  play.act(view, i % 2 == 1 and 3 or 1)
+  play.saveStep(view)
+end
+string.rep = rep
+exact()
+local sub, digits = string.sub, 0
+string.sub = function(text, first, last)
+  if text == disk.records["local.campaign"] and first == last and first >= 7 and first <= 1006 then digits = digits + 1 end
+  return sub(text, first, last)
+end
+local restored = progress.ShoveyCampaignRestore(view.campaign, disk.records["local.campaign"])
+string.sub = sub
+assert(restored.completed[499] and not restored.completed[1])
+print("Repeated progress encodings and single-mark slices on restore", rebuilt, digits)
+assert(rebuilt == 0 and digits == 0)
+assert(shared.restore(view.progress, { unlocked = 1, completed = "001" }, 175))
+play.save(view)
+exact()
+view.progress.unlocked = 4
+play.save(view)
+exact()
+view.progress = progress.ShoveyProgressNew()
+play.save(view)
+exact()
 os.exit(0)

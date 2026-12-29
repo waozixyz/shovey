@@ -101,7 +101,8 @@ function play.save(view)
   -- Persist the same position in the campaign and its completion trace.
   view.checkpointCache = view.checkpointCache or { tracked = true }
   local checkpoint = engine.ShoveySave(view.campaign, game, view.checkpointCache)
-  local campaign = progress.ShoveyCampaignSave(view.campaign, view.progress, game, checkpoint)
+  view.campaignHeader = view.campaignHeader or {}
+  local campaign = progress.ShoveyCampaignSave(view.campaign, view.progress, game, checkpoint, view.campaignHeader)
   view.saveFailed = not love.filesystem.write("local.campaign", campaign)
   view.checkpointPending = view.saveFailed
   view.stepRetryAt = view.saveFailed and not game.won and view.now + 1 or nil

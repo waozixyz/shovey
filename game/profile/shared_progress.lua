@@ -298,11 +298,12 @@ function shared.restore(progress, record, limit)
   local changed = false
   local unlocked = math.min(record.unlocked, limit)
   if unlocked > progress.unlocked then progress.unlocked, changed = unlocked, true end
-  for level = 1, #record.completed do
-    if string.sub(record.completed, level, level) == "1" and not progress.completed[level] then
-      progress.completed[level], changed = true, true
-    end
+  local level = string.find(record.completed, "1", 1, true)
+  while level do
+    if not progress.completed[level] then progress.completed[level], changed = true, true end
+    level = string.find(record.completed, "1", level + 1, true)
   end
+  if changed then progress.completedRevision = (progress.completedRevision or 0) + 1 end
   return changed
 end
 
