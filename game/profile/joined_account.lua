@@ -30,18 +30,6 @@ local function sessions(view)
   return all
 end
 
--- Compares the records another identity earned on this device into the
--- current account. Every record must be ready, so a partial pass repeats.
-local function take(view, owner, previous)
-  for _, session in ipairs(sessions(view)) do
-    if not session.bound or session.owner ~= owner or not shared.join(session, previous) then return false end
-  end
-  if previous ~= "" and not coinRecords.join(view.coinRecords, previous) then return false end
-  if not collectibles.join(previous, owner) or not results.join(view, previous, owner) then return false end
-  view.achievements.dirty = true
-  return true
-end
-
 -- Back off only on storage failure. An in-progress route scan still gets
 -- its next batch on the next update, and an identity change wakes immediately.
 local function waitForStorage(view)
@@ -50,6 +38,23 @@ local function waitForStorage(view)
       campaign = view.campaign, at = view.now + 1 }
   end
   return false
+end
+
+-- Compares the records another identity earned on this device into the
+-- current account. Every record must be ready, so a partial pass repeats.
+local function take(view, owner, previous)
+  local all = sessions(view)
+  -- Waiting for a session to bind should not delay the first ready update.
+  for _, session in ipairs(all) do
+    if not session.bound or session.owner ~= owner then return false end
+  end
+  for _, session in ipairs(all) do
+    if not shared.join(session, previous) then return waitForStorage(view) end
+  end
+  if previous ~= "" and not coinRecords.join(view.coinRecords, previous) then return waitForStorage(view) end
+  if not collectibles.join(previous, owner) or not results.join(view, previous, owner) then return waitForStorage(view) end
+  view.achievements.dirty = true
+  return true
 end
 
 -- Journal the authorized source before acknowledging a join. Slow local
@@ -125,7 +130,8 @@ function joined.pump(view)
     if not taken and not missing then return waitForStorage(view) end
     local source = previous or owner
     if taken == "pending." .. source then
-      if not coinRecords.takeDevice(source) or not take(view, owner, "") then return end
+      if not coinRecords.takeDevice(source) then return waitForStorage(view) end
+      if not take(view, owner, "") then return end
       pending = source
     end
   end

@@ -170,31 +170,48 @@ local view = { campaign = { count = 3 }, progressSession = session("shovey.class
   rewards = { shared = session("shovey.rewards") }, achievements = { session = session("shovey.achievements") },
   coinRecords = records.new(host), levelResultsHost = host }
 records.pump(view.coinRecords, 1, false)
+local function refusedJoinRead()
+  local readFile, attempts = love.filesystem.read, 0
+  local path = "collectibles.v1." .. first
+  assert(storage.write(path, string.rep("0", 64)))
+  love.filesystem.read = function(name)
+    if name == path then attempts = attempts + 1; return nil end
+    return readFile(name)
+  end
+  for frame = 0, 119 do
+    view.now = frame / 60
+    joined.pump(view)
+  end
+  love.filesystem.read = readFile
+  print("Refused collection reads while signing in over two seconds", attempts)
+  assert(attempts == 2 and ackCalls == 0 and not store.durable[key])
+end
+refusedJoinRead()
 local write, attempts = love.filesystem.write, 0
 love.filesystem.write = function(name, text)
   if name == key then attempts = attempts + 1; return false end
   return write(name, text)
 end
 for frame = 0, 119 do
-  view.now = frame / 60
+  view.now = 2 + frame / 60
   joined.pump(view)
 end
 print("Route journal writes in two seconds of refused storage", attempts)
 assert(attempts == 2 and not acknowledged and account.replaced() == first and disk.calls == 0)
 love.filesystem.write = write
-view.now = 2
+view.now = 4
 joined.pump(view)
 assert(not acknowledged and account.replaced() == first and store.durable[key] == first)
 local readJoin, joinReads = love.filesystem.read, 0
 love.filesystem.read = function(name) joinReads = joinReads + 1; return readJoin(name) end
 for frame = 1, 120 do
-  view.now = 2 + frame / 60
+  view.now = 4 + frame / 60
   joined.pump(view)
 end
 love.filesystem.read = readJoin
 print("Pending join over two seconds, acknowledgements and repeated reads", ackCalls, joinReads)
 assert(ackCalls == 3 and joinReads == 0 and not acknowledged and disk.calls == 0)
-view.now, allowAck = 5, true
+view.now, allowAck = 7, true
 joined.pump(view)
 assert(acknowledged and not account.replaced() and disk.calls == 0)
 store:reload()
@@ -370,6 +387,18 @@ local function reopenPromotion()
 end
 reopenPromotion()
 local put = love.filesystem.write
+local refusals = 0
+love.filesystem.write = function(name, text)
+  if name == "completion.coins.v1." .. first then refusals = refusals + 1; return false end
+  return put(name, text)
+end
+for frame = 0, 119 do
+  view.now = frame / 60
+  joined.pump(view)
+end
+print("Refused guest wallet writes during promotion over two seconds", refusals)
+assert(refusals == 2 and coins.total("") == 15 and coins.total(first) == 0)
+view.now = 2
 love.filesystem.write = function(name, text) return name ~= promotion and put(name, text) end
 joined.pump(view)
 assert(store.durable[records.guestMarker] == "pending." .. first and disk.calls == beforePromotion)
