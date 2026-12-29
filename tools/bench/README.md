@@ -358,3 +358,15 @@ with layer comparisons and tracked invalidation respectively. Medians were
 32.973 and 19.823 ms. Timing includes actions and in-memory writes, excluding
 validation, final win, disk, sound and rendering. `tests/checkpoint_cells.lua`
 checks invalidation after pushes, slides, moving blocks, animal steps and reload.
+
+### Direct drawing during island crossings
+
+`./scripts/ziran.sh run tools/bench/crossing-draw.lua` compares all 132 ordered
+sprite and primitive streams for Levels 1 and 29 at 60 Hz in both orientations.
+With canvas reuse disabled, both paths draw the same layers including animation.
+The sparse path includes building the upper-layer lists on the first frame.
+Five alternating pinned ZX CPU pairs for 33 Level 29 frames on shared Omega
+(load 9.98 during a browser check) took 76.462/66.214, 56.526/46.521,
+56.858/44.221, 55.933/45.092 and 56.336/44.991 ms. Medians were 56.526 and
+45.092 ms. The graphics callbacks omit rasterization and presentation, so this
+measures draw preparation only.

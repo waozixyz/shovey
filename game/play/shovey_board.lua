@@ -331,7 +331,7 @@ function board.afterMove(layers, before, game, now, landscape, walls)
     end
   end
   if dirty then
-    layers.ready, layers.moss = nil, nil
+    layers.ready, layers.moss, layers.crossing = nil, nil, nil
     if layers.changes then layers.changes = layers.changes + 1 end
     wallMasks(game, landscape, walls, dirty)
     for at in pairs(dirty) do
@@ -345,6 +345,7 @@ end
 -- An animal that swims or walks on changes the cell it leaves and the one it
 -- enters, and the receivers of a beam it may have blocked.
 function board.afterAnimals(layers, steps, game, now, landscape, walls)
+  layers.crossing = nil
   local dirty = {}
   for to, from in pairs(steps) do dirty[to], dirty[from] = true, true end
   local cells = {}
@@ -646,6 +647,23 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
   end
 end
 
+-- Both boards are drawn directly during a slide. Keep the upper layers in
+-- cell order, looking up the current sprite each frame for animated cells.
+local function crossingCells(layers)
+  if not layers.crossing then
+    local cells = {}
+    for layer = 2, #layers do
+      local order, sprites = {}, layers[layer]
+      for at = 0, rules.SHOVEY_CELLS - 1 do
+        if sprites[at] then order[#order + 1] = at end
+      end
+      cells[layer] = order
+    end
+    layers.crossing = cells
+  end
+  return layers.crossing
+end
+
 function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready)
   local cell = grid.cell
   if cell <= 0 then
@@ -661,9 +679,17 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
   if retain then
     drawKept(sheet, game, grid, layers, time, glides, ready)
   else
+    local cells = grid.crossing and crossingCells(layers)
     for layer = 1, #layers do
-      for at = 0, rules.SHOVEY_CELLS - 1 do
-        drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+      local order = cells and cells[layer]
+      if order then
+        for _, at in ipairs(order) do
+          drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+        end
+      else
+        for at = 0, rules.SHOVEY_CELLS - 1 do
+          drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+        end
       end
     end
   end
