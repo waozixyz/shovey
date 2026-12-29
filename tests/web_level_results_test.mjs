@@ -4,6 +4,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { saveRecord, temporaryAccount, withGame } from "./web_love_harness.mjs";
 
 const root = process.env.WEB_PLAYER_PROBE;
+const moto = process.env.SHOVEY_MOTO_WEB === "1";
+if (moto) assert(!process.env.SHOVEY_RESULTS_CAPTURE && !process.env.SHOVEY_LEVELS_CAPTURE);
 assert(root, "Run sh tests/run_web_player_probe.sh web_level_results_test");
 const source = new URL("../levels/approved.json", import.meta.url);
 const bytes = await readFile(source);
@@ -25,12 +27,15 @@ await withGame(
     until,
     page,
     gameButton,
+    sendPointer,
     key,
     inspect,
     clear
   }) => {
-    await command("Network.enable");
-    await command("Network.setBlockedURLs", { urls: ["https://*"] });
+    if (!moto) {
+      await command("Network.enable");
+      await command("Network.setBlockedURLs", { urls: ["https://*"] });
+    }
     const levels = async () => {
       await page("title");
       await gameButton("levels");
@@ -87,6 +92,7 @@ await withGame(
         };` });
     }
     const directory = await open();
+    if (moto) console.log("Moto web title", inspect().w, inspect().h, "verified assets", inspect().preloads);
     if (process.env.WEB_RESULTS_STARTUP_ONLY) {
       assert(inspect().targets.some(({ id }) => id === "Play"));
       console.log("Current browser player initialized and drew its first cover");
@@ -185,7 +191,15 @@ await withGame(
     let moves = 0;
     for (const direction of route) {
       const grid = inspect().grid;
-      await key(...arrows[(Number(direction) + (grid.wide ? 3 : 0)) % 4]);
+      const index = (Number(direction) + (grid.wide ? 3 : 0)) % 4;
+      if (moto) {
+        const x = grid.x + grid.w / 2, y = grid.y + grid.h / 2;
+        const [dx, dy] = [[-1, 0], [0, -1], [1, 0], [0, 1]][index];
+        const distance = Math.min(grid.w, grid.h) / 5;
+        await sendPointer("mousePressed", x, y, 1);
+        await sendPointer("mouseMoved", x + dx * distance, y + dy * distance, 1);
+        await sendPointer("mouseReleased", x + dx * distance, y + dy * distance, 0);
+      } else await key(...arrows[index]);
       moves++;
       const frame = await until(
         () => inspect()?.moves === moves && inspect(),
@@ -313,5 +327,5 @@ await withGame(
       "Shovey web Journal, Log-in missions, single durable claim across reload, 51 exact checkpoints, three stars, 1000 points, explicit Next, map Back to title and scoped reload passed"
     );
   },
-  { width: 400, height: 800 }
+  { width: 400, height: 800, moto }
 );

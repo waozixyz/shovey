@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { openMoto } from "./moto_chrome.mjs";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
@@ -166,13 +168,20 @@ export async function withGame(
     height = 844,
     asset = null,
     profileDirectory = null,
+    moto = false,
     live = false
   } = {}
 ) {
+  assert(!moto || (!live && !profileDirectory), "Moto requires an isolated offline run");
+  const marker = `/moto-test-${randomUUID()}`;
   root = resolve(root);
   const missing = [];
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
+    if (moto) {
+      response.setHeader("Content-Security-Policy", "connect-src 'self' blob: data:");
+      if (path === marker) return response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>Shovey test</title>");
+    }
     if (path === "/favicon.ico") {
       return response.writeHead(204).end();
     }
@@ -193,9 +202,11 @@ export async function withGame(
       response.writeHead(404).end();
     }
   });
-  const profile = profileDirectory || (await mkdtemp(join(tmpdir(), "shovey-web-")));
-  await mkdir(profile, { recursive: true });
-  await rm(join(profile, "DevToolsActivePort"), { force: true });
+  const profile = moto ? null : profileDirectory || (await mkdtemp(join(tmpdir(), "shovey-web-")));
+  if (profile) {
+    await mkdir(profile, { recursive: true });
+    await rm(join(profile, "DevToolsActivePort"), { force: true });
+  }
   await new Promise((done) => server.listen(0, "127.0.0.1", done));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const env = { ...process.env, HARMONY_DESKTOP_RECOVERY: "0" };
@@ -209,7 +220,7 @@ export async function withGame(
   ]) {
     delete env[key];
   }
-  const browser = spawn(
+  const browser = moto ? null : spawn(
     process.env.CHROMIUM || "chromium",
     [
       "--headless",
@@ -233,11 +244,11 @@ export async function withGame(
     serial = 0,
     frame = null,
     stderr = "";
-  browser.on("error", (error) => failures.push(error.message));
-  browser.stderr.on("data", (data) => {
+  browser?.on("error", (error) => failures.push(error.message));
+  browser?.stderr.on("data", (data) => {
     stderr = (stderr + data).slice(-2000);
   });
-  const until = async (predicate, description, timeout = 30000) => {
+  const until = async (predicate, description, timeout = moto ? 90000 : 30000) => {
     for (let end = Date.now() + timeout; Date.now() < end && !failures.length;) {
       const value = await predicate();
       if (value) {
@@ -249,22 +260,28 @@ export async function withGame(
       `${description}; browser errors ${failures.join(" | ")}; missing ${missing}; last frame ${frame?.page}/${frame?.level}/${frame?.moves} at ${frame?.w}×${frame?.h}, pointer ${JSON.stringify(frame?.mouse)}`
     );
   };
+  let phone, cleanOrigin, command;
   try {
-    const port = await until(async () => {
-      try {
-        return (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split(
-          "\n"
-        )[0];
-      } catch {
-        if (browser.exitCode !== null) {
-          throw Error(stderr);
+    if (moto) {
+      phone = await openMoto(origin + marker);
+      socket = new WebSocket(phone.url);
+    } else {
+      const port = await until(async () => {
+        try {
+          return (await readFile(join(profile, "DevToolsActivePort"), "utf8")).split(
+            "\n"
+          )[0];
+        } catch {
+          if (browser.exitCode !== null) {
+            throw Error(stderr);
+          }
         }
-      }
-    }, "Chromium did not start");
-    const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-    socket = new WebSocket(
-      targets.find((target) => target.type === "page").webSocketDebuggerUrl
-    );
+      }, "Chromium did not start");
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      socket = new WebSocket(
+        targets.find((target) => target.type === "page").webSocketDebuggerUrl
+      );
+    }
     await new Promise((done, reject) => {
       socket.onopen = done;
       socket.onerror = reject;
@@ -300,13 +317,13 @@ export async function withGame(
         listen(message);
       }
     };
-    const command = async (method, params = {}) => {
+    command = async (method, params = {}) => {
       const id = ++serial;
       const message = await new Promise((done, reject) => {
         const timer = setTimeout(() => {
           pending.delete(id);
           reject(Error(method + " timed out"));
-        }, 20000);
+        }, moto ? 90000 : 20000);
         pending.set(id, (reply) => {
           clearTimeout(timer);
           done(reply);
@@ -331,6 +348,7 @@ export async function withGame(
       return reply.result.value;
     };
     const sendPointer = async (type, x, y, buttons) => {
+      if (moto && type === "mouseMoved" && !buttons) return;
       if (frame) {
         [x, y] = await evaluate(`(() => {
           const canvas = document.querySelector('#ziran-love-canvas');
@@ -338,6 +356,12 @@ export async function withGame(
           return [bounds.left + ${x} * bounds.width / canvas.width,
                   bounds.top + ${y} * bounds.height / canvas.height];
         })()`);
+      }
+      if (moto) {
+        const touch = { mousePressed: "touchStart", mouseMoved: "touchMove", mouseReleased: "touchEnd" }[type];
+        return command("Input.dispatchTouchEvent", {
+          type: touch, touchPoints: touch === "touchEnd" ? [] : [{ x, y, id: 0 }]
+        });
       }
       return command("Input.dispatchMouseEvent", {
         type,
@@ -377,12 +401,19 @@ export async function withGame(
     };
     await command("Runtime.enable");
     await command("Page.enable");
-    await resize(width, height);
+    if (moto) {
+      await command("Network.enable");
+      await command("Network.setBlockedURLs", { urls: ["https://*", "ws://*", "wss://*"] });
+      await until(() => evaluate(`location.href === ${JSON.stringify(origin + marker)} && document.visibilityState === 'visible'`), "Test tab is hidden");
+      assert(await evaluate("(async () => !(await indexedDB.databases()).length && !localStorage.length && !sessionStorage.length)()"), "Test origin is already in use");
+      cleanOrigin = true;
+    } else await resize(width, height);
     const page = async (name) => {
       const first = await until(
         () => frame?.page === name && frame,
         `Missing ${name} page`
       );
+      if (moto) return first;
       const [currentWidth, currentHeight] = await evaluate("[innerWidth, innerHeight]");
       if (first.w === currentWidth && first.h === currentHeight) {
         return first;
@@ -463,23 +494,32 @@ export async function withGame(
     }
     throw error;
   } finally {
-    socket?.close();
-    if (browser.exitCode === null && browser.signalCode === null && browser.pid) {
-      const exited = new Promise((done) => browser.once("exit", done));
+    try {
       try {
-        process.kill(-browser.pid, "SIGTERM");
-      } catch {}
-      const kill = setTimeout(() => {
+        if (cleanOrigin) {
+          await command("Page.navigate", { url: "about:blank" });
+          await command("Storage.clearDataForOrigin", { origin, storageTypes: "indexeddb,local_storage,cache_storage" });
+        }
+      } finally {
+        socket?.close();
+        await phone?.close();
+      }
+      if (browser && browser.exitCode === null && browser.signalCode === null && browser.pid) {
+        const exited = new Promise((done) => browser.once("exit", done));
         try {
-          process.kill(-browser.pid, "SIGKILL");
+          process.kill(-browser.pid, "SIGTERM");
         } catch {}
-      }, 2000);
-      await exited;
-      clearTimeout(kill);
-    }
-    await new Promise((done) => server.close(done));
-    if (!profileDirectory) {
-      await rm(profile, { recursive: true, force: true });
+        const kill = setTimeout(() => {
+          try {
+            process.kill(-browser.pid, "SIGKILL");
+          } catch {}
+        }, 2000);
+        await exited;
+        clearTimeout(kill);
+      }
+    } finally {
+      await new Promise((done) => server.close(done));
+      if (profile && !profileDirectory) await rm(profile, { recursive: true, force: true });
     }
   }
 }
