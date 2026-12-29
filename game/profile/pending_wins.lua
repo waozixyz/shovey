@@ -13,15 +13,29 @@ local function bounds(name)
   if missing then return 1, 0 end
   if not text then return end
   local first, last = text:match("^(%d+) (%d+)$")
-  if first and tonumber(first) >= 1 and tonumber(last) >= tonumber(first) then
-    return tonumber(first), tonumber(last)
+  first, last = paths.number(tonumber(first)), paths.number(tonumber(last))
+  if first >= 1 and last >= first then return first, last end
+end
+
+local function readSlot(slot)
+  local request = storage.read(slot)
+  if not request then return end
+  local size = 0
+  if request:sub(1, 1) ~= "{" then
+    size = paths.number(tonumber(request))
+    if size <= paths.CHUNK or size > paths.ACTIONS + paths.TRACE_BYTES + 1024 then return end
+    request = paths.chunksRead(storage, slot, "body", size)
   end
+  return request, size
 end
 
 function pending.add(state, owner, request)
   local name = key(owner)
   local first, last = bounds(name)
   if not first then return false end
+  -- Reading the index may just have finished a previously refused flush.
+  -- A restart before checkpoint acknowledgement can replay the same win too.
+  if last > 0 and readSlot(name .. "." .. last) == request then return true end
   local slot = name .. "." .. (last + 1)
   local body = request
   if #request > paths.CHUNK then
@@ -44,14 +58,7 @@ function pending.pump(state, owner, now, submit)
   if not first then return end
   if last == 0 then state.checked = owner; return end
   local slot = name .. "." .. first
-  local request = storage.read(slot)
-  if not request then return end
-  local size = 0
-  if request:sub(1, 1) ~= "{" then
-    size = paths.number(tonumber(request))
-    if size <= paths.CHUNK or size > paths.ACTIONS + paths.TRACE_BYTES + 1024 then return end
-    request = paths.chunksRead(storage, slot, "body", size)
-  end
+  local request, size = readSlot(slot)
   local proof = paths.decode(request)
   if proof.expected_owner ~= owner or proof.operation ~= "put" or proof.game ~= "shovey.classic" then return end
   local status = paths.decode(submit(request)).status

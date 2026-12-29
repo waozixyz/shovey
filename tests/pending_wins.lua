@@ -55,5 +55,16 @@ pending.pump(state, first, 106, host.submit)
 assert(host.calls == calls)
 pending.pump(state, "", 107, host.submit)
 assert(host.calls == calls + 1 and host.submitted.expected_owner == "")
+local again, level = fixture.win(host, 4, fixture.map(), "22", first)
+host.status, store.flushable = "pending", false
+assert(again:submit(level) == 1 and not again.submitted)
+local writes = store.writes
+store.flushable = true
+assert(again:retry(level, first, 110) and store.writes == writes)
+store:reload()
+state, calls, host.status = {}, host.calls, "done"
+pending.pump(state, first, 111, host.submit)
+pending.pump(state, first, 112, host.submit)
+assert(host.calls == calls + 1 and host.submitted.level == 4)
 print("Pending wins survive Next and restart, respect owner and idle without reads")
 os.exit(0)
