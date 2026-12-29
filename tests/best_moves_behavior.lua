@@ -529,3 +529,35 @@ local function lateJournal()
   assert(remote.gets == gets and remote.puts == 2 and best(view, 1).stars == 0)
 end
 lateJournal()
+
+-- A completion bit can arrive after the first best-move sync. Discover the
+-- locally saved score even when the account revision hasn't changed again.
+local function lateCompletion()
+  local remote = account()
+  local view = signedIn("one", remote)
+  win(view, 1, board1, 51)
+  win(view, 2, board2, 32)
+  view.progressSession.record.completed = "10"
+  view.pump()
+  view.pump()
+  assert(remote.puts == 1 and not remote.best[key(2, board2)])
+  local host, first, second = view.levelResultsHost, 0, 0
+  local one, two = results.key(PACK, "one", 1), results.key(PACK, "one", 2)
+  local read, missing, refused = host.read, host.missing, true
+  host.read = function(name)
+    if name == one then first = first + 1 end
+    if name == two then second = second + 1; if refused then return nil end end
+    return read(name)
+  end
+  host.missing = function() return not refused and missing() end
+  view.progressSession.record.completed = "11"
+  view.pump()
+  for frame = 1, 120 do bestMoves.pump(view, false) end
+  print("Late completion, old and refused score reads", first, second)
+  assert(first == 0 and second == 1 and remote.puts == 1)
+  refused, view.now = false, view.now + bestMoves.WAIT
+  view.pump()
+  view.pump()
+  assert(first == 0 and second == 2 and remote.puts == 2 and remote.best[key(2, board2)] == 32)
+end
+lateCompletion()

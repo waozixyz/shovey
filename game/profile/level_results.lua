@@ -165,18 +165,23 @@ function results.retry(view, owner)
 end
 
 -- The account's form of this device's results: the fewest moves per level and
--- map version. Reads one file per won level.
-function results.give(view, owner)
-  local host, completed, best = view.levelResultsHost, view.progressSession.record.completed, {}
-  for level = 1, #completed do
-    local key = string.sub(completed, level, level) == "1" and results.key(CLASSIC, owner, level)
+-- map version. Only newly completed levels without a known slot need a read.
+function results.give(view, owner, state)
+  local host, completed = view.levelResultsHost, view.progressSession.record.completed
+  local best, changed = state and state.own or {}, false
+  local scanned, slots = state and state.completed, state and state.slots
+  for level = 1, math.min(1003, #completed) do
+    local key = completed:sub(level, level) == "1" and not (slots and slots[level]) and
+      (not scanned or scanned:sub(level, level) ~= "1") and results.key(CLASSIC, owner, level)
     local text = key and host.read(key)
     if key and not text and not host.missing() then return nil end
     local record = key and decode(text, CLASSIC, owner, level)
     if record and integer(record.board, 0, 4294967295) and integer(record.moves, 1, 2147483647) then
-      best[bestKey(level, record.board)] = record.moves
+      local name = bestKey(level, record.board)
+      if not best[name] or record.moves < best[name] then best[name], changed = record.moves, true end
     end
   end
+  if state and changed then state.done = false end
   return best
 end
 

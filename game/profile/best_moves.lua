@@ -35,27 +35,26 @@ function best.pump(view, playing)
   if view.now < state.wait then return end
   local deferred = view.scoresChecked == session.owner and view.scoresDeferred
   local completed = session.record.completed
-  if state.done and state.revision == session.revision and state.campaign == view.campaign then
-    if not deferred or (state.deferred == deferred and state.completed == completed) then return end
-    state.deferred, state.completed = deferred, completed
-    if not results.mergeDeferred(state.own, deferred, completed) then return end
-    state.done = false
+  local newLevels = state.completed ~= completed
+  if newLevels then
+    local own = results.give(view, session.owner, state)
+    if not own then
+      state.done, state.wait = false, view.now + best.WAIT
+      return
+    end
+    state.own, state.completed = own, completed
   end
+  if deferred and (state.deferred ~= deferred or newLevels) then
+    if results.mergeDeferred(state.own, deferred, completed) then state.done = false end
+    state.deferred = deferred
+  end
+  if state.done and state.revision == session.revision and state.campaign == view.campaign then return end
 
   local reply = call(session, '{"operation":"get","kind":"game-best","game":"' .. best.GAME .. '"}')
   local document = reply.status == "done" and reply.document
   if type(document) ~= "table" or type(document.best) ~= "table" then
     state.wait = view.now + best.WAIT
     return
-  end
-  state.own = state.own or results.give(view, session.owner)
-  if not state.own then
-    state.done, state.wait = false, view.now + best.WAIT
-    return
-  end
-  if deferred and (state.deferred ~= deferred or state.completed ~= completed) then
-    results.mergeDeferred(state.own, deferred, completed)
-    state.deferred, state.completed = deferred, completed
   end
   if not shared.confirmOwner(session, view.now) then return end
   if better(state.own, document.best) then
