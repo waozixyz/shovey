@@ -76,8 +76,15 @@ for _, size in ipairs({ { 390, 600 }, { 800, 425 } }) do
   assert(player.page == "play")
 end
 print("Mini board draws its level number and exactly Levels and Restart in both orientations")
-local idleCalls = 0
+local effects = require("../game/play/board_effects")
+local idleCalls, emptyGlides = 0, 0
+local glides = effects.glides
+effects.glides = function(state, now)
+  if not next(state.glides) then emptyGlides = emptyGlides + 1 end
+  return glides(state, now)
+end
 local watched = {
+  { effects, "playerPose" }, { effects, "draw" },
   { play, "retryRewards" }, { play, "saveStep" },
   { require("../game/play/finale"), "update" }, { require("../game/shop/collectibles"), "available" },
 }
@@ -98,8 +105,9 @@ player.effects, player.layers, player.now, player.tickAt = nil, nil, 0, 1
 assert(engine.ShoveyLoad(player.campaign, player.game, 1))
 player.completionPath = nil
 for _, entry in ipairs(watched) do entry[1][entry[2]] = entry[3] end
-print("Idle reward, save, finale and collectible calls", idleCalls)
-assert(idleCalls == 0)
+effects.glides = glides
+print("Idle feature calls and empty glides during animal updates", idleCalls, emptyGlides)
+assert(idleCalls == 0 and emptyGlides == 0)
 local hints = require("../game/guide/hints")
 local rules = require("../game/puzzle/rules")
 local same, scans = hints.same, 0
@@ -109,7 +117,6 @@ local function frame(now)
   player.now, player.targets = now, {}
   play.draw(player)
 end
-local effects = require("../game/play/board_effects")
 local original, calls = {}, 0
 for _, method in ipairs({ "active", "playerPose", "glides", "draw" }) do
   local fn = effects[method]
@@ -148,7 +155,16 @@ player.effects = { list = {}, glides = {}, portal = { at = player.game.player, s
 local shownPose
 board.draw = function(_, _, _, _, _, _, _, _, pose) shownPose = pose end
 frame(2.34)
-assert(overlays == 3 and shownPose and math.abs(shownPose.width - 0.5) < 0.001)
+assert(overlays == 2 and shownPose and math.abs(shownPose.width - 0.5) < 0.001)
+player.effects.portal = nil
+player.effects.list[1] = { kind = "charge", start = 2.35, duration = 0.65 }
+player.effects.glides[10] = { from = 9, start = 2.35 }
+frame(2.5)
+assert(overlays == 3 and not shownPose and player.effects.glides[10].progress > 0)
+player.effects.list = {}
+player.effects.shock = 2.51
+frame(2.82)
+assert(overlays == 4 and shownPose and not player.effects.glides[10])
 player.effects, board.draw = nil, noop
 for method, fn in pairs(original) do effects[method] = fn end
 print("Hint comparisons over 120 idle frames", scans)

@@ -639,11 +639,15 @@ function play.draw(view)
     love.graphics.pop()
     love.graphics.setScissor()
   else
-    local pose = state and effects.playerPose(state, game.player, view.now)
-    local glides = state and effects.glides(state, view.now)
+    -- Animal deadlines keep the state alive even when nothing is moving.
+    local hit = state and (state.impact or state.shock)
+    local pose = state and (hit or state.fall or state.portal) and effects.playerPose(state, game.player, view.now)
+    local glides = state and next(state.glides) and effects.glides(state, view.now)
     board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now, nil, pose, glides, ready, backdrop)
     -- Shooter warnings and aim can appear before the first effect is recorded.
-    if state or armed or not game.noShooters then effects.draw(view.sheet, view.grid, state, game, view.now) end
+    if armed or not game.noShooters or hit or (state and #state.list > 0) then
+      effects.draw(view.sheet, view.grid, state, game, view.now)
+    end
   end
   if game.level == levels.CHEST_LEVEL and not view.edge then
     local left, top = board.cellPosition(view.grid, secret.CHEST_CELL)
