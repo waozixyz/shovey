@@ -8,6 +8,14 @@ local paths = require("../play/completion_path")
 local joined = {}
 local marker = coinRecords.guestMarker
 
+-- Once a profile reserves the device guest, later signed-out wins belong
+-- to the device alone. An unreadable marker cannot authorize a transfer.
+function joined.guestTransferable()
+  local taken, missing = storage.read(marker)
+  if taken then return false end
+  if missing then return true end
+end
+
 -- Entity can finish creating the first local key while a board is open.
 -- Never carry the board over to a replacement account or a later sign-out.
 function joined.continuesGuest(previous)

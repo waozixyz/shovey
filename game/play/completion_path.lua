@@ -102,9 +102,10 @@ function path.chunksRead(host, prefix, kind, count)
   return table.concat(chunks)
 end
 
-function path:metadata(game, checkpoint)
+function path:metadata(game, checkpoint, deviceOnly)
   local text = string.format('{"format":1,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":%s',
     self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), path.quote(self.map_hash))
+  if deviceOnly then text = text .. ',"device_only":true' end
   if checkpoint then text = text .. ',"map":' .. path.quote(self.map) .. ',"checkpoint":' .. path.quote(checkpoint) end
   return text .. "}"
 end
@@ -158,9 +159,15 @@ function path:keepBest(game)
     end
   end
   if game.moves >= best and (game.moves < 10 or game.moves >= eligible) then return true end
+  local deviceOnly = false
+  if self.owner == "" and self.host.guestTransferable then
+    local eligible = self.host.guestTransferable()
+    if eligible == nil then return false end
+    deviceOnly = not eligible
+  end
   local slot = prefix .. "." .. count
   if not path.chunksSave(self.host, slot, "a", self.actions) or not path.chunksSave(self.host, slot, "t", self.trace) or
-    not self.host.write(slot .. ".meta", self:metadata(game, false)) then return false end
+    not self.host.write(slot .. ".meta", self:metadata(game, false, deviceOnly)) then return false end
   return self.host.write(indexKey, '{"count":' .. (count + 1) .. "}")
 end
 
@@ -228,7 +235,7 @@ function path.adopt(host, cursor, limit, now)
       local saved = path.decode(text)
       local actions, trace = path.number(saved.actions), path.number(saved.trace)
       if saved.format == 1 and saved.complete == true and saved.level == cursor.level and
-        (saved.owner == cursor.previous or (cursor.guest and saved.owner == "")) and
+        (saved.owner == cursor.previous or (cursor.guest and saved.owner == "" and not saved.device_only)) and
         path.number(saved.moves) >= 0 and saved.moves <= 1000000000 and
         type(saved.map_hash) == "string" and #saved.map_hash == 64 and not saved.map_hash:find("[^0-9a-f]") and
         actions > 0 and actions <= path.ACTIONS and trace >= 2 and trace <= path.TRACE_BYTES and trace % 2 == 0 then

@@ -16,11 +16,16 @@ local function bind(owner, temporary, previous)
 end
 bind(first, true)
 missing = true
+assert(joined.guestTransferable() == true)
 assert(joined.continuesGuest(""))
 assert(not joined.continuesGuest(other))
 missing = false
+assert(joined.guestTransferable() == nil)
 assert(not joined.continuesGuest(""))
+adopted = "pending." .. first
+assert(joined.guestTransferable() == false)
 adopted = first
+assert(joined.guestTransferable() == false)
 assert(joined.continuesGuest(""))
 bind(other, true)
 assert(not joined.continuesGuest(""))
@@ -80,6 +85,12 @@ local disk = fixture.new()
 fixture.win(disk, 1, fixture.map(), "22", "")
 fixture.win(disk, 2, fixture.map(), "22", first)
 fixture.win(disk, 3, fixture.map(), "22", other)
+-- The first guest has already been adopted. A later signed-out player wins
+-- before the original temporary account signs in or finishes signup.
+disk.guestTransferable = joined.guestTransferable
+fixture.win(disk, 3, fixture.map(), "22", "")
+local later = require("../game/play/completion_path").decode(disk.read("local.path.best.3.1.meta"))
+assert(later.device_only and later.owner == "" and disk.read("local.path.best.3.1.a.0") == "22")
 for key, value in pairs(disk.records) do assert(storage.write(key, value)) end
 local key = "earned.shovey.routes." .. other .. ".v1"
 local shared = require("../game/profile/shared_progress")
@@ -144,6 +155,7 @@ bind(other, false)
 disk.status = "done"
 view = { campaign = { count = 3 } }
 for i = 1, 3 do joined.pump(view) end
+print("Routes transferred after a later guest win", disk.calls - pendingCalls, disk.submitted.level)
 assert(disk.calls == pendingCalls + 2 and disk.submitted.level == 2 and disk.submitted.expected_owner == other)
 assert(not store.durable[key])
 print("Route transfer resumes after restart only for the signed destination")

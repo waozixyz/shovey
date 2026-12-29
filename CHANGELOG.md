@@ -8,7 +8,7 @@
 - Ordinary steps reuse saved board cells while updating the player and route.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - Offline wins retry interrupted local queue writes after a restart or level change. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
-- Naming a temporary profile or signing in now queues its saved winning routes for sync, including adopted guest wins. Pending transfers retry once a second.
+- Naming a temporary profile or signing in now queues its saved winning routes for sync, including adopted guest wins. Later signed-out wins stay on the device. Pending transfers retry once a second.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 
 ## [0.7.2] - 2026-12-28

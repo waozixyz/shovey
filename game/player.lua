@@ -353,6 +353,7 @@ local function loadProgress()
     read = love.filesystem.read, write = love.filesystem.write,
     checkpoint = function(game) return engine.ShoveySave(view.campaign, game) end,
     submit = account.completions,
+    guestTransferable = joinedAccount.guestTransferable,
     defer = function(owner, request) return pendingWins.add(view.pendingWins, owner, request) end,
     evidenceOwner = function(owner)
       return account.temporary() and owner == account.owner() and "" or owner
