@@ -7,7 +7,7 @@
 - Browser guests can play and save while profile storage is still opening. Local wins retry even when profiles are offline. Temporary profile setup and progress sync retry less often.
 - Ordinary steps reuse saved board cells. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.
 - Boards without shooters skip checking every tile for aiming effects each frame.
-- Next works while earned coins are waiting to save. Multiple collectibles can wait for storage to recover. Profile imports save the collection in one write. Stars and achievements recover after temporary storage errors. A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Wins retry failed receipt writes and recover interrupted scores after restart. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
+- Next works while earned coins are waiting to save. Collectibles survive restart when the main book refuses writes and the retry file saves. Profile imports save the collection in one write. Stars and achievements recover after temporary storage errors. A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Wins retry failed receipt writes and recover interrupted scores after restart. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
 - Naming a temporary profile or signing in now queues its saved winning routes for sync, including guest wins recovered after an interrupted signup. Later signed-out wins stay on the device. Pending transfers and interrupted profile imports retry once a second.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 

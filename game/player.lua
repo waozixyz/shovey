@@ -361,6 +361,7 @@ local function loadPlayer()
   local browser = love.system.getOS() == "Web"
   shop.refresh(view)
   collectibles.read()
+  collectibles.pump(view)
   settings.load(view)
   view.offerControls = browser and not view.mini
   if view.mini then view.pad = false end
@@ -544,6 +545,7 @@ function love.update(dt)
   rewards.pump(view.rewards, view.now)
   if not playing and view.scoresChecked ~= account.owner() then levelResults.retry(view, account.owner()) end
   bestMoves.pump(view, playing)
+  if not playing then collectibles.pump(view) end
   achievements.pump(view, playing)
   -- A board left unfinished only holds the wallet back while it is on screen.
   if coinRecords.pump(view.coinRecords, view.now, playing) then shop.refresh(view) end

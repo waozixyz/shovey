@@ -124,7 +124,12 @@ end
 
 local function saveCollectible(view, pending)
   local result = collectibles.record(pending.index, pending.owner)
-  if result < 0 then pending.retryAt = view.now + 0.25; return end
+  if result < 0 then
+    if not pending.journaled then pending.journaled = collectibles.defer(pending.index, pending.owner) end
+    pending.retryAt = view.now + 0.25
+    return
+  end
+  if pending.journaled and view.bookRecovered == pending.owner then view.bookRecovered = nil end
   if result == 1 and pending.owner == account.owner() then
     if view.achievements then view.achievements.dirty = true end
     view.collectible, view.collectibleAt = pending.index, view.now

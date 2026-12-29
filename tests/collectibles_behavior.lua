@@ -87,4 +87,55 @@ assert(store.durable[destination] == string.rep("1", 16) .. string.rep("0", 47) 
 store:reload()
 assert(collectibles.read() and collectibles.found(16, a))
 assert(collectibles.join(b, a) and store.writes == writes + 1)
+-- A refused primary file must not lose later discoveries on restart.
+local name, write = "collectibles.v1.guest", love.filesystem.write
+store.owner = guest
+love.filesystem.write = function(path, value) return path ~= name and write(path, value) end
+pickup(5)
+pickup(6)
+assert(view.pendingCollectible and store.durable[name .. ".pending"], "guest pickups lacked a durable retry")
+view.pendingCollectible = nil
+store:reload()
+local restarted = { now = 0, achievements = {} }
+local read, checks = love.filesystem.read, 0
+love.filesystem.read = function(path)
+  if path == name .. ".pending" then checks = checks + 1 end
+  return read(path)
+end
+for frame = 0, 119 do
+  restarted.now = frame / 60
+  collectibles.pump(restarted)
+end
+assert(checks == 2 and not collectibles.found(5, guest))
+love.filesystem.write = write
+local remove = love.filesystem.remove
+love.filesystem.remove = function() return false end
+restarted.now = 2
+collectibles.pump(restarted)
+assert(restarted.achievements.dirty and collectibles.found(5, guest) and collectibles.found(6, guest))
+assert(store.durable[name .. ".pending"] and not collectibles.found(4, guest))
+local savedWrites = store.writes
+store:reload()
+love.filesystem.remove = remove
+restarted = { now = 0, achievements = {} }
+collectibles.pump(restarted)
+assert(not store.durable[name .. ".pending"] and store.writes == savedWrites)
+checks = 0
+for i = 1, 120 do restarted.now = i / 60; collectibles.pump(restarted) end
+assert(checks == 0)
+love.filesystem.read = read
+print("Two pickups recovered across disk reload, interrupted cleanup, zero subsequent idle checks")
+-- On promotion the source can be imported before that owner ever opens the book.
+local nextOwner = string.rep("c", 64)
+assert(collectibles.defer(7, guest))
+store:reload()
+store.owner = nextOwner
+collectibles.pump(restarted)
+assert(not collectibles.found(7) and store.durable[name .. ".pending"])
+assert(collectibles.join(guest, nextOwner) and collectibles.found(7) and not collectibles.found(4))
+assert(not store.durable[name .. ".pending"])
+assert(write(name .. ".pending", "invalid"))
+assert(not collectibles.join(guest, nextOwner) and not collectibles.defer(8, guest))
+assert(store.staged[name .. ".pending"] == "invalid")
+print("Only an explicit guest import recovered the source book, unreadable retries preserved")
 os.exit(0)

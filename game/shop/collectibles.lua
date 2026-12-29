@@ -104,17 +104,53 @@ local function merge(owner, earned)
   return store(owner, name, current, missing, merged)
 end
 
-function collectibles.join(previous, owner)
-  local earned = read(recordName(previous))
-  return earned ~= nil and merge(owner, earned) >= 0
-end
-
 function collectibles.pending(pending, owner, index)
   while pending do
     if pending.owner == owner and (not index or pending.index == index) then return true end
     pending = pending.next
   end
   return false
+end
+
+-- The separate file only exists while the main book cannot be saved.
+function collectibles.defer(index, owner)
+  local name = recordName(owner)
+  if not name or not items[index] then return false end
+  local key = name .. ".pending"
+  local saved = read(key)
+  if not saved then return false end
+  local updated = mark(saved, index)
+  return updated == saved or storage.write(key, updated)
+end
+
+local function recover(owner)
+  local name = recordName(owner)
+  if not name then return false end
+  local key = name .. ".pending"
+  local earned, missing = read(key)
+  if missing then return true end
+  if not earned or earned:find("1", #items + 1) then return false end
+  local result = merge(owner, earned)
+  if result < 0 then return false end
+  -- The book is durable before removal, so interrupted cleanup is idempotent.
+  return storage.restore(key, nil), result == 1
+end
+
+function collectibles.pump(view)
+  local owner = account.owner()
+  if not owner or view.bookRecovered == owner then return end
+  if view.bookRetryOwner == owner and view.now < view.bookRetryAt then return end
+  if collectibles.pending(view.pendingCollectible, owner) then return end
+  local done, changed = recover(owner)
+  if changed and view.achievements then view.achievements.dirty = true end
+  if done then view.bookRecovered = owner end
+  view.bookRetryOwner, view.bookRetryAt = owner, view.now + 1
+end
+
+function collectibles.join(previous, owner)
+  if not recover(previous) then return false end
+  local earned = read(recordName(previous))
+  return earned ~= nil and merge(owner, earned) >= 0
 end
 
 function collectibles.available(level, owner, pending, cell)
