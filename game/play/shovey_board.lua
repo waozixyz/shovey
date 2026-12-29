@@ -127,6 +127,27 @@ local function wallMasks(game, landscape, walls, dirty)
   end
 end
 
+-- Movement rebuilds the affected cells, including the facing of each fish.
+-- Between moves the sprite alone identifies its entire eight-tick cycle.
+local cycles, sensors, fishFrames = {}, {}, {}
+for tick = 0, 7 do
+  sensors[tick] = "sensor-" .. (tick + 1)
+  cycles[sensors[tick]] = sensors
+end
+for index, name in ipairs(fishNames) do
+  local directions = {}
+  fishFrames[rules.SHOVEY_FISH + index - 1] = directions
+  for direction = 0, 3 do
+    local frames = {}
+    directions[direction] = frames
+    for frame = 0, 3 do
+      local sprite = "fish-" .. name .. "-" .. frame .. "-" .. faces[direction]
+      frames[2 * frame], frames[2 * frame + 1] = sprite, sprite
+      cycles[sprite] = frames
+    end
+  end
+end
+
 function board.KindSprite(game, kind, at, now, landscape, walls)
   if kind == 0 then return "tile-0" end
   local pattern = floorPatterns[kind]
@@ -179,7 +200,7 @@ function board.KindSprite(game, kind, at, now, landscape, walls)
     end
     local facing = faces[direction]
     if rules.ShoveyFish(kind) then
-      return "fish-" .. fishNames[kind - rules.SHOVEY_FISH + 1] .. "-" .. math.floor(now * 5) % 4 .. "-" .. facing
+      return fishFrames[kind][direction][math.floor(now * 10) % 8]
     end
     if kind == rules.SHOVEY_DOG then
       return "dog-" .. facing
@@ -187,7 +208,7 @@ function board.KindSprite(game, kind, at, now, landscape, walls)
     return (kind == rules.SHOVEY_CRAB and "crab-" or "turtle-") .. facing
   end
   if kind == 22 or kind == 24 or kind == 41 or kind == 42 then
-    return "sensor-" .. (math.floor(now * 10) % 8 + 1)
+    return sensors[math.floor(now * 10) % 8]
   end
   return "tile-" .. (kind == 43 and 31 or kind)
 end
@@ -399,8 +420,13 @@ function board.animate(layers, game, now, landscape)
   local tick = math.floor(now * 10)
   if tick == layers.tick then return end
   layers.tick = tick
+  local phase = tick % 8
   for _, at in ipairs(layers.animated) do
-    cellLayers(layers, game, at, now, landscape)
+    for layer = 1, 4 do
+      local sprites = layers[layer]
+      local frames = cycles[sprites[at]]
+      if frames then sprites[at] = frames[phase] end
+    end
   end
 end
 

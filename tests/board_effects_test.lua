@@ -203,14 +203,19 @@ local function lavaFrames()
   for _, at in ipairs({ 50, 51, 52, 62, 64, 74, 75, 76 }) do
     game.tiles[at], game.ground[at] = rules.SHOVEY_LAVA, rules.SHOVEY_LAVA
   end
-  game.ground[101] = 22
+  game.ground[101], game.decorations[101] = 22, 24
+  game.tiles[102], game.objects[102] = 41, 42
+  for index = 0, 11 do
+    local at = 120 + index
+    game.tiles[at], game.ground[at], game.light_from[at] = 64, rules.SHOVEY_FISH + index % 3, index % 4
+  end
   local tiles, reads = game.tiles, 0
   for _, wide in ipairs({ false, true }) do
     local edge = { previous = game }
     local layers = board.crossingLayers(edge, 0, wide)
     for _, now in ipairs({ 0.01, 0.1, 0.65, 2 / 3, 0.68, 1.34, 2, 2.67, 8.05 }) do
       game.tiles = setmetatable({}, { __index = function(_, at)
-        if at ~= 101 then reads = reads + 1 end
+        reads = reads + 1
         return tiles[at]
       end })
       assert(board.crossingLayers(edge, now, wide) == layers)
@@ -221,7 +226,7 @@ local function lavaFrames()
       end
     end
   end
-  print("Terrain reads around eight lava cells across 18 animation updates", reads)
+  print("Terrain reads for lava, sensors and fish across 18 animation updates", reads)
   assert(reads == 0)
 end
 
