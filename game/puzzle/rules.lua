@@ -492,7 +492,7 @@ function rules.ShoveyCheckActors(game)
   game.noBlocks, game.noAnimals = noBlocks, noAnimals
 end
 
-function rules.ShoveyLoadData(game, level, data)
+local function readLayers(game, level, data)
   if #data ~= rules.SHOVEY_CELLS * 2 and #data ~= rules.SHOVEY_CELLS * 4 and #data ~= rules.SHOVEY_CELLS * 6 then
     return false
   end
@@ -539,8 +539,20 @@ function rules.ShoveyLoadData(game, level, data)
     tiles[position], decorations[position] = tile, decoration
     ground[position], objects[position], light[position] = terrain, object, 4
   end
-  rules.ShoveyCheckActors(game)
   return game.player >= 0
+end
+
+-- Reading the scenery and pieces of an earlier board needs the same
+-- validation as play, without building movement indexes for that board.
+function rules.ShoveyReadLayers(data)
+  local game = {}
+  if readLayers(game, 0, data) then return game end
+end
+
+function rules.ShoveyLoadData(game, level, data)
+  if not readLayers(game, level, data) then return false end
+  rules.ShoveyCheckActors(game)
+  return true
 end
 
 -- A plate can control several walls. Share its state within one read of the

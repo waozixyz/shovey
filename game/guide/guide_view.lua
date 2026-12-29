@@ -1,7 +1,7 @@
 local guide = require("./guide")
 local theme = require("../ui/shovey_theme")
 local board = require("../play/shovey_board")
-local engine = require("../puzzle/engine")
+local levels = require("../puzzle/levels")
 local rules = require("../puzzle/rules")
 local orientation = require("../ui/orientation")
 local progress = require("../profile/progress")
@@ -30,8 +30,8 @@ function pip.prepare(view)
     local state = { seen = guide.decode(love.filesystem.read(record)) or {} }
     local before = guide.encode(state.seen)
     for level = 1, progress.ShoveyHighestUnlocked(view.campaign, view.progress) - 1 do
-      local earlier = {}
-      if engine.ShoveyLoad(view.campaign, earlier, level) then see(state, guide.topics(earlier)) end
+      local earlier = rules.ShoveyReadLayers(levels.ShoveyLevelData(view.campaign, level))
+      if earlier then see(state, guide.topics(earlier)) end
     end
     if game.moves > 0 then see(state, guide.topics(game)) end
     view.guide = state

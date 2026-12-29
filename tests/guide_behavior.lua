@@ -202,8 +202,11 @@ assert(beginner.guide.next == 0)
 local experienced = viewFor(load(91))
 experienced.progress.unlocked = 91
 local classify, checks = rules.ShoveyShooter, 0
+local actors = rules.ShoveyCheckActors
+rules.ShoveyCheckActors = function() error("guide indexed actors on an earlier board") end
 rules.ShoveyShooter = function(kind) checks = checks + 1; return classify(kind) end
 pip.prepare(experienced)
+rules.ShoveyCheckActors = actors
 local preparedChecks = checks
 guide.topics(experienced.game)
 assert(checks == preparedChecks, "reclassified a known level")
@@ -321,11 +324,14 @@ local function referenceTopics(game)
 end
 
 local classifyPiece, lookups = guide.kind, 0
+assert(not rules.ShoveyReadLayers("") and not rules.ShoveyReadLayers(fixture.hex({})))
 for level = 1, campaign.count do
   local game = load(level)
+  local earlier = assert(rules.ShoveyReadLayers(campaign.boards[level]))
+  assert(rules.ShoveySameCells(game, earlier) and earlier.player == game.player)
   local expected = referenceTopics(game)
   guide.kind = function(kind) lookups = lookups + 1; return classifyPiece(kind) end
-  local actual = guide.topics(game)
+  local actual = guide.topics(earlier)
   guide.kind = classifyPiece
   for topic = 0, #guide.keys do assert(expected[topic] == actual[topic], level .. "/" .. topic) end
 end
