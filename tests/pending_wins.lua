@@ -169,7 +169,26 @@ assert(store.durable[key] == "1 1" and not store.durable[key .. ".2.body.0"])
 local fresh, nextBoard = fixture.win(host, 12, fixture.map(), "22", first)
 assert(fresh:submit(nextBoard) == 1 and fresh.submitted)
 host.status = "done"
+local beforeCleanup = store.flushes
 for t = 165, 170 do pending.pump(state, first, t, acknowledge) end
+print("Flushes to remove two accepted wins", store.flushes - beforeCleanup)
+assert(store.flushes == beforeCleanup + 2)
 assert(attemptsByLevel[12] == 1 and not store.durable[key])
+for name in pairs(store.durable) do assert(name == "language", name) end
+-- If flushing the final index fails, its next read may finish that flush.
+-- The proof and all its chunks must leave storage along with the index.
+state, host.status = {}, "pending"
+local large, finalBoard = fixture.win(host, 13, fixture.map(), "22", first)
+large.actions = string.rep("2", paths.ACTIONS)
+assert(large:submit(finalBoard) == 1 and large.submitted)
+assert(store.durable[key .. ".1.body.1"])
+store.flushable, host.status = false, "done"
+pending.pump(state, first, 171, acknowledge)
+assert(store.durable[key] and store.durable[key .. ".1.body.1"])
+store.flushable = true
+pending.pump(state, first, 172, acknowledge)
+store:reload()
+print("Submissions and retained chunks after delayed cleanup flush", attemptsByLevel[13], store.durable[key .. ".1.body.1"] and 1 or 0)
+assert(attemptsByLevel[13] == 1 and not store.durable[key])
 for name in pairs(store.durable) do assert(name == "language", name) end
 os.exit(0)

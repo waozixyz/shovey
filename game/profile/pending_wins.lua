@@ -104,23 +104,24 @@ function pending.pump(state, owner, now, submit)
       state.receipts[index] = size
     end
   end
+  -- Stage the index change first. Flush it together with removal of this
+  -- accepted proof so retrying the index flush cannot orphan its chunks.
   local middle = index ~= first and index ~= last
   if first == last then
-    if not storage.restore(name, nil) then return end
-    state.checked, state.receipts = owner, nil
+    if not love.filesystem.remove(name) then return end
   elseif middle then
-    -- Preserve the two outstanding ends without resubmitting this slot.
-    if request ~= "done" and not storage.write(slot, "done") then return end
+    if request ~= "done" and not love.filesystem.write(slot, "done") then return end
   elseif index == first then
-    if not storage.write(name, (first + 1) .. " " .. last) then return end
-  elseif not storage.write(name, first .. " " .. (last - 1)) then return end
-  if state.receipts then state.receipts[index] = middle and "done" or nil end
-  if index == first then state.head = nil end
+    if not love.filesystem.write(name, (first + 1) .. " " .. last) then return end
+  elseif not love.filesystem.write(name, first .. " " .. (last - 1)) then return end
   for chunk = 0, math.ceil(size / paths.CHUNK) - 1 do
     love.filesystem.remove(slot .. ".body." .. chunk)
   end
-  if not middle then storage.restore(slot, nil)
-  elseif size > 0 then love.filesystem.flush() end
+  if not middle then love.filesystem.remove(slot) end
+  if (not middle or request ~= "done") and not storage.flush(name) then return end
+  if first == last then state.checked, state.receipts = owner, nil end
+  if state.receipts then state.receipts[index] = middle and "done" or nil end
+  if index == first then state.head = nil end
   if state.cursor then state.nextAt = now end
 end
 

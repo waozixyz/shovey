@@ -7,6 +7,9 @@ local function flush(name)
   return durable
 end
 
+-- A staged group retries its flush when its index is next read.
+storage.flush = flush
+
 function storage.read(name)
   if not name or not love.filesystem.isReady() or (pending[name] and not flush(name)) then return nil, false end
   local data = love.filesystem.read(name)
