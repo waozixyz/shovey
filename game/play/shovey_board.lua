@@ -536,7 +536,13 @@ local function collect(kept, sheet, game, grid, layers)
     for _, batch in pairs(kept.batches[slot]) do batch:clear() end
   end
   local moving = {}
-  for _, at in ipairs(layers.animated) do moving[at] = true end
+  for _, at in ipairs(layers.animated) do
+    -- Fish swim over a fixed water tile and are always drawn in layer four.
+    -- Keep the water in the terrain canvas as the fish changes cells.
+    if not rules.ShoveyFish(game.ground[at]) or game.tiles[at] ~= 64 or animated[game.decorations[at]] then
+      moving[at] = true
+    end
+  end
   for layer = 1, 4 do
     local alone = kept.alone[layer]
     local surface = layer == 1 and game.tiles or layer == 2 and game.ground
