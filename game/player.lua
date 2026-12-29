@@ -546,6 +546,7 @@ function love.update(dt)
   end
   if view.levelReplay and view.page == "levels" and not selector.scrolling(view) then view.levelReplay:pump(12) end
   rewards.pump(view.rewards, view.now)
+  if not playing and view.scoresChecked ~= account.owner() then levelResults.retry(view, account.owner()) end
   bestMoves.pump(view, playing)
   achievements.pump(view, playing)
   -- A board left unfinished only holds the wallet back while it is on screen.

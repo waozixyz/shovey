@@ -18,7 +18,11 @@ local function read(name)
 end
 disk.read = read
 love = { filesystem = { write = disk.write } }
-local host = { read = read, write = disk.write, ready = yes, flush = yes, missing = yes }
+local function writeResult(name, text)
+  if name:match("^earned%.shovey%.scores%.") then disk.records[name] = text; return true end
+  return disk.write(name, text)
+end
+local host = { read = read, write = writeResult, ready = yes, flush = yes, missing = yes }
 local earned = 0
 local view = { campaign = disk.campaign, page = "play", mini = true, muted = true,
   progress = progress.ShoveyProgressNew(), rewards = { campaign = 1 }, now = 1, levelResultsHost = host,
@@ -70,4 +74,20 @@ disk.write = save
 play.save(view)
 assert(not view.checkpointPending and disk.calls == 3 and view.completionPath.decode(disk.read("local.path.meta")).submitted)
 print("Refused score and final receipt writes kept the checkpoint pending without duplicate submissions")
+assert(results.retry(view, owner))
+disk.records[key], view.levelResults = nil, nil
+host.write = function(name, value) return name ~= key and write(name, value) end
+win()
+play.save(view)
+disk.records["local.path.meta"] = nil
+local restarted = { campaign = view.campaign, levelResultsHost = host, now = 0, achievements = {} }
+assert(results.retry(restarted, "other") and not disk.records[key])
+assert(not results.retry(restarted, owner))
+host.write = write
+assert(not results.retry(restarted, owner))
+restarted.now = 1
+assert(results.retry(restarted, owner) and restarted.achievements.dirty)
+assert(results.classicBest(restarted, owner, level).best_moves == 2 and disk.calls == 4)
+assert(results.retry({ campaign = view.campaign, levelResultsHost = host }, owner))
+print("Refused score survived checkpoint replacement and restart, isolated by owner")
 os.exit(0)

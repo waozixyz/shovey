@@ -82,6 +82,62 @@ local function saved(view, owner, level, board, moves)
   end
 end
 
+-- A later board replaces the checkpoint. Only failed score writes need
+-- this owner-specific journal. Keep the lowest count per board revision.
+local function journal(host, owner)
+  local key = shared.name(owner, "shovey.scores")
+  if not key or not host.ready() or not host.flush() then return end
+  local text = host.read(key)
+  if (not text or text == "") and host.missing() then return key, {} end
+  local ok, entries = pcall(json.decode, text)
+  if not ok or type(entries) ~= "table" then return end
+  for name, moves in pairs(entries) do
+    if type(name) ~= "string" or not name:match("^%d+%.%d+$") or not integer(moves, 1, 2147483647) then return end
+  end
+  return key, entries
+end
+
+local function defer(view, owner, level, board, moves)
+  view.scoresChecked, view.scoresRetryAt = nil, nil
+  local host = view.levelResultsHost
+  local key, entries = journal(host, owner)
+  if not key then return end
+  local name = bestKey(level, board)
+  if entries[name] and entries[name] <= moves then return end
+  entries[name] = moves
+  local parts = {}
+  for id, count in pairs(entries) do parts[#parts + 1] = string.format('"%s":%d', id, count) end
+  if host.write(key, "{" .. table.concat(parts, ",") .. "}") then host.flush() end
+end
+
+function results.retry(view, owner)
+  if owner == nil or view.scoresChecked == owner then return true end
+  local now = view.now or 0
+  if view.scoresRetryOwner == owner and view.scoresRetryAt and now < view.scoresRetryAt then return false end
+  view.scoresRetryOwner, view.scoresRetryAt = owner, now + 1
+  local host = view.levelResultsHost
+  local key, entries = journal(host, owner)
+  if not key then return false end
+  local pending, failed = false, false
+  for name, moves in pairs(entries) do
+    pending = true
+    local level = tonumber(name:match("^(%d+)"))
+    if integer(level, 1, view.campaign.count) then
+      local board = progress.ShoveyBoardMark(view.campaign, level)
+      if name == bestKey(level, board) then
+        local ok, existing = results.record(host, CLASSIC, owner, level, board, moves, true)
+        if ok then
+          saved(view, owner, level, board, existing or moves)
+          if view.achievements then view.achievements.dirty = true end
+        else failed = true end
+      end
+    end
+  end
+  if failed or (pending and not (host.write(key, "{}") and host.flush())) then return false end
+  view.scoresChecked, view.scoresRetryAt = owner, nil
+  return true
+end
+
 -- The account's form of this device's results: the fewest moves per level and
 -- map version. Reads one file per won level.
 function results.give(view, owner)
@@ -127,6 +183,7 @@ end
 -- Scores are local to a board revision. Carry across only matching boards
 -- and keep the better move count if both identities solved the same level.
 function results.join(view, previous, owner)
+  if not results.retry(view, previous) then return false end
   local host, completed = view.levelResultsHost, view.progressSession.record.completed
   for level = 1, math.min(view.campaign.count, #completed) do
     if string.sub(completed, level, level) == "1" then
@@ -192,7 +249,10 @@ function results.rememberClassic(view, knownBest)
     end
   end
   local board = progress.ShoveyBoardMark(view.campaign, level)
-  if not results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true) then return false end
+  if not results.record(view.levelResultsHost, CLASSIC, path.owner, level, board, moves, true) then
+    defer(view, path.owner, level, board, moves)
+    return false
+  end
   saved(view, path.owner, level, board, moves)
   return true
 end
