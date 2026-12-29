@@ -117,4 +117,21 @@ for i = 1, 3 do joined.pump(view) end
 assert(disk.calls == 3 and disk.submitted.level == 2 and disk.submitted.expected_owner == other)
 assert(not store.durable[key])
 print("Route transfer resumes after restart only for the signed destination")
+-- Signup keeps the same key, so Entity has no replaced owner to report.
+local promotion = "earned.shovey.routes." .. first .. ".v1"
+store.owner = first
+bind(first, true)
+view = { campaign = { count = 3 }, continued = first }
+joined.pump(view)
+joined.pump(view)
+assert(store.durable[promotion] == first and disk.calls == 3)
+store:reload()
+bind(first, false)
+view = { campaign = { count = 3 } }
+for i = 1, 3 do joined.pump(view) end
+assert(disk.calls == 5 and disk.submitted.expected_owner == first and disk.submitted.level == 2)
+assert(not store.durable[promotion])
+joined.pump({ campaign = { count = 3 } })
+assert(disk.calls == 5)
+print("Same-key promotion resumes once after restart and excludes unrelated routes")
 os.exit(0)

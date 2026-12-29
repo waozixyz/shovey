@@ -180,7 +180,7 @@ function path:submit(game)
   return status == "owner-changed" and 2 or 1
 end
 
--- Requeue saved routes only for the explicit temporary-to-signed join. The
+-- Requeue saved routes only for a temporary profile joining or signing up. The
 -- device-wide Entity guest queue can also contain other profiles' proofs.
 -- Entity deduplicates by body and reports done on local durability, offline too.
 function path.adopt(host, cursor, limit)
