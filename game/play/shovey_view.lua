@@ -10,7 +10,8 @@ local progress = require("../profile/progress")
 local levelResults = require("../profile/level_results")
 local coins = require("../shop/completion_coins")
 local theme = require("../ui/shovey_theme")
-local text = require("../i18n/locales").text
+local locales = require("../i18n/locales")
+local text = locales.text
 local orientation = require("../ui/orientation")
 local atlas = require("../ui/sprite_atlas")
 local collectibles = require("../shop/collectibles")
@@ -367,37 +368,6 @@ local function paintSurround(view)
   theme.box(0, 49, view.width, 2, 0xbb773d)
 end
 
--- The snapped board is opaque. Keep the static frame at viewport size so
--- garden sampling stays identical, and only draw the four visible margins.
--- A crossing can expose the space between islands, so paint it in full.
-function play.surround(view)
-  local grid, width, height = view.grid, view.width, view.height
-  if view.edge or grid.cell < 1 or not love.graphics.newCanvas then return paintSurround(view) end
-  local frame = view.boardFrame
-  local target = love.graphics.getCanvas()
-  local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
-  if not frame or frame.width ~= width or frame.height ~= height or frame.dpi ~= dpi then
-    local image = love.graphics.newCanvas(width, height, { dpiscale = dpi })
-    image:setFilter("nearest", "nearest")
-    image:renderTo(function() paintSurround(view) end)
-    frame = { image = image, width = width, height = height, dpi = dpi }
-    local function margin(x, y, w, h)
-      frame[#frame + 1] = { board.canvasRegion(image, x, y, w, h), x, y }
-    end
-    local x, y = grid.x, grid.y
-    local right, bottom = x + grid.columns * grid.cell, y + grid.rows * grid.cell
-    margin(0, 0, width, y)
-    margin(0, bottom, width, height - bottom)
-    margin(0, y, x, bottom - y)
-    margin(right, y, width - right, bottom - y)
-    view.boardFrame = frame
-  end
-  love.graphics.setColor(1, 1, 1, 1)
-  for _, part in ipairs(frame) do
-    love.graphics.draw(frame.image, part[1], part[2], part[3])
-  end
-end
-
 local function tool(view, x, path, size, activate, dx, dy)
   theme.toolFrame(view, x, 4)
   theme.art(path, x + 22 - size / 2 + (dx or 0), 24 - size / 2 + (dy or 0), size, size)
@@ -427,6 +397,73 @@ local function levelTitle(view, showingHint)
   end
 end
 
+local function toolbar(view, actions, showingHint, hintCount)
+  local width = view.width
+  levelTitle(view, showingHint)
+  tool(view, 8, art .. "back.png", 44, actions.back)
+  tool(view, 56, "assets/shovey/shop/book.png", 36, actions.journal)
+  tool(view, width - 156, art .. "restart.png", 42, actions.restart)
+  tool(view, width - 104, art .. "hint.png", 38, actions.hint, -3, -2)
+  local badge = math.min(40, 12 + #tostring(hintCount) * 7)
+  theme.box(width - 56 - badge, 30, badge, 18, 0x951942, 0xffe5a9, 9)
+  theme.text(tostring(hintCount), width - 56 - badge, 30, badge, 18, 14, "center", 0xffffff, true)
+  tool(view, width - 52, "assets/shovey/shop/settings.png", 36, actions.settings)
+end
+
+-- The snapped board is opaque. Keep the static frame at viewport size so
+-- garden sampling stays identical, and only draw the four visible margins.
+-- A crossing can expose the space between islands, so paint it in full.
+function play.surround(view, actions, showingHint, hintCount)
+  local grid, width, height = view.grid, view.width, view.height
+  if view.edge or grid.cell < 1 or not love.graphics.newCanvas or view.clip then
+    paintSurround(view)
+    if actions then toolbar(view, actions, showingHint, hintCount) end
+    return
+  end
+  local level = actions and view.game.level
+  local language = actions and locales.code()
+  local frame = view.boardFrame
+  local target = love.graphics.getCanvas()
+  local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
+  local resize = not frame or frame.width ~= width or frame.height ~= height or frame.dpi ~= dpi
+  if resize then
+    local image = love.graphics.newCanvas(width, height, { dpiscale = dpi })
+    image:setFilter("nearest", "nearest")
+    frame = { image = image, width = width, height = height, dpi = dpi }
+    local function margin(x, y, w, h)
+      frame[#frame + 1] = { board.canvasRegion(image, x, y, w, h), x, y }
+    end
+    local x, y = grid.x, grid.y
+    local right, bottom = x + grid.columns * grid.cell, y + grid.rows * grid.cell
+    margin(0, 0, width, y)
+    margin(0, bottom, width, height - bottom)
+    margin(0, y, x, bottom - y)
+    margin(right, y, width - right, bottom - y)
+    view.boardFrame = frame
+  end
+  if resize or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
+    frame.showingHint ~= showingHint or frame.hintCount ~= hintCount then
+    frame.actions, frame.level, frame.language = actions, level, language
+    frame.showingHint, frame.hintCount, frame.buttons = showingHint, hintCount, nil
+    frame.image:renderTo(function()
+      paintSurround(view)
+      if actions then
+        local first = #view.targets + 1
+        toolbar(view, actions, showingHint, hintCount)
+        frame.buttons = {}
+        for i = first, #view.targets do frame.buttons[#frame.buttons + 1] = view.targets[i] end
+      end
+    end)
+  elseif frame.buttons then
+    -- The player starts a fresh hit list each frame. Feedback stays live.
+    for _, button in ipairs(frame.buttons) do view.targets[#view.targets + 1] = button end
+  end
+  love.graphics.setColor(1, 1, 1, 1)
+  for _, part in ipairs(frame) do
+    love.graphics.draw(frame.image, part[1], part[2], part[3])
+  end
+end
+
 function play.draw(view)
   local width, height = view.width, view.height
   local game = view.game
@@ -444,7 +481,6 @@ function play.draw(view)
     return
   end
   local showingHint = view.hintFoundAt and view.now - view.hintFoundAt < 2.6
-  play.surround(view)
   view.playActions = view.playActions or {
     back = function() view:back() end,
     journal = function() view:open("collectibles") end,
@@ -455,22 +491,14 @@ function play.draw(view)
   }
   local actions = view.playActions
   if view.mini then
+    play.surround(view)
     local button = math.min(92, (width - 24) / 3)
     theme.action(view, 8, 6, button, 40, text("shovey_levels"), actions.levels)
     theme.text(text("shovey_level") .. " " .. game.level .. " / " .. view.campaign.count,
       button + 10, 4, width - 2 * (button + 10), 44, 14, "center", 0xffe5a9, true)
     theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), actions.restart)
   else
-    levelTitle(view, showingHint)
-    tool(view, 8, art .. "back.png", 44, actions.back)
-    tool(view, 56, "assets/shovey/shop/book.png", 36, actions.journal)
-    tool(view, width - 156, art .. "restart.png", 42, actions.restart)
-    tool(view, width - 104, art .. "hint.png", 38, actions.hint, -3, -2)
-    local hintCount = shop.hintFree(game.level) + shop.hintBankFor(view.chest)
-    local badge = math.min(40, 12 + #tostring(hintCount) * 7)
-    theme.box(width - 56 - badge, 30, badge, 18, 0x951942, 0xffe5a9, 9)
-    theme.text(tostring(hintCount), width - 56 - badge, 30, badge, 18, 14, "center", 0xffffff, true)
-    tool(view, width - 52, "assets/shovey/shop/settings.png", 36, actions.settings)
+    play.surround(view, actions, not not showingHint, shop.hintFree(game.level) + shop.hintBankFor(view.chest))
   end
   local phase = math.floor(view.now * 10)
   if not view.layers or landscape ~= view.boardLandscape then

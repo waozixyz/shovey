@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The puzzle toolbar reuses its artwork and buttons until the layout or content changes.
 - Island crossings reuse the departing board and skip empty upper layers. Animals skip idle checks between moves.
 - Guests can play and save offline while temporary profile setup retries less often.
 - Ordinary steps reuse saved board cells while updating the player and route.
