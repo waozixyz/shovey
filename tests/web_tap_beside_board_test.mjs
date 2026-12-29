@@ -79,6 +79,8 @@ await withGame(
       await delay(75);
       await sendPointer("mouseReleased", x + dx, y + dy, 0);
     };
+    await command("Network.enable");
+    await command("Network.setBlockedURLs", { urls: ["https://*"] });
     await command("Page.navigate", { url: origin + "/" });
     const title = await page("title");
     for (const forbidden of [
@@ -147,6 +149,8 @@ await withGame(
     await button("Movement pad");
     await button("close-settings");
     const pad = await until(() => inspect()?.pad, "The movement pad did not appear");
+    assert.equal(pad.x, 16);
+    assert.equal(pad.y + pad.size, height - 16);
     const unit = pad.size / 3;
     await moved(
       [
@@ -171,6 +175,8 @@ await withGame(
     await page("title");
     assert.equal(inspect().campaign, saved);
     assert.equal(await evaluate(saveRecord("controls", inspect().saveRoot)), "on");
+    await button("Level 1");
+    assert.deepEqual(await until(() => inspect()?.pad, "Saved movement pad did not reopen"), pad);
     console.log(
       `Shovey ${width}×${height}: six Pip dismissals, keyboard beneath the tip, tap, swipe, pad and exact reload passed`
     );
