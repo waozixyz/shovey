@@ -118,19 +118,33 @@ store:reload()
 view = { campaign = { count = 3 } }
 bind(other, false)
 disk.status = "pending"
+view.now = 10
 joined.pump(view)
 assert(disk.calls == 1 and disk.submitted.level == 1 and store.durable[key] == first)
+local readProof, reads = love.filesystem.read, 0
+love.filesystem.read = function(name)
+  if name:find("local.path.best.", 1, true) then reads = reads + 1 end
+  return readProof(name)
+end
+for frame = 1, 120 do
+  view.now = 10 + frame / 60
+  joined.pump(view)
+end
+love.filesystem.read = readProof
+print("Two seconds of pending transfer, total submissions and repeated proof reads", disk.calls, reads)
+assert(disk.calls == 3 and reads == 0 and store.durable[key] == first)
+local pendingCalls = disk.calls
 store.owner = first
 bind(first, false)
 joined.pump(view)
-assert(disk.calls == 1)
+assert(disk.calls == pendingCalls)
 store:reload()
 store.owner = other
 bind(other, false)
 disk.status = "done"
 view = { campaign = { count = 3 } }
 for i = 1, 3 do joined.pump(view) end
-assert(disk.calls == 3 and disk.submitted.level == 2 and disk.submitted.expected_owner == other)
+assert(disk.calls == pendingCalls + 2 and disk.submitted.level == 2 and disk.submitted.expected_owner == other)
 assert(not store.durable[key])
 print("Route transfer resumes after restart only for the signed destination")
 -- Signup keeps the same key, so Entity has no replaced owner to report.
@@ -140,15 +154,15 @@ bind(first, true)
 view = { campaign = { count = 3 }, continued = first }
 joined.pump(view)
 joined.pump(view)
-assert(store.durable[promotion] == first and disk.calls == 3)
+assert(store.durable[promotion] == first and disk.calls == pendingCalls + 2)
 store:reload()
 bind(first, false)
 view = { campaign = { count = 3 } }
 for i = 1, 3 do joined.pump(view) end
-assert(disk.calls == 5 and disk.submitted.expected_owner == first and disk.submitted.level == 2)
+assert(disk.calls == pendingCalls + 4 and disk.submitted.expected_owner == first and disk.submitted.level == 2)
 assert(not store.durable[promotion])
 joined.pump({ campaign = { count = 3 } })
-assert(disk.calls == 5)
+assert(disk.calls == pendingCalls + 4)
 print("Same-key promotion resumes once after restart and excludes unrelated routes")
 -- Blank wallets have thousands of padding positions but no earned marks.
 store.owner = string.rep("c", 64)

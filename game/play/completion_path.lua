@@ -198,7 +198,18 @@ end
 -- Requeue saved routes only for a temporary profile joining or signing up. The
 -- device-wide Entity guest queue can also contain other profiles' proofs.
 -- Entity deduplicates by body and reports done on local durability, offline too.
-function path.adopt(host, cursor, limit)
+function path.adopt(host, cursor, limit, now)
+  -- The saved route is immutable. Retain one request while Entity finishes
+  -- the local write. Changing owners or restarting creates a new cursor.
+  if cursor.request then
+    if now and cursor.retryAt and now < cursor.retryAt then return false end
+    if path.decode(host.submit(cursor.request)).status ~= "done" then
+      cursor.retryAt = now and now + 1
+      return false
+    end
+    cursor.request, cursor.retryAt = nil, nil
+    cursor.slot = cursor.slot + 1
+  end
   for _ = 1, 8 do
     if cursor.level == limit + 1 then cursor.level = levels.CHEST_LEVEL end
     if cursor.level > levels.CHEST_LEVEL then return true end
@@ -228,7 +239,11 @@ function path.adopt(host, cursor, limit)
         saved.trace, retry = path.chunksRead(host, slot, "t", trace)
         if retry then return false end
         if saved.actions and saved.trace and not saved.actions:find("[^0123ft]") and not saved.trace:find("[^0-9a-f]") then
-          if enqueue(saved, saved, cursor.owner) ~= "done" then return false end
+          local status, request = enqueue(saved, saved, cursor.owner)
+          if status ~= "done" then
+            cursor.request, cursor.retryAt = request, now and now + 1
+            return false
+          end
         end
       end
       cursor.slot = cursor.slot + 1
