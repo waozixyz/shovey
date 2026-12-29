@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Shop and Missions read the chest once per frame and retry offline skin sync during wallet refreshes.
 - Startup loads extra skins and moss artwork on first use. Muted games skip sound loading until you turn sound on. Embedded play skips the title logo.
 - The board and toolbar share one canvas and skip unused image regions, including in the embedded game. The result screen skips blank margins and reuses scores, artwork, buttons and each star as it settles. Guide text and the direction pad reuse their layouts. Scrolling keeps the measurements of visible level numbers. The player reuses unchanged artwork on land and aboard boats. Highlighted hints skip repeated board checks.
 - Island crossings reuse the backdrop, toolbar and departing board and skip offscreen columns and empty upper layers. Fish and sensors animate without redrawing the static floors beneath them. Lava animates without rebuilding shorelines. Animals skip idle checks between moves.

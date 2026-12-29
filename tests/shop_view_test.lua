@@ -285,6 +285,28 @@ view.scroll = view.scrollMax
 draw()
 activate(copy("wear"))
 assert(wallet.skin() == 8 and view.skin == 8)
+local function idleDraws()
+  local read, reads, before = love.filesystem.read, 0, reports
+  love.filesystem.read = function(name)
+    if name:find("daily-chest", 1, true) then reads = reads + 1 end
+    return read(name)
+  end
+  for _ = 1, 12 do draw() end
+  love.filesystem.read = read
+  print(view.page, "12 redraws, leaderboard attempts and chest reads", reports - before, reads)
+  assert(reports == before and reads == 12 and view.skin == 8)
+end
+idleDraws()
+activate(back)
+activate(missions)
+idleDraws()
+store.ready = false
+draw()
+assert(not view.chest and view.skin == 0, "a failed read cannot reuse the previous chest")
+store.ready = true
+local prior = reports
+shop.refresh(view)
+assert(view.skin == 8 and reports == prior + 1, "a refresh must retry the unsaved skin")
 activate(back)
 local before = reports
 draw()

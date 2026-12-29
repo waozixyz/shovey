@@ -88,8 +88,9 @@ local function bind()
 end
 
 function shop.load()
+  local previous = owner
   local current = bind()
-  state = current and read(current)
+  if previous == current then state = current and read(current) end
   return state ~= nil
 end
 
@@ -201,21 +202,23 @@ function shop.cost(value)
   return cost(value.owned, value.packs, value.bundles)
 end
 
-function shop.owned(id)
+function shop.ownedFor(id, plan)
   bind()
   if id == 0 then return true end
   if not names[id] then return false end
   if id > 7 then
-    local plan = chest.load()
     return state ~= nil and plan ~= nil and id <= 7 + plan.cycles
   end
   if paid[id] then return bit.band(verified, paid[id].bit) ~= 0 end
   return state ~= nil and bit.band(state.owned, bit.lshift(1, id)) ~= 0
 end
 
-function shop.skin(localOnly)
-  local current = bind()
-  local skin = state and shop.owned(state.selected) and state.selected or 0
+function shop.owned(id)
+  return shop.ownedFor(id, names[id] and id > 7 and chest.load() or nil)
+end
+
+local function selected(current, localOnly, plan)
+  local skin = state and shop.ownedFor(state.selected, plan) and state.selected or 0
   if not localOnly and current and current ~= "" and skin ~= reportedSkin then
     local reply = decode(account.leaderboard("skin " .. skin))
     account.pump()
@@ -225,14 +228,35 @@ function shop.skin(localOnly)
   return skin
 end
 
+function shop.skin(localOnly)
+  local current = bind()
+  return selected(current, localOnly, state and state.selected > 7 and chest.load() or nil)
+end
+
 function shop.purchasedCoins(id)
   if id == owner and ready then return bought end
 end
 
+local function balance(current, plan)
+  return state and math.max(0, (plan and plan.coins or 0) + coins.total(current) + bought - state.spent) or 0
+end
+
 function shop.balance()
+  return balance(bind(), chest.load())
+end
+
+-- One fresh local chest read per draw, even with a login skin selected.
+-- Skin reports run on wallet refresh, including the periodic background poll.
+function shop.display(localOnly)
   local current = bind()
   local plan = chest.load()
-  return state and math.max(0, (plan and plan.coins or 0) + coins.total(current) + bought - state.spent) or 0
+  local skin = selected(current, localOnly, plan)
+  -- Reporting a skin can pump a profile change. Discard the old chest too.
+  if current ~= owner then
+    current, plan = owner, chest.load()
+    skin = selected(current, true, plan)
+  end
+  return balance(current, plan), skin, plan
 end
 
 function shop.select(id)

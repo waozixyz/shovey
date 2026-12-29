@@ -143,6 +143,10 @@ sent = #reports
 assert(shop.skin() == 1 and #reports == sent)
 store.owner, switchOnSkin = b, true
 assert(shop.skin() == 0 and store.owner == a)
+local expected, selected, daily = shop.display(true)
+store.owner, switchOnSkin = b, true
+local visible, skin, plan = shop.display(false)
+assert(store.owner == a and visible == expected and skin == selected and plan.coins == daily.coins)
 
 store.staged, store.durable = {}, {}
 restart(a)

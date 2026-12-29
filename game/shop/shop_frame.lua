@@ -25,7 +25,7 @@ function frame.backdrop(view, dew)
   local span = math.min(118, (view.width - 8) / count - 8)
   local x = (view.width - count * (span + 8) + 8) / 2
   balance(coins, view.coins, x, span)
-  balance(hint, wallet.hintBank(), x + span + 8, span)
+  balance(hint, wallet.hintBankFor(view.chest), x + span + 8, span)
   if dew then balance(art .. "dew.png", dew, x + (span + 8) * 2, span) end
   if not view.shopConfirm then
     theme.hit(view, x, 6, span, 44, function()

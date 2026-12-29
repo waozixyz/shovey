@@ -29,8 +29,7 @@ end
 local function refresh(view, localOnly)
   wallet.load()
   if not localOnly then wallet.pump(view.now) end
-  view.coins, view.skin = wallet.balance(), wallet.skin(localOnly)
-  view.chest = chest.load()
+  view.coins, view.skin, view.chest = wallet.display(localOnly)
 end
 
 function shop.open(view)
@@ -182,7 +181,7 @@ local function skins(view, x, y, w, h, count)
     local left = x + id % 3 * (w + 6)
     local top = y + math.floor(id / 3) * (h + 8)
     local selected = id == view.skin
-    local owned = wallet.owned(id)
+    local owned = wallet.ownedFor(id, view.chest)
     local price = wallet.prices[id] or 0
     local paid = wallet.paid[id]
     card(left, top, w, h, copy("skin_" .. wallet.names[id]), selected and 0x21672d or 0x703887)
@@ -219,15 +218,14 @@ function shop.draw(view)
   local dailyPage = view.page == "rewards"
   local owner = account.owner()
   if owner ~= view.shopOwner then shop.open(view) end
-  wallet.pump(view.now)
-  view.coins, view.skin, view.chest = wallet.balance(), wallet.skin(), chest.load()
+  if not dailyPage and view.now >= view.shopDewAt then
+    view.shopDew = wallet.dewText(wallet.dewBalance())
+    view.shopDewAt = view.now + 1
+  end
+  view.coins, view.skin, view.chest = wallet.display(true)
   if dailyPage then
     track.draw(view, shop.claim)
     return
-  end
-  if view.now >= view.shopDewAt then
-    view.shopDew = wallet.dewText(wallet.dewBalance())
-    view.shopDewAt = view.now + 1
   end
   frame.backdrop(view, view.shopDew)
   local width = math.min(view.width - 20, 612)
