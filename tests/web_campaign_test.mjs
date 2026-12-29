@@ -13,7 +13,7 @@ await withGame(root, async ({ origin, command, evaluate, until, onEvent, missing
   onEvent(({ method, params }) => {
     if (method !== "Runtime.consoleAPICalled") return;
     const line = params.args.map(arg => arg.value).join(" ").trim();
-    if (line.startsWith("Failed ")) failure = line;
+    if (line.startsWith("Failed ")) failure ??= line;
     if (line === "Started offline campaign") started = true;
     if (line === "Completed campaign and returned to title") finished = true;
     if (line === "Restored campaign after reload") restored = true;
@@ -28,6 +28,12 @@ await withGame(root, async ({ origin, command, evaluate, until, onEvent, missing
     if (failure) throw Error(failure);
     return check();
   }, label, timeout);
+  // The campaign supplies all inputs from Lua. A physical touch or key on
+  // this tab would make the route ambiguous. Record no coordinates or keys.
+  if (moto) await command("Page.addScriptToEvaluateOnNewDocument", { source: `
+    for (const event of ['pointerdown', 'keydown']) addEventListener(event, ({ type, isTrusted, pointerType }) =>
+      console.log('Failed unexpected browser input during campaign', type, isTrusted, pointerType), {capture: true, once: true});
+  ` });
   await command("Page.navigate", { url: origin + "/" });
   await waitFor(() => started, "Offline campaign did not start");
   for (const [index, level] of expected.entries()) {

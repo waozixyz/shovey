@@ -1,0 +1,161 @@
+// Time every browser frame while Classic is played by touch on the Moto.
+//
+//   flock -w 600 ~/.cache/harmony/moto.lock \
+//     node tools/bench/web-frames.mjs SITE LEVEL SAVE [REPORT.json]
+//
+// SITE is a packaged web player. SAVE comes from
+// `tests/guide_test.sh --fixture LEVEL`. WEB_FRAMES_PROFILE=FILE also writes a
+// CPU profile; its overhead makes that run's times unusable as results.
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { join } from "node:path";
+import { decodePng } from "../../tests/screen_picture.mjs";
+import { saveRecord, withGame } from "../../tests/web_love_harness.mjs";
+
+const [root, level, saveFile, output] = process.argv.slice(2);
+assert(root && level && saveFile, "Usage: web-frames.mjs SITE LEVEL SAVE [REPORT.json]");
+const desktop = process.env.WEB_FRAMES_DESKTOP === "1";
+const profileFile = process.env.WEB_FRAMES_PROFILE;
+const moves = Number(process.env.WEB_FRAMES_MOVES || 40);
+const save = (await readFile(saveFile, "utf8")).trim();
+assert.match(save, /^C6/);
+const levels = JSON.parse(await readFile(new URL("../../levels/approved.json", import.meta.url))).levels;
+const route = levels[level - 1].solution.slice(0, moves).replace(/[^0-3].*$/, "");
+assert(route.length, "The route does not start with a move");
+
+// Runs before the page's own scripts and wraps the game's frame callback.
+const recorder = `(() => {
+  const request = window.requestAnimationFrame.bind(window);
+  const state = window.__frames = { at: [], work: [], on: false, last: 0 };
+  window.requestAnimationFrame = (callback) => request((now) => {
+    const start = performance.now();
+    try { callback(now); } finally {
+      if (state.on) {
+        // Several callbacks can share one refresh.
+        if (state.at.at(-1) === now) state.work[state.work.length - 1] += performance.now() - start;
+        else { state.at.push(now); state.work.push(performance.now() - start); }
+      }
+    }
+  });
+})()`;
+
+const rank = (sorted, part) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * part))];
+const round = (value) => Math.round(value * 100) / 100;
+function summary({ at, work }, refresh) {
+  const gaps = at.slice(1).map((time, index) => time - at[index]);
+  const sorted = [...gaps].sort((a, b) => a - b);
+  const busy = [...work].sort((a, b) => a - b);
+  const missed = gaps.reduce((total, gap) => total + Math.max(0, Math.round(gap / refresh) - 1), 0);
+  return {
+    frames: gaps.length, missed, late: gaps.filter((gap) => gap > refresh * 1.5).length,
+    interval: { p50: round(rank(sorted, 0.5)), p95: round(rank(sorted, 0.95)), p99: round(rank(sorted, 0.99)), worst: round(sorted.at(-1)) },
+    work: { p50: round(rank(busy, 0.5)), p95: round(rank(busy, 0.95)), p99: round(rank(busy, 0.99)), worst: round(busy.at(-1)) }
+  };
+}
+
+const settings = {
+  width: 480, height: 820, moto: !desktop,
+  asset: async (path, response) => {
+    if (path === "/seed") { response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>"); return true; }
+    if (path !== "/" && path !== "/index.html") return false;
+    if (!(await readFile(join(root, "build.json")).catch(() => null))) return false;
+    const page = (await readFile(join(root, "index.html"), "utf8"))
+      .replace('<base href="https://shovey.xyz/">', '<base href="./">')
+      .replace('const runtimeOrigin = "https://shovey.xyz/";', 'const runtimeOrigin = "";');
+    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(page);
+    return true;
+  }
+};
+
+await withGame(root, async ({ origin, command, evaluate, until, click, swipe, key, onEvent }) => {
+  onEvent(({ method, params }) => {
+    const line = method === "Runtime.consoleAPICalled" ? params.args.map((argument) => argument.value).join(" ").trim() : "";
+    if (line.startsWith("parts")) console.log(line);
+  });
+  if (desktop) await command("Page.navigate", { url: origin + "/seed" });
+  // Emscripten's file store: a version 21 database with one file per record.
+  await evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open('/ziran-save', 21);
+    open.onupgradeneeded = () => {
+      const store = open.result.createObjectStore('FILE_DATA');
+      store.createIndex('timestamp', 'timestamp', { unique: false });
+    };
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result, change = db.transaction('FILE_DATA', 'readwrite');
+      const store = change.objectStore('FILE_DATA'), timestamp = new Date();
+      for (const path of ['/ziran-save/love', '/ziran-save/love/arcade.shovey'])
+        store.put({ timestamp, mode: 16895 }, path);
+      for (const [name, text] of ${JSON.stringify([["local.campaign", save], ["level-updates", "off"], ["controls", "off"]])})
+        store.put({ timestamp, mode: 33206, contents: new TextEncoder().encode(text) }, '/ziran-save/love/arcade.shovey/' + name);
+      change.oncomplete = () => { db.close(); done(true); };
+      change.onerror = () => fail(change.error);
+    };
+  })`);
+  await command("Page.addScriptToEvaluateOnNewDocument", { source: recorder });
+  await command("Page.navigate", { url: origin + "/?play" });
+  await until(() => evaluate("(!document.querySelector('#loading') || !!document.querySelector('#loading.done')) && document.querySelector('#ziran-love-canvas')?.width > 0"), "Shovey did not load");
+  const canvas = await evaluate("document.getElementById('ziran-love-canvas').getBoundingClientRect().toJSON()");
+  const middle = [canvas.left + canvas.width / 2, canvas.top + canvas.height / 2];
+  const bottom = Math.min(68, canvas.height * (canvas.height > canvas.width ? 0.085 : 0.045));
+  const play = [canvas.left + canvas.width / 2 + 36, canvas.top + canvas.height - bottom - 32];
+  // Only the title has the yellow Play button in this place.
+  const onTitle = async () => {
+    const { data } = await command("Page.captureScreenshot", {
+      format: "png", clip: { x: play[0], y: play[1] - 21, width: 4, height: 4, scale: 1 }
+    });
+    const rgb = decodePng(Buffer.from(data, "base64")).at(1, 1);
+    return rgb >> 16 > 235 && ((rgb >> 8) & 255) > 175 && (rgb & 255) < 120;
+  };
+  const picture = async () => {
+    if (process.env.WEB_FRAMES_PICTURE)
+      await writeFile(process.env.WEB_FRAMES_PICTURE, Buffer.from((await command("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  };
+  await until(onTitle, "The title did not open").catch(async (error) => { await picture(); throw error; });
+  const state = async () => {
+    const value = await evaluate(saveRecord("local.campaign"));
+    const board = value.slice(1006);
+    return { level: parseInt(board.slice(2, 4), 16), cell: parseInt(board.slice(4, 6), 16), moves: parseInt(board.slice(12, 20), 16) };
+  };
+  const refresh = desktop ? 1000 / 60 : 1000 / 58.38;
+  const report = { level: Number(level), refresh, canvas: await evaluate("[document.getElementById('ziran-love-canvas').width, document.getElementById('ziran-love-canvas').height, devicePixelRatio]"), phases: {} };
+  const phase = async (name, run) => {
+    if (profileFile) { await command("Profiler.enable"); await command("Profiler.setSamplingInterval", { interval: 500 }); await command("Profiler.start"); }
+    await evaluate("(__frames.at = [], __frames.work = [], __frames.on = true)");
+    await run();
+    const frames = await evaluate("(__frames.on = false, { at: __frames.at, work: __frames.work })");
+    if (profileFile) await writeFile(`${profileFile}-${name}.cpuprofile`, JSON.stringify((await command("Profiler.stop")).profile));
+    report.phases[name] = summary(frames, refresh);
+    if (process.env.WEB_FRAMES_RAW) report.phases[name].raw = frames;
+    console.log(name, JSON.stringify(report.phases[name], (k, v) => (k === "raw" ? undefined : v)));
+  };
+  await delay(3000);
+  await phase("title", () => delay(4000));
+  await until(async () => {
+    await click(...play);
+    await delay(1200);
+    return !(await onTitle());
+  }, "Play did not open the board");
+  await delay(2000);
+  // Close opening advice first. A tap can also walk one step.
+  for (let i = 0; i < 3; i++) { await click(...middle); await delay(700); }
+  const before = await state();
+  await picture();
+  await phase("idle", () => delay(4000));
+  const step = async (direction) => {
+    const distance = canvas.width / 5;
+    const [dx, dy] = [[-1, 0], [0, -1], [1, 0], [0, 1]][Number(direction)];
+    if (desktop) await key(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"][direction], 37 + Number(direction));
+    else await swipe(...middle, dx * distance, dy * distance);
+  };
+  await phase("moves", async () => {
+    for (const direction of route) { await step(direction); await delay(200); }
+    await delay(500);
+  });
+  await delay(1500);
+  report.before = before;
+  report.after = await state();
+  console.log("state", JSON.stringify([before, report.after]), "sent", route.length);
+  if (output) await writeFile(output, JSON.stringify(report, null, 1) + "\n");
+}, settings);

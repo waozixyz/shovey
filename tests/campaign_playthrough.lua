@@ -73,6 +73,12 @@ local function play()
   end
   if guide.active(player) then love.keypressed("escape"); return end
   if player.slide or player.edge then return end
+  -- Fixed boards cannot move between inputs. Catch an extra or missed step
+  -- immediately, including between batches and after the last slide frame.
+  local fixed = player.game.noAnimals and player.game.noBlocks and level ~= player.campaign.count
+  if fixed and expected and (expected.player ~= player.game.player or expected.moves ~= player.game.moves) then
+    error("diverged at " .. level .. "/" .. step .. " expected cell=" .. expected.player .. " moves=" .. expected.moves)
+  end
   local route = player.campaign.solutions[level]
   assert(not player.game.lost, "lost at " .. level .. "/" .. step)
   if level == secret.CHEST_PARENT_LEVEL and not chestWon then
@@ -117,9 +123,10 @@ local function play()
   local action = route:sub(step, step)
   -- Predict the intended landing without changing the live game. Wait for wandering animals.
   expected = expected or rules.ShoveyCopy(player.game)
-  local nextState = rules.ShoveyCopy(expected)
+  -- Only a moving obstacle needs a speculative branch that can be discarded.
+  local nextState = fixed and expected or rules.ShoveyCopy(expected)
   replay.action(nextState, action)
-  if tonumber(action) then
+  if not fixed and tonumber(action) then
     local trial = rules.ShoveyCopy(player.game)
     replay.action(trial, action)
     if trial.player ~= nextState.player then update(0.25); return end
