@@ -542,3 +542,28 @@ with one-minute host load 20.53 to 20.73. Reference samples were 50.519,
 and includes call dispatch. It cannot establish a rendered speedup. The
 separate native `tests/board_density.lua` compares actual pixels at slide
 offsets in both directions, retaining the full border column.
+
+## Moto movement diagnostic
+
+Build each revision in place while it is current. Use distinct APK names and
+reserve the physical Moto for each run. The probe requires a fresh disposable
+package, denies Internet access in the manifest and removes itself afterward.
+
+```sh
+export ZIRAN=$(python3 scripts/toolchain.py)
+python3 tools/bench/android-steps.py --build-only build/player/moto-steps.apk
+flock -w 600 ~/.cache/harmony/moto.lock python3 tools/bench/android-steps.py build/player/moto-steps.apk
+```
+
+The CSV beside the APK records one Classic 1 move per frame after 12 warmup
+frames. Use `--csv PATH` for repeats. Summaries exclude the first move and
+victory. Save time overlaps the input or update callback. The interval ends
+at the current input and includes the preceding frame's presentation wait.
+Callback timings cannot measure physical touch latency or GPU completion.
+
+[29 December Moto samples](android-steps-20261229.json) used the same ZX image
+with two sets of effects, in both orders. At 22050 Hz the first victory sound
+blocked for 1787 and 2820 ms. At 48000 Hz it took 22 ms both times. The whole
+winning input took 2053 and 3486 ms before, 197 and 200 ms after. Ordinary
+interval medians stayed between 17.3 and 17.5 ms. Device load varied, especially
+on the last run. These short checks do not establish a rendering speedup.
