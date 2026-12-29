@@ -359,8 +359,29 @@ local function interruptedAdoption()
   assert(not mark(start(storage, 6).record, 3))
 end
 
+local function sparseAdd()
+  local storage = newStorage()
+  local session = start(storage, 0)
+  local initial = session.record
+  assert(shared.add(session, string.rep("0", 4095)) and session.record == initial and not session.dirty)
+  assert(not shared.add(session, "1x") and not shared.add(session, string.rep("0", 4096)))
+  local expected = ""
+  for _, marks in ipairs({ "0011000010000", "011111000001011", "0100", "1010101",
+      string.rep("0", 4011) .. "1", "10001" .. string.rep("0", 4089) .. "1" }) do
+    local book = shared.empty(gameId)
+    book.completed = marks
+    expected = shared.merge(session.record, book).completed:gsub("0+$", "")
+    assert(shared.add(session, marks) and session.record.completed == expected)
+    local applied = session.record
+    assert(shared.add(session, marks) and session.record == applied)
+  end
+  assert(#expected == 4095 and pending(storage, "first"))
+  step(session, 2)
+  assert(storage.stats.writes == 1 and storage.remote.first.completed == expected)
+end
+
 local failed = false
-for _, test in ipairs({ interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end

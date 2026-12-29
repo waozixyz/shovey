@@ -134,4 +134,20 @@ assert(not store.durable[promotion])
 joined.pump({ campaign = { count = 3 } })
 assert(disk.calls == 5)
 print("Same-key promotion resumes once after restart and excludes unrelated routes")
+-- Blank wallets have thousands of padding positions but no earned marks.
+store.owner = string.rep("c", 64)
+bind(store.owner, false)
+local puts = 0
+host.service = function(raw)
+  local request = json.decode(raw)
+  if request.operation == "status" then return status end
+  if request.operation == "put" then puts = puts + 1; return '{"status":"done"}' end
+  assert(request.operation == "get")
+  return '{"status":"missing"}'
+end
+state = records.new(host)
+for tick = 1, 3 do records.pump(state, tick, false) end
+assert(puts == 0 and state.hints.hydrated and state.shop.hydrated and state.bundles.hydrated)
+assert(state.hints.record.completed == "" and state.shop.record.completed == "" and state.bundles.record.completed == "")
+print("Blank wallet publishes no empty progress documents")
 os.exit(0)

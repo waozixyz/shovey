@@ -208,10 +208,26 @@ function shared.add(session, marks)
   if not session.bound or type(marks) ~= "string" or #marks >= shared.LIMIT or string.find(marks, "[^01]") then
     return false
   end
-  local added = shared.empty(session.record.game)
-  added.completed, added.updated_at = marks, math.floor(session.now * 1000)
-  local merged = shared.merge(session.record, added)
-  if merged.completed == session.record.completed then return session.durable end
+  -- Wallet records use fixed-width fields. An unused field contributes
+  -- no marks, even when it contains thousands of padding zeroes.
+  local current = session.record.completed
+  local parts, start, scan = nil, 1, 1
+  while true do
+    local first, last = string.find(marks, "1+", scan)
+    if not first then break end
+    if last > #current or string.find(string.sub(current, first, last), "0") then
+      parts = parts or {}
+      parts[#parts + 1] = string.sub(current, start, first - 1)
+      parts[#parts + 1] = string.rep("0", math.max(0, first - math.max(start, #current + 1)))
+      parts[#parts + 1] = string.sub(marks, first, last)
+      start = last + 1
+    end
+    scan = last + 1
+  end
+  if not parts then return session.durable end
+  parts[#parts + 1] = string.sub(current, start)
+  local merged = { game = session.record.game, unlocked = session.record.unlocked,
+    completed = table.concat(parts), updated_at = math.max(session.record.updated_at or 0, math.floor(session.now * 1000)) }
   session.record, session.dirty = merged, true
   session.poll_at = 0
   return persist(session, true)
