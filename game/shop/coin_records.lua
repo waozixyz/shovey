@@ -199,21 +199,50 @@ local function blankShop(own)
     own.free == emptyHints and own.loot == emptyHints
 end
 
+-- Each level has three free uses. Preserve the reserved first character
+-- of the local save and count every bit, even in non-prefix remote marks.
+local freeMarks = { ["1"] = "100", ["2"] = "110", ["3"] = "111" }
+local freeCounts = { ["001"] = "1", ["010"] = "1", ["100"] = "1", ["011"] = "2",
+  ["101"] = "2", ["110"] = "2", ["111"] = "3" }
+local function hintMarks(free)
+  local out, start = {}, 2
+  while true do
+    local at = free:find("[1-3]", start)
+    if not at then break end
+    out[#out + 1] = string.rep("0", (at - start) * 3)
+    out[#out + 1] = freeMarks[free:sub(at, at)]
+    start = at + 1
+  end
+  out[#out + 1] = string.rep("0", (1005 - start) * 3)
+  return table.concat(out)
+end
+
+local function hintCounts(free, found)
+  local out, start = { free:sub(1, 1) }, 1
+  while true do
+    local at = found:find("1", start, true)
+    if not at or at > 3009 then break end
+    local skip = math.floor((at - start) / 3)
+    start = start + skip * 3
+    out[#out + 1] = string.rep("0", skip)
+    out[#out + 1] = freeCounts[found:sub(start, start + 2)]
+    start = start + 3
+  end
+  out[#out + 1] = string.rep("0", (3010 - start) / 3)
+  return table.concat(out)
+end
+
 local function publishShop(state, own)
   if blankShop(own) then return true end
   if not publishBundles(state, own.bundles) then return false end
-  local skins, free = {}, {}
+  local skins = {}
   for id = 1, 7 do
     skins[id] = bit.band(own.owned, bit.lshift(1, id)) ~= 0 and "1" or "0"
-  end
-  for level = 1, 1003 do
-    local count = tonumber(string.sub(own.free, level + 1, level + 1))
-    free[level] = string.rep("1", count) .. string.rep("0", 3 - count)
   end
   local packs, used = math.min(own.packs, 1024), math.min(own.used, 3063)
   local bought = table.concat(skins) .. "0" .. string.rep("1", packs) .. string.rep("0", 1024 - packs) ..
     string.rep("1", used)
-  local found = table.concat(free) .. string.sub(own.loot, 2, 1004)
+  local found = hintMarks(own.free) .. string.sub(own.loot, 2, 1004)
   return shared.add(state.shop, bought) and shared.add(state.hints, found)
 end
 
@@ -241,7 +270,7 @@ local function mergeShop(state, owner)
   end
   if not publishShop(state, own) then return false end
   local bought, found = padded(state.shop.record.completed, 4095), padded(state.hints.record.completed, 4012)
-  local merged = { selected = own.selected, owned = 0, bundles = {}, free = { string.sub(own.free, 1, 1) } }
+  local merged = { selected = own.selected, owned = 0, bundles = {}, free = hintCounts(own.free, found) }
   for id = 1, 7 do
     if string.sub(bought, id, id) == "1" then merged.owned = merged.owned + bit.lshift(1, id) end
   end
@@ -251,10 +280,6 @@ local function mergeShop(state, owner)
   end
   merged.packs = math.max(own.packs, ones(bought, 9, 1032))
   merged.used = math.max(own.used, ones(bought, 1033, 4095))
-  for level = 1, 1003 do
-    merged.free[level + 1] = tostring(ones(found, level * 3 - 2, level * 3))
-  end
-  merged.free = table.concat(merged.free)
   merged.loot = string.sub(own.loot, 1, 1) .. string.sub(found, 3010, 4012)
   local changed = table.concat(merged.bundles, ",") ~= table.concat(own.bundles, ",") or
     merged.owned ~= own.owned or merged.packs ~= own.packs or merged.used ~= own.used or

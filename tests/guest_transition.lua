@@ -284,4 +284,24 @@ for _, changed in ipairs({ "both", "", first }) do
   assert(coins.total(first) == (changed == first and 30 or 15))
 end
 print("Independent or updated wallets survive cleanup")
+-- A dense save exercises every group boundary, including the last level.
+store = require("./shop_storage_fixture").new()
+store.owner, published, puts = first, {}, 0
+bind(first, false)
+local dense = wallet.read(first)
+dense.free = "2" .. string.rep("0123", 250) .. "123"
+dense.loot = "0" .. string.rep("10", 501) .. "1"
+assert(wallet.write(first, dense))
+state = records.new(host)
+for tick = 1, 3 do records.pump(state, tick, false) end
+local expected = string.rep("000100110111", 250) .. "100110111" .. dense.loot:sub(2)
+assert(puts == 1 and published["shovey.wallet.hints"].completed == expected)
+assert(wallet.read(first).free == dense.free)
+store = require("./shop_storage_fixture").new()
+store.owner = first
+published["shovey.wallet.hints"].completed = "000001010011100101110111"
+state = records.new(host)
+records.pump(state, 1, false)
+assert(wallet.read(first).free == "001121223" .. string.rep("0", 995))
+print("All eight hint groups and dense 1003-level saves passed")
 os.exit(0)
