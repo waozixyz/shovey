@@ -697,7 +697,7 @@ local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic)
   kept.painted = dynamic
 end
 
-local function drawKept(sheet, game, grid, layers, time, glides, ready)
+local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
   local kept = sheet.kept
   if not kept then
     kept = { batches = { {}, {}, {}, {}, {}, {} } }
@@ -711,7 +711,19 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
   if rebuild or kept.painted ~= dynamic then
     paintTerrain(kept, sheet, game, grid, dpi, target, dynamic)
   end
-  love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
+  if backdrop then
+    -- Each terrain paint creates a new region. A toolbar repaint clears
+    -- the matching region too, so only changed pixels need compositing.
+    if backdrop.terrainRegion ~= kept.region then
+      backdrop.image:renderTo(function()
+        love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
+      end)
+      backdrop.terrainRegion = kept.region
+    end
+    love.graphics.draw(backdrop.image, 0, 0)
+  else
+    love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
+  end
   for layer = kept.painted, 4 do
     if layer > kept.painted and layer < 4 then drawBatches(kept, layer) end
     for _, at in ipairs(kept.alone[layer]) do
@@ -737,20 +749,24 @@ local function crossingCells(layers)
   return layers.crossing
 end
 
-function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready)
+function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready, backdrop)
   local cell = grid.cell
   if cell <= 0 then
     return
   end
   -- Sample both islands directly under the slide transform and scissor.
   local retain = layers.changes and grid.snap and cell >= 1 and not grid.crossing and love.graphics.newCanvas
+  if backdrop and not retain then
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.draw(backdrop.image, 0, 0)
+  end
   if not retain and (grid.snap or time == nil) then
     love.graphics.setColor(2 / 255, 4 / 255, 5 / 255, 1)
     love.graphics.rectangle("fill", grid.x, grid.y, grid.columns * cell, grid.rows * cell)
   end
   love.graphics.setColor(1, 1, 1, 1)
   if retain then
-    drawKept(sheet, game, grid, layers, time, glides, ready)
+    drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
   else
     local cells = grid.crossing and crossingCells(layers)
     for layer = 1, #layers do

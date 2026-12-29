@@ -415,3 +415,20 @@ testing. Direct/retained pairs in ms were 35.450/19.918, 37.127/20.583,
 34.851/19.772, 34.537/19.808 and 37.255/20.878. Medians were 35.450 and
 19.918 ms. This measures only drawing during the animation and excludes
 presentation, the transition to settled stars and the full replay.
+
+### Combined board backdrop
+
+Build `tests/board_density.lua` with `--sdk-from main.lua --target native`.
+Run the test with `SHOVEY_BACKDROP_SAMPLES=1` on private Xvfb and one
+software rendering thread. After comparing direct and cached pictures in
+both orientations at 1×, 2× and 2.75×, the probe compares the Level 1
+board at 390×844 with the same toolbar, player and warm terrain. It changes
+the hint count twice and compares the pixels before the timing samples.
+Each sample draws 12 unchanged frames with one readback. This excludes
+terrain rebuilds, presentation, startup, updates and the rest of the replay.
+
+Shared Omega one-minute load was 26.55 before and 25.94 after the test.
+Five alternating pairs in ms for separate/combined were 19.186/16.084,
+17.872/16.789, 18.170/18.262, 21.554/19.552 and 23.651/16.933. Medians were
+19.186 and 16.933 ms. One pair reversed. Warm static backdrop draws dropped
+from five to one, with moving sprites still drawn separately.

@@ -419,9 +419,9 @@ function play.toolbar(view, actions, showingHint, hintCount)
 end
 
 -- The snapped board is opaque. Keep the static frame at viewport size so
--- garden sampling stays identical, and only draw the four visible margins.
+-- garden sampling stays identical, and combine its margins with stable terrain during normal play.
 -- A crossing can expose the space between islands, so paint it in full.
-function play.surround(view, actions, showingHint, hintCount)
+function play.surround(view, actions, showingHint, hintCount, combine)
   local grid, width, height = view.grid, view.width, view.height
   if view.edge or grid.cell < 1 or not love.graphics.newCanvas or view.clip then
     paintSurround(view)
@@ -451,7 +451,7 @@ function play.surround(view, actions, showingHint, hintCount)
   end
   if resize or frame.result or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
     frame.showingHint ~= showingHint or frame.hintCount ~= hintCount then
-    frame.result = nil
+    frame.result, frame.terrainRegion = nil, nil
     frame.actions, frame.level, frame.language = actions, level, language
     frame.showingHint, frame.hintCount, frame.buttons = showingHint, hintCount, nil
     frame.image:renderTo(function()
@@ -467,6 +467,7 @@ function play.surround(view, actions, showingHint, hintCount)
     -- The player starts a fresh hit list each frame. Feedback stays live.
     for _, button in ipairs(frame.buttons) do view.targets[#view.targets + 1] = button end
   end
+  if combine then return frame end
   love.graphics.setColor(1, 1, 1, 1)
   for _, part in ipairs(frame) do
     love.graphics.draw(frame.image, part[1], part[2], part[3])
@@ -499,6 +500,7 @@ function play.draw(view)
     levels = function() view:open("levels") end,
   }
   local actions = view.playActions
+  local backdrop
   if view.mini then
     play.surround(view)
     local button = math.min(92, (width - 24) / 3)
@@ -507,7 +509,7 @@ function play.draw(view)
       button + 10, 4, width - 2 * (button + 10), 44, 14, "center", 0xffe5a9, true)
     theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), actions.restart)
   else
-    play.surround(view, actions, not not showingHint, shop.hintFree(game.level) + shop.hintBankFor(view.chest))
+    backdrop = play.surround(view, actions, not not showingHint, shop.hintFree(game.level) + shop.hintBankFor(view.chest), true)
   end
   if not view.layers or landscape ~= view.boardLandscape then
     view.walls = view.walls or {}
@@ -537,7 +539,7 @@ function play.draw(view)
   else
     local pose = effects.playerPose(view.effects, game.player, view.now)
     local glides = effects.glides(view.effects, view.now)
-    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now, nil, pose, glides, ready)
+    board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now, nil, pose, glides, ready, backdrop)
     effects.draw(view.sheet, view.grid, view.effects, game, view.now)
   end
   if game.level == levels.CHEST_LEVEL and not view.edge then
