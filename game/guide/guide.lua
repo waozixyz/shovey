@@ -104,23 +104,29 @@ function guide.focus(game, topic)
 end
 
 function guide.topics(game)
-  local topics = { [0] = true }
-  local colors, crate, mark, water = {}, false, false, false
-  local colorCount = 0
+  -- Lessons depend on which pieces are present, not their positions. Keep
+  -- floors and objects separate for goals, bridges and ball colors.
+  local topics, floors, objects = { [0] = true }, {}, {}
+  local ground, pieces, tiles = game.ground, game.objects, game.tiles
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    local ground, object = game.ground[at], game.objects[at]
-    local floorTopic, objectTopic = guide.kind(ground), guide.kind(object)
-    if floorTopic then topics[floorTopic] = true end
-    if objectTopic then topics[objectTopic] = true end
-    if guide.abyss(game, at) then topics[29] = true end
+    floors[ground[at]], objects[pieces[at]] = true, true
+    if tiles[at] == rules.SHOVEY_PIT then topics[29] = true end
+  end
+  for floor in pairs(floors) do
+    local topic = guide.kind(floor)
+    if topic then topics[topic] = true end
+  end
+  local colors, colorCount = {}, 0
+  for object in pairs(objects) do
+    local topic = guide.kind(object)
+    if topic then topics[topic] = true end
     local color = rules.ShoveyBallColor(object)
     if color > 0 and not colors[color] then
       colors[color], colorCount = true, colorCount + 1
     end
-    crate, mark, water = crate or object == 9, mark or ground == 18, water or ground == 64
   end
-  topics[2] = topics[2] and mark
-  topics[19] = crate and water
+  topics[2] = topics[2] and floors[18] == true
+  topics[19] = objects[9] == true and floors[64] == true
   topics[26] = colorCount > 1
   return topics
 end

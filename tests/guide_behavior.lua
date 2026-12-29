@@ -302,5 +302,35 @@ assert(pending.guide.next == 0 and not pending.guide.pending[5] and pending.guid
 local lost = rules.ShoveyCopy(fruit)
 lost.lost = true
 assert(next(guide.completed(fruit, lost)) == nil, "a failed action does not complete a lesson")
+-- Keep the cell-by-cell lesson rules as the reference for the campaign.
+local function referenceTopics(game)
+  local found, colors = { [0] = true }, {}
+  local count, crate, mark, water = 0, false, false, false
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local floor, object = game.ground[at], game.objects[at]
+    local a, b = guide.kind(floor), guide.kind(object)
+    if a then found[a] = true end
+    if b then found[b] = true end
+    if guide.abyss(game, at) then found[29] = true end
+    local color = rules.ShoveyBallColor(object)
+    if color > 0 and not colors[color] then colors[color], count = true, count + 1 end
+    crate, mark, water = crate or object == 9, mark or floor == 18, water or floor == 64
+  end
+  found[2], found[19], found[26] = found[2] and mark, crate and water, count > 1
+  return found
+end
+
+local classifyPiece, lookups = guide.kind, 0
+for level = 1, campaign.count do
+  local game = load(level)
+  local expected = referenceTopics(game)
+  guide.kind = function(kind) lookups = lookups + 1; return classifyPiece(kind) end
+  local actual = guide.topics(game)
+  guide.kind = classifyPiece
+  for topic = 0, #guide.keys do assert(expected[topic] == actual[topic], level .. "/" .. topic) end
+end
+print("Campaign guide lookups", lookups)
+assert(lookups < campaign.count * 40)
+
 print("Pip: saved topics, replay, proximity, taps, task auto-completion and unrelated/blocked moves passed")
 os.exit(0)
