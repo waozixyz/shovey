@@ -354,9 +354,12 @@ function records.reserveGuest(owner)
 end
 
 -- Returns true when the wallet files of the current owner changed.
-function records.pump(state, now, playing, localOnly)
+function records.pump(state, now, playing, localOnly, outOfTime)
   local owner = account.owner()
   if playing then return false end
+  if state.scan and (state.scan.owner ~= owner or localOnly) then
+    state.scan, state.at = nil, 0
+  end
   if state.transferOwner and (state.transferOwner ~= owner or not account.temporary() or account.replaced()) then
     state.transferOwner, state.transferDelay, state.transferAt = nil, nil, nil
   end
@@ -386,24 +389,39 @@ function records.pump(state, now, playing, localOnly)
     state.taken = owner
     state.transferOwner, state.transferDelay, state.transferAt = nil, nil, nil
   end
-  if now < state.at then return adopted end
-  if not localOnly then state.at = now + 1 end
-  if owner == "" then
-    note(state, now, owner, "play")
-    return adopted
+  local scan = state.scan
+  if not scan then
+    if now < state.at then return adopted end
+    if not localOnly then state.at = now + 1 end
+    if owner == "" then
+      note(state, now, owner, "play")
+      return adopted
+    end
+    for window = FIRST_WINDOW, math.floor(chest.today() / DAYS) do
+      state.chest[window] = state.chest[window] or shared.new(CHEST .. window, state.host)
+      state.logins[window] = state.logins[window] or shared.new(LOGINS .. window, state.host)
+    end
+    scan = { owner = owner, list = sessions(state), index = 1 }
   end
-  for window = FIRST_WINDOW, math.floor(chest.today() / DAYS) do
-    state.chest[window] = state.chest[window] or shared.new(CHEST .. window, state.host)
-    state.logins[window] = state.logins[window] or shared.new(LOGINS .. window, state.host)
-  end
-  local ready = true
+  -- Keep the local handoff above atomic. Only the record polls may span
+  -- frames, and a status response must never cross a frame boundary.
   local batch = { host = state.host, sparse = true }
-  for _, session in ipairs(sessions(state)) do
+  for i = scan.index, #scan.list do
+    local session = scan.list[i]
+    if session.owner_known and session.owner ~= owner then session.poll_at = 0 end
     if localOnly then shared.openLocal(session, owner, true)
     else shared.pump(session, now, false, false, batch) end
+    if outOfTime and outOfTime() then
+      scan.index, state.scan = i + 1, scan
+      return adopted
+    end
+  end
+  state.scan = nil
+  if localOnly then return adopted end
+  local ready = true
+  for _, session in ipairs(scan.list) do
     if not session.bound or not session.durable or session.owner ~= owner then ready = false end
   end
-  if localOnly then return adopted end
   local pulled = false
   if ready then
     if mergeLevels(state, owner) then pulled = true end

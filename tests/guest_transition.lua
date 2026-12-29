@@ -314,6 +314,36 @@ host.service = function(raw)
   if doc then return '{"status":"done","document":' .. shared.text(doc) .. '}' end
   return '{"status":"missing"}'
 end
+-- Pause after each wallet record on the result screen. No partial batch
+-- may mix a previous owner's marks into the next profile.
+do
+  local function pause() return true end
+  local split = records.new(host)
+  local start = polls
+  records.pump(split, 0, false, false, pause)
+  assert(split.scan and split.scan.index == 2 and polls == start + 1)
+  records.pump(split, 0.01, true, false, pause)
+  assert(polls == start + 1 and split.scan.index == 2)
+  local original = store.owner
+  store.owner = other
+  bind(other, false)
+  records.pump(split, 0.02, false, false, pause)
+  assert(split.scan.owner == other and split.scan.index == 2 and not split.levels.bound)
+  store.owner = original
+  bind(original, false)
+  local n = #records.sessions(split)
+  local before = polls
+  for i = 1, n do
+    records.pump(split, 0.02 + i / 60, false, false, pause)
+    assert(polls == before + i and split.scan.index == i + 1)
+  end
+  records.pump(split, 0.5, false, false, pause)
+  assert(not split.scan and puts == 0)
+  for _, session in ipairs(records.sessions(split)) do
+    assert(session.owner == original and session.hydrated and session.durable)
+  end
+  print("Wallet records spread across frames after switching profiles", n)
+end
 state = records.new(host)
 local add = shared.add
 shared.add = function() error("blank wallet tried to add marks") end

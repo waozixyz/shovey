@@ -477,6 +477,79 @@ local function playingBoard()
   return not levelChange.continues(levelChange.elapsed(view.now, view.wonAt))
 end
 
+local function syncScores(playing)
+  if not playing and view.scoresChecked ~= account.owner() then levelResults.retry(view, account.owner()) end
+  bestMoves.pump(view, playing)
+end
+
+local function syncAwards(playing)
+  if not playing then collectibles.pump(view) end
+  achievements.pump(view, playing)
+end
+
+local function syncCoins(playing, outOfTime)
+  if coinRecords.pump(view.coinRecords, view.now, playing, false, outOfTime) then
+    shop.refresh(view)
+    view.walletOwner = account.owner()
+  end
+end
+
+local function syncJoins()
+  joinedAccount.pump(view)
+end
+
+local function syncWins(playing)
+  local path = view.completionPath
+  if not playing and view.pendingWins then
+    if path and view.game.won and not view.slide and not view.secretParent then
+      if view.checkpointPending then
+        if path.owner == account.owner() and (not path.retryAt or view.now >= path.retryAt) then
+          path.retryAt = view.now + 1
+          play.save(view)
+        end
+      elseif path:retry(view.game, account.owner(), view.now) == false then view.saveFailed = true end
+    end
+    pendingWins.pump(view.pendingWins, account.temporary() and "" or account.owner(), view.now, account.completions)
+  end
+end
+
+local function syncWallet(playing)
+  if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
+    rewards.offer(view.rewards, "campaign")
+  end
+  if not playing then
+    local walletUpdated = wallet.pump(view.now)
+    if walletUpdated or view.walletOwner ~= account.owner() then
+      shop.refresh(view)
+      view.walletOwner = account.owner()
+    end
+  end
+end
+
+-- Give the result screen a chance to draw and handle Next between slow
+-- provider calls. Always finish a job before yielding, even on a slow phone.
+local services = { syncScores, syncAwards, syncCoins, syncJoins, syncWins, syncWallet }
+local deadline
+local function outOfTime() return love.timer.getTime() >= deadline end
+
+local function syncRecords(playing, result, changed)
+  if not result or changed then view.nextService = nil end
+  if result and changed then
+    -- Finish the local wallet transfer with the identity change, before the
+    -- player can start earning under the new key.
+    syncCoins(false, outOfTime)
+    return
+  end
+  for i = view.nextService or 1, #services do
+    services[i](playing, result and outOfTime or nil)
+    if result and outOfTime() and i < #services then
+      view.nextService = i + 1
+      return
+    end
+  end
+  view.nextService = nil
+end
+
 function love.update(dt)
   if not view.loaded then
     -- The host calls update before draw, even with local storage ready.
@@ -523,12 +596,17 @@ function love.update(dt)
   -- Keep service callbacks, account merges and reminder I/O outside the
   -- playable board, including the wait for the first move and the win fade.
   local playing = playingBoard()
-  if playing and not rewardCard.active(view) then
+  local result = not playing and view.page == "play" and view.game.won and view.game.level < view.campaign.count
+    and not view.checkpointPending and not view.saveFailed and not rewardCard.active(view)
+  if (playing or (result and view.resultGame ~= view.game)) and not rewardCard.active(view) then
+    view.nextService = nil
     if view.pendingHints or view.pendingCompletionCoin or view.pendingCollectible then play.retryRewards(view, view.now) end
     play.update(view)
     return
   end
-  if account.background(view, playing) then
+  if result then deadline = love.timer.getTime() + 0.006 end
+  local changed = account.background(view, playing)
+  if changed then
     -- Do not let the old one-second poll deadline span an owner change.
     view.progressSession.poll_at = 0
     view.achievements.session.poll_at = 0
@@ -552,34 +630,7 @@ function love.update(dt)
   end
   if view.levelReplay and view.page == "levels" and not selector.scrolling(view) then view.levelReplay:pump(12) end
   rewards.pump(view.rewards, view.now)
-  if not playing and view.scoresChecked ~= account.owner() then levelResults.retry(view, account.owner()) end
-  bestMoves.pump(view, playing)
-  if not playing then collectibles.pump(view) end
-  achievements.pump(view, playing)
-  -- A board left unfinished only holds the wallet back while it is on screen.
-  if coinRecords.pump(view.coinRecords, view.now, playing) then shop.refresh(view) end
-  joinedAccount.pump(view)
-  if not playing and view.pendingWins then
-    if path and view.game.won and not view.slide and not view.secretParent then
-      if view.checkpointPending then
-        if path.owner == account.owner() and (not path.retryAt or view.now >= path.retryAt) then
-          path.retryAt = view.now + 1
-          play.save(view)
-        end
-      elseif path:retry(view.game, account.owner(), view.now) == false then view.saveFailed = true end
-    end
-    pendingWins.pump(view.pendingWins, account.temporary() and "" or account.owner(), view.now, account.completions)
-  end
-  if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
-    rewards.offer(view.rewards, "campaign")
-  end
-  if not playing then
-    local walletUpdated = wallet.pump(view.now)
-    if walletUpdated or view.walletOwner ~= account.owner() then
-      shop.refresh(view)
-      view.walletOwner = account.owner()
-    end
-  end
+  syncRecords(playing, result, changed)
   if view.campaignUpdates and (view.page == "title" or view.page == "levels") then
     local updated = campaignUpdates.pump(view.campaignUpdates, view.now)
     if updated then
