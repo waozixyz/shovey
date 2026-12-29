@@ -325,7 +325,7 @@ end
 function board.layers(game, now, landscape, walls)
   walls = walls or {}
   wallMasks(game, landscape, walls)
-  local layers = { {}, {}, {}, {}, animated = {}, boats = {} }
+  local layers = { {}, {}, {}, {}, animated = {}, boats = {}, objectCells = {} }
   for at = 0, rules.SHOVEY_CELLS - 1 do
     -- Terrain changes rebuild the layers. Keep the first eight boats in draw order.
     if game.ground[at] == rules.SHOVEY_BOAT and #layers.boats < 8 then
@@ -334,10 +334,25 @@ function board.layers(game, now, landscape, walls)
     if cellLayers(layers, game, at, now, landscape, walls) then
       layers.animated[#layers.animated + 1] = at
     end
+    if layers[4][at] then layers.objectCells[#layers.objectCells + 1] = at end
   end
   if layers.lava then layers.lavaPhase = math.floor(now * 1.5) % 4 end
   layers.tick = math.floor(now * 10)
   return layers
+end
+
+-- Keep overlapping glides in board order even when several moves land
+-- between draws. Only a change in occupancy affects the draw list.
+local function refreshCell(layers, game, at, now, landscape, walls)
+  local previous = layers[4][at]
+  layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
+  local moving = cellLayers(layers, game, at, now, landscape, walls)
+  if (previous == nil) ~= (layers[4][at] == nil) then
+    local cells, index = layers.objectCells, 1
+    while cells[index] and cells[index] < at do index = index + 1 end
+    if previous then table.remove(cells, index) else table.insert(cells, index, at) end
+  end
+  return moving
 end
 
 -- A push alone changes the object sprites, any walls held open by objects,
@@ -362,8 +377,7 @@ function board.afterMove(layers, before, game, now, landscape, walls)
     wallMasks(game, landscape, walls, dirty)
     for at in pairs(dirty) do
       local floor, ground, decor = layers[1][at], layers[2][at], layers[3][at]
-      layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
-      cellLayers(layers, game, at, now, landscape, walls)
+      refreshCell(layers, game, at, now, landscape, walls)
       repaint = repaint or floor ~= layers[1][at] or ground ~= layers[2][at] or decor ~= layers[3][at]
     end
     -- Objects draw over the cached terrain. A button or beam can change it too.
@@ -385,8 +399,7 @@ function board.afterAnimals(layers, steps, game, now, landscape, walls)
   local more = false
   for at in pairs(dirty) do
     more = more or not cells[at]
-    layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
-    cells[at] = cellLayers(layers, game, at, now, landscape, walls) or false
+    cells[at] = refreshCell(layers, game, at, now, landscape, walls) or false
   end
   local animated = {}
   for _, at in ipairs(layers.animated) do
@@ -581,7 +594,7 @@ local function collect(kept, sheet, game, grid, layers)
   local cell, landscape = grid.cell, grid.landscape
   kept.layers, kept.changes = layers, layers.changes
   kept.x, kept.y, kept.cell, kept.landscape = grid.x, grid.y, cell, landscape
-  kept.moss, kept.alone = {}, { {}, {}, {}, {} }
+  kept.moss, kept.alone = {}, { {}, {}, {}, layers.objectCells }
   for slot = 1, 6 do
     for _, batch in pairs(kept.batches[slot]) do batch:clear() end
   end
@@ -597,12 +610,12 @@ local function collect(kept, sheet, game, grid, layers)
     end
   end
   kept.movingLayer, kept.homeLayer = next(moving) and 1 or 4, 4
-  for layer = 1, 4 do
+  for layer = 1, 3 do
     local alone = kept.alone[layer]
     local surface = layer == 1 and game.tiles or layer == 2 and game.ground
     for at = 0, rules.SHOVEY_CELLS - 1 do
       local name = layers[layer][at]
-      if layer == 4 or moving[at] or drawnAlone[name] then
+      if moving[at] or drawnAlone[name] then
         if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
         if name or moving[at] then alone[#alone + 1] = at end
       elseif name then
@@ -623,7 +636,7 @@ local function collect(kept, sheet, game, grid, layers)
       end
     end
   end
-  kept.edges, kept.steps = layers.moss, layers.steps
+  kept.edges = layers.moss
 end
 
 local function current(kept, game, grid, layers)
@@ -698,13 +711,6 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
   if rebuild or kept.painted ~= dynamic then
     paintTerrain(kept, sheet, game, grid, dpi, target, dynamic)
   end
-  if kept.steps ~= layers.steps then
-    local alone = {}
-    for at = 0, rules.SHOVEY_CELLS - 1 do
-      if layers[4][at] then alone[#alone + 1] = at end
-    end
-    kept.alone[4], kept.steps = alone, layers.steps
-  end
   love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
   for layer = kept.painted, 4 do
     if layer > kept.painted and layer < 4 then drawBatches(kept, layer) end
@@ -718,8 +724,8 @@ end
 -- cell order, looking up the current sprite each frame for animated cells.
 local function crossingCells(layers)
   if not layers.crossing then
-    local cells = {}
-    for layer = 2, #layers do
+    local cells = { [4] = layers.objectCells }
+    for layer = 2, 3 do
       local order, sprites = {}, layers[layer]
       for at = 0, rules.SHOVEY_CELLS - 1 do
         if sprites[at] then order[#order + 1] = at end

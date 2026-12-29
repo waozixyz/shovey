@@ -23,6 +23,7 @@ local layers = board.layers(game, 0, false, walls)
 layers.changes = 0
 local at = layers.animated[1]
 assert(rules.ShoveyFish(game.ground[at]))
+local emptyReads = 0
 for step = 0, 4 do
   if step > 0 then
     local to = rules.ShoveyAnimalStep(game, at, step)
@@ -33,13 +34,23 @@ for step = 0, 4 do
   board.animate(layers, game, step / 5, false)
   for frame = 1, 2 do
     draws, fish = 0, nil
+    local sprites = layers[4]
+    if step > 0 then
+      layers[4] = setmetatable({}, { __index = function(_, cell)
+        if not sprites[cell] then emptyReads = emptyReads + 1 end
+        return sprites[cell]
+      end })
+    end
     board.draw(sheet, game, grid, layers, 0, true, step / 5)
+    layers[4] = sprites
     local x, y = board.cellPosition(grid, at)
     assert(fish and fish[1] == layers[4][at] and fish[2] == x and fish[3] == y)
   end
   print("Fish step, retained layers, warm draws", step, sheet.kept.painted, draws)
   assert(sheet.kept.painted >= 2 and paints == 1)
 end
+print("Empty object cells read when drawing four fish steps", emptyReads)
+assert(emptyReads == 0)
 -- Fixed targets and a closed home stay below moving boxes. Opening the
 -- home must bring back the animated glow, including after undo.
 local puzzle = require("./test_support").board(13)
@@ -66,4 +77,13 @@ assert(sparks == 8 and homes == 2)
 frame(false, 3)
 frame(false, 3.1)
 assert(sparks == 8 and homes == 3)
+-- Keep order across multiple edits before the next draw, including removals.
+for _, change in ipairs({ {26, 33}, {27, 19}, {33, 23}, {19, 0} }) do
+  local before = rules.ShoveyCopy(puzzle)
+  puzzle.objects[change[1]], puzzle.objects[change[2]] = 0, 9
+  assert(board.afterMove(layers, before, puzzle, 4, false, walls))
+end
+frame(false, 4)
+local order = sheet.kept.alone[4]
+assert(#order == 2 and order[1] == 0 and order[2] == 23)
 os.exit(0)

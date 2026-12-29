@@ -5,7 +5,7 @@
 - The puzzle toolbar and settled result screen reuse unchanged artwork and buttons.
 - Island crossings reuse the departing board and skip empty upper layers. Fish and sensors animate without rebuilding their tiles. Lava animates without rebuilding shorelines. Animals skip idle checks between moves.
 - Browser guests can play and save while profile storage is still opening. Temporary profile setup and pending progress sync retry less often.
-- Ordinary steps reuse saved board cells. Crate pushes reuse unchanged terrain, target markings and closed houses.
+- Ordinary steps reuse saved board cells. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - Stars retry after storage errors. A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
 - Naming a temporary profile or signing in now queues its saved winning routes for sync, including adopted guest wins. Later signed-out wins stay on the device. Pending transfers retry once a second.
