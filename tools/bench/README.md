@@ -559,7 +559,11 @@ The CSV beside the APK records one Classic 1 move per frame after 12 warmup
 frames. Use `--csv PATH` for repeats. Summaries exclude the first move and
 victory. Save time overlaps the input or update callback. The interval ends
 at the current input and includes the preceding frame's presentation wait.
-Callback timings cannot measure physical touch latency or GPU completion.
+The companion `.result.csv` records 100 more frames with no additional input.
+It includes the win fade, result card and provider work. `elapsed_ms` uses the
+player clock since the win. `interval_ms` ends at this frame's update start.
+Stage timers overlap and show calls taking at least 1 ms. Callback timings
+cannot measure physical touch latency or GPU completion.
 
 [29 December Moto samples](android-steps-20261229.json) used the same ZX image
 with two sets of effects, in both orders. At 22050 Hz the first victory sound
@@ -573,7 +577,7 @@ on the last run. These short checks do not establish a rendering speedup.
 exit cells reduced winning input time from 264 and 489 ms to 164 and 141 ms.
 The older build also measured 197 and 200 ms in the earlier sound comparison.
 The 489 ms run spent 387 ms saving. Load varied too much to infer a stable
-ratio. The probe exits before the background provider handles queued proofs.
+ratio. Those samples ended before the background provider handled queued proofs.
 
 [Shared save and guide samples](android-flush-20261229.json) include timings
 inside the winning input. In two pairs run in opposite orders, flushing the
@@ -587,3 +591,23 @@ rose from 20.4 to 28.9 ms and the whole input took 85.2 and 86.8 ms. Across
 all six runs, ordinary interval medians were 17.27 to 17.37 ms. The stage
 timers overlap. Phone load varied and these short runs give no stable speedup
 ratio or measurement of the locked rendering target.
+
+[Result screen samples](android-result-20261229.json) compare `e0d310e` and
+`17a62c7` with the extended probe. Both pairs used fresh offline profiles and
+the second ran in reverse order. Times below are milliseconds.
+
+| Measurement | Before 1 | After 1 | Before 2 | After 2 |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary median frame interval | 17.38 | 17.35 | 17.33 | 17.27 |
+| Winning input | 89.6 | 104.6 | 67.6 | 97.0 |
+| First card update and draw | 308.6 | 56.6 | 302.9 | 65.7 |
+| Slowest update in 100 frames | 341.3 | 157.9 | 339.2 | 165.3 |
+| Longest interval after the card appeared | 346.9 | 163.9 | 344.6 | 172.8 |
+
+The first card still follows a 750 ms transition. On the earlier build its
+update took 260–268 ms. Drawing it before the first profile poll brought that
+update below 0.5 ms. Later frames still pause when the local profile opens.
+The winning input was slower in both pairs, including higher sound startup
+times. The 100 frames span different durations, so the totals include different
+numbers of periodic polls. Phone load varied and one-minute build host load
+samples ranged from 75 to 100. These checks cover only the opening puzzle.

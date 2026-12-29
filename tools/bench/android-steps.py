@@ -46,12 +46,19 @@ try:
         time.sleep(1)
     rows = [list(map(float, line.split(','))) for line in data.splitlines()]
     assert [r[0] for r in rows] == list(range(1, 52))
-    (args.csv or apk.with_suffix('.csv')).write_text('step,input_ms,update_ms,save_ms,draw_ms,interval_ms\n' + data + '\n')
+    output = args.csv or apk.with_suffix('.csv')
+    output.write_text('step,input_ms,update_ms,save_ms,draw_ms,interval_ms\n' + data + '\n')
     for index, label in enumerate(('input', 'update', 'save', 'draw', 'interval'), 1):
         values = sorted(row[index] for row in rows[1:50])
         print(label, 'median / p95 / max ms', statistics.median(values), values[46], values[-1])
     print('Winning step', rows[-1])
     print(device.remote(r'find files -name victory.txt -exec cat {} \;'))
+    frames = device.remote(r'find files -name result.csv -exec cat {} \;')
+    results = [line.split(',', 5) for line in frames.splitlines()]
+    assert [int(r[0]) for r in results] == list(range(1, 101))
+    output.with_suffix('.result.csv').write_text('frame,elapsed_ms,update_ms,draw_ms,interval_ms,stages\n' + frames + '\n')
+    for row in sorted(results, key=lambda r: float(r[2]) + float(r[3]), reverse=True)[:5]:
+        print('Result frame', *row)
 finally:
     if 'Success' not in device.adb('uninstall', package):
         raise RuntimeError('Failed to remove steps probe')

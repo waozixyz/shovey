@@ -16,13 +16,16 @@ function play.save(view)
   save(view)
   saved = saved + clock() - at
 end
-local stages = {}
+local stages, results, victory, resultFrame = {}, {}, nil, 0
 local function measure(module, key, label)
   local original = assert(module[key])
   module[key] = function(...)
     local at = clock()
     local a, b, c = original(...)
-    stages[#stages+1] = string.format("%s=%.3f", label or key, (clock()-at)*1000)
+    local ms = (clock() - at) * 1000
+    if resultFrame == 0 or ms >= 1 then
+      stages[#stages+1] = string.format("%s=%.3f", label or key, ms)
+    end
     return a, b, c
   end
 end
@@ -43,6 +46,18 @@ local function traceVictory()
   measure(require("../../game/profile/progress"), "ShoveyBoardMark")
   measure(require("../../game/profile/pending_wins"), "add", "queue")
 end
+-- Keep the provider and result animation running. A stall after the
+-- winning input is invisible to the 51-step CSV alone.
+local function traceResult()
+  local account = require("../../game/profile/account")
+  measure(account, "background")
+  measure(account, "completions")
+  measure(require("../../game/profile/pending_wins"), "pump", "receipts")
+  measure(require("../../game/profile/achievements"), "pump", "achievements")
+  measure(require("../../game/profile/shared_progress"), "pump", "progress")
+  measure(require("../../game/profile/joined_account"), "pump", "adoption")
+  measure(require("../../game/play/result_view"), "draw", "card")
+end
 function love.update(dt)
   if not player.loaded or player.page ~= "play" or warm < 12 or guide.active(player) then
     update(dt)
@@ -50,7 +65,19 @@ function love.update(dt)
   end
   if player.game.won then
     assert(step == 51 and player.game.player == 226 and not player.checkpointPending)
-    assert(love.filesystem.write("victory.txt", table.concat(stages, " ")))
+    if resultFrame == 0 then
+      victory = table.concat(stages, " ")
+      traceResult()
+    end
+    if resultFrame < 100 then
+      resultFrame, stages = resultFrame + 1, {}
+      start = clock()
+      update(dt)
+      updated = clock()
+      return
+    end
+    assert(love.filesystem.write("result.csv", table.concat(results, "\n")))
+    assert(love.filesystem.write("victory.txt", victory))
     assert(love.filesystem.write("steps.csv", table.concat(rows, "\n")))
     love.event.quit()
     return
@@ -74,6 +101,11 @@ function love.draw()
     love.keypressed("return")
   elseif guide.active(player) then love.keypressed("escape")
   elseif warm < 12 then warm = warm + 1
+  elseif start and resultFrame > 0 then
+    results[resultFrame] = string.format("%d,%.3f,%.3f,%.3f,%.3f,%s", resultFrame,
+      (player.now-player.wonAt)*1000, (updated-start)*1000, (finish-updated)*1000,
+      (start-previous)*1000, table.concat(stages, " "))
+    previous, start = start, nil
   elseif start then
     rows[step] = string.format("%d,%.3f,%.3f,%.3f,%.3f,%.3f", step, (acted-start)*1000,
       (updated-acted)*1000, saved*1000, (finish-updated)*1000, (start-(previous or start))*1000)
