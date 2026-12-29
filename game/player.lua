@@ -421,7 +421,9 @@ function view:earnedWin(owner)
     return false
   end
   session.now = self.now
-  return shared.save(session, self.game.level, self.game.won)
+  -- The winning move waits only for its local record. The next background
+  -- poll confirms the owner and merges before publishing the pending win.
+  return shared.save(session, self.game.level, self.game.won, true)
 end
 
 local function earnedProgress(playing)

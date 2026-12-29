@@ -65,6 +65,10 @@ player:installEntity({ records = function(request)
     if not profileReady then return '{"status":"unavailable"}' end
     return '{"status":"done","game_progress":"account-v1","account":"local"}'
   end, temporaryAccounts = function(enabled) assert(enabled and player.loaded) end,
+  completions = function(request)
+    assert(require("../game/puzzle/json").decode(request).expected_owner == "")
+    return '{"status":"done"}'
+  end,
   leaderboard = function() assert(player.loaded); return '{"status":"saved"}' end,
   gameShop = function() assert(player.loaded); return '{"status":"unavailable"}' end }, {}, { alarms = function() error("unexpected alarm during startup") end })
 
@@ -105,10 +109,26 @@ if android then
   assert(polls == 2 and requests == 0, "document sync must wait until after local startup")
   love.keypressed("return")
   assert(player.page == "play" and player.game.level == 2)
+  -- Win immediately, before the first background read has completed.
+  local route = player.campaign.solutions[2]
+  local moves = require("./completion_path_fixture")
+  for i = 1, #route do
+    player.game = moves.act(player.completionPath, player.game, route:sub(i, i))
+  end
+  assert(player.game.won)
+  local before, documents = polls, requests
+  require("../game/play/shovey_view").save(player)
+  print("Winning step status checks and document requests", polls - before, requests - documents)
+  assert(not player.saveFailed and not player.checkpointPending and player.completionPath.submitted)
+  assert(polls == before and requests == documents)
+  local shared = require("../game/profile/shared_progress")
+  local reopened = shared.new("shovey.classic", player.progressSession.host)
+  assert(shared.openLocal(reopened, owner) and reopened.dirty and reopened.record.completed == "11")
   player:back()
   love.window = { hasFocus = function() return false end }
   love.update(0.1)
-  assert(requests > 0 and player.progressSession.dirty and player.progress.completed[1])
+  assert(requests > documents and player.progressSession.dirty and player.progress.completed[1] and player.progress.completed[2])
+  assert(not player:earnedWin(string.rep("b", 64)))
   print("First tap played level 2, background sync pending with the local win intact")
   os.exit(0)
 end

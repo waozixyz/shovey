@@ -226,7 +226,7 @@ function shared.shouldPublish(won, newlyEarned)
   return won and newlyEarned
 end
 
-function shared.save(session, level, won)
+function shared.save(session, level, won, localOnly)
   if not won then return true end
   if not integer(level, 1, shared.LIMIT - 1) or not session.bound then return false end
   local marks = session.record.completed
@@ -239,6 +239,7 @@ function shared.save(session, level, won)
   session.record, session.dirty = nextRecord, true
   if not persist(session, true) then retryStorage(session, session.now); return false end
   if session.owner == "" then return true end
+  if localOnly then session.poll_at = 0; return true end
   local identity = status(session)
   if not identity or identity.account ~= session.owner then session.poll_at = 0; return false end
   session.poll_at = 0

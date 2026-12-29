@@ -489,8 +489,32 @@ local function switchDuringRead()
   end
 end
 
+-- A win earned after adoption can be durable before any service call.
+-- Switch profiles before the first poll, then reopen the original one.
+local function backgroundWin()
+  local storage = newStorage()
+  local session = start(storage, 0)
+  local calls = storage.stats.calls
+  storage.available = false
+  assert(shared.save(session, 2, true, true) and pending(storage, "first"))
+  assert(session.poll_at == 0 and storage.stats.calls == calls)
+  storage.flush = false
+  assert(not shared.save(session, 3, true, true) and not session.durable)
+  assert(storage.stats.calls == calls)
+  storage.owner, storage.flush, storage.available = "second", true, true
+  assert(shared.pump(session, 1, false) == 2)
+  step(session, 2)
+  assert(session.owner == "second" and session.record.completed == "" and storage.stats.writes == 0)
+  storage.owner = "first"
+  remote(storage, 2, "1")
+  local restored = start(storage, 3)
+  step(restored, 4)
+  assert(restored.record.completed == "111" and storage.remote.first.completed == "111")
+  assert(not storage.remote.second and storage.stats.writes == 1 and not pending(storage, "first"))
+end
+
 local failed = false
-for _, test in ipairs({ switchDuringRead, offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ backgroundWin, switchDuringRead, offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end
