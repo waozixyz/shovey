@@ -72,4 +72,71 @@ play.retryRewards(player)
 assert(not player.pendingCompletionCoin and not player.reward)
 assert(coins.total(store.b) == 15 and coins.total(store.a) == 45 and coins.total("") == 0)
 print("No idle journal reads, guest adoption credited once, memory retry isolated by profile")
+-- A floor pickup must outlive the step that earned it, even on a failed write.
+local shop = require("../game/shop/shop_state")
+local view = { campaign = campaign, page = "play", mini = true, muted = true, rewards = {}, tickAt = 50, now = 0 }
+local function pickup(level)
+  view.game = {}
+  assert(engine.ShoveyLoad(campaign, view.game, level))
+  view.hintFloorLevel, view.hintFloor = level, view.game.player
+  play.update(view)
+end
+store.owner = ""
+local attempts = 0
+love.filesystem.write = function(name, text)
+  if name == "shop.v1.guest" then attempts = attempts + 1; return false end
+  return write(name, text)
+end
+pickup(1)
+for i = 1, 119 do
+  view.now = i / 60
+  play.retryRewards(view, view.now)
+  play.update(view)
+end
+print("Guest hint writes in two seconds of refusal", attempts)
+assert(attempts > 0 and attempts <= 8)
+pickup(2)
+assert(store.durable["shop.v1.guest.pending"] and not records.takeDevice(store.b))
+store:reload()
+store.owner, love.filesystem.write = store.b, write
+assert(records.takeDevice(store.b))
+play.retryRewards(view)
+assert(shop.read(store.b).grants == 2 and shop.read("").grants == 0 and not store.durable["shop.v1.guest.pending"])
+assert(shop.hintFound(1) and shop.hintFound(2) and not shop.hintReward(1))
+store.owner, store.writable = store.a, false
+pickup(3)
+view.game.player = view.game.player + 1
+store.owner, store.writable = store.b, true
+play.retryRewards(view)
+assert(shop.read(store.a).grants == 1 and shop.read(store.b).grants == 2)
+print("Deferred hints survived leaving the tile, wallet adoption and a profile switch")
+-- Drop the view and recover through a new profile pump, including a refused cleanup.
+local name = "shop.v1." .. store.b
+love.filesystem.read = function(path)
+  if path ~= name then return read(path) end
+end
+pickup(4)
+assert(store.durable[name .. ".pending"])
+view = nil
+store:reload()
+love.filesystem.read, love.filesystem.remove = read, function() return false end
+state = records.new({})
+state.at = 100
+records.pump(state, 10, false)
+assert(shop.read(store.b).grants == 3 and store.durable[name .. ".pending"])
+store:reload()
+love.filesystem.remove = remove
+local writes = store.writes
+records.pump(state, 11, false)
+assert(not store.durable[name .. ".pending"] and store.writes == writes and shop.read(store.b).grants == 3)
+polls = 0
+love.filesystem.read = function(path)
+  if path == name .. ".pending" then polls = polls + 1 end
+  return read(path)
+end
+for frame = 1, 120 do records.pump(state, 11 + frame / 60, false) end
+assert(polls == 0)
+store.staged[name .. ".pending"] = "invalid"
+assert(not shop.recoverHints(store.b) and store.staged[name .. ".pending"] == "invalid")
+print("Hint retry survived a refused read, reload and interrupted cleanup with zero subsequent idle reads")
 os.exit(0)

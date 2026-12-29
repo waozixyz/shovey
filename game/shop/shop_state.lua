@@ -1,3 +1,4 @@
+local bits = require("./pending_marks")
 local json = require("../puzzle/json")
 local account = require("../profile/account")
 local chest = require("./daily_chest")
@@ -284,14 +285,33 @@ function shop.hintFound(level)
   return not state or level < 1 or level >= 1004 or string.sub(state.loot, level + 1, level + 1) == "1"
 end
 
-function shop.hintReward(level)
-  if not shop.load() or shop.hintFound(level) then
-    return false
+local function recoverLoot(id, extra)
+  local value = read(id)
+  if not value then return false end
+  local loot = bits.combine(value.loot, extra)
+  if loot == value.loot then return true, false end
+  value.loot = loot
+  return shop.write(id, value), true
+end
+
+function shop.recoverHints(id)
+  return bits.recover(record(id), #empty, recoverLoot, id)
+end
+
+-- nil means the pickup needs a retry. A previously collected hint is final.
+function shop.hintReward(level, id)
+  if id == nil then id = account.owner() end
+  if id == nil or level < 1 or level > 1003 then return false end
+  local value = read(id)
+  if value then
+    if id == owner then state = value end
+    if value.loot:sub(level + 1, level + 1) == "1" then return false end
+    value.loot = value.loot:sub(1, level) .. "1" .. value.loot:sub(level + 2)
+    value.grants = value.grants + 1
+    if store(id, value) then return true end
   end
-  local nextState = change()
-  nextState.loot = string.sub(state.loot, 1, level) .. "1" .. string.sub(state.loot, level + 2)
-  nextState.grants = state.grants + 1
-  return save(nextState)
+  bits.defer(record(id), #empty, level + 1)
+  return nil
 end
 
 function shop.hintUse(level)

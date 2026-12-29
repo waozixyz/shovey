@@ -138,8 +138,29 @@ local function saveCollectible(view, pending)
   return true
 end
 
+local function pickupHint(view, level)
+  local owner = attemptOwner(view)
+  if owner == nil or (view.hintPickupLevel == level and view.hintPickupOwner == owner) then return end
+  view.hintPickupLevel, view.hintPickupOwner = level, owner
+  local picked = shop.hintReward(level, owner)
+  if picked == nil then
+    view.pendingHints = view.pendingHints or {}
+    view.pendingHints[owner] = view.now + 0.25
+  elseif picked and owner == account.owner() then view.hintFoundAt = view.now end
+end
+
 -- Updates supply the clock. Explicit actions such as Next retry immediately.
 function play.retryRewards(view, now)
+  if view.pendingHints then
+    for owner, at in pairs(view.pendingHints) do
+      if not now or now >= at then
+        local done, changed = shop.recoverHints(owner)
+        if done then view.pendingHints[owner] = nil else view.pendingHints[owner] = view.now + 0.25 end
+        if changed and owner == account.owner() then view.hintFoundAt = view.now end
+      end
+    end
+    if not next(view.pendingHints) then view.pendingHints = nil end
+  end
   local coin, item = view.pendingCompletionCoin, view.pendingCollectible
   if coin and (not now or now >= coin.retryAt) then
     if coin.owner == nil and coin.game == view.game then
@@ -260,7 +281,7 @@ function play.update(view)
     if earned < 0 then view.saveFailed = true end
     if earned > 0 then
       rewards.open(view.rewards, "chest", view.now)
-      if shop.hintReward(levels.CHEST_LEVEL) then view.hintFoundAt = view.now end
+      pickupHint(view, levels.CHEST_LEVEL)
       play.sound(view, 3)
     end
   end
@@ -304,9 +325,8 @@ function play.update(view)
       view.hintFloorLevel = view.game.level
       view.hintFloor = hints.floor(view.campaign, view.game.level)
     end
-    if view.hintFloor == view.game.player and not shop.hintFound(view.game.level) and shop.hintReward(view.game.level) then
-      view.hintFoundAt = view.now
-    end
+    if view.hintFloor == view.game.player then pickupHint(view, view.game.level)
+    elseif view.hintPickupLevel then view.hintPickupLevel, view.hintPickupOwner = nil, nil end
   end
   local gesture = view.gesture
   if gesture and (pip.active(view) or view.edge or view.game.won or view.game.lost or rewards.card(view.rewards)) then
