@@ -85,7 +85,32 @@ local function frame(now)
   player.now, player.targets = now, {}
   play.draw(player)
 end
+local effects = require("../game/play/board_effects")
+local original, calls = {}, 0
+for _, method in ipairs({ "active", "playerPose", "glides", "draw" }) do
+  local fn = effects[method]
+  original[method] = fn
+  effects[method] = function(...) calls = calls + 1; return fn(...) end
+end
 for i = 1, 120 do frame(i / 60) end
+print("Effect calls on 120 idle Level 1 frames", calls)
+assert(calls == 0)
+-- No animation state is needed to show shooter warnings or the aiming line.
+local overlays = 0
+effects.draw = function() overlays = overlays + 1 end
+player.game.noShooters = false
+frame(2.1)
+player.game.noShooters, player.game.powers = true, rules.SHOVEY_AMMO
+frame(2.2)
+player.game.powers = 0
+assert(overlays == 2)
+player.effects = { list = {}, glides = {}, portal = { at = player.game.player, start = 2.3 } }
+local shownPose
+board.draw = function(_, _, _, _, _, _, _, _, pose) shownPose = pose end
+frame(2.34)
+assert(overlays == 3 and shownPose and math.abs(shownPose.width - 0.5) < 0.001)
+player.effects, board.draw = nil, noop
+for method, fn in pairs(original) do effects[method] = fn end
 print("Hint comparisons over 120 idle frames", scans)
 assert(scans == 1 and not player.hint.departed)
 player.layers = nil

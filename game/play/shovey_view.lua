@@ -564,7 +564,8 @@ function play.draw(view)
   end
   grid.crossing, view.grid = nil, grid
   local landscape = grid.landscape
-  local animating = effects.active(view.effects, view.now)
+  local state = view.effects
+  local animating = (game.won or game.lost) and state and effects.active(state, view.now)
   if game.level == view.campaign.count and finale.draw(view, view.grid) then return end
   if play.resultVisible(view, animating) then
     result.draw(view)
@@ -596,6 +597,7 @@ function play.draw(view)
   end
   if view.layers.ready == nil then view.layers.ready = rules.ShoveyRemaining(game) == 0 end
   local ready = not game.lost and view.layers.ready
+  local armed = not game.lost and bit.band(game.powers, rules.SHOVEY_AMMO) ~= 0
   if view.edge then
     local edge = view.edge
     view.grid.crossing = true
@@ -616,10 +618,11 @@ function play.draw(view)
     love.graphics.pop()
     love.graphics.setScissor()
   else
-    local pose = effects.playerPose(view.effects, game.player, view.now)
-    local glides = effects.glides(view.effects, view.now)
+    local pose = state and effects.playerPose(state, game.player, view.now)
+    local glides = state and effects.glides(state, view.now)
     board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now, nil, pose, glides, ready, backdrop)
-    effects.draw(view.sheet, view.grid, view.effects, game, view.now)
+    -- Shooter warnings and aim can appear before the first effect is recorded.
+    if state or armed or not game.noShooters then effects.draw(view.sheet, view.grid, state, game, view.now) end
   end
   if game.level == levels.CHEST_LEVEL and not view.edge then
     local left, top = board.cellPosition(view.grid, secret.CHEST_CELL)
@@ -680,7 +683,7 @@ function play.draw(view)
   elseif view.pad and not game.lost then
     drawPad(view)
   end
-  if not game.lost and bit.band(game.powers, rules.SHOVEY_AMMO) ~= 0 then
+  if armed then
     local size = math.min(104, math.max(64, math.min(width, height) * 0.17))
     local x, y = width - size - 16, height - size - 16
     local pulse = 0.5 + 0.5 * math.sin(view.now * 4)
