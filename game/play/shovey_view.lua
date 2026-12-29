@@ -420,27 +420,35 @@ local function levelTitle(view, showingHint)
   end
 end
 
-function play.toolbar(view, actions, showingHint, hintCount)
+function play.toolbar(view, actions, showingHint, displayCount)
   local width = view.width
+  if view.mini then
+    local button = math.min(92, (width - 24) / 3)
+    theme.action(view, 8, 6, button, 40, text("shovey_levels"), actions.levels)
+    theme.text(text("shovey_level") .. " " .. view.game.level .. " / " .. view.campaign.count,
+      button + 10, 4, width - 2 * (button + 10), 44, 14, "center", 0xffe5a9, true)
+    theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), actions.restart)
+    return
+  end
   levelTitle(view, showingHint)
   tool(view, 8, art .. "back.png", 44, actions.back)
   tool(view, 56, "assets/shovey/shop/book.png", 36, actions.journal)
   tool(view, width - 156, art .. "restart.png", 42, actions.restart)
   tool(view, width - 104, art .. "hint.png", 38, actions.hint, -3, -2)
-  local badge = math.min(40, 12 + #tostring(hintCount) * 7)
+  local badge = math.min(40, 12 + #tostring(displayCount) * 7)
   theme.box(width - 56 - badge, 30, badge, 18, 0x951942, 0xffe5a9, 9)
-  theme.text(tostring(hintCount), width - 56 - badge, 30, badge, 18, 14, "center", 0xffffff, true)
+  theme.text(tostring(displayCount), width - 56 - badge, 30, badge, 18, 14, "center", 0xffffff, true)
   tool(view, width - 52, "assets/shovey/shop/settings.png", 36, actions.settings)
 end
 
 -- The snapped board is opaque. Keep the static frame at viewport size so
 -- garden sampling stays identical, and combine its margins with stable terrain during normal play.
 -- A crossing can expose the space between islands, so paint it in full.
-function play.surround(view, actions, showingHint, hintCount, combine)
+function play.surround(view, actions, showingHint, displayCount, combine)
   local grid, width, height = view.grid, view.width, view.height
   if view.edge or grid.cell < 1 or not love.graphics.newCanvas or view.clip then
     paintSurround(view)
-    if actions then play.toolbar(view, actions, showingHint, hintCount) end
+    if actions then play.toolbar(view, actions, showingHint, displayCount) end
     return
   end
   local level = actions and view.game.level
@@ -464,16 +472,16 @@ function play.surround(view, actions, showingHint, hintCount, combine)
     margin(right, y, width - right, bottom - y)
     view.boardFrame = frame
   end
-  if resize or frame.result or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
-    frame.showingHint ~= showingHint or frame.hintCount ~= hintCount then
-    frame.result, frame.terrainRegion = nil, nil
+  if resize or frame.result or frame.mini ~= view.mini or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
+    frame.showingHint ~= showingHint or frame.displayCount ~= displayCount then
+    frame.result, frame.terrainRegion, frame.mini = nil, nil, view.mini
     frame.actions, frame.level, frame.language = actions, level, language
-    frame.showingHint, frame.hintCount, frame.buttons = showingHint, hintCount, nil
+    frame.showingHint, frame.displayCount, frame.buttons = showingHint, displayCount, nil
     frame.image:renderTo(function()
       paintSurround(view)
       if actions then
         local first = #view.targets + 1
-        play.toolbar(view, actions, showingHint, hintCount)
+        play.toolbar(view, actions, showingHint, displayCount)
         frame.buttons = {}
         for i = first, #view.targets do frame.buttons[#frame.buttons + 1] = view.targets[i] end
       end
@@ -517,12 +525,7 @@ function play.draw(view)
   local actions = view.playActions
   local backdrop
   if view.mini then
-    play.surround(view)
-    local button = math.min(92, (width - 24) / 3)
-    theme.action(view, 8, 6, button, 40, text("shovey_levels"), actions.levels)
-    theme.text(text("shovey_level") .. " " .. game.level .. " / " .. view.campaign.count,
-      button + 10, 4, width - 2 * (button + 10), 44, 14, "center", 0xffe5a9, true)
-    theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), actions.restart)
+    backdrop = play.surround(view, actions, false, view.campaign.count, true)
   else
     backdrop = play.surround(view, actions, not not showingHint, shop.hintFree(game.level) + shop.hintBankFor(view.chest), true)
   end

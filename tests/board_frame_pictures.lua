@@ -62,7 +62,7 @@ end
 function love.load()
   assert(love.filesystem.setSource("."))
   local view = { game = { level = 1 } }
-  local actions = {}
+  local actions = { levels = function() return "levels" end }
   for _, name in ipairs({"back", "journal", "restart", "hint", "settings"}) do
     actions[name] = function() return name end
   end
@@ -81,8 +81,9 @@ function love.load()
         love.graphics.rectangle("fill", grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell)
       end)
       if buttons then
-        assert(#view.targets == 5)
-        for i, name in ipairs({"back", "journal", "restart", "hint", "settings"}) do
+        local names = view.mini and {"levels", "restart"} or {"back", "journal", "restart", "hint", "settings"}
+        assert(#view.targets == #names)
+        for i, name in ipairs(names) do
           assert(view.targets[i].action() == name)
         end
       end
@@ -102,6 +103,18 @@ function love.load()
       assert(picture(false, actions, state[3], state[4]) == full and kept.buttons == buttons)
       assert(view.boardFrame == kept and buttons[1] == view.targets[1])
     end
+    view.mini, view.campaign = true, { count = 1003 }
+    for _, count in ipairs({1003, 1004}) do
+      view.campaign.count = count
+      local text, draws = theme.text, 0
+      theme.text = function(...) draws = draws + 1; text(...) end
+      local full = picture(true, actions, false, count)
+      assert(draws == 3 and picture(false, actions, false, count) == full)
+      draws = 0
+      assert(picture(false, actions, false, count) == full and draws == 0)
+      theme.text = text
+    end
+    view.mini = nil
     results(view, canvas)
     assert(locales.select("de"))
     local back = picture(true, actions, true, 12)
