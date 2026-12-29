@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ordinary steps skip copying and rechecking the whole board.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - Offline wins survive interrupted saves when a profile appears. The first temporary profile picks up guest coins and chest days before the next claim.
 - Signing in with a temporary profile now queues its saved winning routes for sync, including wins from its adopted guest save.

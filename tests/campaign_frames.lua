@@ -5,7 +5,7 @@ local engine = require("../game/puzzle/engine")
 local levels = require("../game/puzzle/levels")
 local replay = require("../game/puzzle/level_replay")
 local rules = require("../game/puzzle/rules")
-local actions, slides = 0, 0
+local actions, slides, walks = 0, 0, 0
 for index = 1, campaign.count + 1 do
   local number = index <= campaign.count and index or levels.CHEST_LEVEL
   local direct = {}
@@ -14,7 +14,15 @@ for index = 1, campaign.count + 1 do
   local solution = levels.ShoveyLevelSolution(campaign, number)
   for at = 1, #solution do
     local action = string.sub(solution, at, at)
+    local walk = rules.ShoveyPlainWalk(animated, tonumber(action) or -1)
     local changed = replay.action(direct, action)
+    if walk then
+      assert(changed and rules.ShoveySameCells(animated, direct))
+      assert(direct.moves == animated.moves + 1 and direct.player ~= animated.player)
+      assert(direct.teleports == animated.teleports and direct.powers == animated.powers and
+        direct.keys == animated.keys and not direct.won and not direct.lost)
+      walks = walks + 1
+    end
     if action == "t" then
       assert(rules.ShoveyTick(animated) == changed)
     else
@@ -33,4 +41,5 @@ for index = 1, campaign.count + 1 do
   assert(animated.won and not animated.lost)
   assert(engine.ShoveySave(campaign, animated) == engine.ShoveySave(campaign, direct))
 end
-print("Animated campaign matched", campaign.count + 1, actions, slides)
+assert(walks > 0)
+print("Animated campaign matched", campaign.count + 1, actions, slides, "plain walks", walks)

@@ -150,22 +150,29 @@ function play.act(view, direction)
     return
   end
   if not view.mini then pip.prepare(view) end
-  local before = rules.ShoveyCopy(game)
+  local walk = rules.ShoveyPlainWalk(game, direction)
+  local before = walk and { player = game.player, level = game.level, direction = game.direction,
+    teleports = game.teleports } or rules.ShoveyCopy(game)
   local frames, changed = replay.frames(game, direction)
   if view.completionPath and (changed or frames[#frames].direction ~= before.direction) then
     view.completionPath:action(before, frames, direction)
   end
   view.game = frames[1]
-  if view.layers then
+  if view.layers and not walk then
     view.layers = board.afterMove(view.layers, before, view.game, view.now, view.boardLandscape, view.walls)
   end
   if #frames > 1 then
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
   if changed then
-    pip.observe(view, before, view.game)
-    view.effects = effects.record(view.effects, before, view.game, view.now)
-    if not view.muted then play.sound(view, rules.ShoveyEvent(before, frames[#frames])) end
+    if walk then
+      if view.effects then view.effects.portal = nil end
+      if not view.mini and view.guide and view.guide.waiting then pip.prepare(view) end
+    else
+      pip.observe(view, before, view.game)
+      view.effects = effects.record(view.effects, before, view.game, view.now)
+      if not view.muted then play.sound(view, rules.ShoveyEvent(before, frames[#frames])) end
+    end
     -- The picture of a step has enough to do. Save it with the next one.
     if not view.slide then
       view.saveDue = true

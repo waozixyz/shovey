@@ -314,3 +314,15 @@ phase comparisons matched. CPU milliseconds per 1,000 overlay calls were
 The medians were 199.221 and 4.664 ms. Level 1 has no shooters. This isolates
 avoiding 240 checks per frame and excludes graphics and launch time. The
 locked seven-pair benchmark remains the measure of rendered speed.
+
+### Ordinary player steps
+
+Run `./scripts/ziran.sh run tools/bench/plain-walk.lua` with the pinned toolchain.
+The first 50 actions of the approved Level 1 solution match at each save,
+action string and cell trace. All 50 skip the full snapshot. Five alternating
+pairs after validation on shared Omega (one-minute load 38.04, December 28)
+measured 132.558/7.584, 115.554/5.496, 94.184/4.966, 103.079/5.897 and
+107.466/5.516 ms of ZX CPU time for full/optimized `play.act`. Medians were
+107.466 and 5.516 ms. The comparison forces the full path in the same image.
+It excludes rendering, audio, disk I/O and the final win. Keep this diagnostic
+separate from rendered comparisons and campaign results.

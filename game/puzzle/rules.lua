@@ -944,6 +944,19 @@ function rules.ShoveySensor(game, position)
   end
 end
 
+-- The view can skip snapshots and cell comparisons when a walk changes
+-- only position, direction and move count. Gates can affect distant beams.
+function rules.ShoveyPlainWalk(game, direction)
+  if direction < 0 or direction > 3 or game.powers ~= 0 or not game.noShadow or not game.noShooters or
+      game.won or game.lost or game.level == game.finale_level then return false end
+  local from = game.player
+  local to = rules.ShoveyNeighbor(from, direction)
+  return to >= 0 and game.ground[from] == 0 and game.ground[to] == 0 and game.objects[to] == 0 and
+    rules.ShoveyGateColor(game.tiles[from]) < 0 and rules.ShoveyGateColor(game.tiles[to]) < 0 and
+    rules.ShoveyGateColor(game.decorations[from]) < 0 and rules.ShoveyGateColor(game.decorations[to]) < 0 and
+    rules.ShoveyGateColor(game.objects[from]) < 0
+end
+
 -- The second result stops sliding when the player pushes or uses a lever.
 -- Inspect the destination once, before a push can change its contents.
 local function step(game, direction)
