@@ -147,6 +147,26 @@ end
 for _, kind in ipairs({ "read", "write", "flush" }) do interrupted(kind) end
 print("Best moves recover refused reads, writes and staged flushes without a revision change")
 
+-- A put can remain pending while a get still returns the old document.
+local delayed = account()
+local sending = signedIn("one", delayed)
+win(sending, 1, board1, 51)
+local submissions = 0
+sending.progressSession.host.service = function(request)
+  if json.decode(request).operation == "put" then
+    submissions = submissions + 1
+    if submissions <= 2 then return '{"status":"pending"}' end
+  end
+  return delayed.service(request)
+end
+for frame = 0, 120 do
+  sending.now = frame / 60
+  bestMoves.pump(sending, false)
+  if frame < 120 then assert(not delayed.best[key(1, board1)]) end
+end
+assert(submissions == 3 and delayed.gets == 3 and delayed.best[key(1, board1)] == 51)
+print("Two seconds of delayed acknowledgement, best-move submissions", submissions)
+
 -- Both devices finish offline. Each has the better result on one board.
 -- Reconnecting in either order must restore both sets of stars.
 local function reconnect(reverse)
