@@ -294,3 +294,23 @@ All 14 outputs matched the reference digest for 176 boards and 25,792 actions.
 | Actions after | 206.371, 217.540, 199.961, 194.375, 189.262, 221.869, 202.056 | 202.056 |
 | Process before | 378.070, 400.027, 437.051, 399.182, 390.439, 384.775, 386.970 | 390.439 |
 | Process after | 352.460, 377.782, 350.696, 334.155, 326.330, 379.037, 350.163 | 350.696 |
+
+### Shooter overlay
+
+Run `./scripts/ziran.sh run tools/bench/shooter-draw.lua` with the pinned compiler.
+The probe compares drawing commands on every campaign board with shooters,
+then alternates the live scan and actor index on the same Level 1 state.
+On shared Omega with compiler 4fd690b and one-minute load around 46, all 15
+phase comparisons matched. CPU milliseconds per 1,000 overlay calls were
+
+| Pair | Scan | Index |
+|---|---:|---:|
+| 1 | 199.221 | 4.501 |
+| 2 | 197.667 | 4.628 |
+| 3 | 207.393 | 7.767 |
+| 4 | 206.965 | 5.229 |
+| 5 | 182.621 | 4.664 |
+
+The medians were 199.221 and 4.664 ms. Level 1 has no shooters. This isolates
+avoiding 240 checks per frame and excludes graphics and launch time. The
+locked seven-pair benchmark remains the measure of rendered speed.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Boards without shooters skip checking every tile for aiming effects each frame.
 - Offline wins survive interrupted saves when a profile appears. The first temporary profile picks up guest coins and chest days before the next claim.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 

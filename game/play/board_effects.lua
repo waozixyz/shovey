@@ -221,8 +221,11 @@ local function drawAim(sheet, grid, game)
 end
 
 local function drawShooters(grid, game, now)
+  if game.noShooters then return end
+  local shooters = game.shooters
   local pulse, size = 0.5 + 0.5 * math.sin(now * 6), grid.cell
-  for source = 0, rules.SHOVEY_CELLS - 1 do
+  for index = 1, shooters and #shooters or rules.SHOVEY_CELLS do
+    local source = shooters and string.byte(shooters, index) or index - 1
     local kind = game.ground[source]
     if rules.ShoveyShooter(kind) then
       local x, y = center(grid, source)
