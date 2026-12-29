@@ -43,6 +43,7 @@ function pip.prepare(view)
   if state.prepared and state.level == game.level and state.lost == game.lost and
       (not state.waiting or state.player == game.player) then return end
   state.prepared, state.lost, state.player = true, game.lost, game.player
+  state.highlight = nil
   if state.level ~= game.level then
     state.level, state.pending, state.waiting = game.level, {}, false
     if game.moves == 0 and not game.lost then
@@ -202,10 +203,23 @@ function pip.draw(view, hasStatus)
   local x, height = view.width - width - 12, math.max(124, textHeight + 78)
   local clear = hasStatus and 92 or 56
   local y = math.max(clear, view.height - height - 12)
-  local focus = guide.focus(view.game, topic)
+  -- The glow pulses every frame, but its bounds follow the board layers.
+  local layers, game = view.layers, view.game
+  local area = view.guide.highlight
+  if not area or area.topic ~= topic or area.grid ~= view.grid or area.game ~= game or
+      area.player ~= game.player or area.layers ~= layers or
+      (layers and (area.changes ~= layers.changes or area.steps ~= layers.steps)) then
+    area = { topic = topic, grid = view.grid, game = game, player = game.player, layers = layers,
+      changes = layers and layers.changes, steps = layers and layers.steps }
+    local focus = guide.focus(game, topic)
+    if focus >= 0 then
+      area.x, area.y, area.w, area.h, area.cells = focusBounds(game, view.grid, topic, focus)
+    end
+    view.guide.highlight = area
+  end
   local pulse = 0.5 + 0.5 * math.sin(view.now * 4)
-  if focus >= 0 then
-    local left, top, w, h, cells = focusBounds(view.game, view.grid, topic, focus)
+  if area.x then
+    local left, top, w, h, cells = area.x, area.y, area.w, area.h, area.cells
     if overlaps(x, y, width, height, left, top, w, h) and not overlaps(x, clear, width, height, left, top, w, h) then y = clear end
     highlight(left, top, w, h, cells, view.grid.cell, pulse)
   end

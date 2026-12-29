@@ -152,6 +152,21 @@ for _ = 0, #guide.keys do
   if not pip.active(tapped) then break end
   tapped.targets = {}
   pip.draw(tapped, false)
+  local area = tapped.guide.highlight
+  guide.focus = function() error("idle guide draw rescanned the board") end
+  tapped.targets, tapped.now = {}, tapped.now + 0.1
+  pip.draw(tapped, false)
+  guide.focus = focus
+  assert(tapped.guide.highlight == area)
+  tapped.layers = { changes = 0 }
+  for step = 1, 3 do
+    if step == 2 then tapped.layers.changes = 1 end
+    if step == 3 then tapped.layers.steps = 1 end
+    tapped.targets = {}
+    pip.draw(tapped, false)
+    assert(tapped.guide.highlight ~= area)
+    area = tapped.guide.highlight
+  end
   local nextLesson = tapped.guide.next
   assert(theme.targetAt(tapped, 1, 53).id == "guide-backdrop")
   play.press(tapped, x, y)
