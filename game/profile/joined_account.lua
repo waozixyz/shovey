@@ -65,7 +65,8 @@ local function proofs(view, owner, previous)
     view.joinPaths = { owner = owner, previous = source, guest = taken == source, level = 1, slot = 0 }
   end
   if source and source ~= previous then
-    if not paths.adopt({ read = storage.read, submit = account.completions }, view.joinPaths, view.campaign.count, view.now)
+    local host = view.completionPath and view.completionPath.host or { read = storage.read, submit = account.completions }
+    if not paths.adopt(host, view.joinPaths, view.campaign.count, view.now)
       or not storage.restore(key, nil) then return false end
     view.routesSource, view.joinPaths = nil, nil
   end

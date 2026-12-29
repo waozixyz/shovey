@@ -176,6 +176,38 @@ assert(not store.durable[promotion])
 joined.pump({ campaign = { count = 3 } })
 assert(disk.calls == pendingCalls + 4)
 print("Same-key promotion resumes once after restart and excludes unrelated routes")
+-- A signed transfer can move past a delayed guest receipt only after the
+-- destination's local queue has durably accepted the exact request.
+local wins = require("../game/profile/pending_wins")
+local queued = {}
+store.owner = other
+bind(other, false)
+assert(storage.write(key, first))
+view = { now = 20, campaign = { count = 3 }, completionPath = { host = {
+  read = storage.read, submit = account.completions,
+  defer = function(owner, request) return wins.add(queued, owner, request) end,
+} } }
+disk.status = "pending"
+joined.pump(view)
+assert(disk.submitted.level == 1)
+store.writable, view.now = false, 21
+joined.pump(view)
+assert(store.durable[key] == first and disk.submitted.level == 1)
+store.writable, view.now = true, 22
+joined.pump(view)
+assert(disk.submitted.level == 2, "delayed guest receipt blocked the temporary win")
+disk.status, view.now = "done", 23
+for i = 1, 3 do joined.pump(view) end
+assert(not store.durable[key])
+store:reload()
+local count = disk.calls
+wins.pump({}, first, 24, disk.submit)
+assert(disk.calls == count)
+wins.pump({}, other, 24, disk.submit)
+assert(disk.calls == count + 1 and disk.submitted.level == 1 and disk.submitted.expected_owner == other)
+wins.pump({}, other, 25, disk.submit)
+assert(disk.calls == count + 1)
+print("Delayed guest proof survived transfer, write refusal and restart for the signed owner")
 -- Blank wallets have thousands of padding positions but no earned marks.
 store.owner = string.rep("c", 64)
 bind(store.owner, false)

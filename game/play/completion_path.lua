@@ -218,7 +218,10 @@ function path.adopt(host, cursor, limit, now)
   -- the local write. Changing owners or restarting creates a new cursor.
   if cursor.request then
     if now and cursor.retryAt and now < cursor.retryAt then return false end
-    if path.decode(host.submit(cursor.request)).status ~= "done" then
+    -- After one delayed retry, let the owner's durable queue take over so
+    -- another route can advance even while this receipt is outstanding.
+    local status = path.decode(host.submit(cursor.request)).status
+    if status ~= "done" and (status == "rejected" or not host.defer or not host.defer(cursor.owner, cursor.request)) then
       cursor.retryAt = now and now + 1
       return false
     end
