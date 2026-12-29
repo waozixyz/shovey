@@ -11,6 +11,19 @@ local function decode(text)
   local ok, value = pcall(json.decode, text)
   if ok and type(value) == "table" then return value end
 end
+-- Legacy flags have one device-wide owner. Only a confirmed missing
+-- marker can be reserved. Retry uncertain reads and unflushed writes.
+local function legacyAccess(host, owner)
+  local previous = host.read("reward.owner")
+  if previous == nil then
+    if not host.missing() then return nil end
+    if owner == "" then return true end
+    if not host.write("reward.owner", owner) then return nil end
+  elseif previous ~= owner or owner == "" then
+    return false
+  end
+  if host.flush() then return true end
+end
 local function reload(state)
   if not state.localAllowed then return end
   local text = state.host.read("rewards") or ""
@@ -31,7 +44,7 @@ local function reload(state)
   end
 end
 function rewards.new(host)
-  local state = { chest = 0, campaign = 0, host = host, localAllowed = true, owner = "", fresh = {}, asked = {}, offered = {}, nextAt = 0, refreshAt = 0 }
+  local state = { chest = 0, campaign = 0, host = host, localAllowed = legacyAccess(host, ""), owner = "", fresh = {}, asked = {}, offered = {}, nextAt = 0, refreshAt = 0 }
   state.shared = shared.new("shovey.rewards", host)
   reload(state)
   return state
@@ -41,11 +54,11 @@ function rewards.load(host)
 end
 local function apply(state, session, publish)
   if state.owner ~= session.owner then
-    local previous = state.host.read("reward.owner") or ""
-    state.localAllowed = previous == "" or previous == session.owner
-    if not state.localAllowed then state.chest, state.campaign = 0, 0
-    elseif previous == "" then state.host.write("reward.owner", session.owner) end
+    state.localAllowed = legacyAccess(state.host, session.owner)
+    if not state.localAllowed then state.chest, state.campaign = 0, 0 end
     state.owner = session.owner
+  elseif state.localAllowed == nil then
+    state.localAllowed = legacyAccess(state.host, session.owner)
   end
   local marks = session.record.completed
   for reward, at in pairs(indices) do
@@ -70,16 +83,15 @@ function rewards.sync(state, now)
   local session = state.shared
   local changed = shared.pump(session, now or 0, false, false)
   if changed == 2 then
-    if state.owner ~= "" then
+    if state.owner ~= "" or not state.localAllowed then
       state.chest, state.campaign = 0, 0
       state.fresh, state.asked, state.offered, state.modal, state.claiming = {}, {}, {}, nil, nil
-      state.localAllowed = false
     end
-    state.owner = ""
+    state.owner, state.localAllowed = "", nil
     return
   end
-  if not session.available or not session.owner_known or session.owner == "" then return reload(state) end
-  apply(state, session, true)
+  if not session.available or not session.bound then return reload(state) end
+  apply(state, session, session.owner ~= "")
 end
 local function save(state, now)
   local saved = true
@@ -89,6 +101,11 @@ local function save(state, now)
       if state[reward] > 0 then saved = state.host.write(flag(reward, "opened"), "1") and saved end
       if state[reward] == 2 then saved = state.host.write(flag(reward, "claimed"), "1") and saved end
     end
+  else
+    -- Later guests and other profiles cannot write the first owner's flags.
+    local session = state.shared
+    local bits = { [0] = "00", "10", "11" }
+    saved = session.owner == state.owner and shared.add(session, bits[state.chest] .. bits[state.campaign])
   end
   rewards.sync(state, now or 0)
   return saved

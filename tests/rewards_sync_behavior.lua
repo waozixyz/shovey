@@ -100,3 +100,65 @@ state = rewards.new(host)
 pump(state, 100, 102)
 assert(state.chest == 1 and retired == 0, "restart retains new owner's chest without retiring unrelated campaign records")
 print("Reward account sync: two devices, opened and claimed states, stale saves, owner isolation and campaign retention passed")
+
+-- A refused marker read is not a new device. The other profile's legacy
+-- flags must never appear on screen or get published under this owner.
+local read, write = host.read, host.write
+local refused = true
+function host.read(name)
+  if refused and name == "reward.owner" then missing = false; return nil end
+  return read(name)
+end
+state = rewards.new(host)
+pump(state, 110, 112)
+assert(devices[1]["reward.owner"] == first, "failed read replaced the reward owner")
+assert(state.chest == 1 and remote[second].completed == "1", "failed read imported another profile's claim")
+refused = false
+pump(state, 113, 114)
+assert(state.chest == 1 and remote[second].completed == "1")
+
+-- Refuse the first reservation, then recover without restarting.
+device, account = 3, string.rep("c", 64)
+devices[3] = { rewards = "r1:10" }
+local writable = false
+function host.write(name, value)
+  if name == "reward.owner" and not writable then return false end
+  return write(name, value)
+end
+state = rewards.new(host)
+pump(state, 120, 122)
+assert(not remote[account] and not devices[3]["reward.owner"], "unreserved legacy flags escaped")
+writable = true
+pump(state, 123, 125)
+assert(devices[3]["reward.owner"] == account and remote[account].completed == "1")
+print("Refused reward owner reads and writes preserve isolation and retry adoption")
+
+-- A later guest can save on this device without using the first account's
+-- legacy flags. Neither account can inherit the guest's later campaign.
+account = ""
+pump(state, 130, 132)
+assert(state.chest == 0 and state.campaign == 0)
+assert(rewards.earn(state, "campaign", 133) == 1)
+assert(devices[3].rewards == "r1:10" and not devices[3]["reward.campaign.opened"])
+state = rewards.new(host)
+assert(shared.openLocal(state.shared, "", true))
+rewards.restoreLocal(state)
+assert(state.chest == 0 and state.campaign == 1, "later guest restart lost its own campaign")
+account = string.rep("c", 64)
+pump(state, 140, 143)
+assert(state.chest == 1 and state.campaign == 0 and remote[account].completed == "1",
+  "returning account picked up a later guest's campaign")
+print("Later guest campaign survived restart without changing the original profile")
+
+-- Visibility of a write does not guarantee that it survived a flush.
+device, account = 4, string.rep("d", 64)
+devices[4] = { rewards = "r1:10" }
+local allowFlush = false
+function host.flush() return allowFlush or not devices[4]["reward.owner"] end
+state = rewards.new(host)
+pump(state, 150, 152)
+assert(devices[4]["reward.owner"] == account and not remote[account])
+allowFlush = true
+pump(state, 153, 155)
+assert(remote[account].completed == "1")
+print("Unflushed owner marker did not authorize a legacy reward transfer")

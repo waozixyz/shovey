@@ -365,16 +365,16 @@ local function loadPlayer()
   view.offerControls = browser and not view.mini
   if view.mini then view.pad = false end
   view.rewards = rewards.load()
+  shared.openLocal(view.rewards.shared, account.owner(), true)
   if view.allowTemporary and account.temporary() then
     -- Adopt an existing device guest before the first tap, even offline.
     local owner = account.owner()
-    shared.openLocal(view.rewards.shared, owner)
     shared.openLocal(view.achievements.session, owner)
     coinRecords.pump(view.coinRecords, view.now, false, true)
     joinedAccount.pump(view)
-    rewards.restoreLocal(view.rewards)
     shared.restore(view.progress, view.progressSession.record, view.campaign.count)
   end
+  rewards.restoreLocal(view.rewards)
   shop.refresh(view, true)
   local fill = theme.background
   love.graphics.setBackgroundColor(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255)
