@@ -38,6 +38,7 @@ function pending.add(state, owner, request)
   -- A restart before checkpoint acknowledgement can replay the same win too.
   if last > 0 and readSlot(name .. "." .. last) == request then return true end
   local slot = name .. "." .. (last + 1)
+  if state.head and state.head.slot == slot then state.head = nil end
   local body = request
   if #request > paths.CHUNK then
     if not paths.chunksSave(love.filesystem, slot, "body", request) then return false end
@@ -51,25 +52,42 @@ end
 
 -- One request per pass. Never change the destination on account switches.
 function pending.pump(state, owner, now, submit)
+  if state.owner ~= owner then state.cursor, state.head, state.owner = nil, nil, nil end
   if owner == nil or state.checked == owner then return end
   if state.owner == owner and now < state.nextAt then return end
-  if state.owner ~= owner then state.cursor = nil end
   state.owner, state.nextAt = owner, now + 1
   local name = key(owner)
   local first, last = bounds(name)
   if not first then return end
-  if last == 0 then state.checked = owner; return end
+  if last == 0 then state.checked, state.head = owner, nil; return end
   -- A bad read or a delayed receipt must not starve later wins. The cursor
   -- is disposable. Only the durable index and receipts survive a restart.
   local index = state.cursor or first
   if index < first or index > last then index = first end
   state.cursor = index < last and index + 1 or nil
   local slot = name .. "." .. index
-  local request, size = readSlot(slot)
-  if request ~= "done" then
-    local proof = paths.decode(request)
-    if proof.expected_owner ~= owner or proof.operation ~= "put" or proof.game ~= "shovey.classic" then return end
-    if paths.decode(submit(request)).status ~= "done" then return end
+  -- Keep at most one validated, immutable proof during provider delays.
+  -- Still read the index on every pass, including after refused flushes.
+  local head = index == first and state.head
+  local request, size
+  if head and head.slot == slot then
+    request, size = head.request, head.size
+  else
+    request, size = readSlot(slot)
+    if request ~= "done" then
+      local proof = paths.decode(request)
+      if proof.expected_owner ~= owner or proof.operation ~= "put" or proof.game ~= "shovey.classic" then return end
+      if index == first then
+        head = { slot = slot, request = request, size = size }
+        state.head = head
+      end
+    end
+  end
+  if request ~= "done" and not (head and head.done) then
+    local status = paths.decode(submit(request)).status
+    if status == "owner-changed" then state.head = nil end
+    if status ~= "done" then return end
+    if head then head.done = true end
   end
   local middle = index ~= first and index ~= last
   if first == last then
@@ -81,6 +99,7 @@ function pending.pump(state, owner, now, submit)
   elseif index == first then
     if not storage.write(name, (first + 1) .. " " .. last) then return end
   elseif not storage.write(name, first .. " " .. (last - 1)) then return end
+  if index == first then state.head = nil end
   for chunk = 0, math.ceil(size / paths.CHUNK) - 1 do
     love.filesystem.remove(slot .. ".body." .. chunk)
   end

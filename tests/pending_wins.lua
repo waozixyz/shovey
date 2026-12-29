@@ -100,6 +100,39 @@ pending.pump(state, other, 126, deliver)
 for t = 127, 133 do pending.pump(state, first, t, deliver) end
 assert(sent[5] == 1 and sent[6] == 1 and sent[7] == attempts + 1)
 for name in pairs(store.durable) do assert(name == "language", name) end
+-- Repeated provider delays should not rebuild a long proof. A failed index
+-- removal after a durable receipt should retry cleanup alone.
+state, host.status = {}, "pending"
+assert(pending.add(state, first, original))
+local route, board = fixture.win(host, 8, fixture.map(), "22", first)
+route.actions = string.rep("2", paths.ACTIONS)
+host.status = "done"
+pending.pump(state, first, 134, host.submit)
+host.status = "pending"
+assert(route:submit(board) == 1 and route.submitted)
+local reads, remove = 0, love.filesystem.remove
+love.filesystem.read = function(name)
+  if name:sub(1, #key + 2) == key .. ".1" then reads = reads + 1 end
+  return storageRead(name)
+end
+pending.pump(state, first, 135, host.submit)
+local initial = reads
+assert(initial > 1 and host.submitted.level == 8)
+for t = 136, 139 do pending.pump(state, first, t, host.submit) end
+print("Long proof reads on first attempt and four retries", initial, reads - initial)
+local retries = reads - initial
+pending.pump(state, nil, 140, host.submit)
+pending.pump(state, first, 141, host.submit)
+assert(reads == initial * 2 + retries)
+host.status, calls = "done", host.calls
+love.filesystem.remove = function(name) if name ~= key then return remove(name) end end
+pending.pump(state, first, 142, host.submit)
+assert(store.durable[key])
+love.filesystem.remove = remove
+pending.pump(state, first, 143, host.submit)
+love.filesystem.read = storageRead
+print("Submissions through refused cleanup", host.calls - calls)
+assert(host.calls == calls + 1 and retries == 0 and not store.durable[key])
 print("Later proofs pass a blocked head, survive restart and drain once")
 print("Pending wins survive Next and restart, respect owner and idle without reads")
 os.exit(0)
