@@ -38,6 +38,11 @@ function pip.prepare(view)
     if guide.encode(state.seen) ~= before then save(view) end
   end
   local state = view.guide
+  -- Idle frames have no new lesson. Recheck door proximity only after
+  -- movement or an explicit change to the pending lessons.
+  if state.prepared and state.level == game.level and state.lost == game.lost and
+      (not state.waiting or state.player == game.player) then return end
+  state.prepared, state.lost, state.player = true, game.lost, game.player
   if state.level ~= game.level then
     state.level, state.pending, state.waiting = game.level, {}, false
     if game.moves == 0 and not game.lost then
@@ -77,7 +82,7 @@ function pip.complete(view, topics)
     end
   end
   if changed then save(view) end
-  state.next = nil
+  state.next, state.prepared = nil, false
   pip.prepare(view)
 end
 
@@ -90,7 +95,7 @@ function pip.acknowledge(view)
   if not pip.active(view) then return end
   local state = view.guide
   local topic = state.next
-  state.pending[topic] = nil
+  state.pending[topic], state.prepared = nil, false
   if not state.seen[topic] then
     state.seen[topic] = true
     save(view)
@@ -102,7 +107,7 @@ function pip.replay(view)
   pip.prepare(view)
   local state = view.guide
   if not state or state.level ~= view.game.level then return end
-  state.pending = guide.topics(view.game)
+  state.pending, state.prepared = guide.topics(view.game), false
   if view.game.level > 1 then state.pending[0] = nil end
   if view.game.lost then state.pending[27] = true end
   local empty = true

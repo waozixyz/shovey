@@ -428,8 +428,13 @@ end
 function play.draw(view)
   local width, height = view.width, view.height
   local game = view.game
-  local landscape = orientation.BoardLandscape(width - 16, height - 60)
-  view.grid = board.layout(8, 52, width - 16, height - 60, landscape, true)
+  local grid = view.playGrid
+  if not grid or grid.width ~= width or grid.height ~= height then
+    grid = board.layout(8, 52, width - 16, height - 60, orientation.BoardLandscape(width - 16, height - 60), true)
+    grid.width, grid.height, view.playGrid = width, height, grid
+  end
+  grid.crossing, view.grid = nil, grid
+  local landscape = grid.landscape
   local animating = effects.active(view.effects, view.now)
   if game.level == view.campaign.count and finale.draw(view, view.grid) then return end
   if play.resultVisible(view, animating) then
@@ -438,23 +443,32 @@ function play.draw(view)
   end
   local showingHint = view.hintFoundAt and view.now - view.hintFoundAt < 2.6
   play.surround(view)
+  view.playActions = view.playActions or {
+    back = function() view:back() end,
+    journal = function() view:open("collectibles") end,
+    restart = function() view:restart() end,
+    hint = function() view:open("hints") end,
+    settings = function() view:open("settings") end,
+    levels = function() view:open("levels") end,
+  }
+  local actions = view.playActions
   if view.mini then
     local button = math.min(92, (width - 24) / 3)
-    theme.action(view, 8, 6, button, 40, text("shovey_levels"), function() view:open("levels") end)
+    theme.action(view, 8, 6, button, 40, text("shovey_levels"), actions.levels)
     theme.text(text("shovey_level") .. " " .. game.level .. " / " .. view.campaign.count,
       button + 10, 4, width - 2 * (button + 10), 44, 14, "center", 0xffe5a9, true)
-    theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), function() view:restart() end)
+    theme.action(view, width - button - 8, 6, button, 40, text("shovey_restart"), actions.restart)
   else
     levelTitle(view, showingHint)
-    tool(view, 8, art .. "back.png", 44, function() view:back() end)
-    tool(view, 56, "assets/shovey/shop/book.png", 36, function() view:open("collectibles") end)
-    tool(view, width - 156, art .. "restart.png", 42, function() view:restart() end)
-    tool(view, width - 104, art .. "hint.png", 38, function() view:open("hints") end, -3, -2)
+    tool(view, 8, art .. "back.png", 44, actions.back)
+    tool(view, 56, "assets/shovey/shop/book.png", 36, actions.journal)
+    tool(view, width - 156, art .. "restart.png", 42, actions.restart)
+    tool(view, width - 104, art .. "hint.png", 38, actions.hint, -3, -2)
     local hintCount = shop.hintFree(game.level) + shop.hintBankFor(view.chest)
     local badge = math.min(40, 12 + #tostring(hintCount) * 7)
     theme.box(width - 56 - badge, 30, badge, 18, 0x951942, 0xffe5a9, 9)
     theme.text(tostring(hintCount), width - 56 - badge, 30, badge, 18, 14, "center", 0xffffff, true)
-    tool(view, width - 52, "assets/shovey/shop/settings.png", 36, function() view:open("settings") end)
+    tool(view, width - 52, "assets/shovey/shop/settings.png", 36, actions.settings)
   end
   local phase = math.floor(view.now * 10)
   if not view.layers or landscape ~= view.boardLandscape then
@@ -540,7 +554,7 @@ function play.draw(view)
     local x, y = (width - card) / 2, (height - 120) / 2
     theme.box(x, y, card, 120, theme.background, theme.border, 15)
     theme.text(text("shovey_lost"), x + 12, y + 9, card - 24, 49, 20)
-    theme.action(view, x + 16, y + 62, card - 32, 43, text("shovey_restart"), function() view:restart() end)
+    theme.action(view, x + 16, y + 62, card - 32, 43, text("shovey_restart"), actions.restart)
   elseif view.pad and not game.lost then
     drawPad(view)
   end

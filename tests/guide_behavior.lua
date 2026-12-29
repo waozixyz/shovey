@@ -115,6 +115,10 @@ doors.game.ground[width * 10 + 6] = rules.SHOVEY_DOOR
 records["local.guide.seen"] = "G100000001"
 pip.prepare(doors)
 assert(not pip.active(doors) and doors.guide.waiting)
+local focus = guide.focus
+guide.focus = function() error("idle guide rescanned the board") end
+for i = 1, 60 do pip.prepare(doors) end
+guide.focus = focus
 doors.game.player, doors.game.moves = width * 7 + 6, 4
 pip.prepare(doors)
 assert(not pip.active(doors))

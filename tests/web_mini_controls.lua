@@ -41,6 +41,11 @@ for _, size in ipairs({ { 390, 600 }, { 800, 425 } }) do
   assert(labels["Level 1 / 175"] and labels.Levels and labels.Restart)
   assert(#player.targets == 2 and player.targets[1].id == "Levels" and player.targets[2].id == "Restart")
   for _, label in ipairs({ "Profile", "Back", "Help", "Play", "Mute", "Unmute" }) do assert(not labels[label]) end
+  local grid, levels = player.grid, player.targets[1].action
+  grid.crossing, player.targets = true, {}
+  play.draw(player)
+  assert(player.grid == grid and not grid.crossing and player.targets[1].action == levels)
+  assert(grid.landscape == (player.width > player.height))
   player.targets[1].action()
   assert(player.page == "levels")
   player:back()
