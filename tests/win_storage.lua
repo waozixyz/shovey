@@ -44,4 +44,30 @@ assert(not view.saveFailed and not view.checkpointPending and disk.calls == 1)
 assert(reads == 3 and disk.records[prefix .. "2.meta"], reads)
 assert(results.classicBest(view, owner, level).best_moves == 2)
 print("Win retained both profiles through refused reads, kept the unlock and scanned route history once")
+-- A proof receipt cannot acknowledge the separate score file or the
+-- final checkpoint metadata. A retry must not submit the proof twice.
+local key = results.key("shovey.classic", owner, level)
+disk.records[key], view.levelResults = nil, nil
+local write = host.write
+host.write = function(name, value) return name ~= key and write(name, value) end
+win()
+play.save(view)
+assert(view.saveFailed and view.checkpointPending and view.completionPath.submitted and disk.calls == 2,
+  "a submitted proof hid the failed score write")
+host.write = write
+play.save(view)
+assert(not view.saveFailed and not view.checkpointPending and disk.calls == 2)
+assert(results.classicBest(view, owner, level).best_moves == 2)
+win()
+local save = disk.write
+disk.write = function(name, value)
+  if name == "local.path.meta" and view.completionPath.submitted then return false end
+  return save(name, value)
+end
+play.save(view)
+assert(view.saveFailed and view.checkpointPending and disk.calls == 3)
+disk.write = save
+play.save(view)
+assert(not view.checkpointPending and disk.calls == 3 and view.completionPath.decode(disk.read("local.path.meta")).submitted)
+print("Refused score and final receipt writes kept the checkpoint pending without duplicate submissions")
 os.exit(0)

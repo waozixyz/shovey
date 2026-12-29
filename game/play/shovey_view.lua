@@ -110,8 +110,14 @@ function play.save(view)
       local kept, best = path:keepBest(game)
       if not kept then view.saveFailed, view.checkpointPending = true, true; return end
       if view.levelResultsHost and not levelResults.rememberClassic(view, best) then view.saveFailed = true end
-      if path:submit(game) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
-      if not path:save(game, checkpoint) then view.saveFailed = true end
+      -- The first save already includes any earlier receipt. Rewrite it
+      -- only when this handoff actually changed the submitted flag.
+      if not path.submitted then
+        if path:submit(game) == 2 and view.progressSession then view.progressSession.poll_at = 0 end
+        if path.submitted and not path:save(game, checkpoint) then view.saveFailed = true end
+      end
+      -- A receipt alone says nothing about the separate score or unlock.
+      view.checkpointPending = view.saveFailed
     end
   end
 end
