@@ -469,3 +469,28 @@ local function offlineRevision()
   print("Guest revision recovered after handoff and restart, idle reads and uploads", idle, remote.puts)
 end
 offlineRevision()
+
+-- A previously saved guest result needs the same protection if the current
+-- campaign has replaced one level and temporarily omitted another.
+local function savedRevision()
+  local guest = device("")
+  local host = guest.levelResultsHost
+  win(guest, 1, board1, 51)
+  win(guest, 2, board2, 40)
+  guest.progressSession.record.completed = "111"
+  win(guest, 3, progress.ShoveyBoardMark(campaign, 3), 47)
+  guest.campaign = { count = 1, boards = { campaign.boards[2] } }
+  local destination = require("../game/profile/shared_progress").name("one", "shovey.scores")
+  host.files[destination] = string.format('{"%s":32}', key(2, board2))
+  local writes = host.writes
+  assert(results.join(guest, "", "one"))
+  assert(results.join(guest, "", "one"))
+  print("Journal writes across two handoffs for changed and missing boards", host.writes - writes)
+  assert(host.writes - writes == 1)
+  local reopened = device("one")
+  reopened.levelResultsHost = host
+  assert(results.retry(reopened, "one"))
+  assert(best(reopened, 1).best_moves == 51 and best(reopened, 2).best_moves == 32)
+  assert(best(reopened, 3).best_moves == 47)
+end
+savedRevision()

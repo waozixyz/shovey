@@ -97,8 +97,8 @@ local function saved(view, owner, level, board, moves)
   end
 end
 
--- A later board replaces the checkpoint. Only failed score writes need
--- this owner-specific journal. Keep the lowest count per board revision.
+-- A later board replaces the checkpoint. Journal failed writes and adopted
+-- scores for absent boards, keeping the lowest count per revision.
 local function journal(host, owner)
   local key = shared.name(owner, "shovey.scores")
   if not key or not host.ready() or not host.flush() then return end
@@ -210,33 +210,41 @@ function results.take(view, owner, best)
   return taken, retry
 end
 
--- Scores are local to a board revision. Carry across only matching boards
--- and keep the better move count if both identities solved the same level.
+-- Apply matching scores immediately. Save other authorized revisions together
+-- so a campaign update during adoption cannot orphan an earlier guest win.
 function results.join(view, previous, owner)
   if not results.retry(view, previous) then return false end
   local host, completed = view.levelResultsHost, view.progressSession.record.completed
+  local key, entries, changed
+  local function carry(name, moves)
+    if not key then
+      key, entries = journal(host, owner)
+      if not key then return false end
+    end
+    if not entries[name] or moves < entries[name] then
+      entries[name], changed = moves, true
+    end
+    return true
+  end
   if view.scoresDeferred then
-    local key, entries = journal(host, owner)
-    if not key then return false end
-    local changed = false
     for name, moves in pairs(view.scoresDeferred) do
       local level = tonumber(name:match("^(%d+)"))
       if integer(level, 1, #completed) and completed:sub(level, level) == "1" and
-        (not entries[name] or moves < entries[name]) then
-        entries[name], changed = moves, true
-      end
+        not carry(name, moves) then return false end
     end
-    if changed and not saveJournal(host, key, entries) then return false end
   end
-  for level = 1, math.min(view.campaign.count, #completed) do
+  for level = 1, math.min(1003, #completed) do
     if string.sub(completed, level, level) == "1" then
       local text = host.read(results.key(CLASSIC, previous, level))
       if not text and not host.missing() then return false end
       local old = decode(text, CLASSIC, previous, level)
-      if old and old.board == progress.ShoveyBoardMark(view.campaign, level) and
-        not results.record(host, CLASSIC, owner, level, old.board, old.moves, true) then return false end
+      if old and level <= view.campaign.count and old.board == progress.ShoveyBoardMark(view.campaign, level) then
+        if not results.record(host, CLASSIC, owner, level, old.board, old.moves, true) then return false end
+      elseif old and integer(old.board, 0, 4294967295) and integer(old.moves, 1, 2147483647) and
+        not carry(bestKey(level, old.board), old.moves) then return false end
     end
   end
+  if changed and not saveJournal(host, key, entries) then return false end
   view.levelResults, view.bestMoves = nil, nil
   return true
 end
