@@ -77,7 +77,7 @@ local function read(name)
   return cachedPlan
 end
 
-local function encode(plan)
+function chest.encode(plan)
   local base = plan.legacy or plan
   local entries = {}
   for day, slot in pairs(plan.logins or {}) do
@@ -98,7 +98,7 @@ function chest.read(owner)
 end
 
 function chest.write(owner, plan)
-  return (storage.write(record(owner), encode(plan)))
+  return (storage.write(record(owner), chest.encode(plan)))
 end
 
 function chest.clear(owner)
@@ -145,7 +145,7 @@ function chest.claim(today, expectedSlot)
   end
   local week = chest.day(plan, today)
   if expectedSlot and expectedSlot ~= week then return false end
-  return (storage.write(name, encode(plan) .. string.format("%06x%d", today, week)))
+  return (storage.write(name, chest.encode(plan) .. string.format("%06x%d", today, week)))
 end
 
 function chest.availableAfter()

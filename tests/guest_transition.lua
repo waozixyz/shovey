@@ -206,4 +206,49 @@ local writes = store.writes
 joined.pump(view)
 assert(store.writes == writes)
 print("Signup after guest reservation recovers the wallet once")
+-- Fail after the destination flush, before the guest file is removed.
+for _, name in ipairs({ "completion.coins.v1.guest", "earned.shovey.daily-chest.guest.v1", "shop.v1.guest" }) do
+  store = require("./shop_storage_fixture").new()
+  bind("", false)
+  assert(chest.claim(20000) and coins.award(3, "") == 15 and wallet.load() and wallet.hintUse(1))
+  store.owner = first
+  bind(first, true)
+  local remove = love.filesystem.remove
+  love.filesystem.remove = function(path) return path ~= name and remove(path) end
+  state = records.new({})
+  state.at = 1
+  assert(not records.pump(state, 0.1, false) and not state.taken and store.durable[name])
+  love.filesystem.remove = remove
+  store:reload()
+  state = records.new({})
+  state.at = 1
+  assert(records.pump(state, 0.2, false) and state.taken == first)
+  assert(not store.durable[name], "left duplicate guest record " .. name)
+  assert(coins.total(first) == 15 and chest.load().days == 1 and wallet.load() and wallet.hintFree(1) == 2)
+end
+print("Guest removals resume after durable wallet writes")
+-- Identical independent awards are not proof of a transfer. A new award
+-- on either side of an interrupted move must also survive recovery.
+for _, changed in ipairs({ "both", "", first }) do
+  store = require("./shop_storage_fixture").new()
+  bind("", false)
+  assert(coins.award(3, "") == 15)
+  store.owner = first
+  bind(first, true)
+  assert(records.reserveGuest(first))
+  if changed == "both" then
+    assert(coins.award(3, first) == 15)
+  else
+    local remove = love.filesystem.remove
+    love.filesystem.remove = function() return false end
+    assert(not records.takeDevice(first))
+    love.filesystem.remove = remove
+    store:reload()
+    assert(coins.award(6, changed) == 15)
+  end
+  assert(records.takeDevice(first))
+  assert(coins.total("") == (changed == "" and 30 or 15))
+  assert(coins.total(first) == (changed == first and 30 or 15))
+end
+print("Independent or updated wallets survive cleanup")
 os.exit(0)

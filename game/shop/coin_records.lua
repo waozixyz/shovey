@@ -273,22 +273,42 @@ function records.takeDevice(owner)
   local marks, plan, own = coins.marks(""), chest.read(""), shop.read("")
   local mine, saved, wallet = coins.marks(owner), chest.read(owner), shop.read(owner)
   if not marks or not plan or not own or not mine or not saved or not wallet then return false end
-  if ones(marks) > 0 and ones(mine) == 0 then
-    if not coins.write(owner, marks) or not coins.clear("") then return false end
+  local unused = blankShop(wallet)
+  -- Record only transfers into empty slots. Matching balances alone do
+  -- not prove that a previous attempt wrote the destination. The three
+  -- canonical encodings contain no newlines and exclude the profile ID.
+  local key = "earned.shovey.wallet-transfer." .. owner .. ".v1"
+  local intent, missing = storage.read(key)
+  if missing then
+    local levels = marks:find("1") and not mine:find("1") and marks or ""
+    local days = plan.days > 0 and saved.days == 0 and chest.encode(plan) or ""
+    local hints = unused and not blankShop(own) and shop.encode("", own) or ""
+    if levels == "" and days == "" and hints == "" then return true end
+    intent = levels .. "\n" .. days .. "\n" .. hints
+    if not storage.write(key, intent) then return false end
   end
-  if plan.days > 0 and saved.days == 0 then
-    if not chest.write(owner, plan) or not chest.clear("") then return false end
-    local _, fresh = storage.read(imported(owner))
-    if not fresh and not storage.restore(imported(owner), nil) then return false end
+  if not intent then return false end
+  local levels, days, hints = intent:match("^([^\n]*)\n([^\n]*)\n([^\n]*)$")
+  if not levels then return false end
+  -- A failed remove can leave two durable copies. Only finish that remove
+  -- if the guest is unchanged and the destination has the exact payload.
+  if levels ~= "" and levels == marks and (mine == levels or not mine:find("1")) then
+    if mine ~= levels and not coins.write(owner, marks) then return false end
+    if not coins.clear("") then return false end
   end
-  local spent = own.spent > 0 or own.used > 0 or ones(own.loot) > 0 or
-    string.find(own.free, "[1-3]") ~= nil
-  local unused = wallet.spent == 0 and wallet.used == 0 and ones(wallet.loot) == 0 and
-    string.find(wallet.free, "[1-3]") == nil
-  if spent and unused then
-    if not shop.write(owner, own) or not shop.clear("") then return false end
+  if days ~= "" and days == chest.encode(plan) and (saved.days == 0 or chest.encode(saved) == days) then
+    if saved.days == 0 then
+      local marker, fresh = storage.read(imported(owner))
+      if not fresh and (not marker or not storage.restore(imported(owner), nil)) then return false end
+      if not chest.write(owner, plan) then return false end
+    end
+    if not chest.clear("") then return false end
   end
-  return true
+  if hints ~= "" and hints == shop.encode("", own) and (unused or shop.encode("", wallet) == hints) then
+    if unused and not shop.write(owner, own) then return false end
+    if not shop.clear("") then return false end
+  end
+  return storage.restore(key, nil)
 end
 
 local function note(state, now, owner, cause)

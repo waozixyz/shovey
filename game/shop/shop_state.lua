@@ -151,11 +151,15 @@ local function change()
   return nextState
 end
 
-local function store(id, nextState)
-  local data = string.format('{"version":1,"owner":"%s","selected":%d,"owned":%d,"spent":%d,' ..
+function shop.encode(id, nextState)
+  return string.format('{"version":1,"owner":"%s","selected":%d,"owned":%d,"spent":%d,' ..
     '"hint_packs":%d,"hint_used":%d,"hint_free":"%s","hint_loot":"%s","hint_bundles":[%d,%d,%d]}',
     id, nextState.selected, nextState.owned, nextState.spent, nextState.packs, nextState.used, nextState.free, nextState.loot,
     nextState.bundles[1], nextState.bundles[2], nextState.bundles[3])
+end
+
+local function store(id, nextState)
+  local data = shop.encode(id, nextState)
   local name = record(id)
   local previous, missing = storage.read(name)
   if not previous and not missing then return false end
