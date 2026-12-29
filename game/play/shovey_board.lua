@@ -628,13 +628,17 @@ local function collect(kept, sheet, game, grid, layers)
   -- A sensor or fish can animate above a static floor. Keep each sprite
   -- in its own layer and start live drawing at the first changing one.
   kept.movingLayer, kept.homeLayer = 4, 4
+  kept.batchLava, kept.lavaPhase = layers.lava ~= nil, nil
   for layer = 1, 3 do
     local alone = kept.alone[layer]
     local surface = layer == 1 and game.tiles or layer == 2 and game.ground
     for at = 0, rules.SHOVEY_CELLS - 1 do
       local name = layers[layer][at]
-      local moving = cycles[name] or (layer == 1 and layers.lava and layers.lava[at])
+      local lava = layer == 1 and layers.lava and layers.lava[at]
+      local moving = cycles[name] or lava
       if moving or drawnAlone[name] then
+        -- Keep cell order when a different animation shares the floor.
+        if layer == 1 and not lava then kept.batchLava = false end
         if moving and layer < kept.movingLayer then kept.movingLayer = layer end
         if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
         alone[#alone + 1] = at
@@ -679,6 +683,23 @@ local function drawBatches(kept, layer)
     for _, batch in pairs(kept.batches[slot]) do
       if batch:getCount() > 0 then love.graphics.draw(batch) end
     end
+  end
+end
+
+-- All lava cells change together at 1.5 Hz. Keep their sprites above
+-- the static floor and below the corners without repainting the terrain.
+local function drawLava(kept, sheet, grid, layers)
+  local batches = kept.batches.lava
+  if kept.lavaPhase ~= layers.lavaPhase then
+    for _, batch in pairs(batches) do batch:clear() end
+    for _, at in ipairs(kept.alone[1]) do
+      local x, y = cellCorner(grid, at)
+      addSprite(kept, "lava", sheet, layers[1][at], grid.landscape, x, y, grid.cell)
+    end
+    kept.lavaPhase = layers.lavaPhase
+  end
+  for _, batch in pairs(batches) do
+    if batch:getCount() > 0 then love.graphics.draw(batch) end
   end
 end
 
@@ -732,7 +753,7 @@ end
 local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
   local kept = sheet.kept
   if not kept then
-    kept = { id = {}, batches = { {}, {}, {}, {}, {}, {} } }
+    kept = { id = {}, batches = { {}, {}, {}, {}, {}, {}, lava = {} } }
     sheet.kept = kept
   end
   local target, dpi
@@ -762,8 +783,12 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop
   end
   for layer = kept.painted, 4 do
     if layer > kept.painted and layer < 4 then drawBatches(kept, layer) end
-    for _, at in ipairs(kept.alone[layer]) do
-      drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+    if layer == 1 and kept.batchLava then
+      drawLava(kept, sheet, grid, layers)
+    else
+      for _, at in ipairs(kept.alone[layer]) do
+        drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+      end
     end
   end
 end

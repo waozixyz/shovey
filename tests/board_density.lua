@@ -203,6 +203,27 @@ function love.load()
       print("Warm sensor frame, individual draws including player", count)
       assert(reference == warm, "sensor layers differ")
       if count ~= 6 then problems = problems + 1 end
+      -- Classic 107 has 32 lava cells. Keep the shoreline, corners and
+      -- overlaid sprites identical through the complete cycle and wrap.
+      local island = {}
+      assert(engine.ShoveyLoad(campaign, island, 107))
+      local lava = board.layers(island, 0, grid.landscape)
+      local calls, individual = 0, 0
+      for _, time in ipairs({ 0, 0.7, 1.4, 2.1, 2.7 }) do
+        board.animate(lava, island, time, grid.landscape)
+        local direct = render(false, island, lava, false)
+        assert(render(true, island, lava, false, true) == direct, "lava phase differs")
+        love.graphics.draw = function(...) calls = calls + 1; draw(...) end
+        atlas.draw = function(source, name, ...)
+          if name:sub(1, 10) == "lava-edge-" then individual = individual + 1 end
+          spriteDraw(source, name, ...)
+        end
+        local repeated = render(true, island, lava, false, true)
+        love.graphics.draw, atlas.draw = draw, spriteDraw
+        assert(repeated == direct, "steady lava frame differs")
+      end
+      print("Five warm Level 107 frames, total draws and individual lava draws", calls, individual)
+      if individual ~= 0 or calls > 55 then problems = problems + 1 end
       -- A separate board must never clear the shared frame when changing layers.
       assert(render(true, game, layers) == expected, "standalone terrain differs")
       assert(sheet.kept.terrain ~= view.boardFrame.image)
