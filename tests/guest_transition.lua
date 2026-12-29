@@ -36,6 +36,21 @@ bind(other, true, first)
 assert(not joined.continuesGuest(""))
 print("Guest transition preserves the first local profile only, including retries and unreadable storage")
 
+-- A different profile should be checked even inside a failed read's delay.
+local waiting, readsByOwner = { now = 0 }, 0
+storage.read = function(name)
+  assert(name == "earned.shovey.routes." .. account.owner() .. ".v1")
+  readsByOwner = readsByOwner + 1
+  return nil, false
+end
+bind(first, true)
+joined.pump(waiting)
+waiting.now = 0.1
+joined.pump(waiting)
+assert(readsByOwner == 1)
+bind(other, true)
+joined.pump(waiting)
+assert(readsByOwner == 2)
 local store = require("./shop_storage_fixture").new()
 local records = require("../game/shop/coin_records")
 local chest = require("../game/shop/daily_chest")
@@ -120,24 +135,31 @@ local view = { campaign = { count = 3 }, progressSession = session("shovey.class
   rewards = { shared = session("shovey.rewards") }, achievements = { session = session("shovey.achievements") },
   coinRecords = records.new(host), levelResultsHost = host }
 records.pump(view.coinRecords, 1, false)
-local write = love.filesystem.write
-love.filesystem.write = function(name, text) return name ~= key and write(name, text) end
-joined.pump(view)
-assert(not acknowledged and account.replaced() == first and disk.calls == 0)
+local write, attempts = love.filesystem.write, 0
+love.filesystem.write = function(name, text)
+  if name == key then attempts = attempts + 1; return false end
+  return write(name, text)
+end
+for frame = 0, 119 do
+  view.now = frame / 60
+  joined.pump(view)
+end
+print("Route journal writes in two seconds of refused storage", attempts)
+assert(attempts == 2 and not acknowledged and account.replaced() == first and disk.calls == 0)
 love.filesystem.write = write
-view.now = 0
+view.now = 2
 joined.pump(view)
 assert(not acknowledged and account.replaced() == first and store.durable[key] == first)
 local readJoin, joinReads = love.filesystem.read, 0
 love.filesystem.read = function(name) joinReads = joinReads + 1; return readJoin(name) end
 for frame = 1, 120 do
-  view.now = frame / 60
+  view.now = 2 + frame / 60
   joined.pump(view)
 end
 love.filesystem.read = readJoin
 print("Pending join over two seconds, acknowledgements and repeated reads", ackCalls, joinReads)
 assert(ackCalls == 3 and joinReads == 0 and not acknowledged and disk.calls == 0)
-view.now, allowAck = 3, true
+view.now, allowAck = 5, true
 joined.pump(view)
 assert(acknowledged and not account.replaced() and disk.calls == 0)
 store:reload()

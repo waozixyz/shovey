@@ -42,13 +42,23 @@ local function take(view, owner, previous)
   return true
 end
 
+-- Back off only on storage failure. An in-progress route scan still gets
+-- its next batch on the next update, and an identity change wakes immediately.
+local function waitForStorage(view)
+  if view.now then
+    view.joinStorage = { owner = account.owner(), source = account.replaced(), temporary = account.temporary(),
+      campaign = view.campaign, at = view.now + 1 }
+  end
+  return false
+end
+
 -- Journal the authorized source before acknowledging a join. Slow local
 -- queue writes must not hold the chest or other profile records open.
 local function proofs(view, owner, previous)
   local key = "earned.shovey.routes." .. owner .. ".v1"
   if view.routesOwner ~= owner then
     local source, missing = storage.read(key)
-    if not source and not missing then return false end
+    if not source and not missing then return waitForStorage(view) end
     if source and (#source ~= 64 or source:find("[^0-9a-f]")) then return false end
     view.routesOwner, view.routesSource, view.joinPaths = owner, source, nil
   end
@@ -56,7 +66,7 @@ local function proofs(view, owner, previous)
   -- signup so a restart after promotion can still recover the winning routes.
   if account.temporary() then
     if not view.routesSource then
-      if not storage.write(key, owner) then return false end
+      if not storage.write(key, owner) then return waitForStorage(view) end
       view.routesSource = owner
     end
     return true
@@ -65,16 +75,16 @@ local function proofs(view, owner, previous)
   if source and source ~= previous then
     if not view.joinPaths then
       local taken, missing = storage.read(marker)
-      if not taken and not missing then return false end
+      if not taken and not missing then return waitForStorage(view) end
       view.joinPaths = { owner = owner, previous = source, guest = taken == source, level = 1, slot = 0 }
     end
     local host = view.completionPath and view.completionPath.host or { read = storage.read, submit = account.completions }
-    if not paths.adopt(host, view.joinPaths, view.campaign.count, view.now)
-      or not storage.restore(key, nil) then return false end
+    if not paths.adopt(host, view.joinPaths, view.campaign.count, view.now) then return false end
+    if not storage.restore(key, nil) then return waitForStorage(view) end
     view.routesSource, view.joinPaths = nil, nil
   end
   if previous and previous ~= view.routesSource then
-    if not storage.write(key, previous) then return false end
+    if not storage.write(key, previous) then return waitForStorage(view) end
     view.routesSource = previous
   end
   return true
@@ -82,6 +92,12 @@ end
 
 function joined.pump(view)
   local owner, previous = account.owner(), account.replaced()
+  local wait = view.joinStorage
+  if wait then
+    if wait.owner == owner and wait.source == previous and wait.temporary == account.temporary() and
+      wait.campaign == view.campaign and view.now and view.now < wait.at then return end
+    view.joinStorage = nil
+  end
   local ack = view.joinAck
   if ack then
     -- All files and the journal are already durable. Retry only the
@@ -106,7 +122,7 @@ function joined.pump(view)
   -- Resume only for the reserved key or its explicit sign-in destination.
   if not account.temporary() and (previous or view.checkedGuest ~= owner) then
     local taken, missing = storage.read(marker)
-    if not taken and not missing then return end
+    if not taken and not missing then return waitForStorage(view) end
     local source = previous or owner
     if taken == "pending." .. source then
       if not coinRecords.takeDevice(source) or not take(view, owner, "") then return end
@@ -118,7 +134,10 @@ function joined.pump(view)
     -- A same-key promotion can arrive before the temporary profile wrote
     -- its journal. Keep the reservation until the source is durable. Only
     -- start scanning after the final marker authorizes guest routes.
-    if pending and (not proofs(view, owner, pending) or not storage.write(marker, pending)) then return end
+    if pending then
+      if not proofs(view, owner, pending) then return end
+      if not storage.write(marker, pending) then return waitForStorage(view) end
+    end
     view.checkedGuest = owner
     if not proofs(view, owner, previous) then return end
   elseif not view.routesSource or view.routesOwner ~= owner then
@@ -132,10 +151,12 @@ function joined.pump(view)
   -- Only the first temporary account inherits this device's old guest
   -- records. A later sign-out must not give them to another player.
   if not account.temporary() or view.continued == owner then return end
-  local taken = storage.read(marker)
+  local taken, missing = storage.read(marker)
+  if not taken and not missing then return waitForStorage(view) end
   if not taken then return end
   if taken == "pending." .. owner then
-    if view.coinRecords.taken ~= owner or not take(view, owner, "") or not storage.write(marker, owner) then return end
+    if view.coinRecords.taken ~= owner or not take(view, owner, "") then return end
+    if not storage.write(marker, owner) then return waitForStorage(view) end
     taken = owner
   end
   view.continued = owner
