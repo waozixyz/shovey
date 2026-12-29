@@ -1,4 +1,4 @@
--- Compare the same settled Level 1 result with and without the board canvas.
+-- Compare the same Level 1 result with and without the board canvas.
 local result = require("../../game/play/result_view")
 local locales = require("../../game/i18n/locales")
 return function()
@@ -16,20 +16,26 @@ return function()
     result.draw(view)
     assert(#view.targets == 2)
   end
+  local animated = os.getenv("SHOVEY_RESULT_ANIMATION") == "1"
   local function sample(cache, count)
     view.boardFrame = cache
+    if animated then frame.result = nil end
     local start = love.timer.getTime()
-    for i = 1, count do target:renderTo(draw) end
+    for i = 1, count do
+      if animated then view.now = (i - 1) / 30 end
+      target:renderTo(draw)
+    end
     local pixels = target:newImageData()
     return (love.timer.getTime() - start) * 1000, pixels
   end
-  local _, direct = sample(nil, 1)
-  local _, retained = sample(frame, 1)
+  local warmup = animated and 12 or 1
+  local _, direct = sample(nil, warmup)
+  local _, retained = sample(frame, warmup)
   assert(direct:getString() == retained:getString())
   for pair = 1, 5 do
     local a, b
     if pair % 2 == 1 then a = sample(nil, 12); b = sample(frame, 12)
     else b = sample(frame, 12); a = sample(nil, 12) end
-    print("12 settled result frames ms direct / retained", a, b)
+    print(animated and "12 animated result frames ms direct / retained" or "12 settled result frames ms direct / retained", a, b)
   end
 end

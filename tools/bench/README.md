@@ -400,3 +400,18 @@ the check, direct/retained pairs in ms were 37.648/16.248, 37.513/15.822,
 42.552/16.102, 39.491/15.789 and 39.319/16.064. The medians were 39.319
 and 16.064 ms. This isolates warmed drawing and excludes the animation,
 initial paint, presentation and the rest of the replay.
+
+### Animated result screen
+
+`SHOVEY_RESULT_SAMPLES=1 SHOVEY_RESULT_ANIMATION=1 sh tests/board_frame_test.sh`
+uses the same setup with twelve animation times from 0 through 11/30 seconds.
+Each sample includes the first card paint, eleven more frames and one readback.
+Both paths use warmed assets. The retained path starts each sample with the
+existing board canvas and no cached result. Direct and retained frames match at
+the start, 0.2 seconds and the final sample time.
+
+On shared Omega the one-minute load was 21.14 before building and 20.25 after
+testing. Direct/retained pairs in ms were 35.450/19.918, 37.127/20.583,
+34.851/19.772, 34.537/19.808 and 37.255/20.878. Medians were 35.450 and
+19.918 ms. This measures only drawing during the animation and excludes
+presentation, the transition to settled stars and the full replay.
