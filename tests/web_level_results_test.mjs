@@ -27,7 +27,7 @@ await withGame(
     until,
     page,
     gameButton,
-    sendPointer,
+    swipe,
     key,
     inspect,
     clear
@@ -92,7 +92,11 @@ await withGame(
         };` });
     }
     const directory = await open();
-    if (moto) console.log("Moto web title", inspect().w, inspect().h, "verified assets", inspect().preloads);
+    if (moto) {
+      console.log("Moto web title", inspect().w, inspect().h, "verified assets", inspect().preloads);
+      // Reload the actual game without hashing the entire asset pack again.
+      await evaluate("history.replaceState(null, '', '/')");
+    }
     if (process.env.WEB_RESULTS_STARTUP_ONLY) {
       assert(inspect().targets.some(({ id }) => id === "Play"));
       console.log("Current browser player initialized and drew its first cover");
@@ -196,13 +200,14 @@ await withGame(
         const x = grid.x + grid.w / 2, y = grid.y + grid.h / 2;
         const [dx, dy] = [[-1, 0], [0, -1], [1, 0], [0, 1]][index];
         const distance = Math.min(grid.w, grid.h) / 5;
-        await sendPointer("mousePressed", x, y, 1);
-        await sendPointer("mouseMoved", x + dx * distance, y + dy * distance, 1);
-        await sendPointer("mouseReleased", x + dx * distance, y + dy * distance, 0);
+        await swipe(x, y, dx * distance, dy * distance);
       } else await key(...arrows[index]);
       moves++;
       const frame = await until(
-        () => inspect()?.moves === moves && inspect(),
+        () => {
+          assert(inspect().moves <= moves, `Extra movement on input ${moves}`);
+          return inspect().moves === moves && inspect();
+        },
         `Authored route failed at move ${moves}`
       );
       const start = frame.campaign.indexOf("P");

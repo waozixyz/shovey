@@ -347,22 +347,32 @@ export async function withGame(
       assert(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
       return reply.result.value;
     };
+    const screenPoints = async (points) => {
+      if (!frame) return points;
+      return evaluate(`(() => {
+        const canvas = document.querySelector('#ziran-love-canvas');
+        const bounds = canvas.getBoundingClientRect();
+        return ${JSON.stringify(points)}.map(([x, y]) => [
+          bounds.left + x * bounds.width / canvas.width,
+          bounds.top + y * bounds.height / canvas.height
+        ]);
+      })()`);
+    };
+    const touch = (type, point) => command("Input.dispatchTouchEvent", {
+      type, touchPoints: point ? [{ x: point[0], y: point[1], id: 0 }] : []
+    });
+    const swipe = async (x, y, dx, dy) => {
+      assert(moto);
+      const [start, end] = await screenPoints([[x, y], [x + dx, y + dy]]);
+      // Send in order on one socket. Waiting for USB replies between events
+      // can turn a short swipe into a 300 ms hold and repeat the move.
+      await Promise.all([touch("touchStart", start), touch("touchMove", end), touch("touchEnd")]);
+    };
     const sendPointer = async (type, x, y, buttons) => {
       if (moto && type === "mouseMoved" && !buttons) return;
-      if (frame) {
-        [x, y] = await evaluate(`(() => {
-          const canvas = document.querySelector('#ziran-love-canvas');
-          const bounds = canvas.getBoundingClientRect();
-          return [bounds.left + ${x} * bounds.width / canvas.width,
-                  bounds.top + ${y} * bounds.height / canvas.height];
-        })()`);
-      }
-      if (moto) {
-        const touch = { mousePressed: "touchStart", mouseMoved: "touchMove", mouseReleased: "touchEnd" }[type];
-        return command("Input.dispatchTouchEvent", {
-          type: touch, touchPoints: touch === "touchEnd" ? [] : [{ x, y, id: 0 }]
-        });
-      }
+      if (moto && type === "mouseReleased") return touch("touchEnd");
+      [[x, y]] = await screenPoints([[x, y]]);
+      if (moto) return touch(type === "mousePressed" ? "touchStart" : "touchMove", [x, y]);
       return command("Input.dispatchMouseEvent", {
         type,
         x,
@@ -475,6 +485,7 @@ export async function withGame(
       click,
       key,
       sendPointer,
+      swipe,
       resize,
       missing,
       page,
