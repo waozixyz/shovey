@@ -469,3 +469,12 @@ the full path and 4,149 with the index on ZX. This includes projectile
 collision checks. Boards with wandering animals or breakable walls still
 scan the ground for changes. This measures calls during effect recording,
 not a replay, rendered frame rate or elapsed time.
+
+### Direction pad layout
+
+`tests/web_mini_controls.lua` switches to normal play and draws 120 frames
+without pointer input per size. At 390×600 the previous version mapped 480
+button directions. With layout retained on the play grid, 390×600, 800×425
+and 320×560 each mapped four. Hover, press and drag-out feedback are checked
+separately. This counts layout calls with graphics stubbed out, not GPU work
+or frame time.

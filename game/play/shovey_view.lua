@@ -396,23 +396,31 @@ function play.release(view, x, y)
   end
 end
 
+local padArms = { { 0, 1, "‹" }, { 1, 0, "⌃" }, { 2, 1, "›" }, { 1, 2, "⌄" } }
 local function drawPad(view)
-  local size = math.min(154, math.min(view.width, view.height - 52) * 0.4)
-  local x, y = 16, view.height - size - 16
-  view.padBounds = { x = x, y = y, size = size }
-  local unit = size / 3
-  local arms = { { 0, 1, "‹" }, { 1, 0, "⌃" }, { 2, 1, "›" }, { 1, 2, "⌄" } }
+  -- A resize or rotation creates a new play grid. Only pointer and hold
+  -- feedback change while the same grid stays on screen.
+  local pad = view.grid.pad
+  if not pad then
+    local size = math.min(154, math.min(view.width, view.height - 52) * 0.4)
+    pad = { x = 16, y = view.height - size - 16, size = size, unit = size / 3 }
+    for index, arm in ipairs(padArms) do
+      pad[index] = { x = pad.x + pad.unit * arm[1], y = pad.y + pad.unit * arm[2], label = arm[3],
+        direction = orientation.BoardEngineDirection(index - 1, view.grid.landscape) }
+    end
+    view.grid.pad = pad
+  end
+  view.padBounds = pad
   local gesture = view.gesture
   local interactive = view.page == "play" and not pip.active(view) and (not view.pointer or gesture)
   local hovered = interactive and view.mouseX and padDirection(view, view.mouseX, view.mouseY) or -1
   view.padHover = hovered >= 0
-  for index, arm in ipairs(arms) do
-    local left, top = x + unit * arm[1], y + unit * arm[2]
-    local direction = orientation.BoardEngineDirection(index - 1, view.grid.landscape)
+  for _, arm in ipairs(pad) do
+    local left, top, direction, unit = arm.x, arm.y, arm.direction, pad.unit
     local pressed = gesture and not gesture.outside and gesture.direction == direction
     local fill = pressed and 0x211430 or hovered == direction and 0x72508d or 0x372750
     theme.box(left, top, unit, unit, fill, 0xffd17c, 13, pressed and 1 or 0.78)
-    theme.text(arm[3], left, top, unit, unit, 24, "center", 0xffedb5)
+    theme.text(arm.label, left, top, unit, unit, 24, "center", 0xffedb5)
   end
 end
 

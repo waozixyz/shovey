@@ -108,4 +108,37 @@ assert(count == 0)
 store.owner = ""
 frame(14)
 assert(count == 7)
+-- The normal direction pad keeps its geometry but updates feedback live.
+local orientation = require("../game/ui/orientation")
+local direction, calls = orientation.BoardEngineDirection, 0
+orientation.BoardEngineDirection = function(...)
+  calls = calls + 1
+  return direction(...)
+end
+local fills = {}
+theme.box = function(x, y, w, h, fill, edge)
+  if edge == 0xffd17c then fills[#fills + 1] = fill end
+end
+player.pad = true
+for _, size in ipairs({ { 390, 600 }, { 800, 425 }, { 320, 560 } }) do
+  player.width, player.height = size[1], size[2]
+  player.mouseX, player.mouseY, player.gesture = nil, nil, nil
+  calls = 0
+  for i = 1, 120 do frame(15 + i / 60) end
+  print("Pad direction mappings over 120 frames", calls)
+  assert(calls == 4)
+  local pad = player.padBounds
+  assert(pad.x == 16 and pad.y + pad.size == player.height - 16)
+  player.mouseX, player.mouseY = pad.x + pad.size / 6, pad.y + pad.size / 2
+  fills = {}
+  frame(18)
+  assert(player.padHover and fills[1] == 0x72508d and #fills == 4)
+  player.gesture = { direction = direction(0, player.grid.landscape) }
+  fills = {}
+  frame(19)
+  assert(pad == player.padBounds and fills[1] == 0x211430)
+  play.move(player, pad.x + pad.size / 2, pad.y + pad.size / 2)
+  assert(player.gesture.outside)
+end
+orientation.BoardEngineDirection = direction
 os.exit(0)
