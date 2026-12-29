@@ -54,4 +54,29 @@ for _, size in ipairs({ { 390, 600 }, { 800, 425 } }) do
   assert(player.page == "play")
 end
 print("Mini board draws its level number and exactly Levels and Restart in both orientations")
+local hints = require("../game/guide/hints")
+local rules = require("../game/puzzle/rules")
+local same, scans = hints.same, 0
+hints.same = function(...) scans = scans + 1; return same(...) end
+player.hint = { target = rules.ShoveyCopy(player.game), accepted = true, focus = player.game.player }
+local function frame(now)
+  player.now, player.targets = now, {}
+  play.draw(player)
+end
+for i = 1, 120 do frame(i / 60) end
+print("Hint comparisons over 120 idle frames", scans)
+assert(scans == 1 and not player.hint.departed)
+player.layers = nil
+frame(3)
+assert(scans == 2 and not player.hint.departed)
+for direction = 0, 3 do
+  if rules.ShoveyPlainWalk(player.game, direction) then
+    play.act(player, direction)
+    break
+  end
+end
+frame(4)
+assert(scans == 3 and player.hint.departed, "a walk must dismiss the hint on retained terrain")
+frame(5)
+assert(scans == 3)
 os.exit(0)

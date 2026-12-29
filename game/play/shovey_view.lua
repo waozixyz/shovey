@@ -183,6 +183,7 @@ function play.act(view, direction)
     view.completionPath:action(before, frames, direction)
   end
   view.game = frames[1]
+  if view.layers then view.layers.hintTarget = nil end
   if view.layers and not walk then
     view.layers = board.afterMove(view.layers, before, view.game, view.now, view.boardLandscape, view.walls)
   end
@@ -278,6 +279,7 @@ function play.update(view)
     view.effects, moved, steps = effects.wander(view.effects, view.game, view.now)
     if moved then view.checkpointCache = nil end
     if moved and view.layers then
+      view.layers.hintTarget = nil
       board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls)
     end
   end
@@ -572,9 +574,13 @@ function play.draw(view)
   end
   local hint = view.hint
   if hint and hint.accepted and not hint.departed and hint.target.level == game.level then
-    if not hints.same(hint.target, game, true) then
-      hint.departed = true
-    elseif not hint.restart and hint.focus and hint.focus >= 0 then
+    -- Keep the pulse live without comparing all 240 cells on every frame.
+    -- Moves and wandering invalidate retained layers. Slides and block ticks replace them.
+    if view.layers.hintTarget ~= hint.target then
+      hint.departed = not hints.same(hint.target, game, true)
+      view.layers.hintTarget = hint.target
+    end
+    if not hint.departed and not hint.restart and hint.focus and hint.focus >= 0 then
       local x, y = board.cellPosition(view.grid, hint.focus)
       local size = view.grid.cell
       local pulse = 0.5 + 0.5 * math.sin(view.now * 5)

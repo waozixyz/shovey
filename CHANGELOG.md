@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The board and toolbar draw together, including in the embedded game. The result screen reuses unchanged artwork and buttons. Guide text reuses its layout.
+- The board and toolbar draw together, including in the embedded game. The result screen reuses unchanged artwork and buttons. Guide text reuses its layout. Highlighted hints skip repeated board checks.
 - Island crossings reuse the departing board and skip empty upper layers. Fish and sensors animate without rebuilding their tiles. Lava animates without rebuilding shorelines. Animals skip idle checks between moves.
 - Browser guests can play and save while profile storage is still opening. Local wins retry even when profiles are offline. Temporary profile setup and progress sync retry less often.
 - Ordinary steps reuse saved board cells. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.
