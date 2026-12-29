@@ -34,7 +34,16 @@ local icons = {
 }
 
 function achievements.new(host)
-  return { session = shared.new("shovey.achievements", host), snapshot = "" }
+  return { session = shared.new("shovey.achievements", host) }
+end
+
+-- Only the hosted profile needs JSON. The in-game awards view uses rows directly.
+function achievements.snapshot(state)
+  if not state.rows or state.owner ~= account.owner() then return "" end
+  if not state.encoded then
+    state.encoded = codec.encode({ owner = state.owner, achievements = state.rows })
+  end
+  return state.encoded
 end
 
 local function measure(view, owner)
@@ -62,11 +71,11 @@ function achievements.pump(view, playing)
   local session, owner = state.session, account.owner()
   shared.pump(session, view.now, playing, false)
   if owner == nil or not session.bound or not progress.bound or session.owner ~= owner or progress.owner ~= owner then
-    state.snapshot, state.progress, state.rows = "", nil, nil
+    state.owner, state.encoded, state.progress, state.rows = nil, nil, nil, nil
     return
   end
   local language = locales.code()
-  if state.progress == progress.record and state.awards == session.record and state.campaign == view.campaign and
+  if state.owner == owner and state.progress == progress.record and state.awards == session.record and state.campaign == view.campaign and
       state.language == language and state.chest == view.rewards.chest and
       state.rewardOwner == view.rewards.owner and not state.dirty and
       (not state.retryAt or playing or view.now < state.retryAt) then return end
@@ -88,8 +97,7 @@ function achievements.pump(view, playing)
   -- A single recount can unlock several awards. Persist them together and
   -- leave publication and any failed flush to the next session poll.
   if changed then shared.add(session, table.concat(marks)) end
-  state.rows = rows
-  state.snapshot = codec.encode({ owner = owner, achievements = rows })
+  state.rows, state.owner, state.encoded = rows, owner, nil
   state.progress, state.awards, state.campaign = progress.record, session.record, view.campaign
   state.language, state.chest, state.rewardOwner = language, view.rewards.chest, view.rewards.owner
   state.dirty, state.retryAt = false, counts.retryAt

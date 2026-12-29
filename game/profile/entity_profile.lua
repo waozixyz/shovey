@@ -5,6 +5,7 @@ local locales = require("../i18n/locales")
 local text = locales.text
 
 local account = require("./account")
+local achievements = require("./achievements")
 local frame = require("../shop/shop_frame")
 local profile = {}
 function profile.install(provider, uiProvider)
@@ -35,7 +36,7 @@ function profile.open(view, section, invitation)
     edition = view.edition,
     achievements = {
       title = text("shovey_achievements"), label = "Shovey",
-      read = function() return view.achievements.snapshot end,
+      read = function() return achievements.snapshot(view.achievements) end,
     },
     language = locales.code(),
     touch = platform == "Android",

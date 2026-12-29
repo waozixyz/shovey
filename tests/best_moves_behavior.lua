@@ -315,6 +315,12 @@ local function guestStars()
   local identity = require("../game/profile/account")
   local awards = require("../game/profile/achievements")
   local storage = require("../game/shop/storage")
+  local codec = require("../game/editor/codec")
+  local encode, snapshots = codec.encode, 0
+  codec.encode = function(value)
+    if value.achievements then snapshots = snapshots + 1 end
+    return encode(value)
+  end
   local guest = device("")
   local host = guest.levelResultsHost
   host.service = function() return '{"status":"done","game_progress":"account-v1","account":"local"}' end
@@ -341,11 +347,22 @@ local function guestStars()
     assert(best(guest, 1).stars == 0 and best(guest, 2).stars == 0)
   end
   assert(not guest.achievements.rows[5].awarded)
+  print("Profile achievement encodings before opening the profile", snapshots)
+  assert(snapshots == 0)
+  local shown = awards.snapshot(guest.achievements)
+  assert(shown == encode({owner = "", achievements = guest.achievements.rows}))
+  assert(awards.snapshot(guest.achievements) == shown and snapshots == 1)
   guest.now = 2
   awards.pump(guest, false)
   print("Guest score reads after two seconds, refused then recovered / missing", attempts, absent)
   assert(guest.achievements.rows[5].awarded and best(guest, 1).stars == 3, "guest stars stayed hidden")
   assert(attempts == 3 and absent == 1)
+  assert(snapshots == 1 and json.decode(awards.snapshot(guest.achievements)).achievements[5].awarded)
+  local owner = identity.owner
+  identity.owner = function() return string.rep("c", 64) end
+  assert(awards.snapshot(guest.achievements) == "" and snapshots == 2)
+  identity.owner = owner
+  codec.encode = encode
   local books = require("../game/shop/collectibles")
   local probes = 0
   storage.read = function(name)
