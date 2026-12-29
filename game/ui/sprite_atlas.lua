@@ -5,6 +5,14 @@ local directory = "assets/shovey/sprites/"
 -- each page, then a sorted line of equal length for each sprite.
 local NAME, LINE = 30, 53
 
+local function loadPage(source)
+  if not source.image then
+    source.image = love.graphics.newImage(directory .. source.file)
+    source.image:setFilter("nearest", "nearest")
+  end
+  return source
+end
+
 function atlas.load()
   local text = assert(love.filesystem.read(directory .. "atlas.frames"))
   local at = 1
@@ -20,10 +28,12 @@ function atlas.load()
   for number = 1, count do
     local image, width, height = string.match(line(), "^(%S+) (%d+) (%d+)$")
     local source = {
-      image = love.graphics.newImage(directory .. image),
+      file = image,
       width = tonumber(width), height = tonumber(height),
     }
-    source.image:setFilter("nearest", "nearest")
+    -- Keep the common sheet ready for the first tap. Login skins and moss
+    -- overlays share one texture each, loaded on the first matching frame.
+    if number == 1 then loadPage(source) end
     pages[number] = source
   end
   -- A sprite is read when first asked for, which also records its source.
@@ -39,7 +49,7 @@ function atlas.load()
         local page, x, y, width, height =
           string.match(string.sub(text, start + NAME, start + LINE - 2), "^ (%d) (%d+) (%d+) (%d+) (%d+)$")
         local frame = { tonumber(x), tonumber(y), tonumber(width), tonumber(height) }
-        found[key], sources[key] = frame, pages[tonumber(page)]
+        found[key], sources[key] = frame, loadPage(pages[tonumber(page)])
         return frame
       elseif here < name then
         low = middle + 1

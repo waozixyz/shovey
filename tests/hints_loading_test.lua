@@ -1,7 +1,8 @@
 local fixture = require("./test_support")
 local player = require("../game/player")
 
-local clock = 0
+local mini = os.getenv("SHOVEY_TEST_MINI") == "1"
+local clock, titleImages = 0, 0
 love.timer = { getTime = function() clock = clock + 0.01; return clock end }
 local ready, images, drawings, reads = false, 0, 0, 0
 local stored = {
@@ -25,6 +26,7 @@ love.filesystem = {
 love.graphics = {
   getDimensions = function() return 390, 844 end,
   newImage = function(path)
+    if path:match("^assets/player/") then titleImages = titleImages + 1 end
     if path == "assets/shovey/shop/profile-96.png" or path == "assets/player/shovey-logo.png" or path == "assets/player/shovey-portrait.jpg" then
       return { setFilter = function() end, getWidth = function() return 1200 end, getHeight = function() return 410 end }
     end
@@ -47,7 +49,9 @@ love.audio = {
 }
 love.mouse = { isCursorSupported = function() return false end }
 local android = os.getenv("SHOVEY_TEST_ANDROID_GUEST") == "1"
-love.system = { getOS = function() return android and "Android" or "Linux" end }
+love.keyboard = { setTextInput = function(enabled) assert(not enabled) end }
+love.system = { getOS = function() return mini and "Web" or android and "Android" or "Linux" end,
+  getURLParameter = function(name) if mini and name == "mini" then return "" end end }
 local owner, requests, polls = string.rep("a", 64), 0, 0
 if android then
   stored["earned.shovey.rewards.guest.v1"] = '{"pending":true,"earned":{"game":"shovey.rewards","unlocked":1,"completed":"1"}}'
@@ -97,7 +101,13 @@ end
 assert(frames >= 4 and drawings == 30 + frames, "slow startup steps must yield for drawing")
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
 assert(#player.sounds == 9, "all movement and result sounds are loaded before play")
-assert(player.sheet and images == 3 and player.pad and player.muted and not player.saveFailed)
+print("Startup atlas pages and title images", images, titleImages)
+assert(player.sheet and images == 1 and player.muted and not player.saveFailed)
+if mini then
+  assert(player.mini and player.page == "play" and not player.pad and titleImages == 1)
+  os.exit(0)
+end
+assert(player.pad and titleImages == 2)
 local account = require("../game/profile/account")
 if android then
   print("Android startup status and document requests", polls, requests)
@@ -138,7 +148,7 @@ assert(player.progressSession.bound and player.progressSession.durable and playe
 profileReady = true
 for _ = 1, 30 do love.update(0.1) end
 assert(not account.openingGuest() and account.owner() == "")
-assert(images == 3, "ready frames do not reopen the atlas")
+assert(images == 1, "ready frames do not reopen the atlas")
 
 local engine = require("../game/puzzle/engine")
 local wallet = require("../game/shop/shop_state")

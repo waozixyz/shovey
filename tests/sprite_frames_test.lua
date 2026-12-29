@@ -3,13 +3,16 @@ local fixture = require("./test_support")
 local json = require("../game/puzzle/json")
 local atlas = require("../game/ui/sprite_atlas")
 
+local loads = 0
 love = {
   filesystem = { read = fixture.read },
   graphics = {
-    newImage = function(path) return { path = path, setFilter = function() end } end,
+    newImage = function(path) loads = loads + 1; return { path = path, setFilter = function() end } end,
   },
 }
 local sheet = atlas.load()
+print("Sprite pages loaded before first lookup", loads)
+assert(loads == 1)
 local description = json.decode(fixture.read("assets/shovey/sprites/atlas.json"))
 local count = 0
 local function page(entry)
@@ -23,7 +26,7 @@ local function page(entry)
 end
 page(description)
 for _, entry in ipairs(description.pages) do page(entry) end
-assert(count > 2000)
+assert(count > 2000 and loads == 1 + #description.pages)
 for _, name in ipairs({ "", "a", "portrait/", "zz", string.rep("x", 40) }) do
   assert(sheet.frames[name] == nil, "found a sprite that does not exist")
 end

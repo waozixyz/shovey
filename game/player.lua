@@ -395,7 +395,7 @@ local startup = {
   loadCampaign, loadSettings, loadProgress,
   function() view.sheet = atlas.load() end,
   function() play.loadSounds(view) end,
-  function() theme.image("assets/player/shovey-logo.png") end,
+  function() if not view.mini then theme.image("assets/player/shovey-logo.png") end end,
   function()
     local width, height = love.graphics.getDimensions()
     theme.image(title.background(width, height))
