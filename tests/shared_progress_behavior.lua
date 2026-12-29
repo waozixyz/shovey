@@ -459,8 +459,38 @@ local function offlineRecovery()
   end
 end
 
+-- The profile can change between the status and document callbacks. A
+-- different owner's document must neither add wins nor acknowledge a put.
+local function switchDuringRead()
+  for _, acknowledge in ipairs({ false, true }) do
+    local storage = newStorage()
+    local session = start(storage, 0)
+    if acknowledge then
+      assert(shared.save(session, 3, true) and session.awaiting_ack)
+      storage.remote.second = storage.remote.first
+    else
+      storage.remote.second = { game = gameId, unlocked = 22, completed = "001" }
+    end
+    local old = storage.durable[shared.name("first", gameId)]
+    local service = session.host.service
+    session.host.service = function(request)
+      if request:find('"operation":"get"', 1, true) then storage.owner = "second" end
+      return service(request)
+    end
+    local change = shared.pump(session, 20, false)
+    print("Profile switch during read, awaiting receipt / applied change", acknowledge, change)
+    assert(change == 0 and not session.available and session.owner == "first")
+    assert(storage.durable[shared.name("first", gameId)] == old and pending(storage, "first") == acknowledge)
+    assert(mark(session.record, 3) == acknowledge and session.record.unlocked == 1)
+    assert(shared.pump(session, 20.01, false) == 2)
+    shared.pump(session, 20.02, false)
+    assert(session.owner == "second" and mark(session.record, 3))
+    assert(storage.stats.writes == (acknowledge and 1 or 0))
+  end
+end
+
 local failed = false
-for _, test in ipairs({ offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ switchDuringRead, offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end

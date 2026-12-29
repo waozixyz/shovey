@@ -174,6 +174,16 @@ function shared.pump(session, now, playing, retireLegacy, batch)
       shared.merge(before, incoming)
     local needsPut = not same and not shared.same(merged, incoming)
     local write = session.dirty ~= needsPut or merged ~= before
+    -- The document carries no owner. A profile switch during get must not
+    -- merge another player's wins or clear our pending write on a match.
+    if write or session.awaiting_ack then
+      local identity = status(session)
+      if not identity or identity.account ~= session.owner then
+        session.available, session.read_at = false, 0
+        session.poll_at = identity and 0 or now + pendingInterval
+        return 0
+      end
+    end
     session.record, session.hydrated = merged, true
     session.read_at = now + 15
     session.dirty = needsPut
