@@ -20,7 +20,7 @@ local function crossing(sheet, grid, target, width, height, scale)
   grid.width, grid.height, grid.crossing = width, height, true
   local draw, calls = atlas.draw, 0
   atlas.draw = function(...) calls = calls + 1; draw(...) end
-  local function picture(distance, clipped)
+  local function picture(distance, clipped, direction)
     calls = 0
     local function island(game, layers, offset)
       grid.slideOffset = clipped and offset or nil
@@ -33,23 +33,31 @@ local function crossing(sheet, grid, target, width, height, scale)
       love.graphics.clear(0, 0, 0, 1)
       love.graphics.setScissor(0, 52, width, height - 52)
       island(a, first, distance)
-      island(b, second, distance - 12 * grid.cell)
+      island(b, second, distance - direction * 12 * grid.cell)
       love.graphics.setScissor()
     end)
     return target:newImageData():getString(), calls
   end
   local full, visible = 0, 0
-  for _, step in ipairs({ 0, 9, 16, 32 }) do
-    local distance = step / 33 * 12 * grid.cell
-    local direct, all = picture(distance, false)
-    local actual, drawn = picture(distance, true)
-    if actual ~= direct then
-      print("Clipped island differs", width, scale, step)
+  local function compare(step, direction)
+    local distance = direction * step / 33 * 12 * grid.cell
+    local direct, all = picture(distance, false, direction)
+    local actual, drawn = picture(distance, true, direction)
+    if #direct ~= width * height * scale * scale * 4 or actual ~= direct then
+      print("Clipped island differs", width, scale, step, direction, #direct, #actual)
       os.exit(1)
     end
     full, visible = full + all, visible + drawn
   end
+  for _, step in ipairs({ 0, 9, 16, 32 }) do compare(step, 1) end
   print("Crossing sprite draws, width, density, full and clipped", width, scale, full, visible)
+  if scale == 1 then
+    full, visible = 0, 0
+    for step = 0, 32 do compare(step, 1); compare(step, -1) end
+    print("Both directions, 66 frames, full and clipped", full, visible)
+  else
+    compare(22, -1)
+  end
   atlas.draw, grid.crossing, grid.slideOffset = draw, nil, nil
   return visible < full
 end

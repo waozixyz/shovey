@@ -778,7 +778,7 @@ local function crossingCells(layers)
 end
 
 -- Secret passages cross the logical left or right edge. In landscape the
--- logical columns run from bottom to top. Leave a pixel for raster rounding.
+-- logical columns run from bottom to top. Keep a border column around the scissor.
 local function crossingColumns(grid)
   local cell, width = grid.cell, rules.SHOVEY_WIDTH
   local left, right = -grid.x, grid.width - grid.x
@@ -786,8 +786,8 @@ local function crossingColumns(grid)
     local bottom = grid.y + width * cell
     left, right = bottom - grid.height, bottom - 52
   end
-  return math.max(0, math.floor((left - grid.slideOffset - 1) / cell)),
-    math.min(width - 1, math.floor((right - grid.slideOffset + 1) / cell))
+  return math.max(0, math.floor((left - grid.slideOffset - cell) / cell)),
+    math.min(width - 1, math.floor((right - grid.slideOffset + cell) / cell))
 end
 
 function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready, backdrop)
