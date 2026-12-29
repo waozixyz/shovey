@@ -66,9 +66,40 @@ fixture.win(disk, 2, fixture.map(), "22", first)
 fixture.win(disk, 3, fixture.map(), "22", other)
 for key, value in pairs(disk.records) do assert(storage.write(key, value)) end
 local key = "earned.shovey.routes." .. other .. ".v1"
-assert(storage.write(key, first))
-local view = { campaign = { count = 3 } }
-account.completions = disk.submit
+local shared = require("../game/profile/shared_progress")
+local host = require("../game/profile/local_records").host()
+local json = require("../game/puzzle/json")
+local acknowledged = false
+account.install({ records = function(raw)
+  local request = json.decode(raw)
+  if request.operation == "status" then return status end
+  if request.operation == "joined" then
+    assert(request.account == first and store.durable[key] == first)
+    acknowledged = true
+    return '{"status":"done"}'
+  end
+  assert(request.operation == "get")
+  return '{"status":"pending"}'
+end, completions = disk.submit })
+bind(other, false, first)
+local function session(game)
+  local value = shared.new(game, host)
+  shared.pump(value, 1, false)
+  return value
+end
+local view = { campaign = { count = 3 }, progressSession = session("shovey.classic"),
+  rewards = { shared = session("shovey.rewards") }, achievements = { session = session("shovey.achievements") },
+  coinRecords = records.new(host), levelResultsHost = host }
+records.pump(view.coinRecords, 1, false)
+local write = love.filesystem.write
+love.filesystem.write = function(name, text) return name ~= key and write(name, text) end
+joined.pump(view)
+assert(not acknowledged and account.replaced() == first and disk.calls == 0)
+love.filesystem.write = write
+joined.pump(view)
+assert(acknowledged and not account.replaced() and disk.calls == 0)
+store:reload()
+view = { campaign = { count = 3 } }
 bind(other, false)
 disk.status = "pending"
 joined.pump(view)
