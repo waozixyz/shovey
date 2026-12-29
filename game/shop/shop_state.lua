@@ -280,6 +280,20 @@ function shop.hintFree(level)
   return state and level >= 1 and level < 1004 and 3 - tonumber(string.sub(state.free, level + 1, level + 1)) or 0
 end
 
+-- Wallet writes and profile switches replace state. Chest rewards can
+-- change in place, so compare their quantity separately.
+local countedState, countedLevel, countedChest, count
+function shop.hintCount(level, plan)
+  bind()
+  if not state then return 0 end
+  local hints = plan and plan.hints or 0
+  if state ~= countedState or level ~= countedLevel or hints ~= countedChest then
+    count = shop.hintFree(level) + shop.hintBankFor(plan)
+    countedState, countedLevel, countedChest = state, level, hints
+  end
+  return count
+end
+
 function shop.hintFound(level)
   bind()
   return not state or level < 1 or level >= 1004 or string.sub(state.loot, level + 1, level + 1) == "1"

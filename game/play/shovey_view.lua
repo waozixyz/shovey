@@ -558,7 +558,7 @@ function play.draw(view)
   if view.mini then
     backdrop = play.surround(view, actions, false, view.campaign.count, true)
   else
-    backdrop = play.surround(view, actions, not not showingHint, shop.hintFree(game.level) + shop.hintBankFor(view.chest), true)
+    backdrop = play.surround(view, actions, not not showingHint, shop.hintCount(game.level, view.chest), true)
   end
   if not view.layers or landscape ~= view.boardLandscape then
     view.walls = view.walls or {}

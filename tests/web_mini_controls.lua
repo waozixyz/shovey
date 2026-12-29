@@ -79,4 +79,33 @@ frame(4)
 assert(scans == 3 and player.hint.departed, "a walk must dismiss the hint on retained terrain")
 frame(5)
 assert(scans == 3)
+-- The normal toolbar also keeps the count between wallet changes.
+local store = require("./shop_storage_fixture").new()
+local shop = require("../game/shop/shop_state")
+local bank, calculations, count = shop.hintBankFor, 0, nil
+shop.hintBankFor = function(plan) calculations = calculations + 1; return bank(plan) end
+play.surround = function(_, _, _, value) count = value end
+player.mini, player.chest, player.offerControls = false, { hints = 2 }, true
+for i = 1, 120 do frame(5 + i / 60); assert(count == 5) end
+print("Toolbar bank calculations over 120 frames", calculations)
+assert(calculations == 1)
+player.chest.hints = 3
+frame(8)
+assert(count == 6 and shop.hintUse(1))
+frame(9)
+assert(count == 5)
+player.game.level = 2
+frame(10)
+assert(count == 6 and shop.hintReward(2))
+frame(11)
+assert(count == 7)
+store.owner = store.a
+frame(12)
+assert(count == 6)
+store.owner = nil
+frame(13)
+assert(count == 0)
+store.owner = ""
+frame(14)
+assert(count == 7)
 os.exit(0)
