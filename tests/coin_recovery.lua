@@ -139,4 +139,46 @@ assert(polls == 0)
 store.staged[name .. ".pending"] = "invalid"
 assert(not shop.recoverHints(store.b) and store.staged[name .. ".pending"] == "invalid")
 print("Hint retry survived a refused read, reload and interrupted cleanup with zero subsequent idle reads")
+-- A newer profile with unavailable storage must not block a different
+-- profile whose coin and retry files were both refused before switching.
+love.filesystem.read = read
+local first, second = string.rep("c", 64), string.rep("d", 64)
+local refusing, attemptsByOwner = { [first] = true, [second] = true }, {}
+love.filesystem.write = function(path, value)
+  local id = path:match("^completion%.coins%.v1%.([a-f]+)")
+  if id and refusing[id] then
+    if not path:find("pending", 1, true) then attemptsByOwner[id] = (attemptsByOwner[id] or 0) + 1 end
+    return false
+  end
+  return write(path, value)
+end
+local retry = { campaign = campaign, rewards = { campaign = 1 }, muted = true, now = 0 }
+local function refusedWin(owner, level)
+  store.owner = owner
+  retry.progress, retry.game = { unlocked = level, completed = {} }, {}
+  assert(engine.ShoveyLoad(campaign, retry.game, level))
+  retry.game.won = true
+  play.save(retry)
+  assert(retry.saveFailed and retry.pendingCompletionCoin)
+end
+refusedWin(first, 3)
+refusedWin(second, 6)
+refusedWin(first, 9)
+refusedWin(second, 12)
+retry.now = 0.25
+play.retryRewards(retry, retry.now)
+print("Two wins per profile, main writes including first retry", attemptsByOwner[first], attemptsByOwner[second])
+assert(attemptsByOwner[first] == 3 and attemptsByOwner[second] == 3)
+refusing[first] = nil
+retry.now = 0.5
+play.retryRewards(retry, retry.now)
+assert(coins.total(first) == 30 and coins.total(second) == 0 and not retry.reward)
+assert(retry.pendingCompletionCoin.owner == second and not retry.pendingCompletionCoin.next)
+store:reload()
+assert(coins.total(first) == 30)
+refusing[second] = nil
+play.retryRewards(retry)
+assert(not retry.pendingCompletionCoin and retry.reward == 15 and coins.total(second) == 30)
+assert(coins.total(first) == 30)
+print("One blocked wallet did not delay another profile's memory-only coins")
 os.exit(0)

@@ -70,12 +70,20 @@ function play.save(view)
     if owner ~= nil then award = coins.award(game.level, owner) end
     if award == nil then
       coinFailed = owner == nil or not coins.defer(game.level, owner)
-      local previous = view.pendingCompletionCoin
-      if previous then
-        previous.game = nil
-        if previous.owner == owner or previous.owner == nil then previous = previous.next end
+      -- The journal combines all levels for one owner. Keep one retry per
+      -- profile and only the newest board for the reward animation.
+      local head = view.pendingCompletionCoin
+      if head then
+        head.game = nil
+        if head.owner == nil then head = head.next end
       end
-      view.pendingCompletionCoin = { game = game, owner = owner, retryAt = view.now + 0.25, next = previous }
+      local previous, entry = nil, head
+      while entry and entry.owner ~= owner do previous, entry = entry, entry.next end
+      if entry then
+        if previous then previous.next = entry.next else head = entry.next end
+      else entry = { owner = owner } end
+      entry.game, entry.retryAt, entry.next = game, view.now + 0.25, head
+      view.pendingCompletionCoin = entry
     elseif award > 0 and owner == account.owner() then
       view.reward, view.coins = award, shop.balance()
       play.sound(view, 4)
@@ -166,22 +174,31 @@ function play.retryRewards(view, now)
     end
     if not next(view.pendingHints) then view.pendingHints = nil end
   end
-  local coin, item = view.pendingCompletionCoin, view.pendingCollectible
-  if coin and (not now or now >= coin.retryAt) then
-    if coin.owner == nil and coin.game == view.game then
-      coin.owner = attemptOwner(view)
-      if coin.owner ~= nil then coins.defer(coin.game.level, coin.owner) end
-    end
-    local done, changed
-    if coin.owner ~= nil then done, changed = coins.recover(coin.owner) end
-    if done or (coin.owner == nil and coin.game ~= view.game) then view.pendingCompletionCoin = coin.next
-    else coin.retryAt = view.now + 0.25 end
-    if changed and coin.owner == account.owner() then
-      view.coins = shop.balance()
-      if coin.game == view.game then view.reward = coins.AMOUNT; play.sound(view, 4) end
-    end
+  -- A refused write for one profile must not strand another profile's
+  -- in-memory marks when its retry file was also unavailable.
+  local previous, coin = nil, view.pendingCompletionCoin
+  while coin do
+    if not now or now >= coin.retryAt then
+      if coin.owner == nil and coin.game == view.game then
+        coin.owner = attemptOwner(view)
+        if coin.owner ~= nil then coins.defer(coin.game.level, coin.owner) end
+      end
+      local done, changed
+      if coin.owner ~= nil then done, changed = coins.recover(coin.owner) end
+      if done or (coin.owner == nil and coin.game ~= view.game) then
+        if previous then previous.next = coin.next else view.pendingCompletionCoin = coin.next end
+      else
+        coin.retryAt, previous = view.now + 0.25, coin
+      end
+      if changed and coin.owner == account.owner() then
+        view.coins = shop.balance()
+        if coin.game and coin.game == view.game then view.reward = coins.AMOUNT; play.sound(view, 4) end
+      end
+    else previous = coin end
+    coin = coin.next
   end
-  local previous
+  local item = view.pendingCollectible
+  previous = nil
   while item do
     if (not now or not item.retryAt or now >= item.retryAt) and saveCollectible(view, item) then
       if previous then previous.next = item.next else view.pendingCollectible = item.next end
