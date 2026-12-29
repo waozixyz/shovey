@@ -956,10 +956,17 @@ function rules.ShoveyPlainWalk(game, direction)
       game.won or game.lost or game.level == game.finale_level then return false end
   local from = game.player
   local to = rules.ShoveyNeighbor(from, direction)
-  return to >= 0 and game.ground[from] == 0 and game.ground[to] == 0 and game.objects[to] == 0 and
+  if to < 0 or game.ground[from] ~= 0 or game.objects[to] ~= 0 then return false end
+  local kind = game.ground[to]
+  if kind ~= 0 and not rules.ShoveyHome(kind) then return false end
+  local clear =
     rules.ShoveyGateColor(game.tiles[from]) < 0 and rules.ShoveyGateColor(game.tiles[to]) < 0 and
     rules.ShoveyGateColor(game.decorations[from]) < 0 and rules.ShoveyGateColor(game.decorations[to]) < 0 and
-    rules.ShoveyGateColor(game.objects[from]) < 0, to
+    rules.ShoveyGateColor(game.objects[from]) < 0
+  -- An empty house or boat can also end a walk without changing a cell.
+  -- Keep unfinished exits on the ordinary rules path.
+  if clear and kind ~= 0 then return false, to, rules.ShoveyRemaining(game) == 0 end
+  return clear, to
 end
 
 -- The second result stops sliding when the player pushes or uses a lever.

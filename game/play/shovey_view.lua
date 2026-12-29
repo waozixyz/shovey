@@ -215,8 +215,8 @@ function play.act(view, direction)
   end
   -- A plain step already proved the destination is on the board and
   -- changes no cells. Record its one trace cell without building frames.
-  local walk, to = rules.ShoveyPlainWalk(game, direction)
-  local crossing = not walk and secret.edge(view.campaign, game, view.secretParent, direction)
+  local walk, to, finish = rules.ShoveyPlainWalk(game, direction)
+  local crossing = not walk and not finish and secret.edge(view.campaign, game, view.secretParent, direction)
   if crossing then
     local discovery = secret.key(crossing.level)
     if discovery then
@@ -231,14 +231,20 @@ function play.act(view, direction)
     return
   end
   if not view.mini then pip.prepare(view) end
-  if walk then
+  if walk or finish then
     game.direction, game.player, game.moves = direction, to, game.moves + 1
     if view.completionPath then view.completionPath:walk(game) end
     if view.layers then view.layers.hintTarget = nil end
     if view.effects then view.effects.portal = nil end
-    if not view.mini and view.guide and view.guide.waiting then pip.prepare(view) end
     view.saveDue = true
     if not view.secretParent then view.checkpointPending = true end
+    if finish then
+      game.won = true
+      -- On a win the guide reads only the unchanged board layers.
+      pip.observe(view, game, game)
+      if not view.muted then play.sound(view, rules.SHOVEY_EVENT_WON) end
+      play.save(view)
+    elseif not view.mini and view.guide and view.guide.waiting then pip.prepare(view) end
     return
   end
   view.checkpointCache = nil

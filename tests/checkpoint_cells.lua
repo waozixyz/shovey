@@ -109,7 +109,12 @@ for i = 0, #route do
       rules.ShoveyNeighbor = function(at, side) lookups = lookups + 1; return neighbor(at, side) end
       replay.frames = function(game, side) replays = replays + 1; return frames(game, side) end
     end
+    local cache = view.checkpointCache
     play.act(view, direction)
+    if i == #route then
+      assert(view.game.won and cache and view.checkpointCache == cache and not view.saveDue)
+      exact()
+    end
     rules.ShoveyNeighbor, replay.frames = neighbor, frames
     assert(view.completionPath.trace == expected.trace)
     assert(engine.ShoveySave(campaign, view.game) == engine.ShoveySave(campaign, reference))

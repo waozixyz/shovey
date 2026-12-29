@@ -7,7 +7,12 @@ local replay = require("../game/puzzle/level_replay")
 local rules = require("../game/puzzle/rules")
 local play = require("../game/play/shovey_view")
 local view = { campaign = campaign, page = "play", mini = true, muted = true }
-local actions, slides, walks = 0, 0, 0
+local actions, slides, walks, finishes = 0, 0, 0, 0
+local save = play.save
+play.save = function(v)
+  assert(v.game.won and v.checkpointPending and not v.slide)
+  finishes = finishes + 1
+end
 for index = 1, campaign.count + 1 do
   local number = index <= campaign.count and index or levels.CHEST_LEVEL
   local direct = {}
@@ -16,21 +21,27 @@ for index = 1, campaign.count + 1 do
   local solution = levels.ShoveyLevelSolution(campaign, number)
   for at = 1, #solution do
     local action = string.sub(solution, at, at)
-    local walk = rules.ShoveyPlainWalk(animated, tonumber(action) or -1)
+    local walk, _, finish = rules.ShoveyPlainWalk(animated, tonumber(action) or -1)
     local changed = replay.action(direct, action)
-    if walk then
+    if walk or finish then
       assert(changed and rules.ShoveySameCells(animated, direct))
       assert(direct.moves == animated.moves + 1 and direct.player ~= animated.player)
       assert(direct.teleports == animated.teleports and direct.powers == animated.powers and
-        direct.keys == animated.keys and not direct.won and not direct.lost)
+        direct.keys == animated.keys and direct.won == (finish == true) and not direct.lost)
       -- Exercise the player shortcut alongside the two reference replays.
       view.game = rules.ShoveyCopy(animated)
       view.saveDue, view.checkpointPending = false, false
+      local previous = finishes
       play.act(view, tonumber(action))
-      assert(view.saveDue and view.checkpointPending and not view.slide and not view.edge)
+      if finish then
+        assert(finishes == previous + 1 and view.game.won)
+        assert(engine.ShoveySave(campaign, view.game) == engine.ShoveySave(campaign, direct))
+      else
+        assert(view.saveDue and view.checkpointPending and not view.slide and not view.edge)
+        walks = walks + 1
+      end
       assert(view.game.player == direct.player and view.game.direction == direct.direction and
         view.game.moves == direct.moves and rules.ShoveySameCells(view.game, direct))
-      walks = walks + 1
     end
     if action == "t" then
       assert(rules.ShoveyTick(animated) == changed)
@@ -50,5 +61,7 @@ for index = 1, campaign.count + 1 do
   assert(animated.won and not animated.lost)
   assert(engine.ShoveySave(campaign, animated) == engine.ShoveySave(campaign, direct))
 end
-assert(walks > 0)
+play.save = save
+assert(walks > 0 and finishes > 0)
+print("Direct exit walks", finishes)
 print("Animated campaign matched", campaign.count + 1, actions, slides, "plain walks", walks)
