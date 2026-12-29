@@ -346,3 +346,15 @@ scheduled its first step at 1.201 s. The same 60 earlier timestamps required
 Five alternating CPU pairs on shared Omega (load 9.11, December 28) measured
 13.503/0.233, 13.745/0.234, 13.932/0.237, 14.539/0.264 and 14.634/0.245 ms.
 Medians were 13.932 and 0.237 ms. This excludes movement and drawing.
+
+### Player checkpoints on ordinary walks
+
+Run `./scripts/ziran.sh run tools/bench/walk-saves.lua` on pinned ZX. Both
+paths wrote 203 records to synthetic storage. The initial Level 1 checkpoint
+and the next 50 steps matched fresh encodings in both the campaign save and
+route metadata. Five alternating CPU pairs on shared Omega (load 8.18) took
+33.410/18.724, 32.973/19.823, 34.770/19.772, 31.383/21.799 and 32.433/22.577 ms
+with layer comparisons and tracked invalidation respectively. Medians were
+32.973 and 19.823 ms. Timing includes actions and in-memory writes, excluding
+validation, final win, disk, sound and rendering. `tests/checkpoint_cells.lua`
+checks invalidation after pushes, slides, moving blocks, animal steps and reload.

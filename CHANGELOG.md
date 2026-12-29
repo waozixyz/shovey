@@ -4,7 +4,7 @@
 
 - Island crossings reuse the departing board. Animals skip idle checks between moves.
 - Guests can play and save offline while temporary profile setup retries less often.
-- Ordinary steps skip copying and rechecking the whole board.
+- Ordinary steps reuse saved board cells while updating the player and route.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - Offline wins survive interrupted saves when a profile appears. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
 - Naming a temporary profile or signing in now queues its saved winning routes for sync, including wins from its adopted guest save.

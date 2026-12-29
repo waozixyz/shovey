@@ -91,7 +91,7 @@ function play.save(view)
     if all and rewards.earn(view.rewards, "campaign", view.now) < 0 then view.saveFailed = true; return end
   end
   -- Persist the same position in the campaign and its completion trace.
-  view.checkpointCache = view.checkpointCache or {}
+  view.checkpointCache = view.checkpointCache or { tracked = true }
   local checkpoint = engine.ShoveySave(view.campaign, game, view.checkpointCache)
   local campaign = progress.ShoveyCampaignSave(view.campaign, view.progress, game, checkpoint)
   view.saveFailed = not love.filesystem.write("local.campaign", campaign)
@@ -151,6 +151,7 @@ function play.act(view, direction)
   end
   if not view.mini then pip.prepare(view) end
   local walk = rules.ShoveyPlainWalk(game, direction)
+  if not walk then view.checkpointCache = nil end
   local before = walk and { player = game.player, level = game.level, direction = game.direction,
     teleports = game.teleports } or rules.ShoveyCopy(game)
   local frames, changed = replay.frames(game, direction)
@@ -246,11 +247,12 @@ function play.update(view)
   if not pip.active(view) and (not view.game.won or view.finaleDismissed) then finale.update(view, play.act) end
   if not view.slide and not view.edge then
     if view.now >= view.tickAt then
-      if rules.ShoveyBlocksTick(view.game) then view.layers = nil end
+      if rules.ShoveyBlocksTick(view.game) then view.layers, view.checkpointCache = nil, nil end
       view.tickAt = view.now + 1
     end
     local moved, steps
     view.effects, moved, steps = effects.wander(view.effects, view.game, view.now)
+    if moved then view.checkpointCache = nil end
     if moved and view.layers then
       board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls)
     end

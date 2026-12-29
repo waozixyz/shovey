@@ -1,0 +1,60 @@
+local play = require("../game/play/shovey_view")
+local engine = require("../game/puzzle/engine")
+local rules = require("../game/puzzle/rules")
+local progress = require("../game/profile/progress")
+local fixture = require("./completion_path_fixture")
+local disk = fixture.new()
+love = { filesystem = { write = disk.write } }
+local view = { campaign = disk.campaign, page = "play", mini = true, muted = true,
+  progress = progress.ShoveyProgressNew(), rewards = { campaign = 1 }, now = 0, tickAt = 1 }
+local function exact()
+  local fresh = engine.ShoveySave(view.campaign, view.game)
+  assert(not view.saveFailed and disk.records["local.campaign"] ==
+    progress.ShoveyCampaignSave(view.campaign, view.progress, view.game, fresh))
+  assert(view.completionPath.decode(disk.records["local.path.meta"]).checkpoint == fresh)
+end
+local function start(edits)
+  view.completionPath, view.game = fixture.start(disk, 1, fixture.map(edits), "")
+  view.effects, view.now, view.tickAt = nil, 0, 1
+  play.save(view)
+  exact()
+end
+start({ { 0, 14, 9 }, { 0, 15, 0 }, { 0, 18, 7 } })
+play.act(view, 2)
+assert(view.game.objects[15] == 9 and not view.checkpointCache)
+-- A second input before the deferred write must retain the pushed crate.
+play.act(view, 0)
+play.saveStep(view)
+exact()
+start({ { 1, 14, 70 }, { 0, 15, 0 }, { 0, 18, 7 } })
+play.act(view, 2)
+assert(view.slide and not view.checkpointCache)
+view.now = 0.1
+play.update(view)
+assert(not view.slide and view.game.player == 15)
+exact()
+start({ { 0, 100, 29 }, { 0, 101, 30 } })
+view.now = 1
+play.update(view)
+assert(view.game.ground[101] == 29 and not view.checkpointCache)
+play.act(view, 3)
+play.saveStep(view)
+exact()
+start({ { 0, 100, rules.SHOVEY_DOG } })
+play.update(view)
+view.now = view.effects.nextAnimal
+play.update(view)
+assert(view.game.ground[100] == 0 and not view.checkpointCache)
+play.act(view, 3)
+disk.refuse = true
+play.saveStep(view)
+assert(view.checkpointPending)
+disk.refuse = false
+play.save(view)
+exact()
+-- Reload the same map into the same game table with fresh layer tables.
+assert(engine.ShoveyLoad(view.campaign, view.game, 1))
+play.save(view)
+exact()
+print("Checkpoint bytes matched pushes, queued walks, slides, block and animal ticks, retry and reload")
+os.exit(0)

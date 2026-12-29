@@ -92,12 +92,16 @@ end
 function engine.ShoveySave(campaign, game, cache)
   local source = originalBoard(campaign, game.level)
   local version, data
-  if cache and cache.board and cache.source == source and rules.ShoveySameCells(cache.board, game) then
+  -- The player discards its tracked cache on every cell-changing action
+  -- and tick. Other callers can mutate cells directly, so compare a copy.
+  if cache and cache.source == source and ((cache.tracked and cache.ground == game.ground) or
+      (cache.board and rules.ShoveySameCells(cache.board, game))) then
     version, data = cache.version, cache.data
   else
     version, data = cellData(source, game)
     if cache then
-      cache.board, cache.source = rules.ShoveyCopy(game), source
+      if cache.tracked then cache.ground = game.ground else cache.board = rules.ShoveyCopy(game) end
+      cache.source = source
       cache.version, cache.data = version, data
     end
   end
