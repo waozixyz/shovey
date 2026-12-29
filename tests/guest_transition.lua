@@ -46,6 +46,22 @@ bind(first, true)
 store.writable = false
 assert(not records.pump(state, 0.1, false) and not state.taken)
 store.writable = true
+local save = love.filesystem.write
+love.filesystem.write = function(name, text)
+  if name == "earned.shovey.daily-chest.account." .. first .. ".v1" then return false end
+  return save(name, text)
+end
+assert(not records.pump(state, 0.15, false) and not state.taken)
+assert(store.durable[records.guestMarker] == "pending." .. first and coins.total(first) == 15)
+love.filesystem.write = save
+store:reload()
+store.owner = other
+bind(other, true)
+assert(not joined.continuesGuest(""))
+assert(not records.pump(state, 0.16, false) and chest.load().days == 0 and chest.read("").days == 1)
+store.owner = first
+bind(first, true)
+assert(joined.continuesGuest(""))
 assert(records.pump(state, 0.2, false) and state.taken == first)
 assert(chest.claim(20001) and chest.load().coins == 45 and coins.total(first) == 15)
 assert(storage.write(records.guestMarker, first))
@@ -170,4 +186,24 @@ state = records.new(host)
 for tick = 1, 3 do records.pump(state, tick, false) end
 assert(puts == 1 and wallet.load() and wallet.hintFree(1) == 1 and wallet.hintFound(1003))
 print("Sparse hint usage and last-level discovery synced to a blank second device without a duplicate put")
+store = require("./shop_storage_fixture").new()
+published = {}
+bind("", false)
+assert(chest.claim(20000) and coins.award(3, "") == 15)
+store.owner = first
+bind(first, true)
+assert(records.reserveGuest(first))
+store:reload()
+bind(first, false)
+view = { campaign = { count = 3 }, progressSession = session("shovey.classic"),
+  rewards = { shared = session("shovey.rewards") }, achievements = { session = session("shovey.achievements") },
+  coinRecords = records.new(host), levelResultsHost = host }
+records.pump(view.coinRecords, 1, false)
+joined.pump(view)
+assert(store.durable[records.guestMarker] == first and chest.load().days == 1 and coins.total(first) == 15)
+assert(chest.read("").days == 0 and coins.total("") == 0)
+local writes = store.writes
+joined.pump(view)
+assert(store.writes == writes)
+print("Signup after guest reservation recovers the wallet once")
 os.exit(0)

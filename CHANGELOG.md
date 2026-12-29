@@ -5,7 +5,7 @@
 - Guests can play and save offline while temporary profile setup retries less often.
 - Ordinary steps skip copying and rechecking the whole board.
 - Boards without shooters skip checking every tile for aiming effects each frame.
-- Offline wins survive interrupted saves when a profile appears. The first temporary profile picks up guest coins and chest days before the next claim.
+- Offline wins survive interrupted saves when a profile appears. Guest coins and chest days stay with the first temporary profile through an interrupted transfer.
 - Naming a temporary profile or signing in now queues its saved winning routes for sync, including wins from its adopted guest save.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 

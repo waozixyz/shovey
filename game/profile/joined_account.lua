@@ -13,7 +13,7 @@ local marker = coinRecords.guestMarker
 function joined.continuesGuest(previous)
   if previous ~= "" or not account.temporary() or account.replaced() then return false end
   local taken, missing = storage.read(marker)
-  return missing or taken == account.owner()
+  return missing or taken == account.owner() or taken == "pending." .. account.owner()
 end
 
 local function sessions(view)
@@ -72,8 +72,22 @@ function joined.pump(view)
   local owner = account.owner()
   if not owner or owner == "" then return end
   local previous = account.replaced()
+  local pending
+  -- A restart or signup can land between the wallet and the last record.
+  -- Resume only for the reserved key or its explicit sign-in destination.
+  if not account.temporary() and (previous or view.checkedGuest ~= owner) then
+    local taken, missing = storage.read(marker)
+    if not taken and not missing then return end
+    local source = previous or owner
+    if taken == "pending." .. source then
+      if not coinRecords.takeDevice(source) or not take(view, owner, "") then return end
+      pending = source
+    end
+  end
   if previous and not take(view, owner, previous) then return end
   if not account.temporary() then
+    if pending and not storage.write(marker, pending) then return end
+    view.checkedGuest = owner
     if not proofs(view, owner, previous) then return end
   elseif not view.routesSource or view.routesOwner ~= owner then
     proofs(view, owner)
@@ -82,12 +96,15 @@ function joined.pump(view)
   -- Only the first temporary account inherits this device's old guest
   -- records. A later sign-out must not give them to another player.
   if not account.temporary() or view.continued == owner then return end
-  local taken, missing = storage.read(marker)
-  if taken or (missing and view.coinRecords.taken == owner and take(view, owner, "") and storage.write(marker, owner)) then
-    view.continued = owner
-    local path = view.completionPath
-    if (missing or taken == owner) and path.owner == "" then path.owner = owner end
+  local taken = storage.read(marker)
+  if not taken then return end
+  if taken == "pending." .. owner then
+    if view.coinRecords.taken ~= owner or not take(view, owner, "") or not storage.write(marker, owner) then return end
+    taken = owner
   end
+  view.continued = owner
+  local path = view.completionPath
+  if taken == owner and path.owner == "" then path.owner = owner end
 end
 
 return joined

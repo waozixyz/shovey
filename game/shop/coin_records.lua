@@ -269,7 +269,7 @@ end
 -- A temporary account is this device's own identity, so the wallet kept on
 -- the device moves to it. Only an empty account takes it, and its chest is
 -- then handed over to the records like any earlier total.
-local function takeDevice(owner)
+function records.takeDevice(owner)
   local marks, plan, own = coins.marks(""), chest.read(""), shop.read("")
   local mine, saved, wallet = coins.marks(owner), chest.read(owner), shop.read(owner)
   if not marks or not plan or not own or not mine or not saved or not wallet then return false end
@@ -297,6 +297,14 @@ local function note(state, now, owner, cause)
   history.note(state, now, owner, cause, plan.coins, ones(marks) * coins.AMOUNT, own.spent, shop.purchasedCoins(owner))
 end
 
+-- Reserve the guest before moving any part of it. The final marker remains
+-- the original plain owner ID after all records have been adopted.
+function records.reserveGuest(owner)
+  local taken, missing = storage.read(records.guestMarker)
+  if missing then return storage.write(records.guestMarker, "pending." .. owner) end
+  return taken == "pending." .. owner
+end
+
 -- Returns true when the wallet files of the current owner changed.
 function records.pump(state, now, playing)
   local owner = account.owner()
@@ -306,8 +314,9 @@ function records.pump(state, now, playing)
   if account.temporary() and state.taken ~= owner and not account.replaced() then
     local taken, missing = storage.read(records.guestMarker)
     if not taken and not missing then return false end
-    if missing then
-      if not takeDevice(owner) then return false end
+    if missing or taken == "pending." .. owner then
+      if missing and not records.reserveGuest(owner) then return false end
+      if not records.takeDevice(owner) then return false end
       adopted = true
     end
     state.taken = owner

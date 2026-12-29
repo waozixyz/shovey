@@ -436,7 +436,7 @@ local function earnedProgress(playing)
     if joinedAccount.continuesGuest(previous) then
       shared.pump(session, view.now, false)
       if session.bound and session.owner == account.owner() then
-        shared.join(session, previous)
+        if coinRecords.reserveGuest(session.owner) then shared.join(session, previous) end
         if view.completionPath.owner == previous then view.completionPath.owner = session.owner end
       end
       return
