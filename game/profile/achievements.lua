@@ -71,18 +71,23 @@ function achievements.pump(view, playing)
       state.rewardOwner == view.rewards.owner and not state.dirty and
       (not state.retryAt or playing or view.now < state.retryAt) then return end
   local counts = measure(view, owner)
-  local rows = {}
+  local rows, marks, changed = {}, {}, false
   for _, rule in ipairs(rules) do
     local bit, name, metric, target = rule[1], rule[2], rule[3], rule[4] or view.campaign.count
     local count = math.min(target, counts[metric])
-    if count == target then shared.save(session, bit, true) end
+    local earned = string.sub(session.record.completed, bit, bit) == "1"
+    marks[bit] = count == target and "1" or "0"
+    if count == target and not earned then changed = true end
     local key = "shovey_award_" .. name
     rows[#rows + 1] = {
       id = "shovey." .. name, title = locales.text(key), description = locales.text(key .. "_detail"),
-      progress = count, target = target, awarded = string.sub(session.record.completed, bit, bit) == "1",
+      progress = count, target = target, awarded = earned or count == target,
       earned_day = 0, icon_source = icons[name],
     }
   end
+  -- A single recount can unlock several awards. Persist them together and
+  -- leave publication and any failed flush to the next session poll.
+  if changed then shared.add(session, table.concat(marks)) end
   state.rows = rows
   state.snapshot = codec.encode({ owner = owner, achievements = rows })
   state.progress, state.awards, state.campaign = progress.record, session.record, view.campaign

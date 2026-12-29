@@ -361,11 +361,40 @@ local function guestStars()
     awards.pump(guest, false)
   end
   assert(not guest.achievements.rows[7].awarded)
-  guest.now = 4
+  guest.now, guest.rewards.chest = 4, 1
+  local writes = host.writes
   awards.pump(guest, false)
+  print("Writes for two collection awards and a chest", host.writes - writes)
+  assert(host.writes == writes + 1 and guest.achievements.rows[9].awarded)
+  local shared = require("../game/profile/shared_progress")
+  local reopened = shared.new("shovey.achievements", host)
+  assert(shared.openLocal(reopened, "") and reopened.record.completed == "100010111")
+  guest.achievements.dirty = true
+  awards.pump(guest, false)
+  assert(host.writes == writes + 1, "recount rewrote unchanged awards")
   print("Guest book probes during refusal and recovery", probes)
   assert(guest.achievements.rows[7].awarded and guest.achievements.rows[8].awarded, "collection awards stayed hidden")
   assert(probes == 3)
+  -- Reconstruct a guest with the same completed boards and no award file.
+  -- A refused batch must survive a recount and flush before restart.
+  local awardKey = shared.name("", "shovey.achievements")
+  host.files[awardKey] = nil
+  guest.achievements = awards.new(host)
+  local retry = guest.achievements.session
+  assert(shared.openLocal(retry, "", true))
+  local write, attempts = host.write, 0
+  host.write = function(name) assert(name == awardKey); attempts = attempts + 1; return false end
+  for i = 0, 59 do
+    guest.now = 5 + i / 60
+    awards.pump(guest, false)
+  end
+  assert(not retry.durable and retry.dirty and retry.record.completed == "100010111")
+  assert(attempts <= 5 and not host.files[awardKey])
+  host.write, guest.now = write, 7
+  awards.pump(guest, false)
+  reopened = shared.new("shovey.achievements", host)
+  assert(retry.durable and shared.openLocal(reopened, "") and reopened.record.completed == "100010111")
+  print("Batched guest awards survived refused storage and restart", attempts)
 end
 guestStars()
 
