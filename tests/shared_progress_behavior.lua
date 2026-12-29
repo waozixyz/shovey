@@ -333,8 +333,26 @@ local function unchangedPolls()
   assert(shared.pump(session, session.poll_at, false) == 2)
 end
 
+local function interruptedAdoption()
+  local storage = newStorage()
+  storage.owner = ""
+  local session = start(storage, 0)
+  storage.ready = false
+  assert(not shared.save(session, 3, true))
+  storage.owner = "first"
+  assert(shared.pump(session, 2, false) == 0 and mark(session.record, 3))
+  storage.ready = true
+  assert(shared.pump(session, 3, false) == 2 and pending(storage, ""))
+  session = start(storage, 4)
+  assert(shared.join(session, "") and shared.join(session, ""))
+  step(session, 5)
+  assert(mark(storage.remote.first, 3))
+  storage.owner = "second"
+  assert(not mark(start(storage, 6).record, 3))
+end
+
 local failed = false
-for _, test in ipairs({ durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end

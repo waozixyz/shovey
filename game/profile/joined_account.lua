@@ -5,7 +5,7 @@ local collectibles = require("../shop/collectibles")
 local results = require("./level_results")
 local storage = require("../shop/storage")
 local joined = {}
-local marker = "earned.shovey.guest-adopted.v1"
+local marker = coinRecords.guestMarker
 
 -- Entity can finish creating the first local key while a board is open.
 -- Never carry the board over to a replacement account or a later sign-out.
@@ -42,7 +42,7 @@ function joined.pump(view)
   -- records. A later sign-out must not give them to another player.
   if not account.temporary() or view.continued == owner then return end
   local taken, missing = storage.read(marker)
-  if taken or (missing and take(view, owner, "") and storage.write(marker, owner)) then
+  if taken or (missing and view.coinRecords.taken == owner and take(view, owner, "") and storage.write(marker, owner)) then
     view.continued = owner
     local path = view.completionPath
     if (missing or taken == owner) and path.owner == "" then path.owner = owner end

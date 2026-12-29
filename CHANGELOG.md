@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Offline wins survive interrupted saves when a profile appears. The first temporary profile picks up guest coins and chest days before the next claim.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 
 ## [0.7.2] - 2026-12-28

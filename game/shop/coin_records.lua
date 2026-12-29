@@ -4,7 +4,7 @@ local chest = require("./daily_chest")
 local coins = require("./completion_coins")
 local shop = require("./shop_state")
 local storage = require("./storage")
-local records = {}
+local records = { guestMarker = "earned.shovey.guest-adopted.v1" }
 
 -- Every coin event of an account is a mark in a record that only grows. The
 -- account's devices compare their records and keep the union: a level pays
@@ -290,13 +290,24 @@ end
 -- Returns true when the wallet files of the current owner changed.
 function records.pump(state, now, playing)
   local owner = account.owner()
-  if owner == nil or playing or now < state.at then return false end
+  if owner == nil or playing then return false end
+  -- A chest can be opened before the next periodic wallet poll.
+  local adopted = false
+  if account.temporary() and state.taken ~= owner and not account.replaced() then
+    local taken, missing = storage.read(records.guestMarker)
+    if not taken and not missing then return false end
+    if missing then
+      if not takeDevice(owner) then return false end
+      adopted = true
+    end
+    state.taken = owner
+  end
+  if now < state.at then return adopted end
   state.at = now + 1
   if owner == "" then
     note(state, now, owner, "play")
     return false
   end
-  if account.temporary() and state.taken ~= owner and takeDevice(owner) then state.taken = owner end
   for window = FIRST_WINDOW, math.floor(chest.today() / DAYS) do
     state.chest[window] = state.chest[window] or shared.new(CHEST .. window, state.host)
     state.logins[window] = state.logins[window] or shared.new(LOGINS .. window, state.host)
@@ -313,7 +324,7 @@ function records.pump(state, now, playing)
     if mergeShop(state, owner) then pulled = true end
   end
   note(state, now, owner, pulled and "sync" or "play")
-  return pulled
+  return pulled or adopted
 end
 
 return records

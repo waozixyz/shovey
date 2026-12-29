@@ -111,6 +111,8 @@ function shared.pump(session, now, playing, retireLegacy)
   session.available = remote ~= nil
   if not remote then session.poll_at = now + 15; return 0 end
   if session.owner_known and session.owner ~= remote.account then
+    -- Finish the old local write before dropping its only in-memory copy.
+    if session.bound and not session.durable and not persist(session, session.dirty) then return 0 end
     local fresh = shared.new(session.record.game, session.host)
     for key in pairs(session) do session[key] = nil end
     for key, value in pairs(fresh) do session[key] = value end
