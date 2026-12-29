@@ -40,4 +40,30 @@ for step = 0, 4 do
   print("Fish step, retained layers, warm draws", step, sheet.kept.painted, draws)
   assert(sheet.kept.painted >= 2 and paints == 1)
 end
+-- Fixed targets and a closed home stay below moving boxes. Opening the
+-- home must bring back the animated glow, including after undo.
+local puzzle = require("./test_support").board(13)
+puzzle.ground[14], puzzle.ground[15], puzzle.ground[16] = 18, 18, 7
+puzzle.objects[26], puzzle.objects[27] = 9, 9
+local marks, sparks, homes = 0, 0, 0
+love.graphics.rectangle = function() marks = marks + 1 end
+love.graphics.circle = function() sparks = sparks + 1 end
+atlas.draw = function(_, name) if name == "tile-7" then homes = homes + 1 end end
+layers = board.layers(puzzle, 0, false, walls)
+layers.changes = 0
+local function frame(ready, now)
+  board.draw(sheet, puzzle, grid, layers, 0, true, now, nil, nil, nil, ready)
+end
+frame(false, 0)
+assert(marks == 18 and homes == 1 and sparks == 0)
+marks, homes = 0, 0
+for i = 1, 60 do frame(false, i / 60) end
+print("60 closed-home frames, target rectangles and house draws", marks, homes)
+assert(marks == 0 and homes == 0 and sparks == 0)
+frame(true, 2)
+frame(true, 2.1)
+assert(sparks == 8 and homes == 2)
+frame(false, 3)
+frame(false, 3.1)
+assert(sparks == 8 and homes == 3)
 os.exit(0)

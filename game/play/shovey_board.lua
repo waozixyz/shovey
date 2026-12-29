@@ -548,12 +548,14 @@ local function collect(kept, sheet, game, grid, layers)
       moving[at] = true
     end
   end
+  kept.movingLayer, kept.homeLayer = next(moving) and 1 or 4, 4
   for layer = 1, 4 do
     local alone = kept.alone[layer]
     local surface = layer == 1 and game.tiles or layer == 2 and game.ground
     for at = 0, rules.SHOVEY_CELLS - 1 do
       local name = layers[layer][at]
       if layer == 4 or moving[at] or drawnAlone[name] then
+        if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
         if name or moving[at] then alone[#alone + 1] = at end
       elseif name then
         local x, y = cellCorner(grid, at)
@@ -606,9 +608,9 @@ function board.canvasRegion(image, x, y, width, height)
   return love.graphics.newQuad(x * dpi, y * dpi, width * dpi, height * dpi, image)
 end
 
--- Keep only the static batches below the first individually drawn cell.
--- An animated floor must still be behind its walls.
-local function paintTerrain(kept, grid, dpi, target)
+-- Include fixed target markings and closed houses in the terrain. Stop at
+-- the first moving layer so a glow or animated floor keeps its draw order.
+local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic)
   -- Match the viewport so atlas sampling rounds to the same source pixels.
   local width, height
   if target then
@@ -625,10 +627,13 @@ local function paintTerrain(kept, grid, dpi, target)
     love.graphics.clear(2 / 255, 4 / 255, 5 / 255, 1)
     for layer = 1, 3 do
       drawBatches(kept, layer)
-      kept.painted = layer
-      if #kept.alone[layer] > 0 then break end
+      if layer == dynamic then break end
+      for _, at in ipairs(kept.alone[layer]) do
+        drawCell(sheet, game, grid, kept.layers, layer, at)
+      end
     end
   end)
+  kept.painted = dynamic
 end
 
 local function drawKept(sheet, game, grid, layers, time, glides, ready)
@@ -639,10 +644,13 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready)
   end
   local target = love.graphics.getCanvas()
   local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
-  if kept.dpi ~= dpi or not current(kept, game, grid, layers) then
-    collect(kept, sheet, game, grid, layers)
-    paintTerrain(kept, grid, dpi, target)
-  elseif kept.steps ~= layers.steps then
+  local rebuild = kept.dpi ~= dpi or not current(kept, game, grid, layers)
+  if rebuild then collect(kept, sheet, game, grid, layers) end
+  local dynamic = ready and math.min(kept.homeLayer, kept.movingLayer) or kept.movingLayer
+  if rebuild or kept.painted ~= dynamic then
+    paintTerrain(kept, sheet, game, grid, dpi, target, dynamic)
+  end
+  if kept.steps ~= layers.steps then
     local alone = {}
     for at = 0, rules.SHOVEY_CELLS - 1 do
       if layers[4][at] then alone[#alone + 1] = at end
