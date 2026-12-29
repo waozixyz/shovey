@@ -23,6 +23,8 @@ assert.match(save, /^C6/);
 const levels = JSON.parse(await readFile(new URL("../../levels/approved.json", import.meta.url))).levels;
 const route = levels[level - 1].solution.slice(0, moves).replace(/[^0-3].*$/, "");
 assert(route.length, "The route does not start with a move");
+// A whole solution also shows the win, the result and the way to the next level.
+const wins = route.length === levels[level - 1].solution.length;
 
 // Runs before the page's own scripts and wraps the game's frame callback.
 const recorder = `(() => {
@@ -132,7 +134,9 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
   };
   await delay(3000);
   await phase("title", () => delay(4000));
+  await phase("opening", async () => { await click(...play); await delay(1500); });
   await until(async () => {
+    if (!(await onTitle())) return true;
     await click(...play);
     await delay(1200);
     return !(await onTitle());
@@ -150,8 +154,13 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     else await swipe(...middle, dx * distance, dy * distance);
   };
   await phase("moves", async () => {
-    for (const direction of route) { await step(direction); await delay(200); }
+    for (const direction of wins ? route.slice(0, -1) : route) { await step(direction); await delay(200); }
     await delay(500);
+  });
+  if (wins) await phase("win", async () => { await step(route.at(-1)); await delay(5000); });
+  else await phase("repeat", async () => {
+    for (let i = 0; i < 40; i++) await step("0213"[i % 4]);
+    await delay(300);
   });
   await delay(1500);
   report.before = before;

@@ -41,6 +41,11 @@ await withGame(
         "Pip did not appear"
       );
     const closeGuide = async (action, label) => {
+      // The save follows the picture of the last step.
+      await until(() => {
+        const { campaign, moves } = inspect(), at = campaign.indexOf("P");
+        return parseInt(campaign.slice(at + 12, at + 20), 16) === moves;
+      }, `${label}: the last step was not saved`);
       const before = inspect();
       await action();
       await until(

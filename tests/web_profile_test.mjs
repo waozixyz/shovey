@@ -191,10 +191,11 @@ await withGame(
     );
     await evaluate("document.querySelector('#ziran-love-canvas').focus()");
     await key("ArrowLeft", 37);
-    const moved = await until(
-      () => inspect()?.moves === 1 && inspect(),
-      "Classic did not accept a real move"
-    );
+    // The save follows the picture of the step.
+    const moved = await until(() => {
+      const frame = inspect(), at = frame?.campaign.indexOf("P");
+      return frame?.moves === 1 && parseInt(frame.campaign.slice(at + 12, at + 20), 16) === 1 && frame;
+    }, "Classic did not accept and save a real move");
     const directory = moved.saveRoot;
     const campaign = moved.campaign;
     assert.match(campaign, /^C[1-6]/);

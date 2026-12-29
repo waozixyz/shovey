@@ -203,17 +203,20 @@ await withGame(
         await swipe(x, y, dx * distance, dy * distance);
       } else await key(...arrows[index]);
       moves++;
-      const frame = await until(
+      await until(
         () => {
           assert(inspect().moves <= moves, `Extra movement on input ${moves}`);
-          return inspect().moves === moves && inspect();
+          return inspect().moves === moves;
         },
         `Authored route failed at move ${moves}`
       );
-      const start = frame.campaign.indexOf("P");
-      assert(
-        start > 0 &&
-          parseInt(frame.campaign.slice(start + 12, start + 20), 16) === moves
+      // The save follows the picture of the step.
+      await until(
+        () => {
+          const { campaign } = inspect(), start = campaign.indexOf("P");
+          return start > 0 && parseInt(campaign.slice(start + 12, start + 20), 16) === moves;
+        },
+        `Move ${moves} was not saved`
       );
     }
     for (const label of ["Level 1 complete", "Score", "1000", "/ 1000"]) {
@@ -291,8 +294,10 @@ await withGame(
       const marker = saveRecord("earned.shovey.guest-adopted.v1", directory);
       await until(async () => (await evaluate(marker)) === adopted, "Guest adoption did not finish");
       assert.equal(await evaluate(record), saved);
-      const adoptedKeys = await evaluate(keys);
-      assert.equal(adoptedKeys.length, 2);
+      const adoptedKeys = await until(async () => {
+        const found = await evaluate(keys);
+        return found.length === 2 && found;
+      }, "The adopted result was not saved");
       const result = adoptedKeys.find((key) => key !== records[0]);
       const adoptedResult = saveRecord(result.split("/").at(-1), directory);
       const adoptedChest = saveRecord(`earned.shovey.daily-chest.account.${adopted}.v1`, directory);

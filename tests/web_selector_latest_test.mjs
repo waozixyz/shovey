@@ -81,7 +81,7 @@ await withGame(
 
     await command("Page.navigate", { url: origin + "/" });
     const initial = await page("title");
-    assert(initial.labels.includes("Play"));
+    assert(shown("Play"));
     assert(initial.art.includes("assets/shovey/shop/dew.png"));
     assert(!initial.art.some(path => path.includes("shovey-editor")));
     assert(!shown("next-cover") && !shown("previous-cover"));
@@ -121,6 +121,9 @@ await withGame(
       "Keyboard input under Pip did not move Shovey"
     );
     assert(shown("guide-continue"), "Movement dismissed Pip");
+    // The save follows the picture of the step.
+    const saved = () => parseInt(inspect().campaign.slice(at + 12, at + 20), 16) === 1;
+    await until(saved, "The step was not saved");
     const after = inspect().campaign;
     assert.deepEqual(stationaryCampaign(after), { state: expected, fish: before.fish });
     await button("guide-continue");
