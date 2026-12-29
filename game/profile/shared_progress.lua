@@ -116,13 +116,20 @@ local pendingInterval = 0.25
 -- A refused local write is still pending. Do not repeat the entire status,
 -- encoding and flush sequence on every frame while storage is unavailable.
 local function retryStorage(session, now)
-  session.poll_at = now + pendingInterval
+  -- A previous status cannot authorize dependent score or reward sync.
+  session.available, session.poll_at = false, now + pendingInterval
   return 0
 end
 
 function shared.pump(session, now, playing, retireLegacy, batch)
   session.now = now
   if playing or now < session.poll_at then return 0 end
+  -- Finish the bound owner's local write even while profile status is
+  -- unavailable. Only remote requests need a fresh identity check.
+  if session.bound and not session.durable then
+    if batch then batch.remote = nil end
+    if not persist(session, session.dirty) then return retryStorage(session, now) end
+  end
   -- Adjacent idle polls on the same host can share one status reply.
   -- Consume it here and only pass it on when no host operation intervenes.
   local idle = batch and batch.host == session.host and session.bound and session.durable and session.hydrated
@@ -132,8 +139,6 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   session.available = remote ~= nil
   if not remote then session.poll_at = now + 15; return 0 end
   if session.owner_known and session.owner ~= remote.account then
-    -- Finish the old local write before dropping its only in-memory copy.
-    if session.bound and not session.durable and not persist(session, session.dirty) then return retryStorage(session, now) end
     local fresh = shared.new(session.record.game, session.host)
     for key in pairs(session) do session[key] = nil end
     for key, value in pairs(fresh) do session[key] = value end
@@ -144,7 +149,6 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   if not session.bound and not bind(session, batch and batch.sparse) then return retryStorage(session, now) end
   if session.owner == "" then
     session.poll_at = now + 1
-    if not session.durable then persist(session, session.dirty) end
     return 0
   end
   local before = session.record
@@ -153,7 +157,6 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   if remote.revision ~= nil and remote.revision ~= session.revision then session.read_at = 0 end
   session.revision, session.sync_pending = remote.revision, syncing
   session.poll_at = now + (syncing and 0.1 or 1)
-  if not session.durable and not persist(session, session.dirty) then return retryStorage(session, now) end
 
   if idle and now < session.read_at then batch.remote = remote end
   if not session.hydrated or now >= session.read_at or session.awaiting_ack then

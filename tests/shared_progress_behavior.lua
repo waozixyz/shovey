@@ -418,6 +418,8 @@ local function refusedStorage()
   storage.owner, session.poll_at = "second", 0
   for frame = 0, 119 do shared.pump(session, 4.05 + frame / 60, false) end
   assert(session.owner == "first" and mark(session.record, 2) and not storage.remote.second)
+  assert(not session.available, "stale status could allow scores to sync under the next owner")
+  require("../game/profile/best_moves").pump({ progressSession = session, now = 6.05 }, false)
   print("Refused progress bind, save and switch attempts in two seconds", binds, saves, attempts - saves)
   assert(binds <= 9 and saves <= 9 and attempts - saves <= 9)
   storage.flush = true
@@ -430,8 +432,35 @@ local function refusedStorage()
   assert(mark(storage.remote.first, 2) and storage.stats.writes == 1 and not storage.remote.second)
 end
 
+-- Once bound, the record already knows its local destination. A profile
+-- outage must not hold a recovered disk write until the service returns.
+local function offlineRecovery()
+  for _, owner in ipairs({ "", "first" }) do
+    local storage = newStorage()
+    storage.owner = owner
+    local session = start(storage, 0)
+    storage.ready, storage.available = false, false
+    assert(not shared.save(session, 3, true) and not session.durable)
+    local calls = storage.stats.calls
+    for frame = 1, 59 do shared.pump(session, frame / 60, false) end
+    storage.ready = true
+    shared.pump(session, 1, false)
+    print("Offline retry durable, status calls", session.durable, storage.stats.calls - calls)
+    assert(session.durable and pending(storage, owner) and storage.stats.calls == calls + 1)
+    assert(storage.stats.writes == 0)
+    storage.available = true
+    storage.owner = "second"
+    assert(not mark(start(storage, 2).record, 3))
+    storage.owner = owner
+    local reopened = start(storage, 3)
+    assert(mark(reopened.record, 3))
+    step(reopened, 4)
+    assert(storage.stats.writes == (owner == "" and 0 or 1) and not storage.remote.second)
+  end
+end
+
 local failed = false
-for _, test in ipairs({ refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ offlineRecovery, refusedStorage, slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end
