@@ -62,8 +62,9 @@ await withGame(
       assert(directory.endsWith("/love/arcade.shovey"), directory);
       return directory;
     };
+    let refusal;
     if (process.env.WEB_REFUSE_TEMPORARY) {
-      await command("Page.addScriptToEvaluateOnNewDocument", { source: `
+      refusal = await command("Page.addScriptToEvaluateOnNewDocument", { source: `
         window.refusedKeys = 0;
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function(row, ...args) {
@@ -249,6 +250,30 @@ await withGame(
     }
     await gameButton("level-2");
     await play(2);
+    if (guest) {
+      await command("Page.removeScriptToEvaluateOnNewDocument", { identifier: refusal.identifier });
+      clear();
+      await command("Page.reload");
+      await page("title");
+      const adopted = await until(() => evaluate(temporaryAccount), "Temporary profile did not recover");
+      const marker = saveRecord("earned.shovey.guest-adopted.v1", directory);
+      await until(async () => (await evaluate(marker)) === adopted, "Guest adoption did not finish");
+      assert.equal(await evaluate(record), saved);
+      const adoptedKeys = await evaluate(keys);
+      assert.equal(adoptedKeys.length, 2);
+      const result = adoptedKeys.find((key) => key !== records[0]);
+      assert.deepEqual(JSON.parse(await evaluate(saveRecord(result.split("/").at(-1), directory))),
+        { ...JSON.parse(saved), owner: adopted });
+      await gameButton("missions");
+      const inherited = await page("rewards");
+      assert(inherited.labels.includes("Claimed") && !inherited.targets.some(({ id }) => id === "Claim"));
+      await gameButton(back);
+      await levels();
+      assert.deepEqual(levelStars(1), [true, true, true]);
+      await gameButton("level-2");
+      await play(2);
+      console.log("First temporary profile inherited the guest result, unlock and single chest claim");
+    }
     assert.deepEqual(await readFile(source), bytes);
     console.log(
       "Shovey web Journal, Log-in missions, single durable claim across reload, 51 exact checkpoints, three stars, 1000 points, explicit Next, map Back to title and scoped reload passed"
