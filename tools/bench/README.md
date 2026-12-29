@@ -503,3 +503,15 @@ copied 126,128. The two regions replace a single full image draw and reuse
 the existing host background clear. The canvas allocation stays the same.
 Seven layouts matched direct pixels at scales including 2× and 2.75×. This
 counts submitted area, not elapsed time or a new locked replay score.
+
+`SHOVEY_RESULT_SAMPLES=1 SHOVEY_RESULT_REGIONS=1 sh tests/board_frame_test.sh`
+compares full and partial copies of the same settled 480×820 Level 1 result
+with three stars, 1,000 points and the completion reward. Direct painting and
+both copies matched before timing. Each sample clears and draws 12 times and
+reads back once. Private Xvfb used one software rendering thread. On shared
+Omega the one-minute load was 14.68 before building and 15.15 after testing.
+The five alternating full/regions pairs in ms were 19.507/9.379, 19.647/9.579,
+19.135/9.237, 19.151/9.151 and 18.761/9.033. Median times of 19.151 and
+9.237 ms give 2.07× for this operation alone. Both use native Shovey. This
+excludes first paint, animation, presentation, play and launch. It does not
+compare ZX and stock LÖVE or establish the full replay target.

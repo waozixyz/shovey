@@ -3,7 +3,9 @@ local result = require("../../game/play/result_view")
 local locales = require("../../game/i18n/locales")
 return function()
   assert(locales.select("en"))
+  local regions = os.getenv("SHOVEY_RESULT_REGIONS") == "1"
   local w, h = 390, 844
+  if regions then w, h = 480, 820 end
   local target = love.graphics.newCanvas(w, h)
   local frame = { width = w, height = h, dpi = target:getDPIScale(), image = love.graphics.newCanvas(w, h) }
   frame.image:setFilter("nearest", "nearest")
@@ -16,7 +18,8 @@ return function()
     result.draw(view)
     assert(#view.targets == 2)
   end
-  local animated = os.getenv("SHOVEY_RESULT_ANIMATION") == "1"
+  if regions then view.reward = require("../../game/shop/completion_coins").AMOUNT end
+  local animated = not regions and os.getenv("SHOVEY_RESULT_ANIMATION") == "1"
   local function sample(cache, count)
     view.boardFrame = cache
     if animated then frame.result = nil end
@@ -32,6 +35,25 @@ return function()
   local _, direct = sample(nil, warmup)
   local _, retained = sample(frame, warmup)
   assert(direct:getString() == retained:getString())
+  if regions then
+    -- Only change the submitted area. Both samples reuse the same pixels,
+    -- card, hit targets and target clear. Switch outside the timed loop.
+    local saved = frame.result
+    local panel = assert(saved.panel)
+    local function copy(crop, count)
+      saved.panel = crop and panel or nil
+      return sample(frame, count)
+    end
+    local _, full = copy(false, 1)
+    assert(full:getString() == retained:getString())
+    for pair = 1, 5 do
+      local a, b
+      if pair % 2 == 1 then a = copy(false, 12); b = copy(true, 12)
+      else b = copy(true, 12); a = copy(false, 12) end
+      print("12 settled reward frames ms full / regions", a, b)
+    end
+    return
+  end
   for pair = 1, 5 do
     local a, b
     if pair % 2 == 1 then a = sample(nil, 12); b = sample(frame, 12)
