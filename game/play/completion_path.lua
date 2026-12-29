@@ -1,4 +1,5 @@
 -- Route evidence is a device record until a win reaches the account host.
+local levels = require("../puzzle/levels")
 local rules = require("../puzzle/rules")
 local json = require("../puzzle/json")
 local sha256 = require("ziran/crypto/sha256").sha256
@@ -91,7 +92,8 @@ function path.chunksRead(host, prefix, kind, count)
   local chunks, at = {}, 0
   while at < count do
     local size = math.min(path.CHUNK, count - at)
-    local value = host.read(prefix .. "." .. kind .. "." .. math.floor(at / path.CHUNK))
+    local value, missing = host.read(prefix .. "." .. kind .. "." .. math.floor(at / path.CHUNK))
+    if not value and missing == false then return nil, true end
     if type(value) ~= "string" or #value < size then return nil end
     chunks[#chunks + 1] = string.sub(value, 1, size)
     at = at + size
@@ -161,17 +163,63 @@ function path:keepBest(game)
   return self.host.write(indexKey, '{"count":' .. (count + 1) .. "}")
 end
 
-function path:submit(game)
-  if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
-  self.submitted = true
-  -- The host names the identity that may send evidence; a temporary account sends none of its own.
-  local owner = self.host.evidenceOwner and self.host.evidenceOwner(self.owner) or self.owner
+local function enqueue(self, game, owner)
   local text = '{"operation":"put","expected_owner":' .. path.quote(owner) ..
     ',"game":"shovey.classic","level":' .. game.level .. ',"map_hash":' .. path.quote(self.map_hash) ..
     ',"moves":' .. game.moves .. ',"actions":' .. path.quote(self.actions) .. ',"trace":' .. path.quote(self.trace) ..
     ',"evidence_complete":' .. tostring(self.complete) .. "}"
-  local reply = path.decode(self.host.submit(text))
-  return reply.status == "owner-changed" and 2 or 1
+  return path.decode(self.host.submit(text)).status
+end
+
+function path:submit(game)
+  if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
+  -- Temporary profiles have no signed queue of their own.
+  local owner = self.host.evidenceOwner and self.host.evidenceOwner(self.owner) or self.owner
+  local status = enqueue(self, game, owner)
+  self.submitted = status == "done" or status == "pending"
+  return status == "owner-changed" and 2 or 1
+end
+
+-- Requeue saved routes only for the explicit temporary-to-signed join. The
+-- device-wide Entity guest queue can also contain other profiles' proofs.
+-- Entity deduplicates by body and reports done on local durability, offline too.
+function path.adopt(host, cursor, limit)
+  for _ = 1, 8 do
+    if cursor.level == limit + 1 then cursor.level = levels.CHEST_LEVEL end
+    if cursor.level > levels.CHEST_LEVEL then return true end
+    local prefix = "local.path.best." .. cursor.level
+    if not cursor.count then
+      local text, missing = host.read(prefix .. ".index")
+      if not text and not missing then return false end
+      cursor.count = path.number(path.decode(text).count)
+    end
+    if cursor.slot >= cursor.count then
+      cursor.level, cursor.slot, cursor.count = cursor.level + 1, 0, nil
+    else
+      local slot = prefix .. "." .. cursor.slot
+      local text, missing = host.read(slot .. ".meta")
+      if not text and not missing then return false end
+      local saved = path.decode(text)
+      local actions, trace = path.number(saved.actions), path.number(saved.trace)
+      if saved.format == 1 and saved.complete == true and saved.level == cursor.level and
+        (saved.owner == cursor.previous or (cursor.guest and saved.owner == "")) and
+        path.number(saved.moves) >= 0 and saved.moves <= 1000000000 and
+        type(saved.map_hash) == "string" and #saved.map_hash == 64 and not saved.map_hash:find("[^0-9a-f]") and
+        actions > 0 and actions <= path.ACTIONS and trace >= 2 and trace <= path.TRACE_BYTES and trace % 2 == 0 then
+        saved.host = host
+        local retry
+        saved.actions, retry = path.chunksRead(host, slot, "a", actions)
+        if retry then return false end
+        saved.trace, retry = path.chunksRead(host, slot, "t", trace)
+        if retry then return false end
+        if saved.actions and saved.trace and not saved.actions:find("[^0123ft]") and not saved.trace:find("[^0-9a-f]") then
+          if enqueue(saved, saved, cursor.owner) ~= "done" then return false end
+        end
+      end
+      cursor.slot = cursor.slot + 1
+    end
+  end
+  return false
 end
 
 return path

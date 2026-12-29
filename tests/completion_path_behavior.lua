@@ -100,3 +100,25 @@ end
 assert(campaignHost.calls == 0)
 print("Local tests: all " .. campaign.count .. " campaign routes and chest produce replayable completion evidence without mid-game service calls")
 print("Local tests: completion paths retain checkpoints, slide/portal traces, owner/map bests, qualifying runs, one win submission and bounded chunks")
+
+local disk = fixture.new()
+local map = fixture.map()
+local diskRead = disk.read
+disk.read = function(key) return diskRead(key), not disk.records[key] end
+fixture.win(disk, 1, map, "22", "")
+fixture.win(disk, 2, map, "22", "temp")
+fixture.win(disk, 3, map, "22", "other")
+local function transfer(guest)
+  return { owner = "signed", previous = "temp", guest = guest, level = 1, slot = 0 }
+end
+local cursor = transfer(true)
+for _, status in ipairs({ "unavailable", "owner-changed", "pending" }) do
+  disk.status = status
+  assert(not paths.adopt(disk, cursor, 3) and cursor.level == 1 and cursor.slot == 0)
+  assert(disk.submitted.expected_owner == "signed" and disk.submitted.actions == "22")
+end
+disk.status = "done"
+assert(paths.adopt(disk, cursor, 3) and disk.calls == 5 and disk.submitted.level == 2)
+assert(paths.adopt(disk, transfer(false), 3) and disk.calls == 6 and disk.submitted.level == 2)
+assert(paths.decode(disk.read("local.path.best.1.0.meta")).owner == "")
+print("Joined routes retry until durable, preserve local evidence and exclude unrelated profiles")

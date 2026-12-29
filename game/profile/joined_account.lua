@@ -4,6 +4,7 @@ local coinRecords = require("../shop/coin_records")
 local collectibles = require("../shop/collectibles")
 local results = require("./level_results")
 local storage = require("../shop/storage")
+local paths = require("../play/completion_path")
 local joined = {}
 local marker = coinRecords.guestMarker
 
@@ -33,11 +34,41 @@ local function take(view, owner, previous)
   return true
 end
 
+-- Journal the authorized source before acknowledging a join. Slow local
+-- queue writes must not hold the chest or other profile records open.
+local function proofs(view, owner, previous)
+  local key = "earned.shovey.routes." .. owner .. ".v1"
+  if view.routesOwner ~= owner then
+    local source, missing = storage.read(key)
+    if not source and not missing then return false end
+    if source and (#source ~= 64 or source:find("[^0-9a-f]")) then return false end
+    view.routesOwner, view.routesSource, view.joinPaths = owner, source, nil
+  end
+  local source = view.routesSource
+  if source and not view.joinPaths then
+    local taken, missing = storage.read(marker)
+    if not taken and not missing then return false end
+    view.joinPaths = { owner = owner, previous = source, guest = taken == source, level = 1, slot = 0 }
+  end
+  if source and source ~= previous then
+    if not paths.adopt({ read = storage.read, submit = account.completions }, view.joinPaths, view.campaign.count)
+      or not storage.restore(key, nil) then return false end
+    view.routesSource, view.joinPaths = nil, nil
+  end
+  if previous and previous ~= view.routesSource then
+    if not storage.write(key, previous) then return false end
+    view.routesSource = previous
+  end
+  return true
+end
+
 function joined.pump(view)
   local owner = account.owner()
   if not owner or owner == "" then return end
   local previous = account.replaced()
-  if previous and take(view, owner, previous) then account.joined(previous) end
+  if previous and not take(view, owner, previous) then return end
+  if not account.temporary() and not proofs(view, owner, previous) then return end
+  if previous and not account.joined(previous) then return end
   -- Only the first temporary account inherits this device's old guest
   -- records. A later sign-out must not give them to another player.
   if not account.temporary() or view.continued == owner then return end

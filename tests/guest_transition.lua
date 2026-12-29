@@ -57,3 +57,33 @@ bind(other, true)
 assert(not records.pump(state, 0.3, false))
 assert(chest.load().days == 0 and coins.total(other) == 0 and coins.total("") == 15)
 print("Guest wallet adopted before next poll, with retry and later profile isolation")
+
+-- Resume after Entity has acknowledged the join and the app has restarted.
+local fixture = require("./completion_path_fixture")
+local disk = fixture.new()
+fixture.win(disk, 1, fixture.map(), "22", "")
+fixture.win(disk, 2, fixture.map(), "22", first)
+fixture.win(disk, 3, fixture.map(), "22", other)
+for key, value in pairs(disk.records) do assert(storage.write(key, value)) end
+local key = "earned.shovey.routes." .. other .. ".v1"
+assert(storage.write(key, first))
+local view = { campaign = { count = 3 } }
+account.completions = disk.submit
+bind(other, false)
+disk.status = "pending"
+joined.pump(view)
+assert(disk.calls == 1 and disk.submitted.level == 1 and store.durable[key] == first)
+store.owner = first
+bind(first, false)
+joined.pump(view)
+assert(disk.calls == 1)
+store:reload()
+store.owner = other
+bind(other, false)
+disk.status = "done"
+view = { campaign = { count = 3 } }
+for i = 1, 3 do joined.pump(view) end
+assert(disk.calls == 3 and disk.submitted.level == 2 and disk.submitted.expected_owner == other)
+assert(not store.durable[key])
+print("Route transfer resumes after restart only for the signed destination")
+os.exit(0)
