@@ -18,10 +18,13 @@ local function reload(state)
   for reward, at in pairs(indices) do
     local previous = state[reward]
     if legacy then state[reward] = math.max(state[reward], tonumber(string.sub(legacy, at, at))) end
-    if state.host.read(flag(reward, "opened")) == "1" then state[reward] = math.max(state[reward], 1) end
-    if state.host.read(flag(reward, "claimed")) == "1" then state[reward] = 2 end
-    if state[reward] > 0 then state.host.write(flag(reward, "opened"), "1") end
-    if state[reward] == 2 then state.host.write(flag(reward, "claimed"), "1") end
+    local opened, claimed = flag(reward, "opened"), flag(reward, "claimed")
+    local hasOpened = state.host.read(opened) == "1"
+    local hasClaimed = state.host.read(claimed) == "1"
+    if hasOpened then state[reward] = math.max(state[reward], 1) end
+    if hasClaimed then state[reward] = 2 end
+    if state[reward] > 0 and not hasOpened then state.host.write(opened, "1") end
+    if state[reward] == 2 and not hasClaimed then state.host.write(claimed, "1") end
     if previous < 2 and state[reward] == 2 and state.modal and state.modal.reward == reward then
       state.modal.empty, state.modal.signin, state.modal.amount = true, false, nil
     end
@@ -52,11 +55,13 @@ local function apply(state, session, publish)
     if before < 2 and state[reward] == 2 and state.modal and state.modal.reward == reward then
       state.modal.empty, state.modal.signin, state.modal.amount = true, false, nil
     end
-    if publish then
+  end
+  reload(state)
+  if publish then
+    for reward, at in pairs(indices) do
       for milestone = 1, state[reward] do shared.save(session, (at - 1) * 2 + milestone, true) end
     end
   end
-  reload(state)
 end
 function rewards.restoreLocal(state)
   if state.shared.bound then apply(state, state.shared, false) end
@@ -73,7 +78,7 @@ function rewards.sync(state, now)
     state.owner = ""
     return
   end
-  if not session.available or not session.owner_known or session.owner == "" then return end
+  if not session.available or not session.owner_known or session.owner == "" then return reload(state) end
   apply(state, session, true)
 end
 local function save(state, now)
@@ -120,7 +125,7 @@ local function amount(units)
   return string.gsub(value, "%.$", "")
 end
 function rewards.pump(state, now)
-  if now >= state.refreshAt then reload(state); rewards.sync(state, now); state.refreshAt = now + 1 end
+  if now >= state.refreshAt then rewards.sync(state, now); state.refreshAt = now + 1 end
   if now < state.nextAt then return end
   if state.claiming then
     local reward = state.claiming

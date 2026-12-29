@@ -9,13 +9,16 @@ local remote = {}
 local device, account = 1, ""
 local retired, missing, claim = 0, false, false
 local host = {}
+local flagReads, flagWrites = 0, 0
 
 function host.read(name)
+  if name:match("^reward%.") and name ~= "reward.owner" then flagReads = flagReads + 1 end
   local value = devices[device][name]
   missing = value == nil
   return value
 end
 function host.write(name, text)
+  if name:match("^reward%.") and name ~= "reward.owner" then flagWrites = flagWrites + 1 end
   if name == "campaign" or name == "position" then retired = retired + 1; return false end
   devices[device][name] = text
   return true
@@ -79,6 +82,14 @@ devices[1].rewards = "r1:10"
 state = rewards.new(host)
 pump(state, 60, 62)
 assert(state.chest == 2 and remote[first].completed == "11", "stale local save cannot undo synced claim")
+flagReads, flagWrites = 0, 0
+pump(state, 63, 72)
+print("Ten settled reward refreshes, flag reads and writes", flagReads, flagWrites)
+assert(flagReads <= 40 and flagWrites == 0)
+-- Keep repairing lost flags and picking up late ones.
+devices[1]["reward.chest.opened"] = nil
+pump(state, 73, 74)
+assert(devices[1]["reward.chest.opened"] == "1" and flagWrites == 1)
 account = second
 pump(state, 80, 82)
 assert(state.chest == 0 and not remote[second], "another account starts unearned")
