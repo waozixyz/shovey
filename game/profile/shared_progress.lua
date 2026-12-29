@@ -113,6 +113,16 @@ end
 -- changes still reset the deadline immediately.
 local pendingInterval = 0.25
 
+-- A progress or score document carries no owner. Confirm the current
+-- profile before applying it or publishing local results.
+function shared.confirmOwner(session, now)
+  local identity = status(session)
+  if identity and identity.account == session.owner then return true end
+  session.available, session.read_at = false, 0
+  session.poll_at = identity and 0 or now + pendingInterval
+  return false
+end
+
 -- A refused local write is still pending. Do not repeat the entire status,
 -- encoding and flush sequence on every frame while storage is unavailable.
 local function retryStorage(session, now)
@@ -174,16 +184,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
       shared.merge(before, incoming)
     local needsPut = not same and not shared.same(merged, incoming)
     local write = session.dirty ~= needsPut or merged ~= before
-    -- The document carries no owner. A profile switch during get must not
-    -- merge another player's wins or clear our pending write on a match.
-    if write or session.awaiting_ack then
-      local identity = status(session)
-      if not identity or identity.account ~= session.owner then
-        session.available, session.read_at = false, 0
-        session.poll_at = identity and 0 or now + pendingInterval
-        return 0
-      end
-    end
+    if (write or session.awaiting_ack) and not shared.confirmOwner(session, now) then return 0 end
     session.record, session.hydrated = merged, true
     session.read_at = now + 15
     session.dirty = needsPut
@@ -194,8 +195,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   end
 
   if session.dirty and session.hydrated then
-    local identity = status(session)
-    if not identity or identity.account ~= session.owner then session.poll_at = 0; return 0 end
+    if not shared.confirmOwner(session, now) then return 0 end
     local request = '{"operation":"put","kind":"game-progress","schema":"entity.game-progress.v1","document":' .. shared.text(session.record) .. '}'
     local reply = decode(session.host.service(request))
     if reply and reply.status == "done" then

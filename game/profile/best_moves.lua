@@ -1,5 +1,6 @@
 local json = require("../puzzle/json")
 local results = require("./level_results")
+local shared = require("./shared_progress")
 local best = { GAME = "shovey.classic", WAIT = 15 }
 
 local function call(session, request)
@@ -45,6 +46,7 @@ function best.pump(view, playing)
     state.done, state.wait = false, view.now + best.WAIT
     return
   end
+  if not shared.confirmOwner(session, view.now) then return end
   if better(state.own, document.best) then
     reply = call(session, '{"operation":"put","kind":"game-best","schema":"entity.game-best.v1","document":' ..
       text(state.own) .. '}')
@@ -52,7 +54,12 @@ function best.pump(view, playing)
       state.done, state.wait = false, view.now + (reply.status == "pending" and 1 or best.WAIT)
       return
     end
+    if not shared.confirmOwner(session, view.now) then return end
     document = reply.document
+    if type(document) ~= "table" or type(document.best) ~= "table" then
+      state.done, state.wait = false, view.now + best.WAIT
+      return
+    end
   end
   -- The account has this device's results now, so an older map's can be replaced.
   if state.taken ~= document.updated_at or state.campaign ~= view.campaign then

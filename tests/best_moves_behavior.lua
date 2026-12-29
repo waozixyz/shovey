@@ -23,7 +23,7 @@ local function device(owner)
   function host.read(name) missing = files[name] == nil; return files[name] end
   function host.write(name, text) files[name], host.writes = text, host.writes + 1; return true end
   return { campaign = campaign, levelResultsHost = host, owner = owner,
-    progressSession = { record = { completed = "11" } } }
+    progressSession = { record = { game = PACK, completed = "11" } } }
 end
 
 local function win(view, level, board, moves)
@@ -75,10 +75,13 @@ assert(not results.take(careful, "one", { [key(1003, 7)] = 5, ["x.7"] = 5, ["1"]
 assert(careful.levelResultsHost.writes == 0)
 
 -- Two devices and their account through the service calls the player makes.
-local function account()
-  local cloud = { best = {}, updated_at = 0, gets = 0, puts = 0, answer = "done" }
+local function account(owner)
+  local cloud = { owner = owner or "one", best = {}, updated_at = 0, gets = 0, puts = 0, answer = "done" }
   function cloud.service(request)
     local value = json.decode(request)
+    if value.operation == "status" then
+      return '{"status":"done","game_progress":"account-v1","account":"' .. cloud.owner .. '"}'
+    end
     assert(value.kind == "game-best" and (value.game or value.document.game) == PACK)
     if cloud.answer ~= "done" then return '{"status":"' .. cloud.answer .. '"}' end
     if value.operation == "get" then cloud.gets = cloud.gets + 1
@@ -109,6 +112,28 @@ local function signedIn(owner, cloud)
     bestMoves.pump(view, playing)
   end
   return view
+end
+
+-- A profile change during a score request cannot authorize a write to
+-- the replacement account, or import its scores under the old owner.
+for _, phase in ipairs({ "get", "put" }) do
+  local remote = account()
+  local view = signedIn("one", remote)
+  win(view, 1, board1, 51)
+  remote.best[key(2, board2)], remote.updated_at = 32, 1
+  view.progressSession.host.service = function(request)
+    local reply = remote.service(request)
+    if json.decode(request).operation == phase then remote.owner = "two" end
+    return reply
+  end
+  view.pump()
+  print("Switch during best-move request, uploads and imported stars", phase, remote.puts, best(view, 2).stars)
+  assert(remote.puts == (phase == "get" and 0 or 1) and best(view, 2).stars == 0)
+  assert(not view.progressSession.available and view.progressSession.poll_at == 0)
+  remote.owner, view.progressSession.available = "one", true
+  view.progressSession.host.service = remote.service
+  view.pump()
+  assert(best(view, 2).stars == 3 and remote.puts == 1)
 end
 
 -- A storage error must not mark an unchanged account revision as applied.
@@ -234,16 +259,16 @@ assert(cloud.best[key(2, board2)] == 32 and best(old, 2).stars == 3)
 gets = cloud.gets
 signedIn("", cloud).pump()
 assert(cloud.gets == gets)
-local other = account()
+local other = account("two")
 old.progressSession.owner, old.progressSession.host = "two", { service = other.service }
 old.owner = "two"
 old.pump()
 assert(next(other.best) == nil, "one account's results do not reach another")
 
 -- The result of an earlier map is sent before the new map's result replaces it here.
-local updated = signedIn("three", account())
+local updated = signedIn("three", account("three"))
 win(updated, 1, board1 + 1, 9)
-local three = account()
+local three = account("three")
 three.best[key(1, board1)], three.updated_at = 51, 1
 updated.progressSession.host.service = three.service
 updated.pump()
