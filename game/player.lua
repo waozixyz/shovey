@@ -518,7 +518,7 @@ function love.update(dt)
   -- playable board, including the wait for the first move and the win fade.
   local playing = playingBoard()
   if playing and not rewardCard.active(view) then
-    play.retryRewards(view)
+    play.retryRewards(view, view.now)
     play.update(view)
     return
   end
@@ -533,7 +533,7 @@ function love.update(dt)
     chestReminder.pump(view.chestReminder, os.time())
   end
   if island then island.pump(view) end
-  play.retryRewards(view)
+  play.retryRewards(view, view.now)
   earnedProgress(playing)
   local path = view.completionPath
   -- Bind an untouched board as soon as its owner is known. Progress can

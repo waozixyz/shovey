@@ -73,6 +73,7 @@ function play.save(view)
     local award
     if pending.owner ~= nil then award = coins.award(pending.game.level, pending.owner) end
     if award == nil then
+      pending.retryAt = view.now + 0.25
       view.saveFailed = true
       return
     end
@@ -125,7 +126,7 @@ end
 local function saveCollectible(view)
   local pending = view.pendingCollectible
   local result = collectibles.record(pending.index, pending.owner)
-  if result < 0 then return end
+  if result < 0 then pending.retryAt = view.now + 0.25; return end
   view.pendingCollectible = nil
   if result == 1 and pending.owner == account.owner() then
     if view.achievements then view.achievements.dirty = true end
@@ -134,9 +135,11 @@ local function saveCollectible(view)
   end
 end
 
-function play.retryRewards(view)
-  if view.pendingCompletionCoin then play.save(view) end
-  if view.pendingCollectible then saveCollectible(view) end
+-- Updates supply the clock. Explicit actions such as Next retry immediately.
+function play.retryRewards(view, now)
+  local coin, item = view.pendingCompletionCoin, view.pendingCollectible
+  if coin and (not now or not coin.retryAt or now >= coin.retryAt) then play.save(view) end
+  if item and (not now or not item.retryAt or now >= item.retryAt) then saveCollectible(view) end
 end
 
 function play.act(view, direction)

@@ -90,4 +90,32 @@ assert(results.retry(restarted, owner) and restarted.achievements.dirty)
 assert(results.classicBest(restarted, owner, level).best_moves == 2 and disk.calls == 4)
 assert(results.retry({ campaign = view.campaign, levelResultsHost = host }, owner))
 print("Refused score survived checkpoint replacement and restart, isolated by owner")
+-- The player checks pending rewards on every update. A refused local
+-- write should not hammer the disk, and an explicit retry must work now.
+local store = require("./shop_storage_fixture").new()
+local coins = require("../game/shop/completion_coins")
+local items = require("../game/shop/collectibles")
+local _, board = fixture.start(disk, 3, map, "")
+board.won = true
+local waiting = { campaign = disk.campaign, game = board, muted = true, now = 0,
+  progress = { unlocked = 3, completed = {} }, rewards = { campaign = 1 },
+  pendingCollectible = { index = 1, owner = "" } }
+local failedCoins, failedItems = 0, 0
+local persist = love.filesystem.write
+love.filesystem.write = function(name, value)
+  if name == "completion.coins.v1.guest" then failedCoins = failedCoins + 1; return false end
+  if name == "collectibles.v1.guest" then failedItems = failedItems + 1; return false end
+  return persist(name, value)
+end
+play.save(waiting)
+for frame = 0, 119 do
+  waiting.now = frame / 60
+  play.retryRewards(waiting, waiting.now)
+end
+print("Refused coin and collectible writes in two seconds", failedCoins, failedItems)
+assert(failedCoins == 8 and failedItems == 8 and waiting.pendingCompletionCoin and waiting.pendingCollectible)
+love.filesystem.write = persist
+play.retryRewards(waiting)
+assert(not waiting.pendingCompletionCoin and not waiting.pendingCollectible)
+assert(coins.total("") == 15 and items.found(1, "") and waiting.progress.completed[3])
 os.exit(0)
