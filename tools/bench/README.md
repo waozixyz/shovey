@@ -515,3 +515,13 @@ The five alternating full/regions pairs in ms were 19.507/9.379, 19.647/9.579,
 9.237 ms give 2.07× for this operation alone. Both use native Shovey. This
 excludes first paint, animation, presentation, play and launch. It does not
 compare ZX and stock LÖVE or establish the full replay target.
+
+### Opening sprite loads
+
+`tests/board_density.lua` counts native sprite image creation before running the
+pixel checks. With `a817353`, only `atlas.png` loads during initialization,
+compared with all three sheets before that change. Level 1 draws moss at move
+zero, so `terrain-edges.png` is already needed on the first board frame. The
+51-move guest win uses two sheets in total. Explicitly drawing the login skin
+then loads `login-skins.png` once across both orientations. These counts do
+not measure time to first input or a change in the locked rendering score.

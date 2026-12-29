@@ -62,9 +62,49 @@ local function crossing(sheet, grid, target, width, height, scale)
   return visible < full
 end
 
+-- Track real texture creation during the opening route and on the first
+-- lookup of optional artwork in both orientations.
+local function openingSheet()
+  local replay = require("../game/puzzle/level_replay")
+  local image, loads, pages, move = love.graphics.newImage, 0, {}, -1
+  love.graphics.newImage = function(path, ...)
+    local page = type(path) == "string" and path:match("^assets/shovey/sprites/(.+)$")
+    if page then
+      print("Sprite page and move", page, move)
+      if pages[page] then os.exit(1) end
+      pages[page], loads = true, loads + 1
+    end
+    return image(path, ...)
+  end
+  local sheet, game = atlas.load(), {}
+  if loads ~= 1 or not pages["atlas.png"] then os.exit(1) end
+  local route = campaign.solutions[1]
+  assert(engine.ShoveyLoad(campaign, game, 1))
+  local target = love.graphics.newCanvas(192, 320)
+  local grid = board.layout(0, 0, 192, 320, false, true)
+  target:renderTo(function()
+    for step = 0, #route do
+      move = step
+      if step > 0 then replay.action(game, route:sub(step, step)) end
+      board.draw(sheet, game, grid, board.layers(game, step / 30, false), 0, true, step / 30)
+    end
+  end)
+  print("Opening win moves and sprite pages", game.moves, loads)
+  if not game.won or game.moves ~= 51 or loads ~= 2 or not pages["terrain-edges.png"] then os.exit(1) end
+  for _, wide in ipairs({ false, true }) do
+    target:renderTo(function()
+      atlas.draw(sheet, "skin-8-player-down", wide, 0, 0, 64, 64)
+      atlas.draw(sheet, "moss-edge-0", wide, 64, 0, 64, 64)
+    end)
+    if loads ~= 3 or not pages["login-skins.png"] then os.exit(1) end
+  end
+  love.graphics.newImage = image
+  return sheet
+end
+
 function love.load()
   assert(love.filesystem.setSource("."))
-  local sheet, view, game = atlas.load(), {}, {}
+  local sheet, view, game = openingSheet(), {}, {}
   assert(engine.ShoveyLoad(campaign, game, 1))
   local puzzle = fixture.board(13)
   puzzle.ground[14], puzzle.ground[15], puzzle.ground[16] = 18, 18, 7
