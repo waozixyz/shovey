@@ -48,4 +48,27 @@ for _, locale in ipairs({ "cs", "de", "en", "es", "fr", "id", "it", "ja", "ko", 
 end
 
 print("Collectibles: record once, durable reload, guest and account isolation, deferred owner, failed storage retries, corrupt records and all 16 items in 12 locales passed")
+local play = require("../game/play/shovey_view")
+local engine = require("../game/puzzle/engine")
+local view = { campaign = fixture.campaign(), page = "play", mini = true, muted = true,
+  now = 0, tickAt = 10, rewards = {} }
+local function pickup(index)
+  local item = collectibles.items[index]
+  view.game = {}
+  assert(engine.ShoveyLoad(view.campaign, view.game, item[2]))
+  view.game.player = item.cell
+  play.update(view)
+end
+store.owner, store.writable = guest, false
+pickup(2)
+pickup(3)
+for i = 1, 120 do play.update(view) end
+assert(view.pendingCollectible.next and not view.pendingCollectible.next.next)
+store.owner, store.writable = a, true
+pickup(4)
+play.retryRewards(view)
+assert(not view.pendingCollectible)
+assert(collectibles.found(2, guest) and collectibles.found(3, guest), "a later guest pickup was lost")
+assert(collectibles.found(4, a) and not collectibles.found(4, guest), "pending guest blocked another profile")
+print("Both pending pickups recovered for the guest and did not block the new profile")
 os.exit(0)

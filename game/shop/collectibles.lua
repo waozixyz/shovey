@@ -92,10 +92,19 @@ function collectibles.join(previous, owner)
   return true
 end
 
-function collectibles.available(level, owner)
-  if owner == nil then owner = account.owner() end
+function collectibles.pending(pending, owner, index)
+  while pending do
+    if pending.owner == owner and (not index or pending.index == index) then return true end
+    pending = pending.next
+  end
+  return false
+end
+
+function collectibles.available(level, owner, pending, cell)
   local index = onLevel[level]
-  if index and owner ~= nil and not collectibles.found(index, owner) then
+  if not index or (cell and items[index].cell ~= cell) then return end
+  if owner == nil then owner = account.owner() end
+  if owner ~= nil and not collectibles.pending(pending, owner, index) and not collectibles.found(index, owner) then
     return index
   end
 end

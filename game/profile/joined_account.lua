@@ -43,6 +43,8 @@ end
 -- Compares the records another identity earned on this device into the
 -- current account. Every record must be ready, so a partial pass repeats.
 local function take(view, owner, previous)
+  -- A pickup must reach the source book before the import is acknowledged.
+  if collectibles.pending(view.pendingCollectible, previous) then return waitForStorage(view) end
   local all = sessions(view)
   -- Waiting for a session to bind should not delay the first ready update.
   for _, session in ipairs(all) do

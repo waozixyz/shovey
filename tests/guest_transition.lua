@@ -399,6 +399,13 @@ end
 print("Refused guest wallet writes during promotion over two seconds", refusals)
 assert(refusals == 2 and coins.total("") == 15 and coins.total(first) == 0)
 view.now = 2
+love.filesystem.write = put
+view.pendingCollectible = { owner = "", index = 1 }
+joined.pump(view)
+assert(store.durable[records.guestMarker] == "pending." .. first and not store.durable[promotion])
+require("../game/play/shovey_view").retryRewards(view)
+assert(not view.pendingCollectible and not require("../game/shop/collectibles").found(1, first))
+view.now = 3
 love.filesystem.write = function(name, text) return name ~= promotion and put(name, text) end
 joined.pump(view)
 assert(store.durable[records.guestMarker] == "pending." .. first and disk.calls == beforePromotion)
@@ -407,6 +414,7 @@ store:reload()
 reopenPromotion()
 for i = 1, 3 do joined.pump(view) end
 assert(store.durable[records.guestMarker] == first and chest.load().days == 1 and coins.total(first) == 15)
+assert(require("../game/shop/collectibles").found(1, first), "adoption skipped the pending guest item")
 assert(chest.read("").days == 0 and coins.total("") == 0)
 assert(disk.calls == beforePromotion + 2 and disk.submitted.expected_owner == first and disk.submitted.level == 2,
   "signup between guest reservation and route journal lost guest or temporary proof")

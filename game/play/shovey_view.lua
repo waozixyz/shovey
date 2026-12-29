@@ -122,16 +122,15 @@ function play.save(view)
   if coinFailed then view.saveFailed = true end
 end
 
-local function saveCollectible(view)
-  local pending = view.pendingCollectible
+local function saveCollectible(view, pending)
   local result = collectibles.record(pending.index, pending.owner)
   if result < 0 then pending.retryAt = view.now + 0.25; return end
-  view.pendingCollectible = nil
   if result == 1 and pending.owner == account.owner() then
     if view.achievements then view.achievements.dirty = true end
     view.collectible, view.collectibleAt = pending.index, view.now
     play.sound(view, 4)
   end
+  return true
 end
 
 -- Updates supply the clock. Explicit actions such as Next retry immediately.
@@ -151,7 +150,13 @@ function play.retryRewards(view, now)
       if coin.game == view.game then view.reward = coins.AMOUNT; play.sound(view, 4) end
     end
   end
-  if item and (not now or not item.retryAt or now >= item.retryAt) then saveCollectible(view) end
+  local previous
+  while item do
+    if (not now or not item.retryAt or now >= item.retryAt) and saveCollectible(view, item) then
+      if previous then previous.next = item.next else view.pendingCollectible = item.next end
+    else previous = item end
+    item = item.next
+  end
 end
 
 function play.act(view, direction)
@@ -285,11 +290,10 @@ function play.update(view)
   end
   if not view.game.lost then
     local owner = attemptOwner(view)
-    local index = collectibles.available(view.game.level, owner)
-    local item = collectibles.items[index]
-    if owner ~= nil and item and view.game.player == item.cell and not view.pendingCollectible then
-      view.pendingCollectible = { index = index, owner = owner }
-      saveCollectible(view)
+    local index = owner and collectibles.available(view.game.level, owner, view.pendingCollectible, view.game.player)
+    if index then
+      local item = { index = index, owner = owner, next = view.pendingCollectible }
+      if not saveCollectible(view, item) then view.pendingCollectible = item end
     end
     if view.hintFloorLevel ~= view.game.level then
       view.hintFloorLevel = view.game.level
@@ -596,9 +600,9 @@ function play.draw(view)
     theme.art(art .. "hint.png", x + size * 0.17, y + size * 0.17, size * 0.66, size * 0.66)
   end
   local owner, pending = attemptOwner(view), view.pendingCollectible
-  local index = collectibles.available(game.level, owner)
+  local index = collectibles.available(game.level, owner, pending)
   local item = collectibles.items[index]
-  if item and (not pending or pending.index ~= index or pending.owner ~= owner) and
+  if item and
     item.cell ~= game.player and game.objects[item.cell] == 0 and
     not rules.ShoveySolidDecor(game.decorations[item.cell]) and rules.ShoveyFloorAllows(game, item.cell, 10) then
     local x, y = board.cellPosition(view.grid, item.cell)
