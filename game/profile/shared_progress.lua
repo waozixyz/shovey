@@ -142,13 +142,18 @@ function shared.pump(session, now, playing, retireLegacy)
     elseif reply.status == "done" and shared.valid(reply.document, session.record.game) then incoming = reply.document end
     if not incoming then session.read_failed, session.poll_at = true, now + 15; return 0 end
     session.read_failed = false
-    local merged = shared.merge(session.record, incoming)
-    local needsPut = not shared.same(merged, incoming)
+    -- A revision can be for an unrelated record. Preserve the applied table
+    -- and avoid another disk flush when the durable document is unchanged.
+    local same = shared.same(before, incoming)
+    local merged = same and (before.updated_at or 0) >= (incoming.updated_at or 0) and before or
+      shared.merge(before, incoming)
+    local needsPut = not same and not shared.same(merged, incoming)
+    local write = session.dirty ~= needsPut or merged ~= before
     session.record, session.hydrated = merged, true
     session.read_at = now + 15
     session.dirty = needsPut
     session.awaiting_ack = false
-    if not persist(session, session.dirty) then session.poll_at = now; return 0 end
+    if write and not persist(session, session.dirty) then session.poll_at = now; return 0 end
     if not needsPut then session.retiring = true end
     if session.settled_read and not syncing then session.settled_read = false end
   end

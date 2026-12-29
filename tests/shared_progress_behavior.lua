@@ -329,6 +329,14 @@ local function unchangedPolls()
   storage.remote.first = shared.empty(gameId)
   storage.remote.first.updated_at = 42
   assert(shared.pump(session, session.poll_at, false) == 1 and session.record.updated_at == 42)
+  local applied = session.record
+  local write, flush = session.host.write, session.host.flush
+  session.host.write = function() error("unchanged revision rewrote progress") end
+  session.host.flush = function() error("unchanged revision flushed storage") end
+  storage.revision = 2
+  assert(shared.pump(session, session.poll_at, false) == 0 and session.record == applied)
+  assert(shared.pump(session, session.read_at, false) == 0 and session.record == applied)
+  session.host.write, session.host.flush = write, flush
   storage.owner = "second"
   assert(shared.pump(session, session.poll_at, false) == 2)
 end
