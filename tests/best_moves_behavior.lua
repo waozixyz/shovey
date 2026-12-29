@@ -290,3 +290,33 @@ local function guestStars()
   assert(attempts == 3 and absent == 1)
 end
 guestStars()
+
+-- A refused score must not keep refreshing another level's stars and
+-- achievements while recovery waits for writable storage.
+local function partialRecovery()
+  local view = device("")
+  local host = view.levelResultsHost
+  local journal = require("../game/profile/shared_progress").name("", "shovey.scores")
+  host.files[journal] = string.format('{"%s":51,"%s":32}', key(1, board1), key(2, board2))
+  local one, two = results.key(PACK, "", 1), results.key(PACK, "", 2)
+  local read, write, reads = host.read, host.write, 0
+  function host.read(name)
+    if name == one then reads = reads + 1 end
+    return read(name)
+  end
+  function host.write(name, value)
+    return name ~= two and write(name, value)
+  end
+  view.achievements = {}
+  for frame = 0, 119 do
+    view.now = frame / 60
+    assert(not results.retry(view, ""))
+    if frame == 0 then assert(view.achievements.dirty); view.achievements.dirty = false end
+  end
+  print("Recovered level reads while another score is refused", reads)
+  assert(reads == 1 and not view.achievements.dirty)
+  host.write, view.now = write, 2
+  assert(results.retry(view, "") and view.achievements.dirty and host.files[journal] == "{}")
+  assert(best(view, 1).best_moves == 51 and best(view, 2).best_moves == 32)
+end
+partialRecovery()

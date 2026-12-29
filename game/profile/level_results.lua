@@ -97,6 +97,12 @@ local function journal(host, owner)
   return key, entries
 end
 
+local function saveJournal(host, key, entries)
+  local parts = {}
+  for id, count in pairs(entries) do parts[#parts + 1] = string.format('"%s":%d', id, count) end
+  return host.write(key, "{" .. table.concat(parts, ",") .. "}") and host.flush()
+end
+
 local function defer(view, owner, level, board, moves)
   view.scoresChecked, view.scoresRetryAt = nil, nil
   local host = view.levelResultsHost
@@ -105,9 +111,7 @@ local function defer(view, owner, level, board, moves)
   local name = bestKey(level, board)
   if entries[name] and entries[name] <= moves then return end
   entries[name] = moves
-  local parts = {}
-  for id, count in pairs(entries) do parts[#parts + 1] = string.format('"%s":%d', id, count) end
-  if host.write(key, "{" .. table.concat(parts, ",") .. "}") then host.flush() end
+  saveJournal(host, key, entries)
 end
 
 function results.retry(view, owner)
@@ -118,9 +122,9 @@ function results.retry(view, owner)
   local host = view.levelResultsHost
   local key, entries = journal(host, owner)
   if not key then return false end
-  local pending, failed = false, false
+  local changed, failed = false, false
   for name, moves in pairs(entries) do
-    pending = true
+    local keep = false
     local level = tonumber(name:match("^(%d+)"))
     if integer(level, 1, view.campaign.count) then
       local board = progress.ShoveyBoardMark(view.campaign, level)
@@ -129,11 +133,15 @@ function results.retry(view, owner)
         if ok then
           saved(view, owner, level, board, existing or moves)
           if view.achievements then view.achievements.dirty = true end
-        else failed = true end
+        else keep = true end
       end
     end
+    if keep then failed = true
+    else entries[name], changed = nil, true end
   end
-  if failed or (pending and not (host.write(key, "{}") and host.flush())) then return false end
+  -- Retire successes even when a different level is still unavailable.
+  if changed and not saveJournal(host, key, entries) then return false end
+  if failed then return false end
   view.scoresChecked, view.scoresRetryAt = owner, nil
   return true
 end
