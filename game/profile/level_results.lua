@@ -57,7 +57,7 @@ function results.record(host, pack, owner, level, board, moves, won)
   else
     local old = decode(text, pack, owner, level)
     if not old then return false end
-    if old.board == board and integer(old.moves, 1, 2147483647) and old.moves <= moves then return true end
+    if old.board == board and integer(old.moves, 1, 2147483647) and old.moves <= moves then return true, old.moves end
   end
   return host.write(key, string.format('{"pack":"%s","owner":"%s","level":%d,"board":%.0f,"moves":%d}',
     pack, owner, level, board, moves)) and host.flush()
@@ -82,7 +82,9 @@ function results.give(view, owner)
   local host, completed, best = view.levelResultsHost, view.progressSession.record.completed, {}
   for level = 1, #completed do
     local key = string.sub(completed, level, level) == "1" and results.key(CLASSIC, owner, level)
-    local record = key and decode(host.read(key), CLASSIC, owner, level)
+    local text = key and host.read(key)
+    if key and not text and not host.missing() then return nil end
+    local record = key and decode(text, CLASSIC, owner, level)
     if record and integer(record.board, 0, 4294967295) and integer(record.moves, 1, 2147483647) then
       best[bestKey(level, record.board)] = record.moves
     end
@@ -93,21 +95,27 @@ end
 -- Keeps the results of the account that are better than this device's. A result
 -- of another map version stays with the account. Returns whether one was kept.
 function results.take(view, owner, best)
-  local host, taken = view.levelResultsHost, false
+  local host, taken, retry = view.levelResultsHost, false, false
   local state = view.bestMoves
   local known = state and state.owner == owner and state.own or {}
   for name, moves in pairs(best) do
     local level = (not known[name] or moves < known[name]) and tonumber(string.match(name, "^(%d+)%.%d+$"))
     if level and integer(level, 1, view.campaign.count) and integer(moves, 1, 2147483647) then
       local board = progress.ShoveyBoardMark(view.campaign, level)
-      local own = name == bestKey(level, board) and results.get(host, CLASSIC, owner, level, board, 0).best_moves
-      if own and (own == 0 or moves < own) and results.record(host, CLASSIC, owner, level, board, moves, true) then
-        saved(view, owner, level, board, moves)
-        taken = true
+      if name == bestKey(level, board) then
+        -- record flushes any previously staged result before comparing it.
+        -- A retry can therefore find the right score already on disk.
+        local ok, existing = results.record(host, CLASSIC, owner, level, board, moves, true)
+        if not ok then
+          retry = true
+        elseif not existing or (state and state.retry) then
+          saved(view, owner, level, board, existing or moves)
+          taken = true
+        end
       end
     end
   end
-  return taken
+  return taken, retry
 end
 
 -- Scores are local to a board revision. Carry across only matching boards

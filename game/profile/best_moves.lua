@@ -41,18 +41,28 @@ function best.pump(view, playing)
     return
   end
   state.own = state.own or results.give(view, session.owner)
+  if not state.own then
+    state.done, state.wait = false, view.now + best.WAIT
+    return
+  end
   if better(state.own, document.best) then
     reply = call(session, '{"operation":"put","kind":"game-best","schema":"entity.game-best.v1","document":' ..
       text(state.own) .. '}')
     if reply.status ~= "done" then
-      state.done, state.wait = false, reply.status == "pending" and 0 or view.now + best.WAIT
+      state.done, state.wait = false, view.now + (reply.status == "pending" and 1 or best.WAIT)
       return
     end
     document = reply.document
   end
   -- The account has this device's results now, so an older map's can be replaced.
   if state.taken ~= document.updated_at or state.campaign ~= view.campaign then
-    if results.take(view, session.owner, document.best) and view.achievements then view.achievements.dirty = true end
+    local taken, retry = results.take(view, session.owner, document.best)
+    if taken and view.achievements then view.achievements.dirty = true end
+    state.retry = retry
+    if retry then
+      state.done, state.wait = false, view.now + best.WAIT
+      return
+    end
     state.taken = document.updated_at
   end
   state.campaign, state.revision, state.done = view.campaign, session.revision, true

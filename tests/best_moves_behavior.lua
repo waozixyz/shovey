@@ -111,6 +111,42 @@ local function signedIn(owner, cloud)
   return view
 end
 
+-- A storage error must not mark an unchanged account revision as applied.
+local function interrupted(kind)
+  local remote = account()
+  local view = signedIn("one", remote)
+  local host = view.levelResultsHost
+  local read, write, flush, missing = host.read, host.write, host.flush, host.missing
+  if kind == "read" then
+    win(view, 1, board1, 51)
+    host.read = function() return nil end
+    host.missing = function() return false end
+  else
+    remote.best[key(1, board1)], remote.updated_at = 51, 1
+    assert(best(view, 1).stars == 0)
+    if kind == "write" then host.write = function() return false end
+    else
+      local staged = false
+      host.write = function(...) staged = true; return write(...) end
+      host.flush = function() return not staged end
+    end
+  end
+  view.pump()
+  local getsBefore = remote.gets
+  host.read, host.write, host.flush, host.missing = read, write, flush, missing
+  for i = 1, 60 do
+    view.now = 1 + i / 120
+    bestMoves.pump(view, false)
+  end
+  assert(remote.gets == getsBefore, "a failed save cannot poll every frame")
+  view.now = view.now + bestMoves.WAIT
+  view.pump()
+  assert(remote.best[key(1, board1)] == 51 and best(view, 1).stars == 3, "unrecovered " .. kind)
+  if kind ~= "read" then assert(view.achievements.dirty) end
+end
+for _, kind in ipairs({ "read", "write", "flush" }) do interrupted(kind) end
+print("Best moves recover refused reads, writes and staged flushes without a revision change")
+
 -- Both devices finish offline. Each has the better result on one board.
 -- Reconnecting in either order must restore both sets of stars.
 local function reconnect(reverse)
