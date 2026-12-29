@@ -777,6 +777,19 @@ local function crossingCells(layers)
   return layers.crossing
 end
 
+-- Secret passages cross the logical left or right edge. In landscape the
+-- logical columns run from bottom to top. Leave a pixel for raster rounding.
+local function crossingColumns(grid)
+  local cell, width = grid.cell, rules.SHOVEY_WIDTH
+  local left, right = -grid.x, grid.width - grid.x
+  if grid.landscape then
+    local bottom = grid.y + width * cell
+    left, right = bottom - grid.height, bottom - 52
+  end
+  return math.max(0, math.floor((left - grid.slideOffset - 1) / cell)),
+    math.min(width - 1, math.floor((right - grid.slideOffset + 1) / cell))
+end
+
 function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready, backdrop)
   local cell = grid.cell
   if cell <= 0 then
@@ -797,11 +810,22 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
     drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
   else
     local cells = grid.crossing and crossingCells(layers)
+    local first, last
+    if cells and grid.slideOffset and not glides and not ready then first, last = crossingColumns(grid) end
     for layer = 1, #layers do
       local order = cells and cells[layer]
       if order then
         for _, at in ipairs(order) do
-          drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+          local column = first and at % rules.SHOVEY_WIDTH
+          if not first or (column >= first and column <= last) then
+            drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+          end
+        end
+      elseif first then
+        for row = 0, rules.SHOVEY_CELLS - 1, rules.SHOVEY_WIDTH do
+          for at = row + first, row + last do
+            drawCell(sheet, game, grid, layers, layer, at, time)
+          end
         end
       else
         for at = 0, rules.SHOVEY_CELLS - 1 do

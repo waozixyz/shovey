@@ -605,10 +605,14 @@ function play.draw(view)
     local dy = direction == 1 and -(view.grid.rows * view.grid.cell) or (direction == 3 and (view.grid.rows * view.grid.cell) or 0)
     love.graphics.setScissor(0, 52, width, height - 52)
     love.graphics.push()
+    local offset = landscape and -dy or dx
+    grid.slideOffset = -slide * offset
     love.graphics.translate(-slide * dx, -slide * dy)
     board.draw(view.sheet, edge.previous, view.grid, board.crossingLayers(edge, view.now, landscape), view.skin or 0, true, view.now)
     love.graphics.translate(dx, dy)
+    grid.slideOffset = (1 - slide) * offset
     board.draw(view.sheet, game, view.grid, view.layers, view.skin or 0, true, view.now)
+    grid.slideOffset = nil
     love.graphics.pop()
     love.graphics.setScissor()
   else

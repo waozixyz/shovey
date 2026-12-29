@@ -10,6 +10,50 @@ function love.conf(settings)
   settings.identity = "shovey-board-density-test"
 end
 
+-- Compare both islands under the same fractional translation and scissor.
+-- The direct reference draws all columns, even those outside the viewport.
+local function crossing(sheet, grid, target, width, height, scale)
+  local a, b = {}, {}
+  assert(engine.ShoveyLoad(campaign, a, 29))
+  assert(engine.ShoveyLoad(campaign, b, require("../game/puzzle/levels").CHEST_LEVEL))
+  local first, second = board.layers(a, 0, grid.landscape), board.layers(b, 0, grid.landscape)
+  grid.width, grid.height, grid.crossing = width, height, true
+  local draw, calls = atlas.draw, 0
+  atlas.draw = function(...) calls = calls + 1; draw(...) end
+  local function picture(distance, clipped)
+    calls = 0
+    local function island(game, layers, offset)
+      grid.slideOffset = clipped and offset or nil
+      love.graphics.push()
+      if grid.landscape then love.graphics.translate(0, -offset) else love.graphics.translate(offset, 0) end
+      board.draw(sheet, game, grid, layers, 0, true, 0)
+      love.graphics.pop()
+    end
+    target:renderTo(function()
+      love.graphics.clear(0, 0, 0, 1)
+      love.graphics.setScissor(0, 52, width, height - 52)
+      island(a, first, distance)
+      island(b, second, distance - 12 * grid.cell)
+      love.graphics.setScissor()
+    end)
+    return target:newImageData():getString(), calls
+  end
+  local full, visible = 0, 0
+  for _, step in ipairs({ 0, 9, 16, 32 }) do
+    local distance = step / 33 * 12 * grid.cell
+    local direct, all = picture(distance, false)
+    local actual, drawn = picture(distance, true)
+    if actual ~= direct then
+      print("Clipped island differs", width, scale, step)
+      os.exit(1)
+    end
+    full, visible = full + all, visible + drawn
+  end
+  print("Crossing sprite draws, width, density, full and clipped", width, scale, full, visible)
+  atlas.draw, grid.crossing, grid.slideOffset = draw, nil, nil
+  return visible < full
+end
+
 function love.load()
   assert(love.filesystem.setSource("."))
   local sheet, view, game = atlas.load(), {}, {}
@@ -96,6 +140,7 @@ function love.load()
       assert(render(true, game, layers) == expected, "standalone terrain differs")
       assert(sheet.kept.terrain ~= view.boardFrame.image)
       assert(render(true, game, layers, nil, true) == expected, "return to combined terrain differs")
+      if not crossing(sheet, grid, target, w, h, scale) then problems = problems + 1 end
       if not same or not stable then problems = problems + 1 end
       print(string.format("%dx%d @ %.3f grid %dx%d cached %.2fx%.2f identical=%s stable=%s", w, h, scale,
         grid.columns * grid.cell, grid.rows * grid.cell, qw / dpi, qh / dpi, tostring(same), tostring(stable)))

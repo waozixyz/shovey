@@ -50,13 +50,22 @@ for _, size in ipairs({ { 390, 600 }, { 800, 425 } }) do
   play.toolbar = function(...) builds = builds + 1; toolbar(...) end
   player.edge = { previous = player.game, crossedAt = 0, direction = 2 }
   player.boardFrame.terrainOwner = {}
-  love.graphics.push, love.graphics.translate, love.graphics.pop, love.graphics.setScissor = noop, noop, noop, noop
+  local x, y, draws = 0, 0, 0
+  love.graphics.push, love.graphics.pop, love.graphics.setScissor = noop, noop, noop
+  love.graphics.translate = function(dx, dy) x, y = x + dx, y + dy end
+  board.draw = function(_, _, shown)
+    assert(math.abs(shown.slideOffset - (shown.landscape and -y or x)) < 0.001)
+    draws = draws + 1
+  end
   for i = 0, 32 do
-    player.targets, player.now = {}, i / 60
+    player.targets, player.now, x, y = {}, i / 60, 0, 0
+    player.edge.direction = i % 2 == 0 and 2 or 0
     play.draw(player)
+    assert(grid.slideOffset == nil)
     assert(#player.targets == 2 and player.targets[1].action == levels)
   end
-  play.toolbar, player.edge = toolbar, nil
+  assert(draws == 66)
+  play.toolbar, player.edge, board.draw = toolbar, nil, noop
   print("Toolbar builds in 33 crossing frames", builds)
   assert(builds == 1)
   player.targets[1].action()
