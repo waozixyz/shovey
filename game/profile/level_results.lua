@@ -40,11 +40,17 @@ local function decode(text, pack, owner, level)
   end
 end
 
-function results.get(host, pack, owner, level, board, par)
+function results.get(host, pack, owner, level, board, par, now)
   local key = results.key(pack, owner, level)
-  if not key or not host.ready() then return results.score(0, par) end
-  local record = decode(host.read(key), pack, owner, level)
-  return results.score(record and record.board == board and record.moves or 0, par)
+  if not key then return results.score(0, par) end
+  local ready = host.ready()
+  local text = ready and host.read(key)
+  local record = decode(text, pack, owner, level)
+  local score = results.score(record and record.board == board and record.moves or 0, par)
+  -- Only confirmed absence can be cached indefinitely. The selector and
+  -- awards share this deadline when a guest file is temporarily unreadable.
+  if now and (not ready or (not text and not host.missing())) then score.retryAt = now + 1 end
+  return score
 end
 
 function results.record(host, pack, owner, level, board, moves, won)
@@ -145,10 +151,10 @@ function results.classicBest(view, owner, level)
     view.levelResults = cache
   end
   local host = view.levelResultsHost
-  if not cache[level] then
-    if not host.ready() then return results.score(0, 0) end
+  local now, saved = view.now or 0, cache[level]
+  if not saved or (saved.retryAt and now >= saved.retryAt) then
     local board = progress.ShoveyBoardMark(view.campaign, level)
-    cache[level] = results.get(host, CLASSIC, owner, level, board, par(level, board))
+    cache[level] = results.get(host, CLASSIC, owner, level, board, par(level, board), now)
   end
   return cache[level]
 end

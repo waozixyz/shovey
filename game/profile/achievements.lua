@@ -45,7 +45,9 @@ local function measure(view, owner)
   for level = 1, math.min(#completed, view.campaign.count) do
     if string.sub(completed, level, level) == "1" then
       counts.wins = counts.wins + 1
-      if results.classicBest(view, owner, level).stars == 3 then counts.stars = counts.stars + 1 end
+      local score = results.classicBest(view, owner, level)
+      if score.stars == 3 then counts.stars = counts.stars + 1 end
+      if score.retryAt and (not counts.retryAt or score.retryAt < counts.retryAt) then counts.retryAt = score.retryAt end
     end
   end
   for index = 1, #collectibles.items do
@@ -66,7 +68,8 @@ function achievements.pump(view, playing)
   local language = locales.code()
   if state.progress == progress.record and state.awards == session.record and state.campaign == view.campaign and
       state.language == language and state.chest == view.rewards.chest and
-      state.rewardOwner == view.rewards.owner and not state.dirty then return end
+      state.rewardOwner == view.rewards.owner and not state.dirty and
+      (not state.retryAt or playing or view.now < state.retryAt) then return end
   local counts = measure(view, owner)
   local rows = {}
   for _, rule in ipairs(rules) do
@@ -84,7 +87,7 @@ function achievements.pump(view, playing)
   state.snapshot = codec.encode({ owner = owner, achievements = rows })
   state.progress, state.awards, state.campaign = progress.record, session.record, view.campaign
   state.language, state.chest, state.rewardOwner = language, view.rewards.chest, view.rewards.owner
-  state.dirty = false
+  state.dirty, state.retryAt = false, counts.retryAt
 end
 
 return achievements

@@ -249,3 +249,44 @@ updated.progressSession.host.service = three.service
 updated.pump()
 assert(three.best[key(1, board1 + 1)] == 9 and best(updated, 1).best_moves == 51)
 print("Best moves reach every device and never get worse")
+
+-- A transient local read error must not hide guest stars forever. The map
+-- and achievements can visit the same level many times before it recovers.
+local function guestStars()
+  assert(require("../game/i18n/locales").select("en"))
+  local identity = require("../game/profile/account")
+  local awards = require("../game/profile/achievements")
+  local storage = require("../game/shop/storage")
+  local guest = device("")
+  local host = guest.levelResultsHost
+  host.service = function() return '{"status":"done","game_progress":"account-v1","account":"local"}' end
+  identity.install({ records = host.service })
+  identity.pump()
+  storage.read = function() return nil, true end
+  guest.now, guest.achievements, guest.rewards = 0, awards.new(host), { owner = "", chest = 0 }
+  guest.progressSession.bound, guest.progressSession.owner = true, ""
+  win(guest, 1, board1, 51)
+  local read, missing, refused, attempts, absent = host.read, host.missing, true, 0, 0
+  local key1, key2 = results.key(PACK, "", 1), results.key(PACK, "", 2)
+  function host.read(name)
+    if name == key1 then
+      attempts = attempts + 1
+      if guest.now < 2 then refused = true; return nil end
+    elseif name == key2 then absent = absent + 1 end
+    refused = false
+    return read(name)
+  end
+  function host.missing() return not refused and missing() end
+  for frame = 0, 119 do
+    guest.now = frame / 60
+    awards.pump(guest, false)
+    assert(best(guest, 1).stars == 0 and best(guest, 2).stars == 0)
+  end
+  assert(not guest.achievements.rows[5].awarded)
+  guest.now = 2
+  awards.pump(guest, false)
+  print("Guest score reads after two seconds, refused then recovered / missing", attempts, absent)
+  assert(guest.achievements.rows[5].awarded and best(guest, 1).stars == 3, "guest stars stayed hidden")
+  assert(attempts == 3 and absent == 1)
+end
+guestStars()
