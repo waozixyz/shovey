@@ -109,6 +109,10 @@ function shared.merging(session)
     (not session.hydrated or session.sync_pending or session.settled_read)
 end
 
+-- Pending service requests can outlast many frames. New wins and owner
+-- changes still reset the deadline immediately.
+local pendingInterval = 0.25
+
 function shared.pump(session, now, playing, retireLegacy, batch)
   session.now = now
   if playing or now < session.poll_at then return 0 end
@@ -147,7 +151,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   if idle and now < session.read_at then batch.remote = remote end
   if not session.hydrated or now >= session.read_at or session.awaiting_ack then
     local reply = decode(session.host.service('{"operation":"get","kind":"game-progress","game":"' .. session.record.game .. '"}'))
-    if not reply or reply.status == "pending" then session.poll_at = now; return 0 end
+    if not reply or reply.status == "pending" then session.poll_at = now + pendingInterval; return 0 end
     local incoming
     if reply.status == "missing" then incoming = shared.empty(session.record.game)
     elseif reply.status == "done" and shared.valid(reply.document, session.record.game) then incoming = reply.document end
@@ -177,7 +181,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
     if reply and reply.status == "done" then
       session.awaiting_ack, session.read_at = true, 0
       session.poll_at = now
-    elseif reply and reply.status == "pending" then session.poll_at = now
+    elseif reply and reply.status == "pending" then session.poll_at = now + pendingInterval
     else session.poll_at = now + 15 end
   end
   if retireLegacy ~= false and session.retiring and not session.dirty and session.durable and

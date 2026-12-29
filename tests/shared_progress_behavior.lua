@@ -380,8 +380,26 @@ local function sparseAdd()
   assert(storage.stats.writes == 1 and storage.remote.first.completed == expected)
 end
 
+local function slowService()
+  local storage = newStorage()
+  storage.pendingRead = true
+  local session = start(storage, 0)
+  for frame = 1, 120 do shared.pump(session, frame / 60, false) end
+  local reads = storage.stats.reads
+  storage.pendingRead, storage.pendingPut = false, true
+  shared.pump(session, 3, false)
+  assert(shared.save(session, 2, true) and pending(storage, "first"))
+  for frame = 1, 120 do shared.pump(session, 3 + frame / 60, false) end
+  local writes = storage.stats.writes
+  print("Pending progress over two seconds", reads, writes)
+  storage.pendingPut = false
+  step(session, 6)
+  assert(mark(storage.remote.first, 2) and not pending(storage, "first"))
+  assert(reads >= 2 and reads <= 9 and writes >= 2 and writes <= 9, "pending calls repeated at frame rate")
+end
+
 local failed = false
-for _, test in ipairs({ sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
+for _, test in ipairs({ slowService, sparseAdd, interruptedAdoption, durableAndActive, mergeWait, visibleRevision, localResults, unchangedPolls }) do
   local ok, detail = pcall(test)
   if not ok then print(detail); failed = true end
 end
