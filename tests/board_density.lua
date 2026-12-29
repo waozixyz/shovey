@@ -144,6 +144,25 @@ function love.load()
         local direct = render(false, puzzle, targets, ready)
         assert(direct == render(true, puzzle, targets, ready, true), "crate targets or house glow differ")
       end
+      -- Animated sensors can sit above a static floor or ground. Compare a
+      -- warm tick to the same state drawn directly, including overlapping layers.
+      local sensors = fixture.board(13)
+      sensors.ground[50], sensors.decorations[51] = 22, 24
+      sensors.ground[52], sensors.decorations[52] = 41, 42
+      sensors.ground[53], sensors.decorations[53] = 18, 22
+      local animated = board.layers(sensors, 0, grid.landscape)
+      board.animate(animated, sensors, 0.3, grid.landscape)
+      local reference = render(false, sensors, animated, false)
+      board.animate(animated, sensors, 0, grid.landscape)
+      render(true, sensors, animated, false, true)
+      board.animate(animated, sensors, 0.3, grid.landscape)
+      local spriteDraw, count = atlas.draw, 0
+      atlas.draw = function(...) count = count + 1; spriteDraw(...) end
+      local warm = render(true, sensors, animated, false, true)
+      atlas.draw = spriteDraw
+      print("Warm sensor frame, individual draws including player", count)
+      assert(reference == warm, "sensor layers differ")
+      if count ~= 6 then problems = problems + 1 end
       -- A separate board must never clear the shared frame when changing layers.
       assert(render(true, game, layers) == expected, "standalone terrain differs")
       assert(sheet.kept.terrain ~= view.boardFrame.image)

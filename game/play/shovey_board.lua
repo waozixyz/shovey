@@ -610,26 +610,19 @@ local function collect(kept, sheet, game, grid, layers)
   for slot = 1, 6 do
     for _, batch in pairs(kept.batches[slot]) do batch:clear() end
   end
-  local moving = {}
-  if layers.lava then
-    for at in pairs(layers.lava) do moving[at] = true end
-  end
-  for _, at in ipairs(layers.animated) do
-    -- Fish swim over a fixed water tile and are always drawn in layer four.
-    -- Keep the water in the terrain canvas as the fish changes cells.
-    if not rules.ShoveyFish(game.ground[at]) or game.tiles[at] ~= 64 or animated[game.decorations[at]] then
-      moving[at] = true
-    end
-  end
-  kept.movingLayer, kept.homeLayer = next(moving) and 1 or 4, 4
+  -- A sensor or fish can animate above a static floor. Keep each sprite
+  -- in its own layer and start live drawing at the first changing one.
+  kept.movingLayer, kept.homeLayer = 4, 4
   for layer = 1, 3 do
     local alone = kept.alone[layer]
     local surface = layer == 1 and game.tiles or layer == 2 and game.ground
     for at = 0, rules.SHOVEY_CELLS - 1 do
       local name = layers[layer][at]
-      if moving[at] or drawnAlone[name] then
+      local moving = cycles[name] or (layer == 1 and layers.lava and layers.lava[at])
+      if moving or drawnAlone[name] then
+        if moving and layer < kept.movingLayer then kept.movingLayer = layer end
         if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
-        if name or moving[at] then alone[#alone + 1] = at end
+        alone[#alone + 1] = at
       elseif name then
         local x, y = cellCorner(grid, at)
         if layer == 3 and lowDecor[game.decorations[at]] then

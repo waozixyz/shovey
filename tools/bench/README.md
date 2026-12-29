@@ -478,3 +478,12 @@ button directions. With layout retained on the play grid, 390×600, 800×425
 and 320×560 each mapped four. Hover, press and drag-out feedback are checked
 separately. This counts layout calls with graphics stubbed out, not GPU work
 or frame time.
+
+### Sensor layers
+
+The December 29 native `tests/board_density.lua` check draws five animated
+sensors on four cells, including stacked sensors and a crate target. The
+second cached frame at 0.3 seconds matched direct pixels in both orientations
+at 1×, 2× and 2.75×. Individual atlas draws including the player went from
+10 to 6. This excludes batch and canvas draws. One-minute host load sampled
+at 12.74 and 13.79. No elapsed time comparison or full replay was run.
