@@ -95,9 +95,24 @@ paths.quote = function(value)
   if #value >= 1440 then scanned = scanned + #value end
   return quote(value)
 end
+local expected, reference = fixture.start(fixture.new(), 1, campaign.boards[1], owner)
+local replay = require("../game/puzzle/level_replay")
+local neighbor, frames = rules.ShoveyNeighbor, replay.frames
+local walks, lookups, replays = 0, 0, 0
 for i = 0, #route do
   if i == 0 then play.save(view) else
-    play.act(view, tonumber(route:sub(i, i)))
+    local action = route:sub(i, i)
+    local direction = tonumber(action)
+    reference = fixture.act(expected, reference, action)
+    if rules.ShoveyPlainWalk(view.game, direction) then
+      walks = walks + 1
+      rules.ShoveyNeighbor = function(at, side) lookups = lookups + 1; return neighbor(at, side) end
+      replay.frames = function(game, side) replays = replays + 1; return frames(game, side) end
+    end
+    play.act(view, direction)
+    rules.ShoveyNeighbor, replay.frames = neighbor, frames
+    assert(view.completionPath.trace == expected.trace)
+    assert(engine.ShoveySave(campaign, view.game) == engine.ShoveySave(campaign, reference))
     play.saveStep(view)
   end
   exact()
@@ -105,6 +120,8 @@ for i = 0, #route do
   assert(saved:restore(view.game) and saved.owner == owner and saved.map == campaign.boards[1])
   assert(saved.actions == route:sub(1, i) and saved.trace == view.completionPath.trace)
 end
+print("Plain steps, neighbor checks and frame replays", walks, lookups, replays)
+assert(walks > 0 and lookups == walks and replays == 0)
 paths.quote = quote
 assert(view.game.won and view.game.player == 226 and disk.calls == 1 and disk.submitted.expected_owner == owner)
 print("Bytes of map and checkpoint scanned for escaping on the 51-move route", scanned)

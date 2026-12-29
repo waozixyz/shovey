@@ -955,7 +955,7 @@ function rules.ShoveyPlainWalk(game, direction)
   return to >= 0 and game.ground[from] == 0 and game.ground[to] == 0 and game.objects[to] == 0 and
     rules.ShoveyGateColor(game.tiles[from]) < 0 and rules.ShoveyGateColor(game.tiles[to]) < 0 and
     rules.ShoveyGateColor(game.decorations[from]) < 0 and rules.ShoveyGateColor(game.decorations[to]) < 0 and
-    rules.ShoveyGateColor(game.objects[from]) < 0
+    rules.ShoveyGateColor(game.objects[from]) < 0, to
 end
 
 -- The second result stops sliding when the player pushes or uses a lever.

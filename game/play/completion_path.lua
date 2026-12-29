@@ -67,10 +67,19 @@ function path.frame(before, after, visit)
   elseif before.player ~= after.player then visit(after.player) end
 end
 
-function path:action(before, frames, action)
-  if #frames == 0 or self.level ~= before.level or self.map_hash == "" then return end
+local function appendAction(self, level, action)
+  if self.level ~= level or self.map_hash == "" then return false end
   if #self.actions >= path.ACTIONS then self.complete = false; return end
   self.actions = self.actions .. (type(action) == "string" and action or action < 0 and "f" or tostring(action))
+  return true
+end
+
+function path:walk(game)
+  if appendAction(self, game.level, game.direction) then self:cell(game.player) end
+end
+
+function path:action(before, frames, action)
+  if #frames == 0 or not appendAction(self, before.level, action) then return end
   local previous = before
   for _, next in ipairs(frames) do
     path.frame(previous, next, function(cell) self:cell(cell) end)

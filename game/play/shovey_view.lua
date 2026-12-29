@@ -212,7 +212,10 @@ function play.act(view, direction)
   if view.page ~= "play" or view.slide or view.edge or game.won or game.lost then
     return
   end
-  local crossing = secret.edge(view.campaign, game, view.secretParent, direction)
+  -- A plain step already proved the destination is on the board and
+  -- changes no cells. Record its one trace cell without building frames.
+  local walk, to = rules.ShoveyPlainWalk(game, direction)
+  local crossing = not walk and secret.edge(view.campaign, game, view.secretParent, direction)
   if crossing then
     local discovery = secret.key(crossing.level)
     if discovery then
@@ -227,31 +230,34 @@ function play.act(view, direction)
     return
   end
   if not view.mini then pip.prepare(view) end
-  local walk = rules.ShoveyPlainWalk(game, direction)
-  if not walk then view.checkpointCache = nil end
-  local before = walk and { player = game.player, level = game.level, direction = game.direction,
-    teleports = game.teleports } or rules.ShoveyCopy(game)
+  if walk then
+    game.direction, game.player, game.moves = direction, to, game.moves + 1
+    if view.completionPath then view.completionPath:walk(game) end
+    if view.layers then view.layers.hintTarget = nil end
+    if view.effects then view.effects.portal = nil end
+    if not view.mini and view.guide and view.guide.waiting then pip.prepare(view) end
+    view.saveDue = true
+    if not view.secretParent then view.checkpointPending = true end
+    return
+  end
+  view.checkpointCache = nil
+  local before = rules.ShoveyCopy(game)
   local frames, changed = replay.frames(game, direction)
   if view.completionPath and (changed or frames[#frames].direction ~= before.direction) then
     view.completionPath:action(before, frames, direction)
   end
   view.game = frames[1]
-  if view.layers then view.layers.hintTarget = nil end
-  if view.layers and not walk then
+  if view.layers then
+    view.layers.hintTarget = nil
     view.layers = board.afterMove(view.layers, before, view.game, view.now, view.boardLandscape, view.walls)
   end
   if #frames > 1 then
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
   if changed then
-    if walk then
-      if view.effects then view.effects.portal = nil end
-      if not view.mini and view.guide and view.guide.waiting then pip.prepare(view) end
-    else
-      pip.observe(view, before, view.game)
-      view.effects = effects.record(view.effects, before, view.game, view.now)
-      if not view.muted then play.sound(view, rules.ShoveyEvent(before, frames[#frames])) end
-    end
+    pip.observe(view, before, view.game)
+    view.effects = effects.record(view.effects, before, view.game, view.now)
+    if not view.muted then play.sound(view, rules.ShoveyEvent(before, frames[#frames])) end
     -- The picture of a step has enough to do. Save it with the next one.
     if not view.slide then
       view.saveDue = true
