@@ -329,6 +329,7 @@ local function loadSettings()
     account.publications, love.filesystem.flush)
   view.campaign = view.campaignUpdates.campaign
   locales.load()
+  settings.load(view)
   if love.system.getOS() == "Android" then
     view.chestReminder = chestReminder.new(assert(view.platform and view.platform.alarms, "Android alarm service is required"))
   end
@@ -361,7 +362,6 @@ local function loadPlayer()
   local browser = love.system.getOS() == "Web"
   collectibles.read()
   collectibles.pump(view)
-  settings.load(view)
   view.offerControls = browser and not view.mini
   if view.mini then view.pad = false end
   view.rewards = rewards.load()
@@ -394,7 +394,7 @@ end
 local startup = {
   loadCampaign, loadSettings, loadProgress,
   function() view.sheet = atlas.load() end,
-  function() play.loadSounds(view) end,
+  function() if not view.muted then play.loadSounds(view) end end,
   function() if not view.mini then theme.image("assets/player/shovey-logo.png") end end,
   function()
     local width, height = love.graphics.getDimensions()

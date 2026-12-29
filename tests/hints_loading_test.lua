@@ -7,7 +7,7 @@ love.timer = { getTime = function() clock = clock + 0.01; return clock end }
 local ready, images, drawings, reads = false, 0, 0, 0
 local stored = {
   ["legacy-import.v1"] = "1", ["legacy-wallet-import.v1"] = "1", ["legacy-progress-import.v1"] = "1",
-  language = "en", controls = "on", sound = "muted",
+  language = "en", controls = "on", sound = mini and "on" or "muted",
   ["level-updates"] = "off",
 }
 love.filesystem = {
@@ -40,11 +40,13 @@ love.graphics = {
   draw = function() drawings = drawings + 1 end,
   setBackgroundColor = function() assert(ready) end,
 }
+local sources, plays, stops = 0, 0, 0
 love.audio = {
   newSource = function(path, mode)
     assert(ready and mode == "static" and path:match("^assets/shovey/sounds/"))
     assert(fixture.read(path):sub(1, 4) == "RIFF")
-    return { path = path }
+    sources = sources + 1
+    return { path = path, play = function() plays = plays + 1 end, stop = function() stops = stops + 1 end }
   end,
 }
 love.mouse = { isCursorSupported = function() return false end }
@@ -100,9 +102,25 @@ while not player.loaded and frames < 12 do
 end
 assert(frames >= 4 and drawings == 30 + frames, "slow startup steps must yield for drawing")
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
-assert(#player.sounds == 9, "all movement and result sounds are loaded before play")
+print("Startup sound sources", sources)
+if mini then
+  assert(not player.muted and sources == 9 and #player.sounds == 9)
+else
+  local play = require("../game/play/shovey_view")
+  local settings = require("../game/ui/settings")
+  assert(player.muted)
+  play.sound(player, 1)
+  assert(sources == 0 and plays == 0)
+  assert(settings.setMuted(player, false))
+  play.sound(player, 1)
+  play.sound(player, 1)
+  assert(sources == 1 and plays == 2 and stops == 1)
+  assert(settings.setMuted(player, true))
+  play.sound(player, 2)
+  assert(sources == 1 and plays == 2 and stops == 2)
+end
 print("Startup atlas pages and title images", images, titleImages)
-assert(player.sheet and images == 1 and player.muted and not player.saveFailed)
+assert(player.sheet and images == 1 and not player.saveFailed)
 if mini then
   assert(player.mini and player.page == "play" and not player.pad and titleImages == 1)
   os.exit(0)
