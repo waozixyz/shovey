@@ -567,3 +567,10 @@ blocked for 1787 and 2820 ms. At 48000 Hz it took 22 ms both times. The whole
 winning input took 2053 and 3486 ms before, 197 and 200 ms after. Ordinary
 interval medians stayed between 17.3 and 17.5 ms. Device load varied, especially
 on the last run. These short checks do not establish a rendering speedup.
+
+[Follow-up samples](android-win-20261229.json) compare the same route with
+48 kHz effects in both builds. Queuing proofs locally and reusing unchanged
+exit cells reduced winning input time from 264 and 489 ms to 164 and 141 ms.
+The older build also measured 197 and 200 ms in the earlier sound comparison.
+The 489 ms run spent 387 ms saving. Load varied too much to infer a stable
+ratio. The probe exits before the background provider handles queued proofs.
