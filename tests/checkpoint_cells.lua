@@ -29,7 +29,7 @@ play.saveStep(view)
 exact()
 start({ { 1, 14, 70 }, { 0, 15, 0 }, { 0, 18, 7 } })
 play.act(view, 2)
-assert(view.slide and not view.checkpointCache)
+assert(view.slide)
 view.now = 0.1
 play.update(view)
 assert(not view.slide and view.game.player == 15)

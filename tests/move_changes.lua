@@ -15,10 +15,12 @@ local function same(a, b, name)
   for key, value in pairs(a) do assert(type(value) == "table" or b[key] == value, name .. " " .. key) end
   for key, value in pairs(b) do assert(type(value) == "table" or a[key] == value, name .. " " .. key) end
 end
-for number = 1, campaign.count do
+-- Several runs can share the levels.
+local parts, part = tonumber(os.getenv("SHOVEY_MOVE_PARTS") or 1), tonumber(os.getenv("SHOVEY_MOVE_PART") or 0)
+for number = 1 + part, campaign.count, parts do
   local direct = {}
   assert(engine.ShoveyLoad(campaign, direct, number))
-  local view = { campaign = campaign, page = "play", mini = true, muted = true, now = 1, walls = {},
+  local view = { campaign = campaign, page = "play", mini = true, muted = true, now = 1, walls = {}, boardLandscape = false,
     game = rules.ShoveyCopy(direct) }
   view.layers = board.layers(view.game, 1, false, view.walls)
   local solution = levels.ShoveyLevelSolution(campaign, number)
@@ -50,7 +52,18 @@ for number = 1, campaign.count do
     same(view.game, direct, name)
     if view.layers then
       local walls = {}
-      board.layers(view.game, 1, false, walls)
+      local layers = board.layers(view.game, 1, false, walls)
+      for layer = 1, 4 do
+        for cell = 0, rules.SHOVEY_CELLS - 1 do
+          assert(layers[layer][cell] == view.layers[layer][cell], name .. " layer " .. layer .. " cell " .. cell)
+        end
+      end
+      for _, list in ipairs({ "animated", "objectCells", "boats" }) do
+        assert(table.concat(layers[list], " ") == table.concat(view.layers[list], " "), name .. " " .. list)
+      end
+      for cell = 0, layers.lava and rules.SHOVEY_CELLS - 1 or -1 do
+        assert(layers.lava[cell] == view.layers.lava[cell], name .. " lava " .. cell)
+      end
       for cell = 0, rules.SHOVEY_CELLS - 1 do assert(walls[cell] == view.walls[cell], name .. " wall " .. cell) end
       layersKept = layersKept + 1
     else

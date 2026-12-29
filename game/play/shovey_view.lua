@@ -87,12 +87,13 @@ local function saveWin(view, path, game, checkpoint)
   view.checkpointPending = view.saveFailed
 end
 
--- What a step leaves for the frames after its picture: its sound, then its lesson
--- and the copies that the next step and the next save start from.
+-- What a step leaves for the frames after its picture: its sound, then its place in
+-- the route, its lesson and the copies that the next step and the next save start from.
 function play.soundStep(view)
   local rest = view.stepRest
   if rest.changed and not rest.heard and not view.muted then
-    play.sound(view, rules.ShoveyEvent(rest.before, rest.final, rest.final == rest.game and rest.changes or nil))
+    -- A slide that changed no more cells ends on the same ones it started with.
+    play.sound(view, rules.ShoveyEvent(rest.before, rest.final, rest.final.ground == rest.game.ground and rest.changes or nil))
   end
   rest.heard = true
 end
@@ -103,6 +104,7 @@ function play.finishStep(view)
   play.soundStep(view)
   view.stepRest = nil
   local before, game, changes, cache = rest.before, rest.game, rest.changes, rest.cache
+  if rest.route and view.completionPath then view.completionPath:action(before, rest.route, rest.direction) end
   if rest.changed then pip.observe(view, before, game, changes) end
   if view.game == game and cache and engine.ShoveySaveChanges(cache, game, changes) then
     rules.ShoveyCatchUp(before, game, changes)
@@ -345,11 +347,8 @@ function play.act(view, direction)
     rules.ShoveyCatchUp(before, game)
   else before = rules.ShoveyCopy(game) end
   local push = rules.ShoveyPushCells(game, direction, cache and cache.previous == before and cache.reacting)
-  local frames, changed = replay.frames(game, direction)
+  local frames, changed = replay.frames(game, direction, true)
   local changes = rules.ShoveyChanges(before, frames[1], push)
-  if view.completionPath and (changed or frames[#frames].direction ~= before.direction) then
-    view.completionPath:action(before, frames, direction)
-  end
   view.game = frames[1]
   if view.layers then
     view.layers.hintTarget = nil
@@ -359,10 +358,11 @@ function play.act(view, direction)
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
   view.stepRest = { before = before, game = view.game, final = frames[#frames], changes = changes,
-    cache = view.game == game and cache, changed = changed }
+    cache = view.game == game and cache, changed = changed,
+    route = (changed or frames[#frames].direction ~= before.direction) and frames, direction = direction }
   if changed then
     view.effects = effects.record(view.effects, before, view.game, view.now)
-    if view.game.won or view.game.lost or view.slide then play.finishStep(view) end
+    if view.game.won or view.game.lost then play.finishStep(view) end
     -- The picture of a step has enough to do. Save it with the next one.
     if not view.slide then
       view.saveDue = true
@@ -430,12 +430,19 @@ function play.update(view)
   end
   local slide = view.slide
   if slide and view.now >= slide.at then
+    play.finishStep(view)
     local nextFrame = slide.frames[slide.index]
     view.effects = effects.record(view.effects, view.game, nextFrame, view.now)
     local before = view.game
     view.game = nextFrame
-    pip.observe(view, before, nextFrame)
-    view.layers = nil
+    -- Unchanged cells need no search: only those that react to others can matter.
+    local cache = view.checkpointCache
+    local reacting = nextFrame.ground == before.ground and cache and cache.ground == before.ground and cache.reacting
+    pip.observe(view, before, nextFrame, reacting and { remote = reacting, reacting = reacting } or nil)
+    if view.layers then
+      view.layers.hintTarget = nil
+      view.layers = board.afterMove(view.layers, before, nextFrame, view.now, view.boardLandscape, view.walls)
+    end
     slide.index = slide.index + 1
     slide.at = view.now + SLIDE_SECONDS
     if slide.index > #slide.frames then

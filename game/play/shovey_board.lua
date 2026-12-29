@@ -368,26 +368,79 @@ local function refreshCell(layers, game, at, now, landscape, walls)
   return moving
 end
 
--- A push alone changes the object sprites, any walls held open by objects,
--- and receivers along redirected beams. Terrain changes can also affect
--- cliffs, arrows and animation membership, so rebuild those layers normally.
+-- Which cells of the kept floor need new sprites since the board was last drawn.
+local function repaintCells(layers, cells)
+  if not layers.changes then return end
+  local list = layers.repainted
+  if not list or list.drawn or list.to ~= layers.changes then
+    list = { from = layers.changes }
+    layers.repainted = list
+  end
+  for at in pairs(cells) do list[#list + 1] = at end
+  layers.changes = layers.changes + 1
+  list.to = layers.changes
+end
+
+-- An edge or corner shows what lies in the cells around it.
+local function addAround(cells, at)
+  local column = at % rules.SHOVEY_WIDTH
+  for row = at - rules.SHOVEY_WIDTH, at + rules.SHOVEY_WIDTH, rules.SHOVEY_WIDTH do
+    if row >= 0 and row < rules.SHOVEY_CELLS then
+      for cell = column > 0 and row - 1 or row, column < rules.SHOVEY_WIDTH - 1 and row + 1 or row do cells[cell] = true end
+    end
+  end
+end
+
+-- Keep the changing cells in board order.
+local function listAnimated(layers, at, moving)
+  local cells, index = layers.animated, 1
+  while cells[index] and cells[index] < at do index = index + 1 end
+  if cells[index] == at then
+    if not moving then table.remove(cells, index); return true end
+  elseif moving then table.insert(cells, index, at) end
+end
+
+-- Update LAYERS after a move, or answer nil when they have to be made anew. A push
+-- alone changes the object sprites, any walls held open by objects, and receivers
+-- along redirected beams. New ground also changes the cliffs, arrows and floors
+-- around it.
 function board.afterMove(layers, before, game, now, landscape, walls, changes)
-  if before.player ~= game.player and (onGate(before) or onGate(game)) then return nil end
+  local gate = before.player ~= game.player and (onGate(before) or onGate(game))
+  -- Most steps of a slide change nothing but the place of Shovey.
+  if not gate and before ~= game and before.ground == game.ground and before.objects == game.objects then return layers end
   changes = changes or rules.ShoveyChanges(before, game)
-  if changes.terrain then return nil end
-  if #changes > 0 then
+  if #changes > 0 or gate then
     local dirty = {}
-    for index = 1, #changes do dirty[changes[index]] = true end
+    for index = 1, #changes do
+      local at = changes[index]
+      dirty[at] = true
+      if changes.terrain then
+        -- Boats and lava keep lists of their own.
+        if before.ground[at] == rules.SHOVEY_BOAT or game.ground[at] == rules.SHOVEY_BOAT or
+          (layers.lava ~= nil and layers.lava[at] ~= nil) ~= (game.tiles[at] == rules.SHOVEY_LAVA) then return nil end
+        addAround(dirty, at)
+      end
+    end
     layers.ready, layers.moss, layers.crossing = nil, nil, nil
-    local repaint = false
     wallMasks(game, landscape, walls, dirty, changes)
+    if changes.terrain or gate then
+      for _, at in ipairs(changes.remote) do dirty[at] = true end
+      if before.player >= 0 then dirty[before.player] = true end
+      if game.player >= 0 then dirty[game.player] = true end
+    end
+    local repaint
     for at in pairs(dirty) do
       local floor, ground, decor = layers[1][at], layers[2][at], layers[3][at]
-      refreshCell(layers, game, at, now, landscape, walls)
-      repaint = repaint or floor ~= layers[1][at] or ground ~= layers[2][at] or decor ~= layers[3][at]
+      local moving = refreshCell(layers, game, at, now, landscape, walls)
+      -- What still moves decides how often all of it is drawn.
+      if (changes.terrain or gate) and listAnimated(layers, at, moving) and layers.mixedAnimation then return nil end
+      if floor ~= layers[1][at] or ground ~= layers[2][at] or decor ~= layers[3][at] then
+        repaint = repaint or {}
+        repaint[at] = true
+      end
     end
     -- Objects draw over the cached terrain. A button or beam can change it too.
-    if repaint and layers.changes then layers.changes = layers.changes + 1 end
+    if repaint then repaintCells(layers, repaint) end
     layers.steps = (layers.steps or 0) + 1
   end
   return layers
@@ -407,17 +460,10 @@ function board.afterAnimals(layers, steps, game, now, landscape, walls)
     more = more or not cells[at]
     cells[at] = refreshCell(layers, game, at, now, landscape, walls) or false
   end
-  local animated = {}
-  for _, at in ipairs(layers.animated) do
-    if cells[at] == nil then animated[#animated + 1] = at end
-  end
-  for at, moving in pairs(cells) do
-    if moving then animated[#animated + 1] = at end
-  end
-  layers.animated = animated
+  for at, moving in pairs(cells) do listAnimated(layers, at, moving) end
   if more then
     layers.moss = nil
-    if layers.changes then layers.changes = layers.changes + 1 end
+    repaintCells(layers, cells)
   end
   layers.steps = (layers.steps or 0) + 1
 end
@@ -614,14 +660,43 @@ local function addSprite(kept, slot, sheet, name, landscape, x, y, size)
     batch = love.graphics.newSpriteBatch(sprite.image, rules.SHOVEY_CELLS)
     batches[sprite.image] = batch
   end
-  batch:add(sprite.quad, x, y, 0, size / sprite.width, size / sprite.height)
+  local unused = kept.unused[batch]
+  local id = unused and table.remove(unused)
+  if id then batch:set(id, sprite.quad, x, y, 0, size / sprite.width, size / sprite.height)
+  else id = batch:add(sprite.quad, x, y, 0, size / sprite.width, size / sprite.height) end
+  return batch, id
+end
+
+-- Put the still sprites of one cell into the batches and remember their places.
+local function placeCell(kept, sheet, game, grid, layers, layer, at, name)
+  local cell, landscape = grid.cell, grid.landscape
+  local x, y = cellCorner(grid, at)
+  local placed = {}
+  local function place(slot, sprite, left, top, size)
+    placed[#placed + 1], placed[#placed + 2] = addSprite(kept, slot, sheet, sprite, landscape, left, top, size)
+  end
+  if layer == 3 and lowDecor[game.decorations[at]] then
+    for index = 0, 1 + at % 2 do
+      local spot = lowSpots[1 + (at + index) % #lowSpots]
+      place(2 * layer - 1, name, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell)
+    end
+  else
+    place(2 * layer - 1, name, x, y, cell)
+  end
+  local surface = layer == 1 and game.tiles or layer == 2 and game.ground
+  if surface and surface[at] == 63 then
+    local overlay = board.mossEdge(layers, game, at, landscape)
+    kept.moss[at] = overlay
+    if overlay then place(2 * layer, overlay, x, y, cell) end
+  end
+  kept.placed[layer][at] = placed
 end
 
 local function collect(kept, sheet, game, grid, layers)
-  local cell, landscape = grid.cell, grid.landscape
   kept.layers, kept.changes = layers, layers.changes
-  kept.x, kept.y, kept.cell, kept.landscape = grid.x, grid.y, cell, landscape
+  kept.x, kept.y, kept.cell, kept.landscape = grid.x, grid.y, grid.cell, grid.landscape
   kept.moss, kept.alone = {}, { {}, {}, {}, layers.objectCells }
+  kept.placed, kept.unused, kept.still = { {}, {}, {} }, {}, { {}, {}, {} }
   for slot = 1, 6 do
     for _, batch in pairs(kept.batches[slot]) do batch:clear() end
   end
@@ -632,7 +707,6 @@ local function collect(kept, sheet, game, grid, layers)
   kept.upperMoves = false
   for layer = 1, 3 do
     local alone = kept.alone[layer]
-    local surface = layer == 1 and game.tiles or layer == 2 and game.ground
     for at = 0, rules.SHOVEY_CELLS - 1 do
       local name = layers[layer][at]
       local lava = layer == 1 and layers.lava and layers.lava[at]
@@ -644,40 +718,66 @@ local function collect(kept, sheet, game, grid, layers)
         if moving and layer < kept.movingLayer then kept.movingLayer = layer end
         if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
         alone[#alone + 1] = at
+        kept.still[layer][at] = false
       elseif name then
-        local x, y = cellCorner(grid, at)
-        if layer == 3 and lowDecor[game.decorations[at]] then
-          for index = 0, 1 + at % 2 do
-            local spot = lowSpots[1 + (at + index) % #lowSpots]
-            addSprite(kept, 2 * layer - 1, sheet, name, landscape, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell)
-          end
-        else
-          addSprite(kept, 2 * layer - 1, sheet, name, landscape, x, y, cell)
-        end
-        if surface and surface[at] == 63 then
-          local overlay = board.mossEdge(layers, game, at, landscape)
-          kept.moss[at] = overlay
-          if overlay then addSprite(kept, 2 * layer, sheet, overlay, landscape, x, y, cell) end
-        end
+        placeCell(kept, sheet, game, grid, layers, layer, at, name)
       end
     end
   end
   kept.edges = layers.moss
 end
 
-local function current(kept, game, grid, layers)
-  if kept.layers ~= layers or kept.changes ~= layers.changes or kept.x ~= grid.x or kept.y ~= grid.y or
-    kept.cell ~= grid.cell or kept.landscape ~= grid.landscape then
-    return false
+-- Give one cell its new sprites. Sprites drawn on their own need a new list.
+local function replaceCell(kept, sheet, game, grid, layers, at)
+  for layer = 1, 3 do
+    local name, placed = layers[layer][at], kept.placed[layer][at]
+    if (name and (cycles[name] or drawnAlone[name])) or (layer == 1 and layers.lava and layers.lava[at]) or
+        kept.still[layer][at] == false then return false end
+    if placed then
+      for index = 1, #placed, 2 do
+        local batch, id = placed[index], placed[index + 1]
+        batch:set(id, 0, 0, 0, 0, 0)
+        kept.unused[batch] = kept.unused[batch] or {}
+        table.insert(kept.unused[batch], id)
+      end
+      kept.placed[layer][at] = nil
+    end
+  end
+  kept.moss[at] = nil
+  for layer = 1, 3 do
+    local name = layers[layer][at]
+    if name then placeCell(kept, sheet, game, grid, layers, layer, at, name) end
+  end
+  return true
+end
+
+-- Whether the kept sprites can show this board, and whether some were replaced.
+local function current(kept, sheet, game, grid, layers)
+  if kept.layers ~= layers or kept.x ~= grid.x or kept.y ~= grid.y or kept.cell ~= grid.cell or
+    kept.landscape ~= grid.landscape then return false end
+  local cells
+  if kept.changes ~= layers.changes then
+    local list = layers.repainted
+    if not list or list.from ~= kept.changes or list.to ~= layers.changes then return false end
+    cells = {}
+    for index = 1, #list do cells[list[index]] = true end
+    list.drawn, kept.changes = true, layers.changes
   end
   if kept.edges ~= layers.moss or not layers.moss then
     for at, overlay in pairs(kept.moss) do
-      if board.mossEdge(layers, game, at, grid.landscape) ~= overlay then return false end
+      if board.mossEdge(layers, game, at, grid.landscape) ~= overlay then
+        cells = cells or {}
+        cells[at] = true
+      end
     end
     layers.moss = layers.moss or {}
     kept.edges = layers.moss
   end
-  return true
+  if not cells then return true end
+  for at in pairs(cells) do
+    if not replaceCell(kept, sheet, game, grid, layers, at) then return false end
+  end
+  return true, true
 end
 
 local function drawBatches(kept, layer)
@@ -809,8 +909,10 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop
     target = love.graphics.getCanvas()
     dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
   end
-  local rebuild = kept.dpi ~= dpi or not current(kept, game, grid, layers)
-  if rebuild then collect(kept, sheet, game, grid, layers) end
+  local fits, replaced
+  if kept.dpi == dpi then fits, replaced = current(kept, sheet, game, grid, layers) end
+  if not fits then collect(kept, sheet, game, grid, layers) end
+  local rebuild = not fits or replaced
   local dynamic = ready and math.min(kept.homeLayer, kept.movingLayer) or kept.movingLayer
   -- A toolbar repaint or result card can overwrite the shared pixels.
   local frame = kept.backdrop

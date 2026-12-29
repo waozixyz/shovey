@@ -83,6 +83,7 @@ game/play/level_replay.lua	replay:pump
 game/play/result_view.lua	result.draw
 game/play/secret_travel.lua	secret.edge
 game/play/shovey_board.lua	abyss
+game/play/shovey_board.lua	addAround
 game/play/shovey_board.lua	addSprite
 game/play/shovey_board.lua	adjacentFloor
 game/play/shovey_board.lua	anonymous
@@ -120,11 +121,15 @@ game/play/shovey_board.lua	drawLava
 game/play/shovey_board.lua	homeGlow
 game/play/shovey_board.lua	invalidateWall
 game/play/shovey_board.lua	lava
+game/play/shovey_board.lua	listAnimated
 game/play/shovey_board.lua	onGate
 game/play/shovey_board.lua	paintTerrain
 game/play/shovey_board.lua	paintUpper
+game/play/shovey_board.lua	placeCell
 game/play/shovey_board.lua	playerSprite
 game/play/shovey_board.lua	refreshCell
+game/play/shovey_board.lua	repaintCells
+game/play/shovey_board.lua	replaceCell
 game/play/shovey_board.lua	wallAt
 game/play/shovey_board.lua	wallMask
 game/play/shovey_board.lua	wallMasks
@@ -400,6 +405,7 @@ game/puzzle/rules.lua	rules.ShoveyTick
 game/puzzle/rules.lua	rules.ShoveyTile
 game/puzzle/rules.lua	rules.ShoveyToggleLevers
 game/puzzle/rules.lua	rules.ShoveyWallFloor
+game/puzzle/rules.lua	slideStep
 game/puzzle/rules.lua	step
 game/puzzle/rules.lua	unfinished
 game/shop/coin_records.lua	blankShop

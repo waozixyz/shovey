@@ -16,7 +16,8 @@ function replay.action(game, action)
   return rules.ShoveyMove(game, direction)
 end
 
-function replay.frames(game, direction)
+-- With OWN a slide starts on GAME itself, as every other move does.
+function replay.frames(game, direction, own)
   local frames = {}
   -- Without slide power only the first landing can start a slide. A portal
   -- always exits on another portal, so distant ice cannot affect this move.
@@ -25,7 +26,7 @@ function replay.frames(game, direction)
     if bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then heading = (heading + 2) % 4 end
     local to = rules.ShoveyNeighbor(game.player, heading)
     if bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0 or game.ground[to] == rules.SHOVEY_ICE then
-      if rules.ShoveyMoveFrames(game, direction, frames) > 0 then
+      if rules.ShoveyMoveFrames(game, direction, frames, nil, own) > 0 then
         return frames, true
       end
     end

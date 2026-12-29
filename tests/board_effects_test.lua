@@ -166,7 +166,7 @@ local function wallPictures()
   assert(layers.moss == moss, "an unchanged board keeps its moss edges")
   before.objects = copy(game).objects
   game.objects[150] = 9
-  layers.changes = 0
+  layers.changes, layers.steps = 0, 0
   layers.moss[center] = "stale"
   layers = assert(board.afterMove(layers, before, game, 0, false, walls), "a push keeps the layers")
   assert(board.mossEdge(layers, game, center, false) == "moss-edge-0", "a push renews the moss edges")

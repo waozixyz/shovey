@@ -220,6 +220,8 @@ function view:saveCheckpoint()
 end
 
 function view:startCompletionPath()
+  -- The last step still belongs to the route before this one.
+  play.finishStep(self)
   if self.completionPath and not engine.ShoveySecret(self.game.level) then
     self.completionPath:start(self.game, levels.ShoveyLevelData(self.campaign, self.game.level), account.owner())
   end

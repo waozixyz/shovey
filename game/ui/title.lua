@@ -29,28 +29,36 @@ local function drawActions(w)
   end
 end
 
+local checkIn = shopArt .. "check-in.png"
 local function missionsIcon(view, x, y)
   theme.toolFrame(view, x, y)
-  theme.art(shopArt .. "check-in.png", x + 3, y + 1, 38, 38)
+  theme.art(checkIn, x + 3, y + 1, 38, 38)
 end
 
 function title.background(width, height)
-  return "assets/player/shovey" .. (height > width and "-portrait.jpg" or "-landscape.jpg")
+  return height > width and "assets/player/shovey-portrait.jpg" or "assets/player/shovey-landscape.jpg"
 end
+
+-- Where each light drifts, as parts of the window, and its place in the cycle.
+local lights = {}
+for i = 1, 12 do lights[i] = { (i * 0.37) % 1, 0.35 + (i * 0.13) % 0.48, i * 2.4 } end
 
 local function scene(width, height, now)
   local portrait = height > width
   theme.art(title.background(width, height), 0, 0, width, height, true)
   -- Small warm lights drift at the edges of the path.
+  local graphics, sin, cos = love.graphics, math.sin, math.cos
+  local setColor, circle, turn = graphics.setColor, graphics.circle, now * 0.9
   for i = 1, 12 do
-    local phase = now * 0.9 + i * 2.4
-    local x = width * ((i * 0.37) % 1) + 6 * math.sin(phase)
-    local y = height * (0.35 + (i * 0.13) % 0.48) + 9 * math.cos(phase)
-    local glow = 0.55 + 0.4 * math.sin(phase * 1.4)
-    theme.color(0xffbc43, glow * 0.22)
-    love.graphics.circle("fill", x, y, 5)
-    theme.color(0xffef96, glow)
-    love.graphics.circle("fill", x, y, 1.8)
+    local light = lights[i]
+    local phase = turn + light[3]
+    local x = width * light[1] + 6 * sin(phase)
+    local y = height * light[2] + 9 * cos(phase)
+    local glow = 0.55 + 0.4 * sin(phase * 1.4)
+    setColor(1, 188 / 255, 67 / 255, glow * 0.22)
+    circle("fill", x, y, 5)
+    setColor(1, 239 / 255, 150 / 255, glow)
+    circle("fill", x, y, 1.8)
   end
   local logo = math.min(width * 0.75, height * 0.65, 460)
   local clearance = width - logo < 120 and 120 or (width - logo < 330 and 72 or 8)
@@ -129,7 +137,7 @@ end
 
 -- One picture the size of the window keeps every edge and letter on the same
 -- pixels as before. Only its two used parts are drawn.
-local function paintButtons(view, width, height, y, key, action, ready)
+local function paintButtons(view, width, height, y, action, ready)
   local kept = view.titleButtons
   if kept and (kept.width ~= width or kept.height ~= height or kept.dpi ~= love.graphics.getDPIScale()) then
     kept.image:release()
@@ -149,7 +157,7 @@ local function paintButtons(view, width, height, y, key, action, ready)
     love.graphics.clear(0, 0, 0, 0)
     buttons(view, width, y, action, ready)
   end)
-  kept.key, kept.targets, view.targets = key, view.targets, targets
+  kept.targets, view.targets = view.targets, targets
   return kept
 end
 
@@ -160,8 +168,8 @@ end
 function title.draw(view)
   local width, height = view.width, view.height
   local y = scene(width, height, view.now)
-  local action = view.offerControls and not view.playedLevel and text("shovey_play")
-    or text("shovey_level") .. " " .. view:latestLevel()
+  local level = not (view.offerControls and not view.playedLevel) and view:latestLevel()
+  local label = text(level and "shovey_level" or "shovey_play")
   local rowWidth = math.min(width - 40, 348)
   if view.actionWidth ~= rowWidth then
     local frame = theme.picture(math.max(1, math.ceil(rowWidth)), 69, function() drawActions(rowWidth - 72) end)
@@ -170,13 +178,15 @@ function title.draw(view)
   if not view.dew or (not view.web and view.now >= view.dewAt) then title.readDew(view) end
   local ready = chest.ready(view.chest, chest.today())
   if not love.graphics.newCanvas then
-    buttons(view, width, y, action, ready)
+    buttons(view, width, y, level and label .. " " .. level or label, ready)
   else
-    local key = action .. "|" .. (view.coins or 0) .. "|" .. view.dew .. "|" .. (view.skin or 0) .. "|" .. tostring(ready)
     local kept = view.titleButtons
-    if not kept or kept.key ~= key or kept.width ~= width or kept.height ~= height or
+    if not kept or kept.level ~= level or kept.label ~= label or kept.coins ~= view.coins or kept.dew ~= view.dew or
+        kept.skin ~= view.skin or kept.ready ~= ready or kept.width ~= width or kept.height ~= height or
         kept.dpi ~= love.graphics.getDPIScale() then
-      kept = paintButtons(view, width, height, y, key, action, ready)
+      kept = paintButtons(view, width, height, y, level and label .. " " .. level or label, ready)
+      kept.level, kept.label, kept.coins = level, label, view.coins
+      kept.dew, kept.skin, kept.ready = view.dew, view.skin, ready
     end
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.setBlendMode("alpha", "premultiplied")

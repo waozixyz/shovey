@@ -116,7 +116,8 @@ function engine.ShoveySave(campaign, game, cache)
     version, data, fields = cellData(source, game)
     if cache then
       if cache.tracked then cache.ground, cache.fields = game.ground, fields else cache.board = rules.ShoveyCopy(game) end
-      cache.source = source
+      -- A copy made for the older cells does not belong to these.
+      cache.source, cache.previous, cache.reacting = source, nil, nil
       cache.version, cache.data = version, data
     end
   end

@@ -1148,22 +1148,46 @@ function rules.ShoveyMove(game, direction)
   return changed
 end
 
+-- Ground that stays as it is when Shovey enters it or walks into it.
+local steadyGround = { [0] = true, [12] = true, [18] = true, [63] = true, [rules.SHOVEY_ICE] = true, [76] = true }
+for kind = 1, 255 do
+  if rules.ShoveyColorGoal(kind) or rules.ShoveyButtonColor(kind) >= 0 or (kind >= 95 and kind <= 98) then
+    steadyGround[kind] = true
+  end
+end
+
+-- A trail changes the ground behind Shovey, and a reversed step goes the other way.
+local groundPowers = rules.SHOVEY_TRAIL + rules.SHOVEY_REVERSE
+
+-- The next step of a slide. Boards that differ only in Shovey share their cells.
+local function slideStep(game, direction)
+  local to = rules.ShoveyNeighbor(game.player, direction)
+  if to < 0 or game.objects[to] ~= 0 or not steadyGround[game.ground[to]] or not game.noShadow or not game.noShooters or
+      bit.band(game.powers, rules.SHOVEY_TRAIL) ~= 0 or game.ground[game.player] == rules.SHOVEY_CRACKED_FLOOR then
+    return rules.ShoveyCopy(game)
+  end
+  local shared = {}
+  for key, value in pairs(game) do shared[key] = value end
+  return shared
+end
+
 -- The boards a move passes through, for drawing a slide one cell at a time:
 -- the same rules as ShoveyMove, recording the game after every step. Returns
--- how many boards were written
--- the last is the board rules.ShoveyMove leaves.
-function rules.ShoveyMoveFrames(start, direction, frames, capacity)
+-- how many boards were written; the last is the board ShoveyMove leaves. With
+-- OWN the first one is START itself, for a caller that no longer needs it.
+function rules.ShoveyMoveFrames(start, direction, frames, capacity, own)
   capacity = capacity or rules.SHOVEY_CELLS + 1
   if capacity < 2 then
     return 0
   end
-  local game = rules.ShoveyCopy(start)
+  local game = start
   if direction < 0 or direction > 3 or game.won or game.lost or game.level == game.finale_level then
     return 0
   end
   if game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
     direction = (direction + 2) % 4
   end
+  if not own then game = rules.ShoveyCopy(start) end
   game.direction = direction
   local slide = game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
   local count = 0
@@ -1171,7 +1195,7 @@ function rules.ShoveyMoveFrames(start, direction, frames, capacity)
   if not changed then
     return 0
   end
-  frames[count + 1] = rules.ShoveyCopy(game)
+  frames[count + 1] = game
   count = count + 1
   if not pushing then
     local visited = {}
@@ -1180,14 +1204,16 @@ function rules.ShoveyMoveFrames(start, direction, frames, capacity)
         break
       end
       visited[game.player] = true
-      local moved, stop = step(game, direction)
+      local after = slideStep(game, direction)
+      local moved, stop = step(after, direction)
       if not moved then
         break
       end
+      game = after
       if count < capacity then
         count = count + 1
       end
-      frames[count] = rules.ShoveyCopy(game)
+      frames[count] = game
       if stop then
         break
       end
@@ -1272,20 +1298,12 @@ function rules.ShoveyReacting(game)
   return reacting
 end
 
--- Ground that stays as it is when Shovey enters it or walks into it.
-local steadyGround = { [0] = true, [12] = true, [18] = true, [63] = true, [76] = true }
-for kind = 1, 255 do
-  if rules.ShoveyColorGoal(kind) or rules.ShoveyButtonColor(kind) >= 0 or (kind >= 95 and kind <= 98) then
-    steadyGround[kind] = true
-  end
-end
-
 -- The only cells a step or push on such ground can change: the one Shovey
 -- enters, the one behind it and, when stars meet there, its neighbors. Every
 -- other move answers nil. REACTING comes from ShoveyReacting.
 function rules.ShoveyPushCells(game, direction, reacting)
-  if not reacting or direction < 0 or game.powers ~= 0 or not game.noShadow or not game.noShooters or
-      game.ground[game.player] == rules.SHOVEY_CRACKED_FLOOR then return nil end
+  if not reacting or direction < 0 or (game.powers ~= 0 and bit.band(game.powers, groundPowers) ~= 0) or
+      not game.noShadow or not game.noShooters or game.ground[game.player] == rules.SHOVEY_CRACKED_FLOOR then return nil end
   local to = rules.ShoveyNeighbor(game.player, direction)
   if to < 0 or not steadyGround[game.ground[to]] then return nil end
   if game.objects[to] == 0 then return { reacting = reacting } end
