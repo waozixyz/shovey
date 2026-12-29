@@ -8,13 +8,14 @@ import { decodePng } from "./screen_picture.mjs";
 import { saveRecord, temporaryAccount, withGame } from "./web_love_harness.mjs";
 
 const deployed = process.env.SHOVEY_TEST_URL;
+const moto = process.env.SHOVEY_MOTO_WEB === "1";
 const root =
   process.argv[2] || fileURLToPath(new URL("../build/web-site/", import.meta.url));
 const poisoned = [];
 let damage;
 
 // The check of the published site opens that site and says so here.
-const settings = { width: 720, height: 1280, live: deployed !== undefined };
+const settings = { width: 720, height: 1280, live: deployed !== undefined, moto };
 if (!deployed) {
   settings.asset = async (path, response) => {
     if (damage && path === damage.path) {
@@ -49,11 +50,13 @@ if (!deployed) {
 
 await withGame(
   root,
-  async ({ origin, command, evaluate, until, click, key, missing }) => {
+  async ({ origin, command, evaluate, until, click, swipe, key, missing }) => {
     const target = new URL(deployed || origin + "/");
     // The published game would sign up an account on the live server at every check.
-    await command("Network.enable");
-    await command("Network.setBlockedURLs", { urls: ["https://api.waozi.xyz/*"] });
+    if (!moto) {
+      await command("Network.enable");
+      await command("Network.setBlockedURLs", { urls: ["https://api.waozi.xyz/*"] });
+    }
     const navigate = await command("Page.navigate", { url: target.href });
     assert(!navigate.errorText, navigate.errorText);
     if (!target.search) {
@@ -69,8 +72,13 @@ await withGame(
           `!document.querySelector('#ziran-love-canvas') && !performance.getEntriesByType('resource').some(({name}) => new URL(name).pathname.startsWith('/runtime-'))`
         )
       );
-      await evaluate(`(${link}).focus()`);
-      await key("Enter", 13);
+      if (moto) {
+        const button = await evaluate(`(${link}).getBoundingClientRect().toJSON()`);
+        await click(button.left + button.width / 2, button.top + button.height / 2);
+      } else {
+        await evaluate(`(${link}).focus()`);
+        await key("Enter", 13);
+      }
       await until(
         () => evaluate(`location.search === '?play'`),
         "Landing Play could not open the game"
@@ -143,8 +151,15 @@ await withGame(
     const bottom = Math.min(68, canvas.height * (canvas.height > canvas.width ? 0.085 : 0.045));
     const playX = canvas.width / 2 + 36, playY = canvas.height - bottom - 32;
     // loadProgress binds the owner before the atlas, sounds and title art load.
-    // Wait for the gold button face above its caption before sending the click.
-    await until(async () => {
+    // On the phone let the remaining startup steps draw without capturing the screen.
+    if (moto) {
+      await evaluate(`new Promise(done => {
+        let frames = 0;
+        requestAnimationFrame(function frame() {
+          if (++frames >= 12) done(true); else requestAnimationFrame(frame);
+        });
+      })`);
+    } else await until(async () => {
       const { data } = await command("Page.captureScreenshot", {
         format: "png",
         clip: { x: canvas.left + playX, y: canvas.top + playY - 21, width: 4, height: 4, scale: 1 }
@@ -196,7 +211,9 @@ await withGame(
     );
     assert.notEqual(await evaluate(saveRecord("level-updates")), "on");
     await clickCanvas(canvas.width / 2, canvas.height / 2);
-    await key("ArrowLeft", 37);
+    if (moto) {
+      await swipe(canvas.left + canvas.width / 2, canvas.top + canvas.height / 2, -canvas.width / 5, 0);
+    } else await key("ArrowLeft", 37);
     const after = await until(async () => {
       const value = await checkpoint();
       return value?.moves === 1 && value;
@@ -206,6 +223,15 @@ await withGame(
       assert.match(state, /^P[123]01[0-9a-f]{2}/);
     }
     assert.equal(after.cell, initial.cell - 1);
+    if (moto) {
+      await command("Page.reload");
+      await until(() => evaluate(`!!document.querySelector('#loading.done')`), "Game did not reload");
+      await until(async () => (await evaluate(temporaryAccount)) === owner, "Offline profile did not reload");
+      assert.deepEqual(await checkpoint(), after);
+      assert.deepEqual(missing, []);
+      console.log("Moto package passed landing, Play, ZX01, touch controls, first swipe and exact reload");
+      return;
+    }
     const frames = evaluate(
       `new Promise(done => { let count = 0, start = performance.now(); function frame(now) { if (++count && now - start < 3000) requestAnimationFrame(frame); else done(count); } requestAnimationFrame(frame); })`
     );
