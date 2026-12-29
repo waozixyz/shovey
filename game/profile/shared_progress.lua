@@ -81,14 +81,17 @@ local function status(session)
   return value
 end
 
-local function bind(session)
+local function bind(session, sparse)
   local host = session.host
   if not host.ready() or not host.flush() then return false end
   local text = host.read(shared.name(session.owner, session.record.game))
   if not text or text == "" then
     if not host.missing() then return false end
     session.record, session.dirty = shared.empty(session.record.game), false
-    if not persist(session, false) then return false end
+    -- A confirmed missing wallet document already represents zero marks.
+    -- The first change still has to persist before it can be published.
+    if sparse then session.durable = true
+    elseif not persist(session, false) then return false end
   else
     local saved = decode(text)
     if not saved or type(saved.pending) ~= "boolean" or not shared.valid(saved.earned, session.record.game) then return false end
@@ -104,10 +107,15 @@ function shared.merging(session)
     (not session.hydrated or session.sync_pending or session.settled_read)
 end
 
-function shared.pump(session, now, playing, retireLegacy)
+function shared.pump(session, now, playing, retireLegacy, batch)
   session.now = now
   if playing or now < session.poll_at then return 0 end
-  local remote = status(session)
+  -- Adjacent idle polls on the same host can share one status reply.
+  -- Consume it here and only pass it on when no host operation intervenes.
+  local idle = batch and batch.host == session.host and session.bound and session.durable and session.hydrated
+    and not session.dirty and not session.awaiting_ack and now < session.read_at and retireLegacy == false
+  local remote = idle and batch.remote or status(session)
+  if batch then batch.remote = nil end
   session.available = remote ~= nil
   if not remote then session.poll_at = now + 15; return 0 end
   if session.owner_known and session.owner ~= remote.account then
@@ -120,7 +128,7 @@ function shared.pump(session, now, playing, retireLegacy)
   end
   session.owner, session.owner_known = remote.account, true
   session.merge_since = session.merge_since or now
-  if not session.bound and not bind(session) then return 0 end
+  if not session.bound and not bind(session, batch and batch.sparse) then return 0 end
   if session.owner == "" then
     session.poll_at = now + 1
     if not session.durable then persist(session, session.dirty) end
@@ -134,6 +142,7 @@ function shared.pump(session, now, playing, retireLegacy)
   session.poll_at = now + (syncing and 0.1 or 1)
   if not session.durable and not persist(session, session.dirty) then session.poll_at = now; return 0 end
 
+  if idle and now < session.read_at then batch.remote = remote end
   if not session.hydrated or now >= session.read_at or session.awaiting_ack then
     local reply = decode(session.host.service('{"operation":"get","kind":"game-progress","game":"' .. session.record.game .. '"}'))
     if not reply or reply.status == "pending" then session.poll_at = now; return 0 end

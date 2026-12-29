@@ -153,10 +153,10 @@ print("Same-key promotion resumes once after restart and excludes unrelated rout
 -- Blank wallets have thousands of padding positions but no earned marks.
 store.owner = string.rep("c", 64)
 bind(store.owner, false)
-local puts, published = 0, {}
+local puts, published, polls = 0, {}, 0
 host.service = function(raw)
   local request = json.decode(raw)
-  if request.operation == "status" then return status end
+  if request.operation == "status" then polls = polls + 1; return status end
   if request.operation == "put" then
     puts = puts + 1
     published[request.document.game] = request.document
@@ -170,14 +170,25 @@ end
 state = records.new(host)
 local add = shared.add
 shared.add = function() error("blank wallet tried to add marks") end
-for tick = 1, 3 do records.pump(state, tick, false) end
+records.pump(state, 1, false)
+local startPolls, emptyFiles = polls, 0
+for _, session in ipairs(records.sessions(state)) do
+  if store.durable[shared.name(store.owner, session.record.game)] then emptyFiles = emptyFiles + 1 end
+end
+for tick = 2, 3 do records.pump(state, tick, false) end
+print("Wallet sessions, empty files, status calls over two idle ticks", #records.sessions(state), emptyFiles, polls - startPolls)
+assert(emptyFiles == 0 and polls - startPolls == 2)
 shared.add = add
 assert(puts == 0 and state.hints.hydrated and state.shop.hydrated and state.bundles.hydrated)
 assert(state.hints.record.completed == "" and state.shop.record.completed == "" and state.bundles.record.completed == "")
 print("Blank wallet publishes no empty progress documents")
 local wallet = require("../game/shop/shop_state")
 assert(wallet.hintUse(1) and wallet.hintUse(1) and wallet.hintReward(1003))
-for tick = 4, 6 do records.pump(state, tick, false) end
+records.pump(state, 4, false)
+local hintFile = shared.name(store.owner, "shovey.wallet.hints")
+assert(store.durable[hintFile] and json.decode(store.durable[hintFile]).pending and puts == 0)
+for tick = 5, 6 do records.pump(state, tick, false) end
+assert(not json.decode(store.durable[hintFile]).pending)
 assert(puts == 1 and published["shovey.wallet.hints"].completed == "11" .. string.rep("0", 4009) .. "1")
 -- An empty local wallet still has to receive the other device's marks.
 local secondDevice = require("./shop_storage_fixture").new()
@@ -186,6 +197,28 @@ state = records.new(host)
 for tick = 1, 3 do records.pump(state, tick, false) end
 assert(puts == 1 and wallet.load() and wallet.hintFree(1) == 1 and wallet.hintFound(1003))
 print("Sparse hint usage and last-level discovery synced to a blank second device without a duplicate put")
+-- A first mark cannot leave the device until it is durable. A changed
+-- provider identity between the poll and the put must stop publication.
+local levels = state.levels
+secondDevice.writable = false
+assert(not shared.add(levels, "1") and not levels.durable)
+records.pump(state, 4, false)
+assert(puts == 1 and not levels.durable)
+secondDevice.writable = true
+local service, checks = host.service, 0
+host.service = function(raw)
+  if json.decode(raw).operation == "status" then
+    checks = checks + 1
+    if checks == 2 then return '{"status":"done","game_progress":"account-v1","account":"' .. other .. '"}' end
+  end
+  return service(raw)
+end
+records.pump(state, 5, false)
+assert(checks >= 2 and puts == 1 and levels.durable and levels.dirty)
+host.service = service
+records.pump(state, 6, false)
+assert(puts == 2 and published["shovey.wallet.levels"].completed == "1")
+print("First mark waits for durability and a fresh owner check")
 store = require("./shop_storage_fixture").new()
 published = {}
 bind("", false)

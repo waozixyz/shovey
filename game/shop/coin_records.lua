@@ -352,8 +352,9 @@ function records.pump(state, now, playing)
     state.logins[window] = state.logins[window] or shared.new(LOGINS .. window, state.host)
   end
   local ready = true
+  local batch = { host = state.host, sparse = true }
   for _, session in ipairs(sessions(state)) do
-    shared.pump(session, now, false, false)
+    shared.pump(session, now, false, false, batch)
     if not session.bound or not session.durable or session.owner ~= owner then ready = false end
   end
   local pulled = false
