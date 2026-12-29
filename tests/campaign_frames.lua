@@ -5,6 +5,8 @@ local engine = require("../game/puzzle/engine")
 local levels = require("../game/puzzle/levels")
 local replay = require("../game/puzzle/level_replay")
 local rules = require("../game/puzzle/rules")
+local play = require("../game/play/shovey_view")
+local view = { campaign = campaign, page = "play", mini = true, muted = true }
 local actions, slides, walks = 0, 0, 0
 for index = 1, campaign.count + 1 do
   local number = index <= campaign.count and index or levels.CHEST_LEVEL
@@ -21,6 +23,13 @@ for index = 1, campaign.count + 1 do
       assert(direct.moves == animated.moves + 1 and direct.player ~= animated.player)
       assert(direct.teleports == animated.teleports and direct.powers == animated.powers and
         direct.keys == animated.keys and not direct.won and not direct.lost)
+      -- Exercise the player shortcut alongside the two reference replays.
+      view.game = rules.ShoveyCopy(animated)
+      view.saveDue, view.checkpointPending = false, false
+      play.act(view, tonumber(action))
+      assert(view.saveDue and view.checkpointPending and not view.slide and not view.edge)
+      assert(view.game.player == direct.player and view.game.direction == direct.direction and
+        view.game.moves == direct.moves and rules.ShoveySameCells(view.game, direct))
       walks = walks + 1
     end
     if action == "t" then
