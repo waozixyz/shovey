@@ -275,17 +275,38 @@ await withGame(
       const adoptedKeys = await evaluate(keys);
       assert.equal(adoptedKeys.length, 2);
       const result = adoptedKeys.find((key) => key !== records[0]);
-      assert.deepEqual(JSON.parse(await evaluate(saveRecord(result.split("/").at(-1), directory))),
-        { ...JSON.parse(saved), owner: adopted });
-      await gameButton("missions");
-      const inherited = await page("rewards");
-      assert(inherited.labels.includes("Claimed") && !inherited.targets.some(({ id }) => id === "Claim"));
-      await gameButton(back);
-      await levels();
-      assert.deepEqual(levelStars(1), [true, true, true]);
-      await gameButton("level-2");
-      await play(2);
-      console.log("First temporary profile inherited the guest result, unlock and single chest claim");
+      const adoptedResult = saveRecord(result.split("/").at(-1), directory);
+      const adoptedChest = saveRecord(`earned.shovey.daily-chest.account.${adopted}.v1`, directory);
+      const progress = saveRecord(`earned.shovey.classic.account.${adopted}.v1`, directory);
+      const transfer = saveRecord(`earned.shovey.wallet-transfer.${adopted}.v1`, directory);
+      // Check the destination itself. A guest checkpoint can also unlock Level 2
+      // and an in-memory claim can look correct until the next cold start.
+      const checkAdoption = async () => {
+        assert.equal(await evaluate(temporaryAccount), adopted);
+        assert.equal(await evaluate(marker), adopted);
+        assert.deepEqual(await evaluate(keys), adoptedKeys);
+        assert.equal(await evaluate(record), saved);
+        assert.deepEqual(JSON.parse(await evaluate(adoptedResult)), { ...JSON.parse(saved), owner: adopted });
+        assert.equal(JSON.parse(await evaluate(progress)).earned.completed, "1");
+        assert.equal(await evaluate(adoptedChest), claimed);
+        assert.equal(await evaluate(chestRecord), null);
+        assert.equal(await evaluate(transfer), null);
+        await gameButton("missions");
+        const inherited = await page("rewards");
+        assert.deepEqual(chests(inherited), [opened, ...Array(6).fill(closed)]);
+        assert(inherited.labels.includes("Claimed") && !inherited.targets.some(({ id }) => id === "Claim"));
+        await gameButton(back);
+        await levels();
+        assert.deepEqual(levelStars(1), [true, true, true]);
+        await gameButton("level-2");
+        await play(2);
+      };
+      await checkAdoption();
+      clear();
+      await command("Page.reload");
+      await page("title");
+      await checkAdoption();
+      console.log("First temporary profile retained the guest result, unlock and single chest claim through another reload");
     }
     assert.deepEqual(await readFile(source), bytes);
     console.log(
