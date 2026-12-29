@@ -23,8 +23,10 @@ local function readSlot(slot)
   if request == "done" then return request, 0 end
   local size = 0
   if request:sub(1, 1) ~= "{" then
-    size = paths.number(tonumber(request))
+    local accepted = request:match("^done (%d+)$")
+    size = paths.number(tonumber(accepted or request))
     if size <= paths.CHUNK or size > paths.ACTIONS + paths.TRACE_BYTES + 1024 then return end
+    if accepted then return "done", size end
     request = paths.chunksRead(storage, slot, "body", size)
   end
   return request, size
@@ -104,21 +106,45 @@ function pending.pump(state, owner, now, submit)
       state.receipts[index] = size
     end
   end
-  -- Stage the index change first. Flush it together with removal of this
-  -- accepted proof so retrying the index flush cannot orphan its chunks.
+  -- Record acceptance before removing the first chunk. An interrupted
+  -- cleanup then needs only the size, never an intact proof to resubmit.
+  if size > 0 then
+    local changed = request ~= "done"
+    if changed then
+      if not love.filesystem.write(slot, "done " .. size) then return end
+      if head then head.request = "done" end
+      if state.receipts then state.receipts[index] = nil end
+    end
+    for chunk = 0, math.ceil(size / paths.CHUNK) - 1 do
+      local part = slot .. ".body." .. chunk
+      if love.filesystem.remove(part) then changed = true
+      elseif not love.filesystem.isMissing(part) then
+        if changed then storage.flush(name) end
+        return
+      end
+    end
+  end
   local middle = index ~= first and index ~= last
   if first == last then
     if not love.filesystem.remove(name) then return end
   elseif middle then
-    if request ~= "done" and not love.filesystem.write(slot, "done") then return end
+    if request == "done" and size == 0 then
+      if state.cursor then state.nextAt = now end
+      return
+    end
+    if not love.filesystem.write(slot, "done") then return end
   elseif index == first then
     if not love.filesystem.write(name, (first + 1) .. " " .. last) then return end
   elseif not love.filesystem.write(name, first .. " " .. (last - 1)) then return end
-  for chunk = 0, math.ceil(size / paths.CHUNK) - 1 do
-    love.filesystem.remove(slot .. ".body." .. chunk)
+  if not middle and not love.filesystem.remove(slot) and not love.filesystem.isMissing(slot) then
+    -- A refused slot removal must remain reachable for the next pass.
+    if love.filesystem.write(name, first .. " " .. last) then
+      love.filesystem.write(slot, "done")
+      storage.flush(name)
+    end
+    return
   end
-  if not middle then love.filesystem.remove(slot) end
-  if (not middle or request ~= "done") and not storage.flush(name) then return end
+  if not storage.flush(name) then return end
   if first == last then state.checked, state.receipts = owner, nil end
   if state.receipts then state.receipts[index] = middle and "done" or nil end
   if index == first then state.head = nil end

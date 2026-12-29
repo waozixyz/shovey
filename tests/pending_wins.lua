@@ -191,4 +191,49 @@ store:reload()
 print("Submissions and retained chunks after delayed cleanup flush", attemptsByLevel[13], store.durable[key .. ".1.body.1"] and 1 or 0)
 assert(attemptsByLevel[13] == 1 and not store.durable[key])
 for name in pairs(store.durable) do assert(name == "language", name) end
+-- A single refused chunk removal can outlive the session. Keep the slot
+-- reachable until the remaining chunk can be discarded, even after restart.
+state, host.status = {}, "pending"
+local interrupted, interruptedBoard = fixture.win(host, 14, fixture.map(), "22", first)
+interrupted.actions = string.rep("2", paths.ACTIONS)
+assert(interrupted:submit(interruptedBoard) == 1 and interrupted.submitted)
+local chunk = key .. ".1.body.1"
+love.filesystem.remove = function(name)
+  if name == chunk or love.filesystem.isMissing(name) then return false end
+  return remove(name)
+end
+pending.pump(state, first, 173, acknowledge)
+print("Queue reachable after refused chunk removal", store.durable[key] ~= nil)
+assert(store.durable[key] and store.durable[chunk] and not store.durable[key .. ".1.body.0"])
+local failedFlushes = store.flushes
+pending.pump(state, first, 174, acknowledge)
+assert(store.flushes == failedFlushes, "unchanged refused chunk triggered another flush")
+store:reload()
+state = {}
+love.filesystem.remove = function(name)
+  if love.filesystem.isMissing(name) then return false end
+  return remove(name)
+end
+pending.pump(state, other, 174, acknowledge)
+assert(store.durable[chunk])
+pending.pump(state, first, 175, acknowledge)
+love.filesystem.remove = remove
+assert(attemptsByLevel[14] == 1 and not store.durable[chunk])
+for name in pairs(store.durable) do assert(name == "language", name) end
+-- Refusing the small slot itself must leave an accepted marker for restart.
+state, host.status = {}, "pending"
+local short, shortBoard = fixture.win(host, 15, fixture.map(), "22", first)
+assert(short:submit(shortBoard) == 1 and short.submitted)
+love.filesystem.remove = function(name)
+  if name == key .. ".1" then return false end
+  return remove(name)
+end
+pending.pump(state, first, 176, acknowledge)
+love.filesystem.remove = remove
+assert(store.durable[key] == "1 1" and store.durable[key .. ".1"] == "done")
+store:reload()
+pending.pump({}, first, 177, acknowledge)
+assert(attemptsByLevel[15] == 1)
+for name in pairs(store.durable) do assert(name == "language", name) end
+print("Refused chunk and slot deletions recover across restart without duplicate submissions")
 os.exit(0)
