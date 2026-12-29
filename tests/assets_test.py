@@ -235,7 +235,7 @@ for folder in ('assets/shovey', 'assets/shovey-landscape', 'assets/shovey-editor
 missing = (set(expected) | {f'assets/shovey/shop/{name}.png' for name in shop_icons}) - listed
 assert not missing, f'Not described in art.json: {sorted(missing)[:5]}'
 
-# Every sound the view plays is a short mono 16-bit 22050 Hz WAV, described
+# Every sound the view plays is a short mono 16-bit 48000 Hz WAV, described
 # in its folder's sounds.json.
 view = (ROOT / 'game/play/shovey_view.lua').read_text()
 audio = re.search(r'local audio = \{([^}]+)\}', view)
@@ -249,6 +249,6 @@ for path in played:
     assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == item['sha256'], path
     assert item['what'] and item['prompt'] and item['model'], path
     with wave.open(str(ROOT / path)) as sound:
-        assert (sound.getnchannels(), sound.getsampwidth(), sound.getframerate()) == (1, 2, 22050), path
-        assert 0.1 <= sound.getnframes() / 22050 <= 1.5, path
+        assert (sound.getnchannels(), sound.getsampwidth(), sound.getframerate()) == (1, 2, 48000), path
+        assert 0.1 <= sound.getnframes() / 48000 <= 1.5, path
 print(f'Assets: {len(expected)} sprites, {len(shop_icons)} shop icons, two cards and {len(played)} sounds present, sized and described')
