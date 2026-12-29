@@ -11,6 +11,7 @@ local locales = require("../game/i18n/locales")
 
 local campaign = fixture.campaign()
 local records, writes = { language = "en" }, 0
+local wraps = 0
 local function draw() end
 local function size() return 16 end
 love = {
@@ -23,7 +24,7 @@ love = {
   },
   graphics = {
     newFont = function()
-      return { getHeight = size, getWidth = size, getWrap = function(_, label) return 16, { label } end }
+      return { getHeight = size, getWidth = size, getWrap = function(_, label) wraps = wraps + 1; return 16, { label } end }
     end,
     newImage = function() return { getWidth = size, getHeight = size, setFilter = draw } end,
     draw = draw, rectangle = draw, setColor = draw, setFont = draw, printf = draw,
@@ -134,6 +135,21 @@ assert(not pip.active(doors))
 records["local.guide.seen"] = nil
 local tapped = viewFor(load(1))
 pip.prepare(tapped)
+local firstWrap = wraps
+for frame = 1, 60 do
+  tapped.now, tapped.targets = frame / 60, {}
+  pip.draw(tapped, false)
+end
+local steady = wraps - firstWrap
+tapped.width, tapped.targets = 370, {}
+pip.draw(tapped, true)
+assert(wraps == firstWrap + steady + 1)
+assert(locales.select("de"))
+tapped.targets = {}
+pip.draw(tapped, true)
+assert(wraps == firstWrap + steady + 2)
+assert(locales.select("en"))
+tapped.width = 400
 local start = tapped.game.player
 local startWrites = writes
 assert(tapped.guide.next == 0)
@@ -185,7 +201,15 @@ pip.prepare(beginner)
 assert(beginner.guide.next == 0)
 local experienced = viewFor(load(91))
 experienced.progress.unlocked = 91
+local classify, checks = rules.ShoveyShooter, 0
+rules.ShoveyShooter = function(kind) checks = checks + 1; return classify(kind) end
 pip.prepare(experienced)
+local preparedChecks = checks
+guide.topics(experienced.game)
+assert(checks == preparedChecks, "reclassified a known level")
+rules.ShoveyShooter = classify
+print("Guide wraps in 60 frames, shooter tests while preparing level 91", steady, checks)
+assert(steady == 1)
 assert(not pip.active(experienced), "earlier levels seed previously encountered lessons")
 
 local crates = fixture.board(13, 2)

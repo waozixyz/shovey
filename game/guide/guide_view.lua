@@ -198,9 +198,13 @@ function pip.draw(view, hasStatus)
   local topic = view.guide.next
   local label = text(guide.keys[topic])
   local width = view.width > 504 and 480 or view.width - 24
-  local _, lines = theme.font(15):getWrap(label, width - 122)
-  local textHeight = #lines * theme.font(15):getHeight()
-  local x, height = view.width - width - 12, math.max(124, textHeight + 78)
+  local font, layout = theme.font(15), view.guide.layout
+  if not layout or layout.label ~= label or layout.width ~= width or layout.font ~= font then
+    local _, lines = font:getWrap(label, width - 122)
+    layout = { label = label, width = width, font = font, height = math.max(124, #lines * font:getHeight() + 78) }
+    view.guide.layout = layout
+  end
+  local x, height = view.width - width - 12, layout.height
   local clear = hasStatus and 92 or 56
   local y = math.max(clear, view.height - height - 12)
   -- The glow pulses every frame, but its bounds follow the board layers.

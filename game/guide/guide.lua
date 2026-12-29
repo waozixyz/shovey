@@ -31,10 +31,8 @@ function guide.pictures(topic)
   return firstPictures[topic], secondPictures[topic]
 end
 
-function guide.kind(kind)
-  if kinds[kind] then
-    return kinds[kind]
-  elseif rules.ShoveyBallColor(kind) > 0 or rules.ShoveyPitColor(kind) > 0 then
+local function classify(kind)
+  if rules.ShoveyBallColor(kind) > 0 or rules.ShoveyPitColor(kind) > 0 then
     return 1
   elseif rules.ShoveyShooter(kind) then
     return 32
@@ -59,6 +57,17 @@ function guide.kind(kind)
   elseif rules.ShoveyMirror(kind) or rules.ShoveyLaserEmitter(kind) then
     return 30
   end
+end
+
+-- A piece has the same lesson on every board. Most cells contain floor
+-- or empty space, so remember those negative classifications too.
+function guide.kind(kind)
+  local topic = kinds[kind]
+  if topic == nil then
+    topic = classify(kind) or false
+    kinds[kind] = topic
+  end
+  return topic or nil
 end
 
 function guide.steps(from, to)
