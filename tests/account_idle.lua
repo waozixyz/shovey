@@ -98,6 +98,7 @@ assert(shared.pump(state, 4, false) == 2 and not state.bound)
 assert(not files[shared.name(owner, "shovey.classic")])
 waiting = true
 account.pump()
+account.pump(false, true)
 assert(account.owner() == nil, "a later outage cannot silently sign an account out to guest")
 before = calls
 for i = 0, 119 do

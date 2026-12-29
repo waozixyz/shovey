@@ -1,10 +1,10 @@
 local json = require("../puzzle/json")
 local account = {}
-local provider, currentOwner, lastStatus, openingGuest
+local provider, currentOwner, lastStatus, openingGuest, resolved
 local temporary, replaced = false, nil
 
 function account.install(value)
-  provider, currentOwner, lastStatus, openingGuest = value, nil, nil, false
+  provider, currentOwner, lastStatus, openingGuest, resolved = value, nil, nil, false, false
   temporary, replaced = false, nil
 end
 
@@ -33,7 +33,7 @@ function account.openingGuest() return openingGuest end
 function account.pump(playing, localLaunch)
   if provider and provider.pumpAccounts then provider.pumpAccounts() end
   if playing then return false end
-  if localLaunch and currentOwner == nil then currentOwner, openingGuest = "", true end
+  if localLaunch and not resolved and currentOwner == nil then currentOwner, openingGuest = "", true end
   local status = account.records('{"operation":"status"}')
   if status == lastStatus then return false end
   lastStatus = status
@@ -46,7 +46,7 @@ function account.pump(playing, localLaunch)
     if not openingGuest then currentOwner = nil end
     return false
   end
-  openingGuest = false
+  openingGuest, resolved = false, true
   local changed = currentOwner ~= owner
   currentOwner = owner
   temporary = owner ~= "" and value.temporary == true

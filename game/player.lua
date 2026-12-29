@@ -481,7 +481,7 @@ function love.update(dt)
     if not splashShown then return end
     if completed == 0 then
       local ready = love.filesystem.isReady()
-      account.pump(false, ready and view.web)
+      account.pump(false, ready)
       if not ready then return end
     end
     local start = love.timer.getTime()

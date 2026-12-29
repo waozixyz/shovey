@@ -48,7 +48,9 @@ love.audio = {
 love.mouse = { isCursorSupported = function() return false end }
 love.system = { getOS = function() return "Linux" end }
 
+local profileReady = false
 player:installEntity({ records = function()
+    if not profileReady then return '{"status":"unavailable"}' end
     return '{"status":"done","game_progress":"account-v1","account":"local"}'
   end }, {})
 
@@ -78,7 +80,13 @@ assert(frames >= 4 and drawings == 30 + frames, "slow startup steps must yield f
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
 assert(#player.sounds == 9, "all movement and result sounds are loaded before play")
 assert(player.sheet and images == 3 and player.pad and player.muted and not player.saveFailed)
+local account = require("../game/profile/account")
+assert(account.openingGuest() and account.owner() == "", "native launch needs a local guest while profile storage opens")
+assert(not player.allowTemporary and player.completionPath.owner == "")
+assert(player.progressSession.bound and player.progressSession.durable and player.progressSession.owner == "")
+profileReady = true
 for _ = 1, 30 do love.update(0.1) end
+assert(not account.openingGuest() and account.owner() == "")
 assert(images == 3, "ready frames do not reopen the atlas")
 
 local engine = require("../game/puzzle/engine")
