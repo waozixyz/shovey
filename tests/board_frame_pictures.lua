@@ -88,6 +88,63 @@ local function results(view, canvas)
   theme.star = star
 end
 
+-- Match the opening board against drawing every effect, including the
+-- frames where only the animal timer is alive. Use the same clock and grid.
+local function openingEffects()
+  local effects = require("../game/play/board_effects")
+  local engine = require("../game/puzzle/engine")
+  local campaign = require("./test_support").campaign()
+  local sheet = require("../game/ui/sprite_atlas").load()
+  for _, size in ipairs({ {390, 844}, {820, 480} }) do
+    local view = { game = {}, mini = true, offerControls = true, campaign = campaign, sheet = sheet,
+      width = size[1], height = size[2], now = 0, tickAt = 1, rewards = { chest = 0 } }
+    local game = view.game
+    assert(engine.ShoveyLoad(campaign, game, 1))
+    local canvas = love.graphics.newCanvas(view.width, view.height)
+    local function picture(full)
+      view.targets = {}
+      canvas:renderTo(function()
+        love.graphics.clear(0, 0, 0, 1)
+        if not full then play.draw(view); return end
+        local state, now = view.effects, view.now
+        local frame = play.surround(view, view.playActions, false, campaign.count, true)
+        local pose = effects.playerPose(state, game.player, now)
+        local glides = effects.glides(state, now)
+        board.draw(sheet, game, view.grid, view.layers, 0, true, now, nil, pose, glides, view.layers.ready, frame)
+        effects.draw(sheet, view.grid, state, game, now)
+      end)
+      return canvas:newImageData():getString()
+    end
+    local function compare()
+      local actual = picture(false)
+      assert(actual == picture(true), "effect pixels differ at " .. view.width .. "x" .. view.height .. " time " .. view.now)
+      return actual
+    end
+    play.update(view)
+    local state = assert(view.effects)
+    local idle = compare()
+    for _ = 1, 20 do
+      view.now = state.nextAnimal
+      play.update(view)
+      if next(state.glides) then break end
+    end
+    assert(next(state.glides), "opening animal never moved")
+    view.now = view.now + 0.1
+    compare()
+    state.portal = { at = game.player, start = view.now - 0.04 }
+    local portal = compare()
+    state.portal = nil
+    assert(portal ~= compare() and portal ~= idle)
+    state.list[1] = { kind = "charge", at = game.player, start = view.now - 0.2, duration = 0.65 }
+    local charge = compare()
+    state.list = {}
+    assert(charge ~= compare())
+    state.shock = view.now - 0.1
+    compare()
+    print("Opening effect pixels matched", view.width, view.height)
+  end
+end
+
 function love.load()
   assert(love.filesystem.setSource("."))
   local view = { game = { level = 1 } }
@@ -176,5 +233,6 @@ function love.load()
   if os.getenv("SHOVEY_TOOLBAR_SAMPLES") == "1" then
     require("../tools/bench/toolbar")(actions)
   end
+  openingEffects()
   love.event.quit()
 end
