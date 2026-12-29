@@ -1,11 +1,52 @@
 -- Compare the visible frame with the full backdrop used during island crossings.
 local locales = require("../game/i18n/locales")
 local board = require("../game/play/shovey_board")
+local result = require("../game/play/result_view")
+local theme = require("../game/ui/shovey_theme")
 local play = require("../game/play/shovey_view")
 local orientation = require("../game/ui/orientation")
 
 function love.conf(settings)
   settings.identity = "shovey-board-frame-test"
+end
+
+local function results(view, canvas)
+  local star, calls = theme.star, 0
+  theme.star = function(...) calls = calls + 1; star(...) end
+  local score, stars = 1000, 3
+  function view:score() return score, stars end
+  function view:open(page) self.opened = page end
+  function view:resume() self.resumed = true end
+  local function picture(now, direct)
+    view.now, view.targets = now, {}
+    local frame = view.boardFrame
+    if direct then view.boardFrame = nil end
+    canvas:renderTo(function()
+      love.graphics.clear(245 / 255, 236 / 255, 217 / 255, 1)
+      result.draw(view)
+    end)
+    view.boardFrame = frame
+    assert(#view.targets == 2)
+    view.targets[1].action()
+    view.targets[2].action()
+    assert(view.opened == "levels" and view.resumed)
+    view.opened, view.resumed = nil, nil
+    return canvas:newImageData():getString()
+  end
+  view.resultGame, view.reward = nil, nil
+  local start = picture(0)
+  assert(start ~= picture(0.2))
+  local expected = picture(1, true)
+  assert(expected == picture(1), "settled result differs")
+  calls = 0
+  assert(expected == picture(2), "reused result differs")
+  print("Warm result star draws", calls)
+  assert(calls == 0)
+  score, stars, view.reward = 510, 1, 5
+  assert(locales.select("en"))
+  local changed = picture(3, true)
+  assert(changed ~= expected and changed == picture(3), "result changed without repainting")
+  theme.star = star
 end
 
 function love.load()
@@ -51,8 +92,13 @@ function love.load()
       assert(picture(false, actions, state[3], state[4]) == full and kept.buttons == buttons)
       assert(view.boardFrame == kept and buttons[1] == view.targets[1])
     end
+    results(view, canvas)
+    assert(locales.select("de"))
+    local back = picture(true, actions, true, 12)
+    assert(picture(false, actions, true, 12) == back, "result leaked onto board")
   end
   print("Board frame matches full backdrop before and after resize")
+  if os.getenv("SHOVEY_RESULT_SAMPLES") == "1" then require("../tools/bench/result")() end
   if os.getenv("SHOVEY_TOOLBAR_SAMPLES") == "1" then
     require("../tools/bench/toolbar")(actions)
   end

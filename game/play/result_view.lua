@@ -1,5 +1,6 @@
 local theme = require("../ui/shovey_theme")
-local text = require("../i18n/locales").text
+local locales = require("../i18n/locales")
+local text = locales.text
 local result = {}
 
 local function sparkle(x, y, size)
@@ -9,20 +10,14 @@ local function sparkle(x, y, size)
   love.graphics.polygon("fill", x - size, y, x, y + size * 0.22, x + size, y)
 end
 
-function result.draw(view)
+local function paint(view, score, stars, elapsed)
   local width, height = view.width, view.height
   local compact = height < 540
   local reward = view.reward and view.reward > 0
   local panelWidth = math.min(400, width - 32)
   local panelHeight = compact and (reward and 320 or 286) or (reward and 410 or 374)
   local x, y = (width - panelWidth) / 2, math.max(16, (height - panelHeight) / 2)
-  local score, stars = view:score()
   local caption = string.gsub(text("shovey_result_complete"), "%%", tostring(view.game.level))
-  if view.resultGame ~= view.game then
-    view.resultGame, view.resultAt = view.game, view.now
-  end
-  local elapsed = math.max(0, view.now - view.resultAt)
-
   theme.box(x, y + 8, panelWidth, panelHeight, 0x6f7653, nil, 28, 0.1)
   theme.box(x, y, panelWidth, panelHeight, 0xfffbef, 0xe4dac2, 28)
   theme.icon(view, 16, 16, 44, "assets/shovey/controls/levels.png", function() view:open("levels") end, true)
@@ -69,6 +64,42 @@ function result.draw(view)
   love.graphics.line(arrowX - 4, arrowY - 5, arrowX + 1, arrowY, arrowX - 4, arrowY + 5)
   love.graphics.setLineWidth(1)
   theme.hit(view, buttonX, buttonY, buttonWidth, buttonHeight, function() view:resume() end, 16, label)
+end
+
+-- Once the third star settles, the board margins are no longer visible.
+-- Reuse their canvas and restore both controls on each fresh hit list.
+function result.draw(view)
+  if view.resultGame ~= view.game then
+    view.resultGame, view.resultAt = view.game, view.now
+  end
+  local elapsed = math.max(0, view.now - view.resultAt)
+
+  local score, stars = view:score()
+  local frame = view.boardFrame
+  if elapsed < 0.46 or not frame or view.clip or frame.width ~= view.width or frame.height ~= view.height then
+    return paint(view, score, stars, elapsed)
+  end
+  local target = love.graphics.getCanvas()
+  local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
+  if frame.dpi ~= dpi then return paint(view, score, stars, elapsed) end
+  local saved, language = frame.result, locales.code()
+  if saved and saved.level == view.game.level and saved.score == score and saved.stars == stars and
+    saved.reward == view.reward and saved.language == language then
+    for _, button in ipairs(saved.buttons) do view.targets[#view.targets + 1] = button end
+  else
+    local first = #view.targets + 1
+    frame.image:renderTo(function()
+      local fill = theme.background
+      love.graphics.clear(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255, 1)
+      paint(view, score, stars, elapsed)
+    end)
+    local buttons = {}
+    for i = first, #view.targets do buttons[#buttons + 1] = view.targets[i] end
+    frame.result = { level = view.game.level, score = score, stars = stars, reward = view.reward,
+      language = language, buttons = buttons }
+  end
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.draw(frame.image, 0, 0)
 end
 
 return result

@@ -386,3 +386,17 @@ build and check. Alternating wall-time pairs in ms were 19.420/20.273,
 17.572/6.479, 17.074/5.695, 16.233/5.435 and 18.974/7.932. The first pair
 regressed. Medians were 17.572 and 6.479 ms. This is an isolated drawing
 comparison and does not establish the complete replay speedup.
+
+### Settled result screen
+
+`SHOVEY_RESULT_SAMPLES=1 sh tests/board_frame_test.sh` uses private Xvfb
+and a single software rendering thread. Each path draws the same Level 1
+three-star result at 390×844 with a clear and two working targets. A separate
+pixel check precedes five alternating pairs of 12 draws and one readback.
+The retained path reuses the board canvas after the last star settles.
+
+On shared Omega with one-minute load 16.27 before the build and 15.00 after
+the check, direct/retained pairs in ms were 37.648/16.248, 37.513/15.822,
+42.552/16.102, 39.491/15.789 and 39.319/16.064. The medians were 39.319
+and 16.064 ms. This isolates warmed drawing and excludes the animation,
+initial paint, presentation and the rest of the replay.

@@ -443,8 +443,9 @@ function play.surround(view, actions, showingHint, hintCount)
     margin(right, y, width - right, bottom - y)
     view.boardFrame = frame
   end
-  if resize or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
+  if resize or frame.result or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
     frame.showingHint ~= showingHint or frame.hintCount ~= hintCount then
+    frame.result = nil
     frame.actions, frame.level, frame.language = actions, level, language
     frame.showingHint, frame.hintCount, frame.buttons = showingHint, hintCount, nil
     frame.image:renderTo(function()

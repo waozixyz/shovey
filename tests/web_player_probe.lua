@@ -81,6 +81,32 @@ function theme.star(x, y, radius, earned)
   return drawStar(x, y, radius, earned)
 end
 
+-- The settled result is the first picture of the frame. Record its actual
+-- contents before any dialogs draw, and report them when the same image
+-- is drawn again without repainting its text, art or stars.
+local drawImage = love.graphics.draw
+local function append(dest, source)
+  for _, value in ipairs(source) do dest[#dest + 1] = value end
+  return dest
+end
+function love.graphics.draw(image, ...)
+  local frame = player.boardFrame
+  if frame and frame.result and image == frame.image then
+    local saved = frame.result.probe
+    if saved then
+      append(labels, saved.labels)
+      append(textBounds, saved.text)
+      append(art, saved.art)
+      append(artBounds, saved.bounds)
+      append(stars, saved.stars)
+    else
+      frame.result.probe = { labels = append({}, labels), text = append({}, textBounds),
+        art = append({}, art), bounds = append({}, artBounds), stars = append({}, stars) }
+    end
+  end
+  return drawImage(image, ...)
+end
+
 function love.draw()
   labels, textBounds, art, artBounds = {}, {}, {}, {}
   stars, covered, fields = {}, 0, {}
