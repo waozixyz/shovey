@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- The board and toolbar draw together, including in the embedded game. The result screen reuses artwork, buttons and each star as it settles. Guide text reuses its layout. Highlighted hints skip repeated board checks.
+- The board and toolbar draw together, including in the embedded game. The result screen reuses scores, artwork, buttons and each star as it settles. Guide text reuses its layout. Highlighted hints skip repeated board checks.
 - Island crossings reuse the departing board and skip empty upper layers. Fish and sensors animate without rebuilding their tiles. Lava animates without rebuilding shorelines. Animals skip idle checks between moves.
-- Browser guests can play and save while profile storage is still opening. Local wins retry even when profiles are offline. Temporary profile setup and progress sync retry less often.
+- Browser guests can play and save while profile storage is still opening. Local wins retry even when profiles are offline. Temporary profile setup, unavailable profiles and progress sync retry less often.
 - Ordinary steps reuse saved board cells. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - Next works while earned coins are waiting to save. Collectibles survive restart when the main book refuses writes and the retry file saves. Profile imports save the collection in one write. Stars, journal entries and collection achievements recover after temporary read errors. A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Wins retry failed receipt writes and recover interrupted scores after restart. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.

@@ -106,8 +106,23 @@ assert(path:keepBest(view.game))
 view.game.moves = 120
 assert(results.rememberClassic(view))
 assert(results.classicBest(view, "", 1).best_moves == 51, "the saved shorter route determines the best result")
+local score, calculations = results.score, 0
+results.score = function(moves, target)
+  calculations = calculations + 1
+  return score(moves, target)
+end
+for frame = 1, 75 do assert(results.classicScore(view).score == 425) end
+print("Classic calculations across 75 result frames", calculations)
+assert(calculations == 1)
+view.game.moves = 51
+assert(results.classicScore(view).score == 1000 and calculations == 2)
+view.game.moves = 120
+assert(results.classicScore(view).score == 425)
 path.map = levels.ShoveyLevelData(campaign, 2)
 assert(results.classicScore(view).score == 0 and results.rememberClassic(view), "an updated board cannot score the previous board")
 
+path.map = levels.ShoveyLevelData(campaign, 1)
+assert(results.classicScore(view).score == 425)
+results.score = score
 print("Secret results: real wins, untouched legacy cache, no score/storage, timed exact parent return and Classic scoring passed")
 os.exit(0)

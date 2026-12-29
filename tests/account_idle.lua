@@ -99,5 +99,14 @@ assert(not files[shared.name(owner, "shovey.classic")])
 waiting = true
 account.pump()
 assert(account.owner() == nil, "a later outage cannot silently sign an account out to guest")
+before = calls
+for i = 0, 119 do
+  view.now = 5 + i / 60
+  account.background(view, false)
+end
+print("Unavailable profile reads over 120 frames", calls - before)
+assert(calls > before and calls - before <= 20 and account.owner() == nil)
+waiting, view.now = false, 7.2
+assert(account.background(view, false) and account.owner() == owner)
 print("Unresolved profile starts offline, guest win survives restart and stays out of an unrelated account")
 os.exit(0)

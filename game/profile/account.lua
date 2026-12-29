@@ -62,8 +62,8 @@ function account.background(view, playing)
   local result = page == "play" and not playing and view.game and view.game.won and
     view.completionPath and view.completionPath.submitted and not view.checkpointPending and not view.saveFailed
   local menu = (page == "title" or page == "levels" or result) and
-    (guest or (temporary and view.continued == currentOwner and not replaced))
-  if menu and view.accountMenu == page and now < view.accountPollAt then return false end
+    (currentOwner == nil or guest or (temporary and view.continued == currentOwner and not replaced))
+  if menu and view.accountMenu == page and view.accountMenuOwner == currentOwner and now < view.accountPollAt then return false end
 
   -- Entity finishes pending writes even when starting another is disabled.
   -- Do not regenerate keys every two seconds on a storage-refusing device.
@@ -85,8 +85,9 @@ function account.background(view, playing)
     view.temporaryEnabled = false
   end
   view.accountMenu = menu and not changed and page or nil
+  view.accountMenuOwner = currentOwner
   local session = view.progressSession
-  local settled = menu and session.owner == currentOwner and session.durable and
+  local settled = menu and currentOwner ~= nil and session.owner == currentOwner and session.durable and
     ((guest and (not view.keyStartedAt or now - view.keyStartedAt >= 2)) or
      (session.hydrated and not session.dirty and not session.awaiting_ack and not session.sync_pending))
   view.accountPollAt = now + (settled and 1 or 0.1)

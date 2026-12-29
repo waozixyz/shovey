@@ -231,12 +231,16 @@ local function currentBoard(view)
 end
 
 function results.classicScore(view)
-  local target = 0
-  if currentBoard(view) then
-    local level = view.game.level
-    target = par(level, progress.ShoveyBoardMark(view.campaign, level))
+  local level, moves = view.game.level, view.game.moves
+  local map = currentBoard(view) and view.completionPath.map
+  local rating = view.classicRating
+  if rating and rating.level == level and rating.moves == moves and rating.map == map then
+    return rating.result
   end
-  return results.score(view.game.moves, target)
+  local target = map and par(level, progress.ShoveyBoardMark(view.campaign, level)) or 0
+  local result = results.score(moves, target)
+  view.classicRating = { level = level, moves = moves, map = map, result = result }
+  return result
 end
 
 function results.rememberClassic(view, knownBest)
