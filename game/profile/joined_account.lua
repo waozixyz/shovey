@@ -150,12 +150,12 @@ function joined.pump(view)
   end
   -- Only the first temporary account inherits this device's old guest
   -- records. A later sign-out must not give them to another player.
-  if not account.temporary() or view.continued == owner then return end
+  if not account.temporary() or view.continued == owner or view.coinRecords.taken ~= owner then return end
   local taken, missing = storage.read(marker)
   if not taken and not missing then return waitForStorage(view) end
   if not taken then return end
   if taken == "pending." .. owner then
-    if view.coinRecords.taken ~= owner or not take(view, owner, "") then return end
+    if not take(view, owner, "") then return end
     if not storage.write(marker, owner) then return waitForStorage(view) end
     taken = owner
   end

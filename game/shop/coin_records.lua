@@ -353,10 +353,19 @@ end
 -- Returns true when the wallet files of the current owner changed.
 function records.pump(state, now, playing)
   local owner = account.owner()
-  if owner == nil or playing then return false end
+  if playing then return false end
+  if state.transferOwner and (state.transferOwner ~= owner or not account.temporary() or account.replaced()) then
+    state.transferOwner, state.transferDelay, state.transferAt = nil, nil, nil
+  end
+  if owner == nil then return false end
   -- A chest can be opened before the next periodic wallet poll.
   local adopted = false
   if account.temporary() and state.taken ~= owner and not account.replaced() then
+    -- Retry a brief refusal promptly, then leave slow storage alone between
+    -- attempts. A different profile never inherits this deadline.
+    if state.transferAt and now < state.transferAt then return false end
+    state.transferDelay = math.min(1, (state.transferDelay or 0.02) * 2)
+    state.transferOwner, state.transferAt = owner, now + state.transferDelay
     local taken, missing = storage.read(records.guestMarker)
     if not taken and not missing then return false end
     if missing or taken == "pending." .. owner then
@@ -365,6 +374,7 @@ function records.pump(state, now, playing)
       adopted = true
     end
     state.taken = owner
+    state.transferOwner, state.transferDelay, state.transferAt = nil, nil, nil
   end
   if now < state.at then return adopted end
   state.at = now + 1

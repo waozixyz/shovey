@@ -51,12 +51,47 @@ assert(readsByOwner == 1)
 bind(other, true)
 joined.pump(waiting)
 assert(readsByOwner == 2)
-local store = require("./shop_storage_fixture").new()
 local records = require("../game/shop/coin_records")
 local chest = require("../game/shop/daily_chest")
 local coins = require("../game/shop/completion_coins")
 -- Restore the real storage adapter for a synthetic disk.
 storage.read = read
+local function refusedChest()
+  local device = require("./shop_storage_fixture").new()
+  bind("", false)
+  assert(chest.claim(20000))
+  device.owner = first
+  bind(first, true)
+  local state = records.new({})
+  state.at = 10
+  local pending = { coinRecords = state, campaign = { count = 3 } }
+  local readFile, writeFile = love.filesystem.read, love.filesystem.write
+  local attempts, checks = 0, 0
+  love.filesystem.read = function(name)
+    if name == records.guestMarker then checks = checks + 1 end
+    return readFile(name)
+  end
+  love.filesystem.write = function(name, value)
+    if name == "earned.shovey.daily-chest.account." .. first .. ".v1" then
+      attempts = attempts + 1
+      return false
+    end
+    return writeFile(name, value)
+  end
+  for frame = 0, 119 do
+    pending.now = frame / 60
+    assert(not records.pump(state, pending.now, false))
+    joined.pump(pending)
+  end
+  print("Refused chest transfers and reservation reads over two seconds", attempts, checks)
+  assert(attempts <= 7 and checks <= attempts + 1 and not pending.continued)
+  assert(chest.read("").days == 1 and chest.read(first).days == 0)
+  love.filesystem.read, love.filesystem.write = readFile, writeFile
+  assert(records.pump(state, 3, false) and state.taken == first)
+  assert(chest.read("").days == 0 and chest.read(first).days == 1)
+end
+refusedChest()
+local store = require("./shop_storage_fixture").new()
 local state = records.new({})
 state.at = 1
 bind("", false)
