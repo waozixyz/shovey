@@ -798,6 +798,27 @@ local function crossingColumns(grid)
     math.min(width - 1, math.floor((right - grid.slideOffset + cell) / cell))
 end
 
+-- During a crossing the dense floor runs along a row in portrait and
+-- up a column in landscape. Step through it without dividing each cell
+-- index. Keep special markings and moss in the ordinary drawing path.
+local function crossingFloor(sheet, game, grid, layers, first, last, time)
+  local cell, wide, width = grid.cell, grid.landscape, rules.SHOVEY_WIDTH
+  local dx, dy = wide and 0 or cell, wide and -cell or 0
+  local floors, tiles = layers[1], game.tiles
+  for row = 0, rules.SHOVEY_CELLS - 1, width do
+    local x, y = cellCorner(grid, row + first)
+    for at = row + first, row + last do
+      local name = floors[at]
+      if tiles[at] == 63 or drawnAlone[name] then
+        drawCell(sheet, game, grid, layers, 1, at, time)
+      elseif name then
+        atlas.draw(sheet, name, wide, x, y, cell, cell)
+      end
+      x, y = x + dx, y + dy
+    end
+  end
+end
+
 function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready, backdrop)
   local cell = grid.cell
   if cell <= 0 then
@@ -829,12 +850,8 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
             drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
           end
         end
-      elseif first then
-        for row = 0, rules.SHOVEY_CELLS - 1, rules.SHOVEY_WIDTH do
-          for at = row + first, row + last do
-            drawCell(sheet, game, grid, layers, layer, at, time)
-          end
-        end
+      elseif first and layer == 1 and grid.snap then
+        crossingFloor(sheet, game, grid, layers, first, last, time)
       else
         for at = 0, rules.SHOVEY_CELLS - 1 do
           drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)

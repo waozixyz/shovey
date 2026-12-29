@@ -525,3 +525,20 @@ zero, so `terrain-edges.png` is already needed on the first board frame. The
 51-move guest win uses two sheets in total. Explicitly drawing the login skin
 then loads `login-skins.png` once across both orientations. These counts do
 not measure time to first input or a change in the locked rendering score.
+
+### Crossing floor coordinates
+
+`./scripts/ziran.sh run tools/bench/crossing-draw.lua` checks 264 ordered
+frames. The second comparison holds the sparse upper layers fixed, disables
+home glow as in the slide and keeps every column visible. The reference uses
+per-cell coordinates. The sliding path steps along each snapped row. Across 33
+frames in either orientation `math.floor` calls fell from 9,000 to 2,565 on
+Level 1 and from 9,333 to 2,139 on Level 29.
+
+Level 29 portrait CPU milliseconds for five alternating pairs, 29 December,
+with one-minute host load 20.53 to 20.73. Reference samples were 50.519,
+45.774, 47.060, 45.500, 44.653. Stepped samples were 37.121, 38.938, 29.886,
+29.820, 30.044. Medians were 45.774 and 30.044 ms. This uses stub graphics
+and includes call dispatch. It cannot establish a rendered speedup. The
+separate native `tests/board_density.lua` compares actual pixels at slide
+offsets in both directions, retaining the full border column.
