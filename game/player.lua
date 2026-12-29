@@ -444,7 +444,7 @@ local function earnedProgress(playing)
     view.game = {}
     assert(engine.ShoveyLoad(view.campaign, view.game, 1))
     view.playedLevel, view.finale, view.finaleDismissed, view.guide = nil, nil, nil, nil
-    view.checkpointPending = nil
+    view.checkpointPending, view.stepRetryAt, view.saveDue = nil, nil, nil
     view.layers, view.effects, view.slide, view.reward = nil, nil, nil, nil
     view.appliedProgress, view.progressOwnerChanged = nil, true
     view:invalidateControls()

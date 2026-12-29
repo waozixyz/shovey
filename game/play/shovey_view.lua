@@ -96,12 +96,17 @@ function play.save(view)
   local campaign = progress.ShoveyCampaignSave(view.campaign, view.progress, game, checkpoint)
   view.saveFailed = not love.filesystem.write("local.campaign", campaign)
   view.checkpointPending = view.saveFailed
+  view.stepRetryAt = view.saveFailed and not game.won and view.now + 1 or nil
   if view.flushCheckpoint and not view.saveFailed then
     view.checkpointFlushAt = view.checkpointFlushAt or view.now + 0.5
   end
   local path = view.completionPath
   if path and path.level == game.level and not view.saveFailed then
-    if not path:save(game, checkpoint) then view.saveFailed, view.checkpointPending = true, true; return end
+    if not path:save(game, checkpoint) then
+      view.saveFailed, view.checkpointPending = true, true
+      if not game.won then view.stepRetryAt = view.now + 1 end
+      return
+    end
     if game.won then
       -- A busy proof file must not prevent the player earning the unlock.
       if view.earnedWin and not view:earnedWin(path.owner) then view.saveFailed = true end
@@ -240,7 +245,11 @@ function play.act(view, direction)
 end
 
 function play.saveStep(view)
-  if view.saveDue and not view.slide then play.save(view) end
+  -- A new action saves immediately. A refused ordinary checkpoint retries
+  -- while idle, without entering the separate win or secret-room paths.
+  if view.slide then return end
+  if view.saveDue or (view.stepRetryAt and view.checkpointPending and view.now >= view.stepRetryAt and
+      not view.secretParent and not view.game.won) then play.save(view) end
 end
 
 function play.updateSecretWin(view)

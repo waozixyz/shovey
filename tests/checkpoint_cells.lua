@@ -57,6 +57,29 @@ assert(engine.ShoveyLoad(view.campaign, view.game, 1))
 play.save(view)
 exact()
 print("Checkpoint bytes matched pushes, queued walks, slides, block and animal ticks, retry and reload")
+-- No further input or focus change should be needed to save an ordinary step.
+local write = disk.write
+for _, blocked in ipairs({ "local.campaign", "local.path.meta" }) do
+  start()
+  local attempts = 0
+  local function refuse(name, text)
+    if name == blocked then attempts = attempts + 1; return false end
+    return write(name, text)
+  end
+  disk.write, love.filesystem.write = refuse, refuse
+  play.act(view, 3)
+  for i = 0, 119 do view.now = i / 60; play.saveStep(view) end
+  assert(view.checkpointPending and view.saveFailed)
+  disk.write, love.filesystem.write = write, write
+  view.now = 2
+  play.saveStep(view)
+  print("Ordinary step retries", blocked, attempts, "still pending", view.checkpointPending)
+  assert(not view.checkpointPending and attempts == 2)
+  exact()
+  local writes = disk.writes
+  for i = 1, 120 do view.now = 2 + i / 60; play.saveStep(view) end
+  assert(writes == disk.writes)
+end
 -- Play the matched route through the winning checkpoint. Only the owner
 -- can need JSON escaping in metadata produced by the checkpoint writer.
 local paths = require("../game/play/completion_path")
