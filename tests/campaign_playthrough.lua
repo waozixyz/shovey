@@ -10,6 +10,8 @@ local secret = require("../game/play/secret_travel")
 local room = require("../game/puzzle/levels").CHEST_LEVEL
 local approach = "00000333313233303233311112230103333311112223001033333300100010t"
 local android = love.system.getOS() == "Android"
+local web = love.system.getOS() == "Web"
+local finished = false
 local records = {}
 local function report(message)
   print(message)
@@ -31,13 +33,21 @@ local function move(direction)
   love.keypressed(arrows[(direction + (player.grid.landscape and 3 or 0)) % 4 + 1])
 end
 local function play()
-  if not player.loaded then return end
+  if finished or not player.loaded then return end
   waits = waits + 1
   assert(waits < 100, "stalled at " .. level .. "/" .. step .. " on " .. player.page)
   if reward.active(player) then love.keypressed("escape"); return end
   if player.page == "title" then
     assert(level == 1 and player.campaign.count == 175, "unexpected title or campaign length")
-    if android then
+    if web and love.system.getURLParameter("verify") then
+      for i = 1, player.campaign.count do
+        assert(player.progress.completed[i], "lost progress after reload at " .. i)
+      end
+      report("Restored campaign after reload")
+      finished = true
+      return
+    end
+    if android or web then
       assert(require("../game/profile/campaign_updates").set(player.campaignUpdates, false))
       report("Started offline campaign")
     end
@@ -50,6 +60,17 @@ local function play()
     return
   end
   assert(player.page == "play" and player.game.level == level, "wrong level " .. level)
+  if web and player.offerControls and not player.controlsChosen then
+    for _, target in ipairs(player.targets) do
+      if target.id == "Swipe and tap" then
+        local x, y = target.x + target.width / 2, target.y + target.height / 2
+        love.mousepressed(x, y, 1, true)
+        love.mousereleased(x, y, 1, true, 1)
+        return
+      end
+    end
+    error("missing control choice")
+  end
   if guide.active(player) then love.keypressed("escape"); return end
   if player.slide or player.edge then return end
   local route = player.campaign.solutions[level]
@@ -77,7 +98,7 @@ local function play()
         love.keypressed("return")
         assert(player.page == "title" and chestWon, "incomplete campaign or finale")
         report("Completed campaign and returned to title")
-        love.event.quit()
+        if web then finished = true else love.event.quit() end
         return
       end
       if not sailing and target.id == "Next" then
@@ -117,6 +138,7 @@ function love.draw()
     local ok, moved = pcall(play)
     if not ok then
       report("Failed " .. tostring(moved) .. " cell=" .. player.game.player .. " moves=" .. player.game.moves)
+      if web then finished = true; return end
       os.exit(1)
     end
     if not moved or player.slide or player.game.won then return end
