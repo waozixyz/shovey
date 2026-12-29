@@ -59,7 +59,9 @@ end
 function account.background(view, playing)
   local now, page = view.now, view.page
   local guest = currentOwner == ""
-  local menu = (page == "title" or page == "levels") and
+  local result = page == "play" and not playing and view.game and view.game.won and
+    view.completionPath and view.completionPath.submitted and not view.checkpointPending and not view.saveFailed
+  local menu = (page == "title" or page == "levels" or result) and
     (guest or (temporary and view.continued == currentOwner and not replaced))
   if menu and view.accountMenu == page and now < view.accountPollAt then return false end
 
