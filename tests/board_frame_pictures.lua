@@ -62,7 +62,21 @@ local function results(view, canvas)
   local expected = picture(1, true)
   assert(expected == picture(1), "settled result differs")
   calls = 0
+  local draw, area = love.graphics.draw, 0
+  love.graphics.draw = function(image, quad, ...)
+    if image == view.boardFrame.image then
+      if type(quad) == "number" then area = area + view.width * view.height
+      else
+        local _, _, w, h = quad:getViewport()
+        area = area + w * h / view.boardFrame.dpi ^ 2
+      end
+    end
+    draw(image, quad, ...)
+  end
   assert(expected == picture(2), "reused result differs")
+  love.graphics.draw = draw
+  print("Settled result area, viewport and copied", view.width * view.height, area)
+  assert(area > 0 and area < view.width * view.height * 0.75, "copied blank result margins")
   print("Warm result star draws", calls)
   assert(calls == 0)
   view.resultGame = nil

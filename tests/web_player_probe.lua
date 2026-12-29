@@ -85,13 +85,16 @@ end
 -- contents before any dialogs draw, and report them when the same image
 -- is drawn again without repainting its text, art or stars.
 local drawImage = love.graphics.draw
+local reportedResult
 local function append(dest, source)
   for _, value in ipairs(source) do dest[#dest + 1] = value end
   return dest
 end
 function love.graphics.draw(image, ...)
   local frame = player.boardFrame
-  if frame and frame.result and image == frame.image then
+  -- The card and Levels button can use separate regions of the same image.
+  if frame and frame.result and image == frame.image and not reportedResult then
+    reportedResult = true
     local saved = frame.result.probe
     if saved then
       append(labels, saved.labels)
@@ -108,6 +111,7 @@ function love.graphics.draw(image, ...)
 end
 
 function love.draw()
+  reportedResult = false
   labels, textBounds, art, artBounds = {}, {}, {}, {}
   stars, covered, fields = {}, 0, {}
   atlasDraws, drewPlayer = 0, false

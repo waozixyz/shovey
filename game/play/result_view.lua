@@ -1,6 +1,7 @@
 local theme = require("../ui/shovey_theme")
 local locales = require("../i18n/locales")
 local text = locales.text
+local board = require("./shovey_board")
 local result = {}
 
 local function sparkle(x, y, size)
@@ -69,7 +70,19 @@ local function paint(view, score, stars, elapsed, last)
   love.graphics.line(arrowX - 4, arrowY - 5, arrowX + 1, arrowY, arrowX - 4, arrowY + 5)
   love.graphics.setLineWidth(1)
   theme.hit(view, buttonX, buttonY, buttonWidth, buttonHeight, function() view:resume() end, 16, label)
-  return starY
+  return starY, x, y, panelWidth, panelHeight
+end
+
+-- The standalone host already clears to theme.background. Keep a small
+-- border for the outline and shadow, plus the separate Levels button.
+local function regions(frame, saved, x, y, width, height)
+  if width < 280 or height + 16 >= frame.height then return end
+  local left, top = math.floor(x) - 4, math.floor(y) - 4
+  local w, h = math.ceil(x + width) + 4 - left, math.ceil(y + height) + 12 - top
+  if left < 0 or top < 0 or left + w > frame.width or top + h > frame.height then return end
+  saved.x, saved.y = left, top
+  saved.panel = board.canvasRegion(frame.image, left, top, w, h)
+  saved.levels = board.canvasRegion(frame.image, 12, 12, 52, 56)
 end
 
 -- Reuse the board margins for the static card. Only the stars move.
@@ -100,19 +113,25 @@ function result.draw(view)
     end
     for _, button in ipairs(saved.buttons) do view.targets[#view.targets + 1] = button end
   else
-    local first, starY = #view.targets + 1, nil
+    local first = #view.targets + 1
+    local starY, x, y, width, height
     frame.image:renderTo(function()
       local fill = theme.background
       love.graphics.clear(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255, 1)
-      starY = paint(view, score, stars, elapsed, settled)
+      starY, x, y, width, height = paint(view, score, stars, elapsed, settled)
     end)
     local buttons = {}
     for i = first, #view.targets do buttons[#buttons + 1] = view.targets[i] end
     frame.result = { level = view.game.level, score = score, stars = stars, reward = view.reward,
       language = language, buttons = buttons, starY = starY, settled = settled }
+    regions(frame, frame.result, x, y, width, height)
   end
   love.graphics.setColor(1, 1, 1, 1)
-  love.graphics.draw(frame.image, 0, 0)
+  local card = frame.result
+  if card.panel then
+    love.graphics.draw(frame.image, card.panel, card.x, card.y)
+    love.graphics.draw(frame.image, card.levels, 12, 12)
+  else love.graphics.draw(frame.image, 0, 0) end
   if settled < 3 then paintStars(view.width, view.height < 540, frame.result.starY, stars, elapsed, settled + 1, 3) end
 end
 

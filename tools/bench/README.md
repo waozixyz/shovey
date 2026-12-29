@@ -492,3 +492,14 @@ On Level 1, `tests/fish_layers.lua` counts animation lookups with graphics
 stubbed. Across eight 0.1-second ticks the same four fish frames required
 32 sprite reads before and four after. ZX and native Linux checked each
 frame against the direct sprite calculation, then followed four fish moves.
+
+### Result copy area
+
+`sh tests/board_frame_test.sh` compares cached results against direct painting
+on private Xvfb, including the star animation, both actions, replay, a reward
+change and return to the board. On December 29 the 480×820 settled card with
+no reward copied 162,032 logical pixels instead of 393,600. At 820×480 it
+copied 126,128. The two regions replace a single full image draw and reuse
+the existing host background clear. The canvas allocation stays the same.
+Seven layouts matched direct pixels at scales including 2× and 2.75×. This
+counts submitted area, not elapsed time or a new locked replay score.
