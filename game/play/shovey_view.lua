@@ -501,20 +501,11 @@ function play.surround(view, actions, showingHint, displayCount, combine)
     local image = love.graphics.newCanvas(width, height, { dpiscale = dpi })
     image:setFilter("nearest", "nearest")
     frame = { image = image, width = width, height = height, dpi = dpi }
-    local function margin(x, y, w, h)
-      frame[#frame + 1] = { board.canvasRegion(image, x, y, w, h), x, y }
-    end
-    local x, y = grid.x, grid.y
-    local right, bottom = x + grid.columns * grid.cell, y + grid.rows * grid.cell
-    margin(0, 0, width, y)
-    margin(0, bottom, width, height - bottom)
-    margin(0, y, x, bottom - y)
-    margin(right, y, width - right, bottom - y)
     view.boardFrame = frame
   end
   if resize or frame.result or frame.mini ~= view.mini or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
     frame.showingHint ~= showingHint or frame.displayCount ~= displayCount then
-    frame.result, frame.terrainRegion, frame.mini = nil, nil, view.mini
+    frame.result, frame.terrainOwner, frame.mini = nil, nil, view.mini
     frame.actions, frame.level, frame.language = actions, level, language
     frame.showingHint, frame.displayCount, frame.buttons = showingHint, displayCount, nil
     frame.image:renderTo(function()
@@ -531,6 +522,19 @@ function play.surround(view, actions, showingHint, displayCount, combine)
     for _, button in ipairs(frame.buttons) do view.targets[#view.targets + 1] = button end
   end
   if combine then return frame end
+  -- Only a separately drawn board needs the four margin quads.
+  if #frame == 0 then
+    local image = frame.image
+    local function margin(x, y, w, h)
+      frame[#frame + 1] = { board.canvasRegion(image, x, y, w, h), x, y }
+    end
+    local x, y = grid.x, grid.y
+    local right, bottom = x + grid.columns * grid.cell, y + grid.rows * grid.cell
+    margin(0, 0, width, y)
+    margin(0, bottom, width, height - bottom)
+    margin(0, y, x, bottom - y)
+    margin(right, y, width - right, bottom - y)
+  end
   love.graphics.setColor(1, 1, 1, 1)
   for _, part in ipairs(frame) do
     love.graphics.draw(frame.image, part[1], part[2], part[3])

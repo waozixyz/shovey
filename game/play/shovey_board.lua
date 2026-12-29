@@ -691,7 +691,7 @@ local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backd
   end
   kept.width, kept.height, kept.dpi, kept.backdrop = width, height, dpi, backdrop
   local w, h = grid.columns * grid.cell, grid.rows * grid.cell
-  kept.region = board.canvasRegion(kept.terrain, grid.x, grid.y, w, h)
+  kept.region = nil
   kept.terrain:renderTo(function()
     if backdrop then
       love.graphics.setColor(2 / 255, 4 / 255, 5 / 255, 1)
@@ -712,24 +712,32 @@ end
 local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
   local kept = sheet.kept
   if not kept then
-    kept = { batches = { {}, {}, {}, {}, {}, {} } }
+    kept = { id = {}, batches = { {}, {}, {}, {}, {}, {} } }
     sheet.kept = kept
   end
-  local target = love.graphics.getCanvas()
-  local dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
+  local target, dpi
+  if backdrop then
+    dpi = backdrop.dpi
+  else
+    target = love.graphics.getCanvas()
+    dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
+  end
   local rebuild = kept.dpi ~= dpi or not current(kept, game, grid, layers)
   if rebuild then collect(kept, sheet, game, grid, layers) end
   local dynamic = ready and math.min(kept.homeLayer, kept.movingLayer) or kept.movingLayer
   -- A toolbar repaint or result card can overwrite the shared pixels.
   local frame = kept.backdrop
   if rebuild or kept.painted ~= dynamic or (backdrop and backdrop ~= frame) or
-      (frame and (frame.result or frame.terrainRegion ~= kept.region)) then
+      (frame and (frame.result or frame.terrainOwner ~= kept.id)) then
     paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backdrop)
-    if backdrop then backdrop.terrainRegion = kept.region end
+    if backdrop then backdrop.terrainOwner = kept.id end
   end
   if backdrop then
     love.graphics.draw(backdrop.image, 0, 0)
   else
+    if not kept.region then
+      kept.region = board.canvasRegion(kept.terrain, grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell)
+    end
     love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
   end
   for layer = kept.painted, 4 do

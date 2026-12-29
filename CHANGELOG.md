@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The board and toolbar share one canvas, including in the embedded game. The result screen reuses scores, artwork, buttons and each star as it settles. Guide text reuses its layout. Highlighted hints skip repeated board checks.
+- The board and toolbar share one canvas and skip unused image regions, including in the embedded game. The result screen reuses scores, artwork, buttons and each star as it settles. Guide text reuses its layout. Highlighted hints skip repeated board checks.
 - Island crossings reuse the departing board and skip empty upper layers. Fish and sensors animate without rebuilding their tiles. Lava animates without rebuilding shorelines. Animals skip idle checks between moves.
 - Guests can play and save while profile storage is still opening. Local wins retry even when profiles are offline. Temporary profile setup, unavailable profiles and progress sync retry less often. Switching profiles during sync keeps wins and best moves separate.
 - Ordinary steps reuse saved board cells and retry failed saves even when you stop moving. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.

@@ -451,3 +451,11 @@ Warm backdrop draws stayed at one. The six native pictures matched direct
 drawing, including after switching to a separate terrain canvas and back.
 One-minute host load was 26.67 to 28.25 on the final check. These counts
 exclude sprite draws and do not measure frame time or process memory.
+
+On the same six inputs, the combined frame created five canvas quads on
+first draw and queried the render target twice on both first and warm draws.
+Creating regions only for separate draws and sharing the frame density
+reduced those counts to zero quads and one query. Direct pixels matched
+through result return, target changes and switches between canvas modes.
+One-minute load started at 29.35 before the change and ranged from 28.14
+to 26.20 on the final run. These are operation counts only.

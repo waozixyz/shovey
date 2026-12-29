@@ -53,9 +53,15 @@ function love.load()
         allocations = allocations + 1
         return newCanvas(...)
       end
+      local getCanvas, newQuad = love.graphics.getCanvas, love.graphics.newQuad
+      local queries, quads = 0, 0
+      love.graphics.getCanvas = function() queries = queries + 1; return getCanvas() end
+      love.graphics.newQuad = function(...) quads = quads + 1; return newQuad(...) end
       draws = 0
       local first = render(true, game, layers, nil, true)
-      love.graphics.newCanvas = newCanvas
+      love.graphics.newCanvas, love.graphics.newQuad = newCanvas, newQuad
+      print("Cold combined quads and target queries", quads, queries)
+      if quads ~= 0 or queries ~= 1 then problems = problems + 1 end
       print("Cold combined canvases and backdrop draws", allocations, draws)
       if allocations ~= 1 or draws ~= 1 then problems = problems + 1 end
       assert(first == expected, "cold combined terrain differs")
@@ -71,9 +77,11 @@ function love.load()
       local dpi = sheet.kept.terrain:getDPIScale()
       local combined = render(true, game, layers, nil, true)
       assert(combined == actual, "combined backdrop differs")
-      draws = 0
+      draws, queries = 0, 0
       assert(render(true, game, layers, nil, true) == actual, "warm combined backdrop differs")
-      print("Warm backdrop draws", draws)
+      love.graphics.getCanvas = getCanvas
+      print("Warm backdrop draws and target queries", draws, queries)
+      if queries ~= 1 then problems = problems + 1 end
       assert(draws == 1)
       -- Repainting the surround overwrites the terrain even with unchanged layers.
       view.boardFrame.result = {}
