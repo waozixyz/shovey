@@ -338,5 +338,36 @@ end
 print("Campaign guide lookups", lookups)
 assert(lookups < campaign.count * 40)
 
+-- A walk past a swimming fish keeps the same lessons. A mechanic action
+-- or a reload into the same game table can introduce new ones.
+local opening = viewFor(load(1))
+opening.rewards = { campaign = 1 }
+pip.prepare(opening)
+while pip.active(opening) do pip.acknowledge(opening) end
+local fishMoved = false
+for at = 0, rules.SHOVEY_CELLS - 1 do
+  if rules.ShoveyFish(opening.game.ground[at]) then
+    fishMoved = rules.ShoveyAnimalStep(opening.game, at, 0) >= 0
+    break
+  end
+end
+assert(fishMoved)
+local inspect, scans = guide.topics, 0
+guide.topics = function(game) scans = scans + 1; return inspect(game) end
+for action in campaign.solutions[1]:gmatch(".") do play.act(opening, tonumber(action)) end
+guide.topics = inspect
+print("Extra guide scans across opening walks and exit", scans)
+assert(opening.game.won and scans == 0)
+for _, reload in ipairs({ false, true }) do
+  local state = viewFor(load(1))
+  pip.prepare(state)
+  if reload then assert(engine.ShoveyLoad(campaign, state.game, 1))
+  else pip.observe(state, rules.ShoveyCopy(state.game), state.game) end
+  state.game.ground[14], state.game.won = rules.SHOVEY_LEVER, true
+  state.guide.seen[5] = nil
+  pip.observe(state, state.game, state.game)
+  assert(state.guide.seen[5], "exit used stale lessons")
+end
+
 print("Pip: saved topics, replay, proximity, taps, task auto-completion and unrelated/blocked moves passed")
 os.exit(0)

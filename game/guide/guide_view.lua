@@ -46,8 +46,13 @@ function pip.prepare(view)
   state.highlight = nil
   if state.level ~= game.level then
     state.level, state.pending, state.waiting = game.level, {}, false
+    state.opening, state.openingGround = nil, nil
     if game.moves == 0 and not game.lost then
-      for topic, present in pairs(guide.topics(game)) do
+      local topics = guide.topics(game)
+      -- Walking and wandering animals preserve the kinds of pieces present.
+      -- A reload replaces ground, and moving blocks can change terrain on a tick.
+      if game.noBlocks then state.opening, state.openingGround = topics, game.ground end
+      for topic, present in pairs(topics) do
         if present and not state.seen[topic] then
           if topic == 28 then state.waiting = true else state.pending[topic] = true end
         end
@@ -89,7 +94,13 @@ end
 
 function pip.observe(view, before, after)
   if view.mini then return end
-  pip.complete(view, guide.completed(before, after))
+  local state = view.guide
+  if not state or state.level ~= after.level then return end
+  -- A plain walk into the exit passes the same board twice. A mechanic
+  -- action passes a separate before state even when it mutates ground in place.
+  local opening = before == after and after.won and state.openingGround == after.ground and state.opening
+  state.opening, state.openingGround = nil, nil
+  pip.complete(view, opening or guide.completed(before, after))
 end
 
 function pip.acknowledge(view)
