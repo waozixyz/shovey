@@ -311,10 +311,9 @@ local loadingTime, splashShown, completed = 0, false, 0
 
 local function loadCampaign()
   local browser = love.system.getOS() == "Web"
-  -- IndexedDB opens the Entity and Love stores independently. A restored
-  -- board can immediately suspend account polling, so bind it only once
-  -- Entity has committed or restored the key. Network sync runs separately.
-  if browser and (not account.owner() or account.owner() == "") then return end
+  -- Resolve the existing local identity before restoring a browser save.
+  -- An empty owner is a usable guest, even if key creation cannot succeed.
+  if browser and account.owner() == nil then return end
   view.mini = browser and love.system.getURLParameter("mini") ~= nil
   view.flushCheckpoint = browser and love.filesystem.flush or nil
   if love.mouse.isCursorSupported() then
@@ -411,9 +410,7 @@ function view.load()
   view.web = platform == "Web"
   -- On mobile browsers the first canvas tap otherwise opens the soft keyboard.
   if view.web then love.keyboard.setTextInput(false) end
-  if view.web or (platform == "Android" and view.edition ~= "fdroid") then
-    view.entityProvider.temporaryAccounts(true)
-  end
+  view.startTemporary = view.web or (platform == "Android" and view.edition ~= "fdroid")
   loadingTime, splashShown, completed = 0, false, 0
 end
 
@@ -436,7 +433,14 @@ local function earnedProgress(playing)
   if change == 2 then
     -- The first temporary key adopts this guest's records. Keep the live
     -- checkpoint and result visible while joinedAccount finishes the merge.
-    if joinedAccount.continuesGuest(previous) then return end
+    if joinedAccount.continuesGuest(previous) then
+      shared.pump(session, view.now, false)
+      if session.bound and session.owner == account.owner() then
+        shared.join(session, previous)
+        if view.completionPath.owner == previous then view.completionPath.owner = session.owner end
+      end
+      return
+    end
     view.progress = progress.ShoveyProgressNew()
     view.game = {}
     assert(engine.ShoveyLoad(view.campaign, view.game, 1))
@@ -516,13 +520,25 @@ function love.update(dt)
     play.update(view)
     return
   end
+  -- Let the local player open before allowing Entity to generate a key.
+  -- A mini game can go straight into play and defer this until its first menu.
+  if view.startTemporary then
+    view.startTemporary = false
+    view.entityProvider.temporaryAccounts(true)
+  end
   -- An adopted temporary account has no remote sync scope. Poll its background
   -- services at the sync interval while the browser stays on the same menu.
   -- Startup, profile changes, joins and all other pages still pump every frame.
   local menu = view.web and (view.page == "title" or view.page == "levels") and
     account.temporary() and view.continued == account.owner() and not account.replaced()
   if not menu or view.accountMenu ~= view.page or view.now >= view.accountPollAt then
-    account.pump(playing)
+    if account.pump(playing) then
+      -- Do not let the old one-second poll deadline span an owner change.
+      view.progressSession.poll_at = 0
+      view.achievements.session.poll_at = 0
+      view.rewards.shared.poll_at, view.rewards.refreshAt = 0, 0
+      view.coinRecords.at = 0
+    end
     view.accountMenu = menu and view.page or nil
     -- Once progress is durable and caught up, use the same one-second
     -- cadence as shared.pump. A pending sync still needs its faster poll.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Browser guests can play and save even if a temporary profile cannot be created.
 - Ordinary steps skip copying and rechecking the whole board.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - Offline wins survive interrupted saves when a profile appears. The first temporary profile picks up guest coins and chest days before the next claim.

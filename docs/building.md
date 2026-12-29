@@ -50,8 +50,10 @@ direct download, use `make android-direct` (`--release`). `make android-fdroid`
 (`--fdroid`) builds a separate APK that waits for the player to sign in.
 Both use the original `xyz.waozi.shovey` package, version code and launcher
 aliases. Neither includes Google libraries. `--gplay` builds the Play APK and
-`--bundle` builds its AAB with Play Billing. The direct and Play editions
-start a temporary account automatically.
+`--bundle` builds its AAB with Play Billing. The direct, Play and web editions
+try to create a temporary profile after local startup, outside active play.
+A guest can keep playing if creation fails. Run `sh tests/run_web_player_probe.sh
+web_offline_guest web_level_results_test` for both storage paths.
 
 Test on a phone with `python3 scripts/player.py android --offline`. It builds
 `build/shovey-offline.apk` with the release's content as the separate app

@@ -62,20 +62,35 @@ await withGame(
       assert(directory.endsWith("/love/arcade.shovey"), directory);
       return directory;
     };
+    if (process.env.WEB_REFUSE_TEMPORARY) {
+      await command("Page.addScriptToEvaluateOnNewDocument", { source: `
+        window.refusedKeys = 0;
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function(row, ...args) {
+          const request = put.call(this, row, ...args);
+          if (this.transaction.db.name === "ziran-documents" && row?.name === "account-temporary.json") {
+            this.transaction.addEventListener("abort", () => window.refusedKeys++);
+            this.transaction.abort();
+          }
+          return request;
+        };` });
+    }
     const directory = await open();
     if (process.env.WEB_RESULTS_STARTUP_ONLY) {
       assert(inspect().targets.some(({ id }) => id === "Play"));
       console.log("Current browser player initialized and drew its first cover");
       return;
     }
-    const owner = await until(
-      () => evaluate(temporaryAccount),
-      "Missing temporary account"
-    );
+    const guest = Boolean(process.env.WEB_REFUSE_TEMPORARY);
+    if (guest) {
+      await until(() => evaluate("window.refusedKeys > 0"), "No temporary key write was refused");
+      assert.equal(await evaluate(temporaryAccount), "");
+    }
+    const owner = guest ? "" : await until(() => evaluate(temporaryAccount), "Missing temporary account");
+    const scope = guest ? "guest" : `account.${owner}`;
     await until(
-      () =>
-        evaluate(saveRecord(`earned.shovey.classic.account.${owner}.v1`, directory)),
-      "The campaign did not bind to the temporary account"
+      () => evaluate(saveRecord(`earned.shovey.classic.${scope}.v1`, directory)),
+      "The campaign did not bind to local storage"
     );
     const book = "assets/shovey/shop/book.png";
     const back = "assets/shovey/controls/back.png";
@@ -123,7 +138,7 @@ await withGame(
       "Daily reward did not become claimed"
     );
     const chestRecord = saveRecord(
-      `earned.shovey.daily-chest.account.${owner}.v1`,
+      `earned.shovey.daily-chest.${scope}.v1`,
       directory
     );
     const claimed = await until(

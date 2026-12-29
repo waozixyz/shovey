@@ -25,7 +25,9 @@ mkdir "$work/web"
 ZIRAN_WEB_ASSETS="$work/assets" ./scripts/ziran.sh build tests/web_player_probe.lua --target web -o "$work/web/index"
 status=0
 for test do
-    if [ "$test" = web_profile_storage_failure ]; then
+    if [ "$test" = web_offline_guest ]; then
+        WEB_PLAYER_PROBE="$work/web" WEB_REFUSE_TEMPORARY=1 node tests/web_level_results_test.mjs || status=1
+    elif [ "$test" = web_profile_storage_failure ]; then
         WEB_PLAYER_PROBE="$work/web" WEB_FAIL_STORAGE=1 node tests/web_profile_test.mjs || status=1
     else
         WEB_PLAYER_PROBE="$work/web" node "tests/$test.mjs" || status=1
