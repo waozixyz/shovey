@@ -284,19 +284,36 @@ assert(chest.claim(20000) and coins.award(3, "") == 15)
 store.owner = first
 bind(first, true)
 assert(records.reserveGuest(first))
+-- A crash can follow the guest reservation before the temporary profile
+-- has saved its route journal. A same-key signup has no previous owner.
+for name, value in pairs(disk.records) do assert(storage.write(name, value)) end
+local beforePromotion = disk.calls
 store:reload()
 bind(first, false)
-view = { campaign = { count = 3 }, progressSession = session("shovey.classic"),
-  rewards = { shared = session("shovey.rewards") }, achievements = { session = session("shovey.achievements") },
-  coinRecords = records.new(host), levelResultsHost = host }
-records.pump(view.coinRecords, 1, false)
+local function reopenPromotion()
+  view = { campaign = { count = 3 }, progressSession = session("shovey.classic"),
+    rewards = { shared = session("shovey.rewards") }, achievements = { session = session("shovey.achievements") },
+    coinRecords = records.new(host), levelResultsHost = host }
+  records.pump(view.coinRecords, 1, false)
+end
+reopenPromotion()
+local put = love.filesystem.write
+love.filesystem.write = function(name, text) return name ~= promotion and put(name, text) end
 joined.pump(view)
+assert(store.durable[records.guestMarker] == "pending." .. first and disk.calls == beforePromotion)
+love.filesystem.write = put
+store:reload()
+reopenPromotion()
+for i = 1, 3 do joined.pump(view) end
 assert(store.durable[records.guestMarker] == first and chest.load().days == 1 and coins.total(first) == 15)
 assert(chest.read("").days == 0 and coins.total("") == 0)
+assert(disk.calls == beforePromotion + 2 and disk.submitted.expected_owner == first and disk.submitted.level == 2,
+  "signup between guest reservation and route journal lost guest or temporary proof")
+assert(not store.durable[promotion])
 local writes = store.writes
 joined.pump(view)
-assert(store.writes == writes)
-print("Signup after guest reservation recovers the wallet once")
+assert(store.writes == writes and disk.calls == beforePromotion + 2)
+print("Signup after guest reservation recovers the wallet and two authorized routes once")
 -- Fail after the destination flush, before the guest file is removed.
 for _, name in ipairs({ "completion.coins.v1.guest", "earned.shovey.daily-chest.guest.v1", "shop.v1.guest" }) do
   store = require("./shop_storage_fixture").new()

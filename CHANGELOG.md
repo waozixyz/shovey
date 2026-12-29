@@ -8,7 +8,7 @@
 - Ordinary steps reuse saved board cells. Moving objects skip empty cells when drawing. Crate pushes reuse unchanged terrain, target markings and closed houses.
 - Boards without shooters skip checking every tile for aiming effects each frame.
 - Stars and achievements recover after temporary storage errors. A stalled offline win no longer blocks later wins. Earlier routes survive failed reads. Interrupted guest transfers resume without duplicating unchanged coins, chest days or hints.
-- Naming a temporary profile or signing in now queues its saved winning routes for sync, including adopted guest wins. Later signed-out wins stay on the device. Pending transfers retry once a second.
+- Naming a temporary profile or signing in now queues its saved winning routes for sync, including guest wins recovered after an interrupted signup. Later signed-out wins stay on the device. Pending transfers retry once a second.
 - Tapping Play in a mobile browser keeps the keyboard closed and the whole board visible.
 
 ## [0.7.2] - 2026-12-28

@@ -55,16 +55,19 @@ local function proofs(view, owner, previous)
   -- Naming a temporary profile keeps its key. Remember that source before
   -- signup so a restart after promotion can still recover the winning routes.
   if account.temporary() then
-    if not view.routesSource and storage.write(key, owner) then view.routesSource = owner end
+    if not view.routesSource then
+      if not storage.write(key, owner) then return false end
+      view.routesSource = owner
+    end
     return true
   end
   local source = view.routesSource
-  if source and not view.joinPaths then
-    local taken, missing = storage.read(marker)
-    if not taken and not missing then return false end
-    view.joinPaths = { owner = owner, previous = source, guest = taken == source, level = 1, slot = 0 }
-  end
   if source and source ~= previous then
+    if not view.joinPaths then
+      local taken, missing = storage.read(marker)
+      if not taken and not missing then return false end
+      view.joinPaths = { owner = owner, previous = source, guest = taken == source, level = 1, slot = 0 }
+    end
     local host = view.completionPath and view.completionPath.host or { read = storage.read, submit = account.completions }
     if not paths.adopt(host, view.joinPaths, view.campaign.count, view.now)
       or not storage.restore(key, nil) then return false end
@@ -95,11 +98,14 @@ function joined.pump(view)
   end
   if previous and not take(view, owner, previous) then return end
   if not account.temporary() then
-    if pending and not storage.write(marker, pending) then return end
+    -- A same-key promotion can arrive before the temporary profile wrote
+    -- its journal. Keep the reservation until the source is durable. Only
+    -- start scanning after the final marker authorizes guest routes.
+    if pending and (not proofs(view, owner, pending) or not storage.write(marker, pending)) then return end
     view.checkedGuest = owner
     if not proofs(view, owner, previous) then return end
   elseif not view.routesSource or view.routesOwner ~= owner then
-    proofs(view, owner)
+    if not proofs(view, owner) then return end
   end
   if previous and not account.joined(previous) then return end
   -- Only the first temporary account inherits this device's old guest
