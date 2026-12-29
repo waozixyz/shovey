@@ -3,7 +3,7 @@
 ## Unreleased
 
 - The puzzle toolbar reuses its artwork and buttons until the layout or content changes.
-- Island crossings reuse the departing board and skip empty upper layers. Fish reuse the water underneath them. Animals skip idle checks between moves.
+- Island crossings reuse the departing board and skip empty upper layers. Fish reuse the water underneath them. Lava animates without rebuilding shorelines. Animals skip idle checks between moves.
 - Guests can play and save offline while temporary profile setup retries less often.
 - Ordinary steps reuse saved board cells. Crate pushes reuse unchanged terrain, target markings and closed houses.
 - Boards without shooters skip checking every tile for aiming effects each frame.

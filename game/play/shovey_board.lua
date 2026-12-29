@@ -260,8 +260,10 @@ local function onGate(game)
     rules.ShoveyGateColor(game.decorations[at]) >= 0)
 end
 
-local animated = { [22] = true, [24] = true, [41] = true, [42] = true, [rules.SHOVEY_LAVA] = true }
+local animated = { [22] = true, [24] = true, [41] = true, [42] = true }
 for kind = rules.SHOVEY_FISH, rules.SHOVEY_FISH + #fishNames - 1 do animated[kind] = true end
+
+local lavaSuffix = { [0] = "", "-1", "-2", "-3" }
 
 local function cellLayers(layers, game, at, now, landscape, walls)
   local floors, grounds, decorations, objects = layers[1], layers[2], layers[3], layers[4]
@@ -274,8 +276,9 @@ local function cellLayers(layers, game, at, now, landscape, walls)
     grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
   elseif base == rules.SHOVEY_LAVA then
     local edges, corners = cliffs(game, at, landscape, lava)
-    local phase = math.floor(now * 1.5) % 4
-    floors[at] = "lava-edge-" .. edges .. (phase > 0 and "-" .. phase or "")
+    layers.lava = layers.lava or {}
+    layers.lava[at] = "lava-edge-" .. edges
+    floors[at] = layers.lava[at] .. lavaSuffix[math.floor(now * 1.5) % 4]
     grounds[at] = corners > 0 and "abyss-corner-" .. corners or nil
   elseif ground ~= 0 and ground ~= base and ground ~= rules.SHOVEY_BOAT and
     not (decoration == ground and rules.ShoveyBlockingDecoration(ground)) and not rules.ShoveyAnimal(ground) then
@@ -311,6 +314,8 @@ function board.layers(game, now, landscape, walls)
       layers.animated[#layers.animated + 1] = at
     end
   end
+  if layers.lava then layers.lavaPhase = math.floor(now * 1.5) % 4 end
+  layers.tick = math.floor(now * 10)
   return layers
 end
 
@@ -380,6 +385,20 @@ end
 -- Moves and rule ticks invalidate changed boards. Between those changes only
 -- the sensors, fish and lava need new sprites as the animation clock advances.
 function board.animate(layers, game, now, landscape)
+  -- Lava's shoreline and corners change only with terrain. Its clock can
+  -- advance between two sensor ticks, including on the departing island.
+  if layers.lava then
+    local phase = math.floor(now * 1.5) % 4
+    if phase ~= layers.lavaPhase then
+      local suffix = lavaSuffix[phase]
+      for at, edge in pairs(layers.lava) do layers[1][at] = edge .. suffix end
+      layers.lavaPhase = phase
+    end
+  end
+  if #layers.animated == 0 then return end
+  local tick = math.floor(now * 10)
+  if tick == layers.tick then return end
+  layers.tick = tick
   for _, at in ipairs(layers.animated) do
     cellLayers(layers, game, at, now, landscape)
   end
@@ -391,7 +410,7 @@ function board.crossingLayers(edge, now, landscape)
   if not edge.layers or edge.landscape ~= landscape then
     edge.layers = board.layers(edge.previous, now, landscape)
     edge.landscape = landscape
-  elseif #edge.layers.animated > 0 then
+  elseif edge.layers.lava or #edge.layers.animated > 0 then
     board.animate(edge.layers, edge.previous, now, landscape)
   end
   return edge.layers
@@ -541,6 +560,9 @@ local function collect(kept, sheet, game, grid, layers)
     for _, batch in pairs(kept.batches[slot]) do batch:clear() end
   end
   local moving = {}
+  if layers.lava then
+    for at in pairs(layers.lava) do moving[at] = true end
+  end
   for _, at in ipairs(layers.animated) do
     -- Fish swim over a fixed water tile and are always drawn in layer four.
     -- Keep the water in the terrain canvas as the fish changes cells.

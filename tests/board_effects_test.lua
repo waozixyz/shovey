@@ -198,6 +198,33 @@ local function wallPictures()
   end
 end
 
+local function lavaFrames()
+  local game = fixture.board(200)
+  for _, at in ipairs({ 50, 51, 52, 62, 64, 74, 75, 76 }) do
+    game.tiles[at], game.ground[at] = rules.SHOVEY_LAVA, rules.SHOVEY_LAVA
+  end
+  game.ground[101] = 22
+  local tiles, reads = game.tiles, 0
+  for _, wide in ipairs({ false, true }) do
+    local edge = { previous = game }
+    local layers = board.crossingLayers(edge, 0, wide)
+    for _, now in ipairs({ 0.01, 0.1, 0.65, 2 / 3, 0.68, 1.34, 2, 2.67, 8.05 }) do
+      game.tiles = setmetatable({}, { __index = function(_, at)
+        if at ~= 101 then reads = reads + 1 end
+        return tiles[at]
+      end })
+      assert(board.crossingLayers(edge, now, wide) == layers)
+      game.tiles = tiles
+      local fresh = board.layers(game, now, wide)
+      for layer = 1, 4 do
+        for at = 0, rules.SHOVEY_CELLS - 1 do assert(layers[layer][at] == fresh[layer][at]) end
+      end
+    end
+  end
+  print("Terrain reads around eight lava cells across 18 animation updates", reads)
+  assert(reads == 0)
+end
+
 local function wander()
   local game = { level = 1, player = 0, ground = {}, objects = {}, light_from = {} }
   for at = 0, rules.SHOVEY_CELLS - 1 do
@@ -222,6 +249,7 @@ local function wander()
   assert(state.animalDue[80] == state.nextAnimal and state.nextAnimal > 2.02)
 end
 
+lavaFrames()
 wander()
 starts()
 starMerges()

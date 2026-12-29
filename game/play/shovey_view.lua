@@ -502,16 +502,14 @@ function play.draw(view)
   else
     play.surround(view, actions, not not showingHint, shop.hintFree(game.level) + shop.hintBankFor(view.chest))
   end
-  local phase = math.floor(view.now * 10)
   if not view.layers or landscape ~= view.boardLandscape then
     view.walls = view.walls or {}
     view.layers = board.layers(game, view.now, landscape, view.walls)
     view.layers.changes = 0
     view.boardLandscape = landscape
-  elseif phase ~= view.boardPhase then
+  elseif view.layers.lava or #view.layers.animated > 0 then
     board.animate(view.layers, game, view.now, landscape)
   end
-  view.boardPhase = phase
   if view.layers.ready == nil then view.layers.ready = rules.ShoveyRemaining(game) == 0 end
   local ready = not game.lost and view.layers.ready
   if view.edge then
