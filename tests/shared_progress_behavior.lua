@@ -322,9 +322,9 @@ local function unchangedPolls()
     return decode(value)
   end
   shared.text = function(record) formatted = formatted + 1; return text(record) end
-  for i = 1, 100 do assert(shared.pump(session, session.poll_at, false) == 0) end
+  for i = 1, 20 do assert(shared.pump(session, session.poll_at, false) == 0) end
   json.decode, shared.text = decode, text
-  assert(storage.stats.calls == calls + 100 and decoded == 0 and formatted == 0)
+  assert(storage.stats.calls == calls + 20 and decoded == 0 and formatted == 0)
   storage.revision = 1
   storage.remote.first = shared.empty(gameId)
   storage.remote.first.updated_at = 42

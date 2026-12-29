@@ -6,15 +6,26 @@ local temporary, replaced = false, nil
 function account.install(value)
   provider, currentOwner, lastStatus, openingGuest, resolved = value, nil, nil, false, false
   temporary, replaced = false, nil
+  keepsStatus, keptStatus = false, nil
 end
 
 local function identity(value)
   return type(value) == "string" and #value == 64 and not string.find(value, "[^0-9a-f]")
 end
 
+-- A browser menu asks for this status before each record it syncs. Entity answers
+-- from its own state, which only changes when it is pumped, written to or shown.
+local STATUS = '{"operation":"status"}'
+local keepsStatus, keptStatus = false, nil
+
 local function request(method, value)
-  if provider and provider[method] then return provider[method](value) end
-  return '{"status":"unavailable"}'
+  local asks = method == "records" and value == STATUS
+  if asks and keptStatus then return keptStatus end
+  local reply = '{"status":"unavailable"}'
+  if provider and provider[method] then reply = provider[method](value) end
+  if asks then keptStatus = keepsStatus and reply or nil
+  elseif method ~= "records" or not string.find(value, '^{"operation":"get"') then keptStatus = nil end
+  return reply
 end
 
 function account.levelRecords(value) return request("levelRecords", value) end
@@ -31,10 +42,11 @@ function account.publications(value) return request("publications", value) end
 function account.openingGuest() return openingGuest end
 
 function account.pump(playing, localLaunch)
+  keptStatus = nil
   if provider and provider.pumpAccounts then provider.pumpAccounts() end
   if playing then return false end
   if localLaunch and not resolved and currentOwner == nil then currentOwner, openingGuest = "", true end
-  local status = account.records('{"operation":"status"}')
+  local status = account.records(STATUS)
   if status == lastStatus then return false end
   lastStatus = status
   temporary, replaced = false, nil
@@ -61,8 +73,12 @@ function account.background(view, playing)
   local guest = currentOwner == ""
   local result = page == "play" and not playing and view.game and view.game.won and
     view.completionPath and view.completionPath.submitted and not view.checkpointPending and not view.saveFailed
-  local menu = (page == "title" or page == "levels" or result) and
-    (currentOwner == nil or guest or (temporary and view.continued == currentOwner and not replaced))
+  -- While a new account takes over, only a browser waits between two checks: they
+  -- would delay every picture.
+  local steady = currentOwner == nil or guest or (temporary and view.continued == currentOwner and not replaced)
+  local menu = (page == "title" or page == "levels" or result) and (steady or view.web)
+  keepsStatus = menu and view.web == true
+  if not keepsStatus then keptStatus = nil end
   if menu and view.accountMenu == page and view.accountMenuOwner == currentOwner and now < view.accountPollAt then return false end
 
   -- Entity finishes pending writes even when starting another is disabled.
@@ -87,10 +103,11 @@ function account.background(view, playing)
   view.accountMenu = menu and not changed and page or nil
   view.accountMenuOwner = currentOwner
   local session = view.progressSession
-  local settled = menu and currentOwner ~= nil and session.owner == currentOwner and session.durable and
+  local settled = menu and steady and currentOwner ~= nil and session.owner == currentOwner and session.durable and
     ((guest and (not view.keyStartedAt or now - view.keyStartedAt >= 2)) or
      (session.hydrated and not session.dirty and not session.awaiting_ack and not session.sync_pending))
-  view.accountPollAt = now + (settled and 1 or 0.1)
+  local syncing = menu and session.syncing_since and session.owner == currentOwner and now - session.syncing_since or 0
+  view.accountPollAt = now + (settled and 1 or math.max(0.1, math.min(1, syncing / 5)))
   return changed
 end
 

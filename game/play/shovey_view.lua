@@ -87,9 +87,83 @@ local function saveWin(view, path, game, checkpoint)
   view.checkpointPending = view.saveFailed
 end
 
-function play.save(view)
+-- What a step leaves for the frames after its picture: its sound, then its lesson
+-- and the copies that the next step and the next save start from.
+function play.soundStep(view)
+  local rest = view.stepRest
+  if rest.changed and not rest.heard and not view.muted then
+    play.sound(view, rules.ShoveyEvent(rest.before, rest.final, rest.final == rest.game and rest.changes or nil))
+  end
+  rest.heard = true
+end
+
+function play.finishStep(view)
+  local rest = view.stepRest
+  if not rest then return end
+  play.soundStep(view)
+  view.stepRest = nil
+  local before, game, changes, cache = rest.before, rest.game, rest.changes, rest.cache
+  if rest.changed then pip.observe(view, before, game, changes) end
+  if view.game == game and cache and engine.ShoveySaveChanges(cache, game, changes) then
+    rules.ShoveyCatchUp(before, game, changes)
+    cache.previous, cache.reacting = before, changes.reacting
+    view.checkpointCache, view.previousBoard = cache, before
+  end
+end
+
+-- The board moved by itself. Nothing kept from the last step fits it any more.
+local function boardMoved(view)
+  view.checkpointCache, view.preparing = nil, nil
+  if view.stepRest then view.stepRest.cache = nil end
+end
+
+-- While the board waits for a move, get ready for it in parts that each fit
+-- into one frame: the copy to compare with, the save and the cells that react.
+local copied = { "ground", "objects", "light_from", "tiles", "decorations" }
+
+function play.prepareStep(view)
+  local game, cache = view.game, view.checkpointCache
+  if view.slide or view.edge or game.won or game.lost then return end
+  local before = view.previousBoard
+  if before and cache and cache.previous == before and cache.ground == game.ground then
+    if not cache.reacting then cache.reacting = rules.ShoveyReacting(game) end
+    return
+  end
+  local preparing = view.preparing
+  if not preparing or preparing.ground ~= game.ground then
+    preparing = { ground = game.ground, copy = {} }
+    view.preparing = preparing
+  end
+  for _, layer in ipairs(copied) do
+    if not preparing.copy[layer] then
+      preparing.copy[layer] = rules.ShoveyCopyCells(game[layer])
+      return
+    end
+  end
+  if not cache or cache.ground ~= game.ground then
+    view.checkpointCache = { tracked = true }
+    engine.ShoveySave(view.campaign, game, view.checkpointCache)
+    return
+  end
+  rules.ShoveyCatchUp(preparing.copy, game)
+  cache.previous, view.previousBoard, view.preparing = preparing.copy, preparing.copy, nil
+end
+
+-- The route that proves the saved position.
+local function saveProof(view, game, checkpoint)
+  view.proofDue = nil
+  view.checkpointPending = false
+  local path = view.completionPath
+  if not path or path.level ~= game.level or path:save(game, checkpoint) then return true end
+  view.saveFailed, view.checkpointPending = true, true
+  if not game.won then view.stepRetryAt = view.now + 1 end
+end
+
+-- PARTS leaves the route for another frame.
+function play.save(view, parts)
+  play.finishStep(view)
   local game = view.game
-  view.saveDue = nil
+  view.saveDue, view.proofDue = nil, nil
   local coinFailed = false
   if game.won and game.level >= 1 and game.level <= view.campaign.count and game.level % 3 == 0 and
     not view.progress.completed[game.level] and progress.ShoveyLevelUnlocked(view.campaign, view.progress, game.level) then
@@ -139,11 +213,11 @@ function play.save(view)
   end
   local path = view.completionPath
   if path and path.level == game.level and not view.saveFailed then
-    if not path:save(game, checkpoint) then
-      view.saveFailed, view.checkpointPending = true, true
-      if not game.won then view.stepRetryAt = view.now + 1 end
+    if parts and not game.won then
+      view.proofDue, view.checkpointPending = { game = game, checkpoint = checkpoint }, true
       return
     end
+    if not saveProof(view, game, checkpoint) then return end
     if game.won then saveWin(view, path, game, checkpoint) end
   end
   if coinFailed then view.saveFailed = true end
@@ -243,13 +317,16 @@ function play.act(view, direction)
     view.tickAt = view.now + 1
     return
   end
+  play.finishStep(view)
+  -- This action extends the route, so the position before it needs no proof.
+  if view.proofDue then view.proofDue, view.saveDue = nil, true end
   if not view.mini then pip.prepare(view) end
   if walk or finish then
     game.direction, game.player, game.moves = direction, to, game.moves + 1
     if view.completionPath then view.completionPath:walk(game) end
     if view.layers then view.layers.hintTarget = nil end
     if view.effects then view.effects.portal = nil end
-    view.saveDue = true
+    view.stepRest, view.saveDue = {}, true
     if not view.secretParent then view.checkpointPending = true end
     if finish then
       game.won = true
@@ -260,24 +337,32 @@ function play.act(view, direction)
     elseif not view.mini and view.guide and view.guide.waiting then pip.prepare(view) end
     return
   end
-  view.checkpointCache = nil
-  local before = rules.ShoveyCopy(game)
+  -- The copy from the last move is still right unless the board changed by
+  -- itself, which discards the save cache as well.
+  local cache, before = view.checkpointCache, view.previousBoard
+  view.checkpointCache, view.previousBoard, view.preparing = nil, nil, nil
+  if before and cache and cache.previous == before and cache.ground == game.ground then
+    rules.ShoveyCatchUp(before, game)
+  else before = rules.ShoveyCopy(game) end
+  local push = rules.ShoveyPushCells(game, direction, cache and cache.previous == before and cache.reacting)
   local frames, changed = replay.frames(game, direction)
+  local changes = rules.ShoveyChanges(before, frames[1], push)
   if view.completionPath and (changed or frames[#frames].direction ~= before.direction) then
     view.completionPath:action(before, frames, direction)
   end
   view.game = frames[1]
   if view.layers then
     view.layers.hintTarget = nil
-    view.layers = board.afterMove(view.layers, before, view.game, view.now, view.boardLandscape, view.walls)
+    view.layers = board.afterMove(view.layers, before, view.game, view.now, view.boardLandscape, view.walls, changes)
   end
   if #frames > 1 then
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
+  view.stepRest = { before = before, game = view.game, final = frames[#frames], changes = changes,
+    cache = view.game == game and cache, changed = changed }
   if changed then
-    pip.observe(view, before, view.game)
     view.effects = effects.record(view.effects, before, view.game, view.now)
-    if not view.muted then play.sound(view, rules.ShoveyEvent(before, frames[#frames])) end
+    if view.game.won or view.game.lost or view.slide then play.finishStep(view) end
     -- The picture of a step has enough to do. Save it with the next one.
     if not view.slide then
       view.saveDue = true
@@ -287,12 +372,18 @@ function play.act(view, direction)
   end
 end
 
-function play.saveStep(view)
+function play.saveStep(view, parts)
   -- A new action saves immediately. A refused ordinary checkpoint retries
   -- while idle, without entering the separate win or secret-room paths.
   if view.slide then return end
+  play.finishStep(view)
+  local proof = view.proofDue
+  if proof and not view.saveDue then
+    saveProof(view, proof.game, proof.checkpoint)
+    return
+  end
   if view.saveDue or (view.stepRetryAt and view.checkpointPending and view.now >= view.stepRetryAt and
-      not view.secretParent and not view.game.won) then play.save(view) end
+      not view.secretParent and not view.game.won) then play.save(view, parts) end
 end
 
 function play.updateSecretWin(view)
@@ -357,13 +448,16 @@ function play.update(view)
   end
   if not view.slide and not view.edge then
     if view.now >= view.tickAt then
-      if rules.ShoveyBlocksTick(view.game) then view.layers, view.checkpointCache = nil, nil end
+      if rules.ShoveyBlocksTick(view.game) then
+        view.layers = nil
+        boardMoved(view)
+      end
       view.tickAt = view.now + 1
     end
     if not view.game.noAnimals then
       local moved, steps
       view.effects, moved, steps = effects.wander(view.effects, view.game, view.now)
-      if moved then view.checkpointCache = nil end
+      if moved then boardMoved(view) end
       if moved and view.layers then
         view.layers.hintTarget = nil
         board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls)

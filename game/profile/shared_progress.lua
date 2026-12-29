@@ -96,15 +96,22 @@ local function persist(session, pending, win)
 end
 
 local deviceGuest = { account = "" }
+-- Every record asks its host separately, but they all get the same answer.
+local statusText, statusValue
+
 local function status(session)
   if session.host.openingGuest and session.host.openingGuest() then return deviceGuest end
   -- Check the host on every poll, including the identity check before a put.
   local raw = session.host.service('{"operation":"status"}')
   if raw == session.statusText then return session.statusValue end
-  local value = decode(raw)
+  local value = statusValue
+  if raw ~= statusText then
+    value = decode(raw)
+    if value and value.account == "local" then value.account = "" end
+    statusText, statusValue = raw, value
+  end
   if not value or value.status ~= "done" or value.game_progress ~= "account-v1" or
     type(value.account) ~= "string" then return nil end
-  if value.account == "local" then value.account = "" end
   if not shared.name(value.account, session.record.game) then return nil end
   session.statusText, session.statusValue = raw, value
   return value
@@ -147,6 +154,13 @@ end
 -- Pending service requests can outlast many frames. New wins and owner
 -- changes still reset the deadline immediately.
 local pendingInterval = 0.25
+
+-- Look often while a sync has just begun, and once a second when it takes
+-- longer, as it does without a connection.
+function shared.syncInterval(session, now)
+  session.syncing_since = session.syncing_since or now
+  return math.max(0.1, math.min(1, (now - session.syncing_since) / 5))
+end
 
 -- A progress or score document carries no owner. Confirm the current
 -- profile before applying it or publishing local results.
@@ -201,7 +215,8 @@ function shared.pump(session, now, playing, retireLegacy, batch)
   if session.sync_pending and not syncing then session.read_at, session.settled_read = 0, true end
   if remote.revision ~= nil and remote.revision ~= session.revision then session.read_at = 0 end
   session.revision, session.sync_pending = remote.revision, syncing
-  session.poll_at = now + (syncing and 0.1 or 1)
+  if not syncing then session.syncing_since = nil end
+  session.poll_at = now + (syncing and shared.syncInterval(session, now) or 1)
 
   if idle and now < session.read_at then batch.remote = remote end
   if not session.hydrated or now >= session.read_at or session.awaiting_ack then

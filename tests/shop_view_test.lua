@@ -15,12 +15,25 @@ local function noop() end
 local frames, rims, viewWidth = 0, 0
 love.graphics = { rectangle = noop, ellipse = noop, circle = noop, line = noop, polygon = noop,
   setScissor = noop, setColor = noop, setFont = noop, setLineWidth = noop,
+  setBlendMode = noop, clear = noop, newQuad = noop,
+  getCanvas = noop, getDPIScale = function() return 1 end,
   newCanvas = function(width, height)
     if width == 44 and height == 44 then
       return { name = "rim", renderTo = function(_, render)
         rims = rims + 1
         render()
       end }
+    end
+    if height ~= 69 then
+      -- Whoever draws this picture shows what was painted into it.
+      return { name = "garden", getDPIScale = function() return 1 end, release = noop,
+        renderTo = function(image, render)
+          local outerLabels, outerPictures = labels, pictures
+          labels, pictures = {}, {}
+          render()
+          image.labels, image.pictures = labels, pictures
+          labels, pictures = outerLabels, outerPictures
+        end }
     end
     assert(width == math.min(viewWidth - 40, 348) and height == 69)
     return { name = "actions", renderTo = function(_, render)
@@ -35,7 +48,11 @@ love.graphics = { rectangle = noop, ellipse = noop, circle = noop, line = noop, 
   newFont = function(size)
     return { getWidth = function(_, value) return #value * size / 2 end, getHeight = function() return size end }
   end,
-  draw = function(image) pictures[image.name] = true end,
+  draw = function(image)
+    pictures[image.name] = true
+    for name in pairs(image.pictures or {}) do pictures[name] = true end
+    for label in pairs(image.labels or {}) do labels[label] = true end
+  end,
   printf = function(value) labels[value] = true end,
 }
 locales.load()

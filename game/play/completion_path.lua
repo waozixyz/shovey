@@ -111,12 +111,18 @@ function path.chunksRead(host, prefix, kind, count)
   return table.concat(chunks)
 end
 
+local function quotedOwner(self)
+  if self.owner == nil then return "null" end
+  if self.quoted ~= self.owner then self.quoted, self.quotedText = self.owner, path.quote(self.owner) end
+  return self.quotedText
+end
+
 function path:metadata(game, checkpoint, deviceOnly, inline)
   -- Both start and restore validate the hexadecimal map and its digest.
   -- ShoveySave emits only a P1/P2/P3 header and hexadecimal bytes. Keep
   -- escaping the owner, which can also come from a restored record.
   local text = string.format('{"format":%d,"bank":%d,"level":%d,"moves":%d,"actions":%d,"trace":%d,"complete":%s,"submitted":%s,"owner":%s,"map_hash":"%s"',
-    inline and 2 or 1, self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), self.owner == nil and "null" or path.quote(self.owner), self.map_hash)
+    inline and 2 or 1, self.bank, self.level, game.moves, #self.actions, #self.trace, tostring(self.complete), tostring(self.submitted), quotedOwner(self), self.map_hash)
   if inline then
     -- The move alphabet and hex trace cannot contain JSON delimiters.
     text = text .. ',"route":"' .. self.actions .. '","cells":"' .. self.trace .. '"'

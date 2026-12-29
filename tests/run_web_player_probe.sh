@@ -24,7 +24,7 @@ PY
 
 build_web() {
     mkdir "$work/$1"
-    ZIRAN_WEB_ASSETS="$work/assets" ./scripts/ziran.sh build "tests/$2.lua" --target web -o "$work/$1/index"
+    ZIRAN_WEB_WAITS=0 ZIRAN_WEB_ASSETS="$work/assets" ./scripts/ziran.sh build "tests/$2.lua" --target web -o "$work/$1/index"
 }
 
 # SHOVEY_MOTO_WEB=1 sh tests/run_web_player_probe.sh web_level_results_test \

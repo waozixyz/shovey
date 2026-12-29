@@ -109,22 +109,29 @@ local function invalidateWall(masks, at, dirty)
   end
 end
 
-local function wallMasks(game, landscape, walls, dirty)
+local function checkWall(game, walls, at, reset, dirty)
+  local ground = game.ground[at]
+  local occupied = (wallKinds[ground] or wallKinds[game.tiles[at]]) and not rules.ShoveyOpenDoor(ground) and
+    (rules.ShoveyMossColor(ground) < 0 or not rules.ShoveyDoorOpen(game, at, walls.pressed)) or false
+  if walls[at] ~= occupied then
+    walls[at] = occupied
+    if not reset then invalidateWall(walls.masks, at, dirty) end
+  end
+  if dirty and ground == rules.SHOVEY_LASER_RECEIVER then
+    dirty[at] = true
+  end
+end
+
+local function wallMasks(game, landscape, walls, dirty, changes)
   local reset = not walls.masks or walls.landscape ~= landscape
   if reset then walls.masks, walls.landscape = {}, landscape end
   walls.pressed = rules.ShoveyPressedButtons(game)
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    local ground = game.ground[at]
-    local occupied = (wallKinds[ground] or wallKinds[game.tiles[at]]) and not rules.ShoveyOpenDoor(ground) and
-      (rules.ShoveyMossColor(ground) < 0 or not rules.ShoveyDoorOpen(game, at, walls.pressed)) or false
-    if walls[at] ~= occupied then
-      walls[at] = occupied
-      if not reset then invalidateWall(walls.masks, at, dirty) end
-    end
-    if dirty and ground == rules.SHOVEY_LASER_RECEIVER then
-      dirty[at] = true
-    end
+  if changes and not reset then
+    for index = 1, #changes do checkWall(game, walls, changes[index], reset, dirty) end
+    for _, at in ipairs(changes.remote) do checkWall(game, walls, at, reset, dirty) end
+    return
   end
+  for at = 0, rules.SHOVEY_CELLS - 1 do checkWall(game, walls, at, reset, dirty) end
 end
 
 -- Movement rebuilds the affected cells, including the facing of each fish.
@@ -364,23 +371,16 @@ end
 -- A push alone changes the object sprites, any walls held open by objects,
 -- and receivers along redirected beams. Terrain changes can also affect
 -- cliffs, arrows and animation membership, so rebuild those layers normally.
-function board.afterMove(layers, before, game, now, landscape, walls)
+function board.afterMove(layers, before, game, now, landscape, walls, changes)
   if before.player ~= game.player and (onGate(before) or onGate(game)) then return nil end
-  local dirty
-  local ag, bg, ao, bo = before.ground, game.ground, before.objects, game.objects
-  local al, bl = before.light_from, game.light_from
-  local atiles, btiles, ad, bd = before.tiles, game.tiles, before.decorations, game.decorations
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    if ag[at] ~= bg[at] or al[at] ~= bl[at] or atiles[at] ~= btiles[at] or ad[at] ~= bd[at] then return nil end
-    if ao[at] ~= bo[at] then
-      dirty = dirty or {}
-      dirty[at] = true
-    end
-  end
-  if dirty then
+  changes = changes or rules.ShoveyChanges(before, game)
+  if changes.terrain then return nil end
+  if #changes > 0 then
+    local dirty = {}
+    for index = 1, #changes do dirty[changes[index]] = true end
     layers.ready, layers.moss, layers.crossing = nil, nil, nil
     local repaint = false
-    wallMasks(game, landscape, walls, dirty)
+    wallMasks(game, landscape, walls, dirty, changes)
     for at in pairs(dirty) do
       local floor, ground, decor = layers[1][at], layers[2][at], layers[3][at]
       refreshCell(layers, game, at, now, landscape, walls)
@@ -628,7 +628,8 @@ local function collect(kept, sheet, game, grid, layers)
   -- A sensor or fish can animate above a static floor. Keep each sprite
   -- in its own layer and start live drawing at the first changing one.
   kept.movingLayer, kept.homeLayer = 4, 4
-  kept.batchLava, kept.lavaPhase = layers.lava ~= nil, nil
+  kept.batchLava, kept.lavaNext = layers.lava ~= nil, {}
+  kept.upperMoves = false
   for layer = 1, 3 do
     local alone = kept.alone[layer]
     local surface = layer == 1 and game.tiles or layer == 2 and game.ground
@@ -639,6 +640,7 @@ local function collect(kept, sheet, game, grid, layers)
       if moving or drawnAlone[name] then
         -- Keep cell order when a different animation shares the floor.
         if layer == 1 and not lava then kept.batchLava = false end
+        if moving and layer > 1 then kept.upperMoves = true end
         if moving and layer < kept.movingLayer then kept.movingLayer = layer end
         if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
         alone[#alone + 1] = at
@@ -688,17 +690,30 @@ end
 
 -- All lava cells change together at 1.5 Hz. Keep their sprites above
 -- the static floor and below the corners without repainting the terrain.
-local function drawLava(kept, sheet, grid, layers)
-  local batches = kept.batches.lava
-  if kept.lavaPhase ~= layers.lavaPhase then
-    for _, batch in pairs(batches) do batch:clear() end
-    for _, at in ipairs(kept.alone[1]) do
-      local x, y = cellCorner(grid, at)
-      addSprite(kept, "lava", sheet, layers[1][at], grid.landscape, x, y, grid.cell)
-    end
-    kept.lavaPhase = layers.lavaPhase
+-- The next look is collected a few cells per frame, ready when its turn comes.
+local lavaBatch = { [0] = "lava0", "lava1", "lava2", "lava3" }
+
+local function collectLava(kept, sheet, grid, layers, phase, count)
+  local cells, first = kept.alone[1], kept.lavaNext[phase] or 1
+  if first > #cells then return end
+  local last = math.min(#cells, first + count - 1)
+  local slot, suffix = lavaBatch[phase], lavaSuffix[phase]
+  if first == 1 then
+    for _, batch in pairs(kept.batches[slot]) do batch:clear() end
   end
-  for _, batch in pairs(batches) do
+  for index = first, last do
+    local at = cells[index]
+    local x, y = cellCorner(grid, at)
+    addSprite(kept, slot, sheet, layers.lava[at] .. suffix, grid.landscape, x, y, grid.cell)
+  end
+  kept.lavaNext[phase] = last + 1
+end
+
+local function drawLava(kept, sheet, grid, layers)
+  local phase = layers.lavaPhase
+  collectLava(kept, sheet, grid, layers, phase, rules.SHOVEY_CELLS)
+  collectLava(kept, sheet, grid, layers, (phase + 1) % 4, 8)
+  for _, batch in pairs(kept.batches[lavaBatch[phase]]) do
     if batch:getCount() > 0 then love.graphics.draw(batch) end
   end
 end
@@ -731,6 +746,7 @@ local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backd
     end
   end
   kept.width, kept.height, kept.dpi, kept.backdrop = width, height, dpi, backdrop
+  kept.upperReady = false
   local w, h = grid.columns * grid.cell, grid.rows * grid.cell
   kept.region = nil
   kept.terrain:renderTo(function()
@@ -750,10 +766,40 @@ local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backd
   kept.painted = dynamic
 end
 
+-- The terrain's own pixel grid keeps the edges of the markings where they were.
+local function paintUpper(kept, sheet, game, grid, dpi)
+  kept.upperReady, kept.upperRegion = true, nil
+  local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+  for layer = 2, 3 do
+    for at = 0, rules.SHOVEY_CELLS - 1 do
+      if kept.layers[layer][at] then
+        local x, y = cellCorner(grid, at)
+        left, top, right, bottom = math.min(left, x), math.min(top, y), math.max(right, x), math.max(bottom, y)
+      end
+    end
+  end
+  if right < left then return end
+  if not kept.upper or kept.upperWidth ~= kept.width or kept.upperHeight ~= kept.height or kept.upperDpi ~= dpi then
+    kept.upper = love.graphics.newCanvas(kept.width, kept.height, { dpiscale = dpi })
+    kept.upper:setFilter("nearest", "nearest")
+    kept.upperWidth, kept.upperHeight, kept.upperDpi = kept.width, kept.height, dpi
+  end
+  kept.upper:renderTo(function()
+    love.graphics.clear(0, 0, 0, 0)
+    for layer = 2, 3 do
+      drawBatches(kept, layer)
+      for _, at in ipairs(kept.alone[layer]) do drawCell(sheet, game, grid, kept.layers, layer, at) end
+    end
+  end)
+  kept.upperX, kept.upperY = left, top
+  kept.upperRegion = board.canvasRegion(kept.upper, left, top, right - left + grid.cell, bottom - top + grid.cell)
+end
+
 local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
   local kept = sheet.kept
   if not kept then
-    kept = { id = {}, batches = { {}, {}, {}, {}, {}, {}, lava = {} } }
+    kept = { id = {}, batches = { {}, {}, {}, {}, {}, {} }, lavaNext = {} }
+    for phase = 0, 3 do kept.batches[lavaBatch[phase]] = {} end
     sheet.kept = kept
   end
   local target, dpi
@@ -780,6 +826,18 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop
       kept.region = board.canvasRegion(kept.terrain, grid.x, grid.y, grid.columns * grid.cell, grid.rows * grid.cell)
     end
     love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
+  end
+  -- Only the lava moves here: everything above it up to the objects is one picture.
+  if kept.painted == 1 and kept.batchLava and not kept.upperMoves and not ready then
+    if not kept.upperReady then paintUpper(kept, sheet, game, grid, dpi) end
+    drawLava(kept, sheet, grid, layers)
+    if kept.upperRegion then
+      love.graphics.setBlendMode("alpha", "premultiplied")
+      love.graphics.draw(kept.upper, kept.upperRegion, kept.upperX, kept.upperY)
+      love.graphics.setBlendMode("alpha")
+    end
+    for _, at in ipairs(kept.alone[4]) do drawCell(sheet, game, grid, layers, 4, at, time, glides, ready) end
+    return
   end
   for layer = kept.painted, 4 do
     if layer > kept.painted and layer < 4 then drawBatches(kept, layer) end

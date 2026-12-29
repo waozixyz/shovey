@@ -92,7 +92,7 @@ function pip.complete(view, topics)
   pip.prepare(view)
 end
 
-function pip.observe(view, before, after)
+function pip.observe(view, before, after, changes)
   if view.mini then return end
   local state = view.guide
   if not state or state.level ~= after.level then return end
@@ -100,7 +100,7 @@ function pip.observe(view, before, after)
   -- action passes a separate before state even when it mutates ground in place.
   local opening = before == after and after.won and state.openingGround == after.ground and state.opening
   state.opening, state.openingGround = nil, nil
-  pip.complete(view, opening or guide.completed(before, after))
+  pip.complete(view, opening or guide.completed(before, after, changes))
 end
 
 function pip.acknowledge(view)

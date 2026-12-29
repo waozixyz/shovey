@@ -179,6 +179,9 @@ function view:play(number, fromLevels)
   if not progress.ShoveyLevelUnlocked(self.campaign, self.progress, number) then
     return
   end
+  -- Free memory while the board opens. A phone's browser needs several frames for it,
+  -- which would otherwise fall into a move.
+  if self.web then collectgarbage() end
   local firstCheckpoint = not self.playedLevel
   self.playedLevel = number
   if number ~= self.game.level or self.game.won then
@@ -379,6 +382,7 @@ local function loadPlayer()
   local fill = theme.background
   love.graphics.setBackgroundColor(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255)
   view.loaded = true
+  if view.web then collectgarbage() end
   if view.mini then
     view:play(view:latestLevel())
   elseif browser then
@@ -447,7 +451,7 @@ local function earnedProgress(playing)
     view.game = {}
     assert(engine.ShoveyLoad(view.campaign, view.game, 1))
     view.playedLevel, view.finale, view.finaleDismissed, view.guide = nil, nil, nil, nil
-    view.checkpointPending, view.stepRetryAt, view.saveDue = nil, nil, nil
+    view.checkpointPending, view.stepRetryAt, view.saveDue, view.proofDue = nil, nil, nil, nil
     view.layers, view.effects, view.slide, view.reward = nil, nil, nil, nil
     view.appliedProgress, view.progressOwnerChanged = nil, true
     view:invalidateControls()
@@ -526,23 +530,37 @@ local function syncWallet(playing)
   end
 end
 
+-- The title reads the balance itself, except where that would delay its picture.
+local function syncDew(playing)
+  if view.web and not playing and view.page == "title" and view.dew and view.now >= view.dewAt then title.readDew(view) end
+end
+
 -- Give the result screen a chance to draw and handle Next between slow
 -- provider calls. Always finish a job before yielding, even on a slow phone.
-local services = { syncScores, syncAwards, syncCoins, syncJoins, syncWins, syncWallet }
+local services = { syncScores, syncAwards, syncCoins, syncJoins, syncWins, syncWallet, syncDew }
 local deadline
 local function outOfTime() return love.timer.getTime() >= deadline end
 
 local function syncRecords(playing, result, changed)
-  if not result or changed then view.nextService = nil end
+  -- A browser draws the menus in the same thread, so they share the time too.
+  local share = result or (view.web and not playing)
+  if not share or changed then view.nextService = nil end
   if result and changed then
     -- Finish the local wallet transfer with the identity change, before the
     -- player can start earning under the new key.
     syncCoins(false, outOfTime)
     return
   end
+  -- The account check can use up a frame's time. The records then get the next
+  -- frame, also when the account is checked again: it can be waiting for them.
+  if share and not result and outOfTime() and not view.servicesWaited then
+    view.servicesWaited = true
+    return
+  end
+  view.servicesWaited = nil
   for i = view.nextService or 1, #services do
-    services[i](playing, result and outOfTime or nil)
-    if result and outOfTime() and i < #services then
+    services[i](playing, share and outOfTime or nil)
+    if share and outOfTime() and i < #services then
       view.nextService = i + 1
       return
     end
@@ -587,7 +605,13 @@ function love.update(dt)
     end
   end
   view.now = view.now + dt
-  if view.saveDue or view.stepRetryAt then play.saveStep(view) end
+  -- One part per frame: the picture of a step, then what follows it, then its save.
+  local rest = view.stepRest
+  if rest and not rest.shown then rest.shown = true
+  elseif rest and not rest.heard then play.soundStep(view)
+  elseif rest then play.finishStep(view)
+  elseif view.saveDue or view.proofDue or view.stepRetryAt then play.saveStep(view, view.web)
+  elseif view.page == "play" then play.prepareStep(view) end
   if view.page == "levels" and view.levelVelocity then selector.coast(view, dt) end
   if view.checkpointFlushAt and view.now >= view.checkpointFlushAt then
     view.checkpointFlushFailed = not view.flushCheckpoint()
@@ -604,7 +628,7 @@ function love.update(dt)
     play.update(view)
     return
   end
-  if result then deadline = love.timer.getTime() + 0.006 end
+  deadline = love.timer.getTime() + (result and 0.006 or 0.003)
   local changed = account.background(view, playing)
   if changed then
     -- Do not let the old one-second poll deadline span an owner change.

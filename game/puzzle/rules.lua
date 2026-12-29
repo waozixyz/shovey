@@ -19,15 +19,18 @@ local function ResetGame(game, level)
   game.light_from = {}
 end
 
+function rules.ShoveyCopyCells(value)
+  -- The layers start at cell 0. A web build copies the rest much faster in one piece.
+  local layer = { unpack(value, 1, rules.SHOVEY_CELLS - 1) }
+  layer[0] = value[0]
+  return layer
+end
+
 function rules.ShoveyCopy(game)
   local copy = {}
   for key, value in pairs(game) do
     if type(value) == "table" then
-      local layer = {}
-      for at = 0, rules.SHOVEY_CELLS - 1 do
-        layer[at] = value[at]
-      end
-      copy[key] = layer
+      copy[key] = rules.ShoveyCopyCells(value)
     else
       copy[key] = value
     end
@@ -1260,9 +1263,116 @@ local function countEventCell(tally, game, at, ground, object)
   end
 end
 
+-- All cells that can react to a change elsewhere.
+function rules.ShoveyReacting(game)
+  local reacting, ground = {}, game.ground
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    if remoteEffect[ground[at]] then reacting[#reacting + 1] = at end
+  end
+  return reacting
+end
+
+-- Ground that stays as it is when Shovey enters it or walks into it.
+local steadyGround = { [0] = true, [12] = true, [18] = true, [63] = true, [76] = true }
+for kind = 1, 255 do
+  if rules.ShoveyColorGoal(kind) or rules.ShoveyButtonColor(kind) >= 0 or (kind >= 95 and kind <= 98) then
+    steadyGround[kind] = true
+  end
+end
+
+-- The only cells a step or push on such ground can change: the one Shovey
+-- enters, the one behind it and, when stars meet there, its neighbors. Every
+-- other move answers nil. REACTING comes from ShoveyReacting.
+function rules.ShoveyPushCells(game, direction, reacting)
+  if not reacting or direction < 0 or game.powers ~= 0 or not game.noShadow or not game.noShooters or
+      game.ground[game.player] == rules.SHOVEY_CRACKED_FLOOR then return nil end
+  local to = rules.ShoveyNeighbor(game.player, direction)
+  if to < 0 or not steadyGround[game.ground[to]] then return nil end
+  if game.objects[to] == 0 then return { reacting = reacting } end
+  local cells = { to, reacting = reacting }
+  local behind = rules.ShoveyNeighbor(to, direction)
+  if behind >= 0 then
+    cells[2] = behind
+    for side = 0, 3 do
+      local at = rules.ShoveyNeighbor(behind, side)
+      if at >= 0 and at ~= to then cells[#cells + 1] = at end
+    end
+  end
+  return cells
+end
+
+local function pushChanges(before, after, push)
+  local changes, remote, tiles, terrain = {}, {}, false, false
+  for index = 1, #push do
+    local at = push[index]
+    local tile = before.tiles[at] ~= after.tiles[at]
+    local ground = tile or before.ground[at] ~= after.ground[at] or before.light_from[at] ~= after.light_from[at]
+    if ground or before.objects[at] ~= after.objects[at] then
+      changes[#changes + 1] = at
+      changes[-1 - at] = true
+    end
+    terrain, tiles = terrain or ground, tiles or tile
+  end
+  for _, at in ipairs(push.reacting) do
+    if not changes[-1 - at] then remote[#remote + 1] = at end
+  end
+  changes.remote, changes.terrain, changes.tiles = remote, terrain, tiles
+  -- New ground can react as well: look at the whole board after the next move.
+  changes.reacting = not terrain and push.reacting or nil
+  return changes
+end
+
+-- One look at both boards for everything that follows a move: the changed
+-- cells, the unchanged ones that can still react to a change elsewhere, and
+-- whether anything besides an object changed.
+function rules.ShoveyChanges(before, after, push)
+  if push then return pushChanges(before, after, push) end
+  local changes, remote, reacting = {}, {}, {}
+  local ag, bg, ao, bo = before.ground, after.ground, before.objects, after.objects
+  local al, bl = before.light_from, after.light_from
+  local atiles, btiles, ad, bd = before.tiles, after.tiles, before.decorations, after.decorations
+  local tiles, terrain = false, false
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    local old = ag[at]
+    if old ~= bg[at] or al[at] ~= bl[at] then
+      changes[#changes + 1] = at
+      terrain = true
+      if atiles[at] ~= btiles[at] or ad[at] ~= bd[at] then tiles = true end
+    elseif atiles[at] ~= btiles[at] or ad[at] ~= bd[at] then
+      changes[#changes + 1] = at
+      terrain, tiles = true, true
+    elseif ao[at] ~= bo[at] then
+      changes[#changes + 1] = at
+    elseif remoteEffect[old] then
+      remote[#remote + 1] = at
+    end
+    if remoteEffect[bg[at]] then reacting[#reacting + 1] = at end
+  end
+  changes.remote, changes.reacting, changes.terrain, changes.tiles = remote, reacting, terrain, tiles
+  return changes
+end
+
+-- Make an older copy equal again after a move that changed only these cells.
+function rules.ShoveyCatchUp(copy, game, changes)
+  for key, value in pairs(copy) do
+    if type(value) ~= "table" and game[key] == nil then copy[key] = nil end
+  end
+  for key, value in pairs(game) do
+    if type(value) ~= "table" then
+      copy[key] = value
+    elseif changes then
+      local layer = copy[key]
+      for index = 1, #changes do
+        local at = changes[index]
+        layer[at] = value[at]
+      end
+    end
+  end
+end
+
 -- The most meaningful event first
 -- a plain step is quiet.
-function rules.ShoveyEvent(before, after)
+function rules.ShoveyEvent(before, after, changes)
   if after.won and not before.won then
     return rules.SHOVEY_EVENT_WON
   end
@@ -1272,8 +1382,9 @@ function rules.ShoveyEvent(before, after)
 
   -- A step that changes no cell is heard only by what Shovey carries, unless
   -- he holds a gate open.
-  if rules.ShoveyGateColor(before.ground[before.player] or 0) < 0 and rules.ShoveyGateColor(after.ground[after.player] or 0) < 0 and
-    rules.ShoveySameCells(before, after) then
+  changes = changes or rules.ShoveyChanges(before, after)
+  if #changes == 0 and rules.ShoveyGateColor(before.ground[before.player] or 0) < 0 and
+    rules.ShoveyGateColor(after.ground[after.player] or 0) < 0 then
     if after.teleports > before.teleports then return rules.SHOVEY_EVENT_TELEPORT end
     if after.keys > before.keys or bit.band(after.powers, bit.bnot(before.powers)) ~= 0 then return rules.SHOVEY_EVENT_PICKUP end
     if bit.band(before.powers, rules.SHOVEY_AMMO) ~= 0 and bit.band(after.powers, rules.SHOVEY_AMMO) == 0 then
@@ -1285,7 +1396,8 @@ function rules.ShoveyEvent(before, after)
   local now = { balls = 0, apples = 0, closed = 0, remaining = 0 }
   local ag, bg, ao, bo = before.ground, after.ground, before.objects, after.objects
   local pushed = false
-  for at = 0, rules.SHOVEY_CELLS - 1 do
+  for index = 1, #changes do
+    local at = changes[index]
     local old, new, from, to = ag[at], bg[at], ao[at], bo[at]
     if old ~= new or from ~= to or remoteEffect[old] then
       countEventCell(was, before, at, old, from)
@@ -1293,6 +1405,10 @@ function rules.ShoveyEvent(before, after)
       -- The shadow moves by itself with every step.
       if from ~= to and from ~= 40 and to ~= 40 then pushed = true end
     end
+  end
+  for _, at in ipairs(changes.remote) do
+    countEventCell(was, before, at, ag[at], ao[at])
+    countEventCell(now, after, at, bg[at], bo[at])
   end
   if now.balls < was.balls then
     return rules.SHOVEY_EVENT_PIT

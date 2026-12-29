@@ -133,12 +133,15 @@ end
 
 -- Only a demonstrated mechanic completes its lesson. Walking elsewhere or
 -- merely pushing a task piece must not dismiss advice about its goal.
-function guide.completed(before, after)
+function guide.completed(before, after, changes)
   local done = {}
   if before.level ~= after.level or after.lost then return done end
   if after.won then return guide.topics(before) end
   local old, new, oldBalls, newBalls = {}, {}, 0, 0
-  for at = 0, rules.SHOVEY_CELLS - 1 do
+  changes = changes or rules.ShoveyChanges(before, after)
+  local remote = changes.remote
+  for index = 1, #changes + #remote do
+    local at = changes[index] or remote[index - #changes]
     local ground, nextGround = before.ground[at], after.ground[at]
     local object, nextObject = before.objects[at], after.objects[at]
     -- Unchanged objects cancel out of the counts. A receiver can still

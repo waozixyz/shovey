@@ -29,13 +29,9 @@ local function drawActions(w)
   end
 end
 
-local function missionsButton(view, x, y)
-  local ready = chest.ready(view.chest, chest.today())
-  if ready then theme.rewardGlow(x, y, 44, 44, view.now) end
+local function missionsIcon(view, x, y)
   theme.toolFrame(view, x, y)
   theme.art(shopArt .. "check-in.png", x + 3, y + 1, 38, 38)
-  if ready then theme.goldSparkles(x, y, 44, 44, view.now) end
-  theme.hit(view, x, y, 44, 44, function() view:open("rewards") end, 8, "missions")
 end
 
 function title.background(width, height)
@@ -92,18 +88,11 @@ local function shortcut(view, x, y, icon, page)
   theme.hit(view, x, y, 44, 44, function() view:open(page) end, 13, path)
 end
 
-function title.draw(view)
-  local width, height = view.width, view.height
-  local y = scene(width, height, view.now)
+-- Everything that only changes with the player's progress and wallet.
+local function buttons(view, width, y, action, ready)
   local rowWidth = math.min(width - 40, 348)
   local x = (width - rowWidth) / 2 + 72
-  local action = view.offerControls and not view.playedLevel and text("shovey_play")
-    or text("shovey_level") .. " " .. view:latestLevel()
   local w = rowWidth - 72
-  if view.actionWidth ~= rowWidth then
-    local frame = theme.picture(math.max(1, math.ceil(rowWidth)), 69, function() drawActions(w) end)
-    view.actionWidth, view.actionFrame = rowWidth, frame
-  end
   theme.color(0xffffff)
   theme.drawPicture(view.actionFrame, x - 72, y)
   theme.text(action, x + 46, y - 2, w - 64, 64, 26, "center", 0x442513, true)
@@ -115,10 +104,8 @@ function title.draw(view)
   shortcut(view, 12, 72, "book", "collectibles")
   local shopX = width - 56
   shortcut(view, shopX, 12, "stall", "shop")
-  missionsButton(view, shopX, 72)
-  if view.now >= (view.dewAt or 0) then
-    view.dew, view.dewAt = wallet.dewText(wallet.dewBalance()), view.now + 1
-  end
+  if not ready then missionsIcon(view, shopX, 72) end
+  theme.hit(view, shopX, 72, 44, 44, function() view:open("rewards") end, 8, "missions")
   local narrow = width < 390
   local span = narrow and 104 or 100
   local function balance(icon, value, left, top)
@@ -138,6 +125,72 @@ function title.draw(view)
   local right = shopX - 8 - span
   balance("coins", view.coins or 0, narrow and right or right - span - 6, narrow and 6 or 16)
   balance("dew", view.dew, right, narrow and 38 or 16)
+end
+
+-- One picture the size of the window keeps every edge and letter on the same
+-- pixels as before. Only its two used parts are drawn.
+local function paintButtons(view, width, height, y, key, action, ready)
+  local kept = view.titleButtons
+  if kept and (kept.width ~= width or kept.height ~= height or kept.dpi ~= love.graphics.getDPIScale()) then
+    kept.image:release()
+    kept = nil
+  end
+  if not kept then
+    local image = love.graphics.newCanvas(width, height)
+    local dpi, bottom = image:getDPIScale(), math.floor(y)
+    kept = { width = width, height = height, dpi = love.graphics.getDPIScale(), image = image, bottom = bottom,
+      top = love.graphics.newQuad(0, 0, width * dpi, 120 * dpi, image),
+      row = love.graphics.newQuad(0, bottom * dpi, width * dpi, 70 * dpi, image) }
+    view.titleButtons = kept
+  end
+  local targets = view.targets
+  view.targets = {}
+  kept.image:renderTo(function()
+    love.graphics.clear(0, 0, 0, 0)
+    buttons(view, width, y, action, ready)
+  end)
+  kept.key, kept.targets, view.targets = key, view.targets, targets
+  return kept
+end
+
+function title.readDew(view)
+  view.dew, view.dewAt = wallet.dewText(wallet.dewBalance()), view.now + 1
+end
+
+function title.draw(view)
+  local width, height = view.width, view.height
+  local y = scene(width, height, view.now)
+  local action = view.offerControls and not view.playedLevel and text("shovey_play")
+    or text("shovey_level") .. " " .. view:latestLevel()
+  local rowWidth = math.min(width - 40, 348)
+  if view.actionWidth ~= rowWidth then
+    local frame = theme.picture(math.max(1, math.ceil(rowWidth)), 69, function() drawActions(rowWidth - 72) end)
+    view.actionWidth, view.actionFrame = rowWidth, frame
+  end
+  if not view.dew or (not view.web and view.now >= view.dewAt) then title.readDew(view) end
+  local ready = chest.ready(view.chest, chest.today())
+  if not love.graphics.newCanvas then
+    buttons(view, width, y, action, ready)
+  else
+    local key = action .. "|" .. (view.coins or 0) .. "|" .. view.dew .. "|" .. (view.skin or 0) .. "|" .. tostring(ready)
+    local kept = view.titleButtons
+    if not kept or kept.key ~= key or kept.width ~= width or kept.height ~= height or
+        kept.dpi ~= love.graphics.getDPIScale() then
+      kept = paintButtons(view, width, height, y, key, action, ready)
+    end
+    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setBlendMode("alpha", "premultiplied")
+    love.graphics.draw(kept.image, kept.top, 0, 0)
+    love.graphics.draw(kept.image, kept.row, 0, kept.bottom)
+    love.graphics.setBlendMode("alpha")
+    for index, target in ipairs(kept.targets) do view.targets[index] = target end
+  end
+  if ready then
+    local x = width - 56
+    theme.rewardGlow(x, 72, 44, 44, view.now)
+    missionsIcon(view, x, 72)
+    theme.goldSparkles(x, 72, 44, 44, view.now)
+  end
 end
 
 return title

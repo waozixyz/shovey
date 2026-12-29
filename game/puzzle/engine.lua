@@ -86,7 +86,20 @@ local function cellData(source, game)
       end
     end
   end
-  return same and "P1" or decorated and "P3" or "P2", table.concat(fields)
+  return same and "P1" or decorated and "P3" or "P2", table.concat(fields), same and fields
+end
+
+-- A move writes only its own cells into the tracked cache. The next save joins
+-- them. Returns false when the cache has to be built anew.
+function engine.ShoveySaveChanges(cache, game, changes)
+  local fields = cache.fields
+  if not fields or cache.ground ~= game.ground or changes.tiles then return false end
+  for index = 1, #changes do
+    local at = changes[index]
+    fields[at + 1] = bytes[game.ground[at]] .. bytes[game.objects[at]] .. bytes[game.light_from[at]]
+  end
+  if #changes > 0 then cache.data = nil end
+  return true
 end
 
 function engine.ShoveySave(campaign, game, cache)
@@ -96,11 +109,13 @@ function engine.ShoveySave(campaign, game, cache)
   -- and tick. Other callers can mutate cells directly, so compare a copy.
   if cache and cache.source == source and ((cache.tracked and cache.ground == game.ground) or
       (cache.board and rules.ShoveySameCells(cache.board, game))) then
+    if not cache.data then cache.data = table.concat(cache.fields) end
     version, data = cache.version, cache.data
   else
-    version, data = cellData(source, game)
+    local fields
+    version, data, fields = cellData(source, game)
     if cache then
-      if cache.tracked then cache.ground = game.ground else cache.board = rules.ShoveyCopy(game) end
+      if cache.tracked then cache.ground, cache.fields = game.ground, fields else cache.board = rules.ShoveyCopy(game) end
       cache.source = source
       cache.version, cache.data = version, data
     end

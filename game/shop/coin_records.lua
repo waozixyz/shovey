@@ -340,9 +340,34 @@ function records.takeDevice(owner)
 end
 
 local function note(state, now, owner, cause)
-  local plan, marks, own = chest.read(owner), coins.marks(owner), shop.read(owner)
-  if not plan or not marks or not own then return end
-  history.note(state, now, owner, cause, plan.coins, ones(marks) * coins.AMOUNT, own.spent, shop.purchasedCoins(owner))
+  local seen = state.noted
+  if not seen or seen.owner ~= owner or seen.version ~= storage.version or not storage.settled() then
+    local version = storage.version
+    local plan, marks, own = chest.read(owner), coins.marks(owner), shop.read(owner)
+    if not plan or not marks or not own then return end
+    seen = { owner = owner, version = version, chest = plan.coins, levels = ones(marks) * coins.AMOUNT, spent = own.spent }
+    state.noted = seen
+  end
+  history.note(state, now, owner, cause, seen.chest, seen.levels, seen.spent, shop.purchasedCoins(owner))
+end
+
+-- The wallet files and the records agreed on the last pass, and neither has
+-- changed since.
+local function settled(state, owner, list)
+  local seen = state.settled
+  if not seen or seen.owner ~= owner or seen.version ~= storage.version or #seen ~= #list or not storage.settled() then return false end
+  for index, session in ipairs(list) do if seen[index] ~= session.record then return false end end
+  return true
+end
+
+local function settle(state, owner, list)
+  local seen = { owner = owner, version = storage.version }
+  state.settled = nil
+  for index, session in ipairs(list) do
+    if not session.durable then return end
+    seen[index] = session.record
+  end
+  state.settled = seen
 end
 
 -- Reserve the guest before moving any part of it. The final marker remains
@@ -423,10 +448,14 @@ function records.pump(state, now, playing, localOnly, outOfTime)
     if not session.bound or not session.durable or session.owner ~= owner then ready = false end
   end
   local pulled = false
-  if ready then
+  if ready and not settled(state, owner, scan.list) then
+    local version = storage.version
     if mergeLevels(state, owner) then pulled = true end
-    if mergeChest(state, owner) then pulled = true end
+    local chests = mergeChest(state, owner)
+    if chests then pulled = true end
     if mergeShop(state, owner) then pulled = true end
+    if not pulled and chests ~= nil and version == storage.version then settle(state, owner, scan.list)
+    else state.settled = nil end
   end
   note(state, now, owner, pulled and "sync" or "play")
   return pulled or adopted

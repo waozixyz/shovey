@@ -1,4 +1,4 @@
-local storage = {}
+local storage = { version = 0 } -- counts the changes made through this file
 local pending = {}
 
 local function flush(name)
@@ -16,13 +16,18 @@ function storage.read(name)
   return data, data == nil and love.filesystem.isMissing(name)
 end
 
+-- True once every change made here is stored for good.
+function storage.settled() return next(pending) == nil end
+
 function storage.write(name, data)
+  storage.version = storage.version + 1
   if not love.filesystem.isReady() or not love.filesystem.write(name, data) then return false end
   return flush(name), true
 end
 
 function storage.restore(name, previous)
   local restored
+  storage.version = storage.version + 1
   if previous then
     restored = love.filesystem.write(name, previous)
   else

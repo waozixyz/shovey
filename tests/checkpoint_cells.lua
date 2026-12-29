@@ -21,7 +21,8 @@ local function start(edits)
 end
 start({ { 0, 14, 9 }, { 0, 15, 0 }, { 0, 18, 7 } })
 play.act(view, 2)
-assert(view.game.objects[15] == 9 and not view.checkpointCache)
+play.finishStep(view)
+assert(view.game.objects[15] == 9 and view.checkpointCache and view.previousBoard)
 -- A second input before the deferred write must retain the pushed crate.
 play.act(view, 0)
 play.saveStep(view)
@@ -51,6 +52,22 @@ play.saveStep(view)
 assert(view.checkpointPending)
 disk.refuse = false
 play.save(view)
+exact()
+-- A browser writes the position and its route in two frames.
+start({ { 0, 14, 9 }, { 0, 15, 0 }, { 0, 18, 7 } })
+play.act(view, 2)
+play.saveStep(view, true)
+assert(view.proofDue and view.checkpointPending)
+play.saveStep(view, true)
+assert(not view.proofDue and not view.checkpointPending)
+exact()
+-- An action between the two starts the save again.
+play.act(view, 0)
+play.saveStep(view, true)
+play.act(view, 0)
+assert(not view.proofDue and view.saveDue)
+play.saveStep(view, true)
+play.saveStep(view, true)
 exact()
 -- Reload the same map into the same game table with fresh layer tables.
 assert(engine.ShoveyLoad(view.campaign, view.game, 1))

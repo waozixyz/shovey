@@ -236,7 +236,8 @@ def browser_build(source, destination, assets, version, revision):
             (destination / name).unlink()
         previous.unlink()
     destination.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, ZIRAN_WEB_ASSETS=str(assets))
+    # The game never waits inside a frame. Without support for that, phones draw much faster.
+    env = dict(os.environ, ZIRAN_WEB_ASSETS=str(assets), ZIRAN_WEB_WAITS="0")
     run([compiler(), "build", source, "--sdk-from", ENTRY, "--target", "web", "-o", destination / "index"], env=env)
     page = destination / "index.html"
     page.write_text(page.read_text().replace("<title>Ziran</title>", "<title>Shovey</title>"))
