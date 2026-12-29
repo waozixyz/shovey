@@ -236,4 +236,55 @@ pending.pump({}, first, 177, acknowledge)
 assert(attemptsByLevel[15] == 1)
 for name in pairs(store.durable) do assert(name == "language", name) end
 print("Refused chunk and slot deletions recover across restart without duplicate submissions")
+-- A refused slot removal coincides with refusal to write the index. A
+-- separate subsystem can flush staged changes before the game restarts.
+state, host.status = {}, "pending"
+local mixed, mixedBoard = fixture.win(host, 16, fixture.map(), "22", first)
+assert(mixed:submit(mixedBoard) == 1 and mixed.submitted)
+local write = love.filesystem.write
+love.filesystem.remove = function(name)
+  if name == key .. ".1" then return false end
+  return remove(name)
+end
+love.filesystem.write = function(name, value)
+  if name == key then return false end
+  return write(name, value)
+end
+pending.pump(state, first, 178, acknowledge)
+assert(love.filesystem.flush())
+store:reload()
+love.filesystem.remove, love.filesystem.write = remove, write
+print("Queue reachable through refused removal and index write", store.durable[key] ~= nil)
+assert(store.durable[key] == "1 1" and store.durable[key .. ".1"] == "done")
+pending.pump({}, first, 179, acknowledge)
+assert(attemptsByLevel[16] == 1)
+for name in pairs(store.durable) do assert(name == "language", name) end
+-- Conversely, a removed proof can be flushed before trimming the index.
+-- An unreadable live slot must remain, and the next win must drain normally.
+state, host.status = {}, "pending"
+for number = 17, 18 do
+  local path, board = fixture.win(host, number, fixture.map(), "22", first)
+  assert(path:submit(board) == 1 and path.submitted)
+end
+store.writable = false
+pending.pump(state, first, 180, acknowledge)
+assert(love.filesystem.flush())
+assert(store.durable[key] == "1 2" and not store.durable[key .. ".1"] and store.durable[key .. ".2"])
+store:reload()
+state, store.writable = {}, true
+love.filesystem.read = function(name)
+  if name ~= key .. ".2" then return storageRead(name) end
+end
+love.filesystem.remove = function(name)
+  assert(name ~= key .. ".1", "confirmed empty slot removed twice")
+  return remove(name)
+end
+pending.pump(state, first, 181, acknowledge)
+pending.pump(state, first, 182, acknowledge)
+assert(store.durable[key] == "2 2" and store.durable[key .. ".2"] and not attemptsByLevel[18])
+love.filesystem.read, love.filesystem.remove = storageRead, remove
+pending.pump(state, first, 183, acknowledge)
+assert(attemptsByLevel[17] == 1 and attemptsByLevel[18] == 1)
+for name in pairs(store.durable) do assert(name == "language", name) end
+print("Interrupted index trim skips only confirmed empty slots")
 os.exit(0)

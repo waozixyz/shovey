@@ -18,9 +18,11 @@ local function bounds(name)
 end
 
 local function readSlot(slot)
-  local request = storage.read(slot)
+  local request, missing = storage.read(slot)
+  -- A confirmed empty slot can remain after deletion if trimming the
+  -- index failed. Unavailable storage or a refused read must still retry.
+  if missing or request == "done" then return "done", 0, missing end
   if not request then return end
-  if request == "done" then return request, 0 end
   local size = 0
   if request:sub(1, 1) ~= "{" then
     local accepted = request:match("^done (%d+)$")
@@ -80,13 +82,13 @@ function pending.pump(state, owner, now, submit)
   -- Later wins may be acknowledged before the head. Remember only their
   -- chunk lengths until cleanup succeeds, then the durable marker in gaps.
   local receipt = state.receipts and state.receipts[index]
-  local request, size
+  local request, size, missing
   if receipt == "done" then request, size = "done", 0
   elseif receipt then size = receipt
   elseif head and head.slot == slot then
     request, size = head.request, head.size
   else
-    request, size = readSlot(slot)
+    request, size, missing = readSlot(slot)
     if request ~= "done" then
       local proof = paths.decode(request)
       if proof.expected_owner ~= owner or proof.operation ~= "put" or proof.game ~= "shovey.classic" then return end
@@ -125,24 +127,28 @@ function pending.pump(state, owner, now, submit)
     end
   end
   local middle = index ~= first and index ~= last
-  if first == last then
-    if not love.filesystem.remove(name) then return end
-  elseif middle then
+  if middle then
     if request == "done" and size == 0 then
-      if state.cursor then state.nextAt = now end
+      state.nextAt = now
       return
     end
     if not love.filesystem.write(slot, "done") then return end
-  elseif index == first then
-    if not love.filesystem.write(name, (first + 1) .. " " .. last) then return end
-  elseif not love.filesystem.write(name, first .. " " .. (last - 1)) then return end
-  if not middle and not love.filesystem.remove(slot) and not love.filesystem.isMissing(slot) then
-    -- A refused slot removal must remain reachable for the next pass.
-    if love.filesystem.write(name, first .. " " .. last) then
-      love.filesystem.write(slot, "done")
-      storage.flush(name)
+  else
+    -- Remove the slot first. An interruption can leave an empty cell in
+    -- the index, but never an unreachable proof outside the index.
+    if not missing and not love.filesystem.remove(slot) and not love.filesystem.isMissing(slot) then
+      if (request ~= "done" or size > 0) and love.filesystem.write(slot, "done") then
+        if head then head.request, head.size = "done", 0 end
+        if state.receipts then state.receipts[index] = "done" end
+        storage.flush(name)
+      end
+      return
     end
-    return
+    if first == last then
+      if not love.filesystem.remove(name) then return end
+    elseif index == first then
+      if not love.filesystem.write(name, (first + 1) .. " " .. last) then return end
+    elseif not love.filesystem.write(name, first .. " " .. (last - 1)) then return end
   end
   if not storage.flush(name) then return end
   if first == last then state.checked, state.receipts = owner, nil end
