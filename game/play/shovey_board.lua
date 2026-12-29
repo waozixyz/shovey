@@ -319,7 +319,13 @@ local function cellLayers(layers, game, at, now, landscape, walls)
   if object ~= 0 then
     objects[at] = board.KindSprite(game, object, at, now, landscape)
   end
-  return animated[base] or animated[ground] or animated[decoration] or animated[object]
+  if animated[base] or animated[ground] or animated[decoration] or animated[object] then
+    -- Fish on water advance at half the sensor rate, only in the object layer.
+    if base ~= 64 or ground ~= object or not rules.ShoveyFish(ground) or animated[decoration] then
+      layers.mixedAnimation = true
+    end
+    return true
+  end
 end
 
 function board.layers(game, now, landscape, walls)
@@ -432,8 +438,17 @@ function board.animate(layers, game, now, landscape)
   if #layers.animated == 0 then return end
   local tick = math.floor(now * 10)
   if tick == layers.tick then return end
+  local previous = layers.tick
   layers.tick = tick
   local phase = tick % 8
+  if not layers.mixedAnimation then
+    if math.floor(previous / 2) == math.floor(tick / 2) then return end
+    local objects = layers[4]
+    for _, at in ipairs(layers.animated) do
+      objects[at] = cycles[objects[at]][phase]
+    end
+    return
+  end
   for _, at in ipairs(layers.animated) do
     for layer = 1, 4 do
       local sprites = layers[layer]

@@ -23,6 +23,25 @@ local layers = board.layers(game, 0, false, walls)
 layers.changes = 0
 local at = layers.animated[1]
 assert(rules.ShoveyFish(game.ground[at]))
+-- Every fish frame spans two sensor ticks. A fish-only board never needs
+-- to look up its floor, ground or decoration sprites during animation.
+local reads = 0
+local original = {}
+for layer = 1, 4 do
+  local sprites = layers[layer]
+  original[layer] = sprites
+  layers[layer] = setmetatable({}, {
+    __index = function(_, cell) reads = reads + 1; return sprites[cell] end,
+    __newindex = function(_, cell, value) sprites[cell] = value end,
+  })
+end
+for tick = 1, 8 do
+  board.animate(layers, game, tick / 10, false)
+  assert(original[4][at] == board.KindSprite(game, game.ground[at], at, tick / 10, false))
+end
+for layer = 1, 4 do layers[layer] = original[layer] end
+print("Fish sprite lookups over eight sensor ticks", reads, #layers.animated)
+assert(reads <= 4 * #layers.animated)
 local emptyReads = 0
 for step = 0, 4 do
   if step > 0 then

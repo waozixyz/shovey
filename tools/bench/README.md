@@ -487,3 +487,8 @@ second cached frame at 0.3 seconds matched direct pixels in both orientations
 at 1×, 2× and 2.75×. Individual atlas draws including the player went from
 10 to 6. This excludes batch and canvas draws. One-minute host load sampled
 at 12.74 and 13.79. No elapsed time comparison or full replay was run.
+
+On Level 1, `tests/fish_layers.lua` counts animation lookups with graphics
+stubbed. Across eight 0.1-second ticks the same four fish frames required
+32 sprite reads before and four after. ZX and native Linux checked each
+frame against the direct sprite calculation, then followed four fish moves.
