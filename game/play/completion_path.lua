@@ -37,6 +37,7 @@ end
 function path:clear()
   self.level, self.owner, self.map_hash, self.map = 0, "", "", ""
   self.actions, self.trace, self.complete, self.submitted = "", "", false, false
+  self.rejected, self.retryAt = false, nil
   self.bank, self.saved_actions, self.saved_trace = 0, 0, 0
 end
 
@@ -168,16 +169,30 @@ local function enqueue(self, game, owner)
     ',"game":"shovey.classic","level":' .. game.level .. ',"map_hash":' .. path.quote(self.map_hash) ..
     ',"moves":' .. game.moves .. ',"actions":' .. path.quote(self.actions) .. ',"trace":' .. path.quote(self.trace) ..
     ',"evidence_complete":' .. tostring(self.complete) .. "}"
-  return path.decode(self.host.submit(text)).status
+  return path.decode(self.host.submit(text)).status, text
 end
 
 function path:submit(game)
   if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
   -- Temporary profiles have no signed queue of their own.
   local owner = self.host.evidenceOwner and self.host.evidenceOwner(self.owner) or self.owner
-  local status = enqueue(self, game, owner)
-  self.submitted = status == "done" or status == "pending"
+  local status, request = enqueue(self, game, owner)
+  self.submitted = status == "done"
+  if status ~= "rejected" and not self.submitted and self.host.defer then
+    self.submitted = self.host.defer(owner, request)
+  end
+  self.rejected = status == "rejected"
   return status == "owner-changed" and 2 or 1
+end
+
+-- Recover a checkpoint saved before the local handoff finished.
+function path:retry(game, owner, now)
+  if self.submitted or self.rejected or not game.won or self.level ~= game.level or
+    owner == nil or self.owner ~= owner or self.map_hash == "" or (self.retryAt and now < self.retryAt) then return end
+  self.retryAt = now + 1
+  if not self:keepBest(game) then return false end
+  self:submit(game)
+  return self.submitted and self:save(game)
 end
 
 -- Requeue saved routes only for a temporary profile joining or signing up. The

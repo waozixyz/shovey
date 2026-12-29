@@ -13,6 +13,7 @@ local levelUpdatesQuestion = require("./ui/level_updates_question")
 local controls = require("./play/controls")
 local levelChange = require("./play/level_change")
 local completionPath = require("./play/completion_path")
+local pendingWins = require("./profile/pending_wins")
 local levelReplay = require("./play/level_replay")
 local atlas = require("./ui/sprite_atlas")
 local locales = require("./i18n/locales")
@@ -347,10 +348,12 @@ local function loadProgress()
   view.coinRecords = coinRecords.new(localRecords.host())
   shared.pump(view.progressSession, view.now, false)
   shared.restore(view.progress, view.progressSession.record, view.campaign.count)
+  view.pendingWins = {}
   local pathHost = {
     read = love.filesystem.read, write = love.filesystem.write,
     checkpoint = function(game) return engine.ShoveySave(view.campaign, game) end,
     submit = account.completions,
+    defer = function(owner, request) return pendingWins.add(view.pendingWins, owner, request) end,
     evidenceOwner = function(owner)
       return account.temporary() and owner == account.owner() and "" or owner
     end,
@@ -549,6 +552,12 @@ function love.update(dt)
   -- A board left unfinished only holds the wallet back while it is on screen.
   if coinRecords.pump(view.coinRecords, view.now, playing) then shop.refresh(view) end
   joinedAccount.pump(view)
+  if not playing and view.pendingWins then
+    if path and view.game.won and not view.slide and not view.secretParent then
+      if path:retry(view.game, account.owner(), view.now) == false then view.saveFailed = true end
+    end
+    pendingWins.pump(view.pendingWins, account.temporary() and "" or account.owner(), view.now, account.completions)
+  end
   if view.page ~= "profile" and view.page ~= "island" and (not view.finale or view.finale.endAt) then
     rewards.offer(view.rewards, "campaign")
   end
