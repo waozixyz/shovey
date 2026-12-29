@@ -43,6 +43,13 @@ local function decode(data)
   if ok and type(value) == "table" then return value end
 end
 
+-- The same reply every few seconds needs no second look.
+local replies, answers = {}, {}
+local function decodeReply(kind, data)
+  if replies[kind] ~= data then replies[kind], answers[kind] = data, decode(data) end
+  return answers[kind]
+end
+
 local function read(id)
   local data, missing = storage.read(record(id))
   if missing then
@@ -95,8 +102,8 @@ function shop.load()
 end
 
 local function status(current)
-  local answer = decode(account.shop("status"))
-  account.pump()
+  local answer = decodeReply("shop", account.shop("status"))
+  account.check()
   if bind() ~= current then return false end
   ready = answer and answer.owner == current and answer.status == "done" and answer.connected == true and
     validInt(answer.shovey_owned, paidMask) and bit.band(answer.shovey_owned, paidMask) == answer.shovey_owned and
@@ -133,8 +140,8 @@ end
 function shop.dewBalance()
   local current = bind()
   if not current or current == "" then return nil end
-  local reply = decode(account.dew("balance"))
-  account.pump()
+  local reply = decodeReply("dew", account.dew("balance"))
+  account.check()
   if bind() == current and reply and validInt(reply.units, 9000000000000000) then return reply.units end
 end
 
@@ -220,8 +227,8 @@ end
 local function selected(current, localOnly, plan)
   local skin = state and shop.ownedFor(state.selected, plan) and state.selected or 0
   if not localOnly and current and current ~= "" and skin ~= reportedSkin then
-    local reply = decode(account.leaderboard("skin " .. skin))
-    account.pump()
+    local reply = decodeReply("skin", account.leaderboard("skin " .. skin))
+    account.check()
     if bind() ~= current then return 0 end
     if reply and reply.status == "saved" then reportedSkin = skin end
   end

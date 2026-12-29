@@ -215,6 +215,7 @@ game/player.lua	view:saveCheckpoint
 game/player.lua	view:score
 game/player.lua	view:startCompletionPath
 game/profile/account.lua	account.background
+game/profile/account.lua	account.check
 game/profile/account.lua	account.completions
 game/profile/account.lua	account.dew
 game/profile/account.lua	account.editorOwner
@@ -233,6 +234,7 @@ game/profile/account.lua	account.shop
 game/profile/account.lua	account.temporary
 game/profile/account.lua	identity
 game/profile/account.lua	request
+game/profile/account.lua	work
 game/profile/achievements.lua	achievements.new
 game/profile/achievements.lua	achievements.pump
 game/profile/achievements.lua	achievements.snapshot
@@ -461,6 +463,7 @@ game/shop/shop_state.lua	bind
 game/shop/shop_state.lua	change
 game/shop/shop_state.lua	cost
 game/shop/shop_state.lua	decode
+game/shop/shop_state.lua	decodeReply
 game/shop/shop_state.lua	purchase
 game/shop/shop_state.lua	read
 game/shop/shop_state.lua	record

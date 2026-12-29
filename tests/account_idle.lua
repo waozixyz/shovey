@@ -55,6 +55,27 @@ before = polls
 frames(3241, 60)
 assert(polls == before + 60, "signed services must keep running")
 print("Guest storage refusal: 1800 menu frames, polls", idlePolls, "one attempt, recovery and signed sync passed")
+-- A browser menu gives Entity's work one frame and the account check the next,
+-- unless that work may have changed the account.
+do
+  local current, works, checks, news = first, 0, 0, false
+  account.install({ records = function() checks = checks + 1
+      return '{"status":"done","game_progress":"account-v1","account":"' .. current .. '","temporary":true}' end,
+    dew = function() return '{"units":5}' end,
+    pumpAccounts = function() works = works + 1 return news end })
+  local web = { now = 0, page = "title", web = true, continued = first, progressSession = { owner = first, hydrated = true } }
+  assert(not account.background(web, false) and works == 1 and checks == 0)
+  assert(account.background(web, false) and account.owner() == first and works == 1 and checks == 1)
+  web.now = 2
+  account.background(web, false)
+  account.dew("balance")
+  assert(not account.background(web, false) and works == 2 and checks == 2)
+  account.dew("balance")
+  account.check()
+  assert(checks == 2, "reading a balance keeps the account status")
+  current, news, web.now = string.rep("c", 64), true, 4
+  assert(account.background(web, false) and account.owner() == current and works == 3 and checks == 3)
+end
 -- Game storage may open first. Only the device guest can be bound then.
 local shared = require("../game/profile/shared_progress")
 local localRecords = require("../game/profile/local_records")

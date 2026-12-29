@@ -2,6 +2,11 @@ local json = require("../puzzle/json")
 local account = {}
 local provider, currentOwner, lastStatus, openingGuest, resolved
 local temporary, replaced = false, nil
+-- A browser menu asks for this status before each record it syncs. Entity answers
+-- from its own state, which only changes when it is pumped, written to or shown.
+local STATUS = '{"operation":"status"}'
+local READS = { dew = "balance", gameShop = "status" }
+local keepsStatus, keptStatus = false, nil
 
 function account.install(value)
   provider, currentOwner, lastStatus, openingGuest, resolved = value, nil, nil, false, false
@@ -13,18 +18,13 @@ local function identity(value)
   return type(value) == "string" and #value == 64 and not string.find(value, "[^0-9a-f]")
 end
 
--- A browser menu asks for this status before each record it syncs. Entity answers
--- from its own state, which only changes when it is pumped, written to or shown.
-local STATUS = '{"operation":"status"}'
-local keepsStatus, keptStatus = false, nil
-
 local function request(method, value)
   local asks = method == "records" and value == STATUS
   if asks and keptStatus then return keptStatus end
   local reply = '{"status":"unavailable"}'
   if provider and provider[method] then reply = provider[method](value) end
   if asks then keptStatus = keepsStatus and reply or nil
-  elseif method ~= "records" or not string.find(value, '^{"operation":"get"') then keptStatus = nil end
+  elseif READS[method] ~= value and (method ~= "records" or not string.find(value, '^{"operation":"get"')) then keptStatus = nil end
   return reply
 end
 
@@ -41,10 +41,8 @@ function account.publications(value) return request("publications", value) end
 -- A later unavailable status must never reassign an existing profile's saves.
 function account.openingGuest() return openingGuest end
 
-function account.pump(playing, localLaunch)
-  keptStatus = nil
-  if provider and provider.pumpAccounts then provider.pumpAccounts() end
-  if playing then return false end
+-- Learn whose saves these are, without letting Entity work on them.
+function account.check(localLaunch)
   if localLaunch and not resolved and currentOwner == nil then currentOwner, openingGuest = "", true end
   local status = account.records(STATUS)
   if status == lastStatus then return false end
@@ -64,6 +62,18 @@ function account.pump(playing, localLaunch)
   temporary = owner ~= "" and value.temporary == true
   if owner ~= "" and identity(value.join) and value.join ~= owner then replaced = value.join end
   return changed
+end
+
+-- Entity's own work: whether it may have changed the account.
+local function work()
+  keptStatus = nil
+  return not (provider and provider.pumpAccounts) or provider.pumpAccounts() ~= false
+end
+
+function account.pump(playing, localLaunch)
+  work()
+  if playing then return false end
+  return account.check(localLaunch)
 end
 
 -- Called only after the local player has opened. A guest needs no remote
@@ -95,7 +105,17 @@ function account.background(view, playing)
       view.temporaryEnabled = enable
     end
   end
-  local changed = account.pump(playing)
+  local changed
+  if keepsStatus and not view.accountWorked then
+    -- Entity's work fills this frame. Without news from it, look at the account
+    -- in the next one.
+    if work() then changed = account.check() else
+      view.accountWorked = true
+      return false
+    end
+  elseif keepsStatus then changed = account.check()
+  else changed = account.pump(playing) end
+  view.accountWorked = nil
   if view.temporaryEnabled and currentOwner == "" then
     provider.temporaryAccounts(false)
     view.temporaryEnabled = false
