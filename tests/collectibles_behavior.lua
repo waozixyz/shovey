@@ -138,4 +138,39 @@ assert(write(name .. ".pending", "invalid"))
 assert(not collectibles.join(guest, nextOwner) and not collectibles.defer(8, guest))
 assert(store.staged[name .. ".pending"] == "invalid")
 print("Only an explicit guest import recovered the source book, unreadable retries preserved")
+local book = require("../game/shop/collectible_book")
+local theme = require("../game/ui/shovey_theme")
+local frame = require("../game/shop/shop_frame")
+local function noop() end
+love.graphics = { circle = noop }
+frame.garden, frame.board = noop, noop
+theme.box, theme.art, theme.color, theme.clip, theme.scrollClip, theme.unclip = noop, noop, noop, noop, noop, noop
+theme.font = function() return { getWrap = function() return 10, {"line"} end, getHeight = function() return 15 end } end
+local labels = {}
+theme.text = function(label) labels[label] = true end
+assert(require("../game/i18n/locales").select("en"))
+view.width, view.height, view.scroll = 390, 844, 0
+store.owner, checks = a, 0
+love.filesystem.read = function(path)
+  if path == destination then
+    checks = checks + 1
+    if view.now < 2 then return nil end
+  end
+  return read(path)
+end
+for i = 0, 119 do
+  view.now, view.targets = i / 60, {}
+  book.draw(view)
+  assert(#view.targets == 0)
+end
+assert(checks == 2)
+view.now = 2
+book.draw(view)
+assert(labels["16 / 16"] and #view.targets == 16 and checks == 3)
+view.targets[1].action()
+assert(view.journalItem == 1)
+store.owner, view.targets = string.rep("d", 64), {}
+book.draw(view)
+assert(not view.journalItem and #view.targets == 0 and labels["0 / 16"])
+print("Journal recovered all 16 controls on the third read and cleared selection on profile switch")
 os.exit(0)

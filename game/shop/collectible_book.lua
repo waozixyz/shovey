@@ -26,9 +26,9 @@ function book.key(view, key)
   end
 end
 
-local function entry(view, index, x, y, size)
+local function entry(view, index, x, y, size, found)
   local item = collectibles.items[index]
-  if not collectibles.found(index) then
+  if not found then
     theme.box(x, y, size, size, 0x301b27, 0xb57c43, 10)
     theme.box(x + 4, y + 4, size - 8, size - 8, 0x57374a, nil, 7)
     theme.color(0x43283d)
@@ -71,11 +71,9 @@ local function detail(item, complete, x, y, w, h, wide)
 end
 
 function book.draw(view)
-  local count, found = #collectibles.items, 0
-  for index in ipairs(collectibles.items) do
-    if collectibles.found(index) then found = found + 1 end
-  end
-  if view.journalItem and not collectibles.found(view.journalItem) then view.journalItem = nil end
+  local saved = collectibles.snapshot(view.now)
+  local count, found = #collectibles.items, saved and saved.count or 0
+  if view.journalItem and (not saved or not saved[view.journalItem]) then view.journalItem = nil end
   frame.garden(view)
   local header = math.min(94, view.height * 0.14)
   local boardW = math.min(view.width - 12, 570)
@@ -110,7 +108,7 @@ function book.draw(view)
   for index in ipairs(collectibles.items) do
     local x = left + (index - 1) % columns * (side + gap)
     local y = top + math.floor((index - 1) / columns) * (side + gap)
-    entry(view, index, x, y, side)
+    entry(view, index, x, y, side, saved and saved[index])
   end
   local item = collectibles.items[view.journalItem]
   if wide then

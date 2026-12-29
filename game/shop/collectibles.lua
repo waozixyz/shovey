@@ -46,10 +46,36 @@ local function read(name)
   end
 end
 
+local retryAt, snapshot
 function collectibles.read()
+  retryAt = nil
   markedOwner = account.owner()
   marks = read(recordName(markedOwner))
   return marks ~= nil
+end
+
+-- Journal drawing and achievements share one current-owner snapshot. An
+-- unavailable file is not an empty book, so callers can retry it later.
+function collectibles.snapshot(now)
+  local owner = account.owner()
+  if not owner then return nil end
+  if markedOwner ~= owner or not marks then
+    if markedOwner == owner and now and retryAt and now < retryAt then return nil end
+    if not collectibles.read() then
+      retryAt = now and now + 1
+      return nil
+    end
+  end
+  if not snapshot or snapshot.marks ~= marks then
+    snapshot = { marks = marks, count = 0 }
+    for index in marks:gmatch("()1") do
+      if items[index] then
+        snapshot[index] = true
+        snapshot.count = snapshot.count + 1
+      end
+    end
+  end
+  return snapshot
 end
 
 function collectibles.found(index, owner)
@@ -153,13 +179,15 @@ function collectibles.join(previous, owner)
   return earned ~= nil and merge(owner, earned) >= 0
 end
 
-function collectibles.available(level, owner, pending, cell)
+function collectibles.available(level, owner, pending, cell, now)
   local index = onLevel[level]
   if not index or (cell and items[index].cell ~= cell) then return end
   if owner == nil then owner = account.owner() end
-  if owner ~= nil and not collectibles.pending(pending, owner, index) and not collectibles.found(index, owner) then
-    return index
-  end
+  if owner == nil or collectibles.pending(pending, owner, index) then return end
+  if now and owner == account.owner() then
+    local book = collectibles.snapshot(now)
+    if not book or not book[index] then return index end
+  elseif not collectibles.found(index, owner) then return index end
 end
 
 collectibles.items = items

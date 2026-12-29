@@ -605,7 +605,7 @@ function play.draw(view)
     theme.art(art .. "hint.png", x + size * 0.17, y + size * 0.17, size * 0.66, size * 0.66)
   end
   local owner, pending = attemptOwner(view), view.pendingCollectible
-  local index = collectibles.available(game.level, owner, pending)
+  local index = collectibles.available(game.level, owner, pending, nil, view.now)
   local item = collectibles.items[index]
   if item and
     item.cell ~= game.player and game.objects[item.cell] == 0 and

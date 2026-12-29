@@ -50,9 +50,9 @@ local function measure(view, owner)
       if score.retryAt and (not counts.retryAt or score.retryAt < counts.retryAt) then counts.retryAt = score.retryAt end
     end
   end
-  for index = 1, #collectibles.items do
-    if collectibles.found(index, owner) then counts.items = counts.items + 1 end
-  end
+  local book = collectibles.snapshot(view.now)
+  if book then counts.items = book.count
+  else counts.retryAt = math.min(counts.retryAt or math.huge, view.now + 1) end
   if view.rewards.owner == owner and view.rewards.chest > 0 then counts.chest = 1 end
   return counts
 end

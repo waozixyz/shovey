@@ -288,6 +288,26 @@ local function guestStars()
   print("Guest score reads after two seconds, refused then recovered / missing", attempts, absent)
   assert(guest.achievements.rows[5].awarded and best(guest, 1).stars == 3, "guest stars stayed hidden")
   assert(attempts == 3 and absent == 1)
+  local books = require("../game/shop/collectibles")
+  local probes = 0
+  storage.read = function(name)
+    assert(name == "collectibles.v1.guest")
+    probes = probes + 1
+    if guest.now < 4 then return nil, false end
+    return string.rep("1", 16) .. string.rep("0", 48)
+  end
+  assert(not books.read())
+  probes, guest.achievements.dirty = 0, true
+  for frame = 0, 119 do
+    guest.now = 2 + frame / 60
+    awards.pump(guest, false)
+  end
+  assert(not guest.achievements.rows[7].awarded)
+  guest.now = 4
+  awards.pump(guest, false)
+  print("Guest book probes during refusal and recovery", probes)
+  assert(guest.achievements.rows[7].awarded and guest.achievements.rows[8].awarded, "collection awards stayed hidden")
+  assert(probes == 3)
 end
 guestStars()
 
