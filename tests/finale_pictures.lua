@@ -37,10 +37,10 @@ local function voyage(width, height)
   for at = 0, rules.SHOVEY_CELLS - 1 do if game.ground[at] == rules.SHOVEY_BOAT then boat = at end end
   game.player, game.won, game.direction, view.finaleDismissed = assert(boat), true, 2, true
   view.wonAt, view.layers = 0, nil
-  play.update(view)
-  local parts = 0
-  while not (view.finale and view.finale.wonAt) do play.update(view); picture(); parts = parts + 1 end
-  assert(parts > 5, "the voyage is not prepared in parts")
+  local parts = 1
+  while not finale.prepare(view, 0) do parts = parts + 1 end
+  assert(parts > 100, "the voyage is prepared in " .. parts .. " parts")
+  while not (view.finale and view.finale.wonAt) do play.update(view); picture() end
   local start = view.now
   for _, at in ipairs({ 0.2, 0.6, 1.1, 1.7, 2.5, 4, 6, 8, 10, 12, 14 }) do
     view.now = start + at

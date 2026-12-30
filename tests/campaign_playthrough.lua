@@ -51,7 +51,10 @@ local function play()
     local tip = guide.active(player) and player.guide.next
     error("stalled at " .. level .. "/" .. step .. " on " .. player.page .. (tip and ", tip " .. tip or "") ..
       (player.slide and ", sliding " .. player.slide.index .. "/" .. #player.slide.frames .. " due in " .. player.slide.at - player.now or "") .. (player.edge and ", at the edge" or "") ..
-      (blocked and ", waiting for an obstacle: " .. blocked or ""))
+      (blocked and ", waiting for an obstacle: " .. blocked or "") .. (player.game.won and ", won" or "") ..
+      (player.saveDue and ", save due" or "") .. (player.proofDue and ", route due" or "") ..
+      (player.stepRest and ", step unfinished" or "") .. (player.painting and ", card unfinished" or "") ..
+      (player.resultGame == player.game and ", card at " .. player.now - player.resultAt or ""))
   end
   if reward.active(player) then love.keypressed("escape"); return end
   if player.page == "title" then

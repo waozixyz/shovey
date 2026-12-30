@@ -57,8 +57,9 @@ function finale.update(view, act)
   view.finale = view.finale or {}
   local state = view.finale
   if view.slide or view.edge or game.lost then return end
-  -- The voyage starts from a plain page once its pictures are ready.
-  local ready = finale.prepare(view, game.won and not state.wonAt and 0.008 or 0.002)
+  -- The voyage starts from a plain page once its pictures are ready. Nothing
+  -- moves on that page, so painting may take longer than a frame.
+  local ready = finale.prepare(view, game.won and not state.wonAt and 0.03 or 0.002)
   if game.won then
     if not ready then return end
     state.wonAt = state.wonAt or view.now
@@ -112,7 +113,7 @@ end
 
 -- The camera moves out this far while the boat sails.
 local FAR = 0.7
-local areas = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { 1, 1 }, { 1, -1 }, { 2, 0 }, { 2, 1 }, { 2, -1 } }
+local areas = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { 1, 1 }, { 1, -1 } }
 
 -- The sea continues the pattern of the islands, which repeats every four cells.
 local function seaSprite(view, landscape, column, row)

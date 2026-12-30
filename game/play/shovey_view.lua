@@ -476,7 +476,7 @@ function play.update(view)
     view.painting = not result.prepare(view)
     -- The voyage home follows the result. Its pictures wait until the card is at rest.
     if last and not view.painting and view.resultGame == view.game and view.now - view.resultAt >= result.DONE then
-      finale.prepare(view, 0.004)
+      finale.prepare(view, 0.008)
     end
   end
   if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
