@@ -180,6 +180,7 @@ game/play/shovey_board.lua	cliffs
 game/play/shovey_board.lua	collect
 game/play/shovey_board.lua	collectCells
 game/play/shovey_board.lua	collectLava
+game/play/shovey_board.lua	collectPart
 game/play/shovey_board.lua	crateShade
 game/play/shovey_board.lua	crateTarget
 game/play/shovey_board.lua	crossingCells

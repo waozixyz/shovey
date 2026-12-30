@@ -27,7 +27,7 @@ end
 
 function love.load()
   assert(love.filesystem.setSource("."))
-  local reused = 0
+  local reused, preparations = 0, 0
   local campaign = fixture.campaign()
   local sheet, compared, moved, wandered, blocks = atlas.load(), 0, 0, 0, 0
   for number = 1, campaign.count do
@@ -87,7 +87,20 @@ function love.load()
             assert(draw(layers, true) == draw(fresh, true), "crossing differs at level " .. number)
             -- The title prepares the first picture bit by bit.
             local state, outline, prepared = {}, {}, nil
-            repeat prepared = board.prepare(sheet, state, game, grid, outline, now, true) until prepared
+            repeat
+              local layer, first = state.layer or 1, state.cell or 0
+              prepared = board.prepare(sheet, state, game, grid, outline, now, true)
+              preparations = preparations + 1
+              if layer <= 3 and state.layer then
+                local last = state.layer == layer and state.cell - 1 or rules.SHOVEY_CELLS - 1
+                local occupied = 0
+                for at = first, last do
+                  if state.layers[layer][at] then occupied = occupied + 1 end
+                end
+                assert(occupied <= 2, "too many cells prepared together")
+                if state.layer == layer then assert(occupied == 2, "yielded on empty cells") end
+              end
+            until prepared
             assert(draw(prepared) == draw(board.layers(game, now, landscape)), "prepared level " .. number .. " differs")
           end
           local fast, plain = draw(layers), draw(fresh)
@@ -99,6 +112,7 @@ function love.load()
   end
   assert(compared > 0 and moved > 0 and wandered > 0)
   print(string.format("Kept boards match in %d pictures of part %d; %d followed a move, %d an animal", compared, part, moved, wandered))
+  print("Board preparation steps: " .. preparations)
   print("Block ticks that kept the board: " .. blocks)
   print("Object updates retaining terrain: " .. reused)
   love.event.quit()

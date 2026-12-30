@@ -826,31 +826,41 @@ local function startCollect(kept, grid, layers)
   kept.upperMoves, kept.upperReady = false, false
 end
 
-local function collectCells(kept, sheet, game, grid, layers, layer, first, last)
-  local alone = kept.alone[layer]
-  for at = first, last do
-    local name = layers[layer][at]
-    -- A still picture leaves the sea open.
-    if layer == 1 and kept.openSea and game.tiles[at] == 64 then name = nil end
-    local lava = layer == 1 and layers.lava and layers.lava[at]
-    local moving = cycles[name] or lava
-    if moving or drawnAlone[name] then
-      -- Keep cell order when a different animation shares the floor.
-      if layer == 1 and not lava then kept.batchLava = false end
-      if moving and layer > 1 then kept.upperMoves = true end
-      if moving and layer < kept.movingLayer then kept.movingLayer = layer end
-      if name == "tile-7" then kept.homes[#kept.homes + 1] = at end
-      alone[#alone + 1] = at
-      kept.still[layer][at] = false
-    elseif name then
-      placeCell(kept, sheet, game, grid, layers, layer, at, name)
+-- Budget occupied cells. Empty stretches on the upper layers need no sprites
+-- and can be skipped without yielding to another preparation step.
+local function collectCells(kept, sheet, game, grid, layers, layer, first, budget)
+  local alone, sprites = kept.alone[layer], layers[layer]
+  for at = first, rules.SHOVEY_CELLS - 1 do
+    local name = sprites[at]
+    if name and not (layer == 1 and kept.openSea and game.tiles[at] == 64) then
+      local lava = layer == 1 and layers.lava and layers.lava[at]
+      local moving = cycles[name] or lava
+      if moving or drawnAlone[name] then
+        -- Keep cell order when a different animation shares the floor.
+        if layer == 1 and not lava then kept.batchLava = false end
+        if moving and layer > 1 then kept.upperMoves = true end
+        if moving and layer < kept.movingLayer then kept.movingLayer = layer end
+        if name == "tile-7" then kept.homes[#kept.homes + 1] = at end
+        alone[#alone + 1] = at
+        kept.still[layer][at] = false
+      else
+        placeCell(kept, sheet, game, grid, layers, layer, at, name)
+      end
+      budget = budget - 1
+      if budget == 0 then return at + 1 end
     end
   end
+  return rules.SHOVEY_CELLS
+end
+
+local function collectPart(kept, sheet, game, grid, state)
+  state.cell = collectCells(kept, sheet, game, grid, state.layers, state.layer, state.cell, 2)
+  if state.cell == rules.SHOVEY_CELLS then state.layer, state.cell = state.layer + 1, 0 end
 end
 
 local function collect(kept, sheet, game, grid, layers)
   startCollect(kept, grid, layers)
-  for layer = 1, 3 do collectCells(kept, sheet, game, grid, layers, layer, 0, rules.SHOVEY_CELLS - 1) end
+  for layer = 1, 3 do collectCells(kept, sheet, game, grid, layers, layer, 0, rules.SHOVEY_CELLS) end
   kept.edges = layers.moss
 end
 
@@ -1130,9 +1140,7 @@ function board.prepare(sheet, state, game, grid, walls, now, hidden, screen)
       state.layer, state.cell = 1, 0
     end
     if state.layer <= 3 then
-      collectCells(kept, sheet, game, grid, layers, state.layer, state.cell, state.cell + 1)
-      state.cell = state.cell + 2
-      if state.cell == rules.SHOVEY_CELLS then state.layer, state.cell = state.layer + 1, 0 end
+      collectPart(kept, sheet, game, grid, state)
       return
     end
     kept.edges = layers.moss
@@ -1319,9 +1327,7 @@ function board.still(sheet, state, game, grid, walls, kept, actors)
     startCollect(kept, grid, layers)
     state.layer, state.cell = 1, 0
   elseif state.layer <= 3 then
-    collectCells(kept, sheet, game, grid, layers, state.layer, state.cell, state.cell + 1)
-    state.cell = state.cell + 2
-    if state.cell == rules.SHOVEY_CELLS then state.layer, state.cell = state.layer + 1, 0 end
+    collectPart(kept, sheet, game, grid, state)
   elseif state.layer == 4 then
     if kept.batchLava and (kept.lavaNext[layers.lavaPhase] or 1) <= #kept.alone[1] then
       collectLava(kept, sheet, grid, layers, layers.lavaPhase, 4)
