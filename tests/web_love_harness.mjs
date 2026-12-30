@@ -438,6 +438,14 @@ export async function withGame(
         `Missing ${name} at ${currentWidth}×${currentHeight}`
       );
     };
+    // The old page can still send a frame after the command.
+    const reload = async () => {
+      await evaluate("window.oldPage = true");
+      await command("Page.reload");
+      await until(() => evaluate("!window.oldPage").catch(() => false), "The page did not reload");
+      frame = null;
+      return page("title");
+    };
     const gameButton = async (id) => {
       const target = await until(
         () => frame?.targets.find((item) => item.id === id && item.visible),
@@ -479,6 +487,7 @@ export async function withGame(
     };
     await test({
       origin,
+      reload,
       command,
       evaluate,
       until,

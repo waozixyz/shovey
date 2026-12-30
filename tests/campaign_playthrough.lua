@@ -46,7 +46,8 @@ local function play()
     return
   end
   waits = waits + 1
-  if waits >= 100 then
+  -- A phone paints the voyage home in many more frames than a computer.
+  if waits >= (sailing and 600 or 100) then
     local tip = guide.active(player) and player.guide.next
     error("stalled at " .. level .. "/" .. step .. " on " .. player.page .. (tip and ", tip " .. tip or "") ..
       (player.slide and ", sliding " .. player.slide.index .. "/" .. #player.slide.frames .. " due in " .. player.slide.at - player.now or "") .. (player.edge and ", at the edge" or "") ..

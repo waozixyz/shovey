@@ -30,7 +30,7 @@ await withGame(
     swipe,
     key,
     inspect,
-    clear
+    reload
   }) => {
     if (!moto) {
       await command("Network.enable");
@@ -168,9 +168,7 @@ await withGame(
       () => evaluate(chestRecord),
       "Daily reward was not stored"
     );
-    clear();
-    await command("Page.reload");
-    await page("title");
+    await reload();
     if (pendingProfile) assert(await evaluate("window.waitingForProfile"));
     else assert.equal(await evaluate(temporaryAccount), owner);
     assert.equal(await evaluate(chestRecord), claimed);
@@ -273,9 +271,7 @@ await withGame(
     assert.deepEqual(levelStars(2), [false, false, false]);
     await gameButton("back");
     await page("title");
-    clear();
-    await command("Page.reload");
-    await page("title");
+    await reload();
     assert.equal(await evaluate(record), saved);
     await levels();
     assert.deepEqual(levelStars(1), [true, true, true]);
@@ -287,9 +283,7 @@ await withGame(
     await play(2);
     if (guest) {
       await command("Page.removeScriptToEvaluateOnNewDocument", { identifier: refusal.identifier });
-      clear();
-      await command("Page.reload");
-      await page("title");
+      await reload();
       const adopted = await until(() => evaluate(temporaryAccount), "Temporary profile did not recover");
       const marker = saveRecord("earned.shovey.guest-adopted.v1", directory);
       await until(async () => (await evaluate(marker)) === adopted, "Guest adoption did not finish");
@@ -326,9 +320,7 @@ await withGame(
         await play(2);
       };
       await checkAdoption();
-      clear();
-      await command("Page.reload");
-      await page("title");
+      await reload();
       await checkAdoption();
       console.log("First temporary profile retained the guest result, unlock and single chest claim through another reload");
     }
