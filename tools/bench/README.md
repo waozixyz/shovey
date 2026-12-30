@@ -650,4 +650,4 @@ NVIDIA's driver, so those runs preloaded a stand-in for the fix in love 989b351.
 
 The results are in `frames-20261229.json`.
 
-`moto-web-20261229.json` holds the frame gaps of the web build on the Moto, measured with `web-frames.mjs`.
+`moto-web-20261229.json` holds the frame gaps of the web build on the Moto, measured with `web-frames.mjs`. Give the tool this file and it adds the new run itself.

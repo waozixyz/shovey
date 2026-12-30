@@ -1,20 +1,23 @@
 // Time every browser frame while Classic is played by touch on the Moto.
 //
 //   flock -w 600 ~/.cache/harmony/moto.lock \
-//     node tools/bench/web-frames.mjs SITE LEVEL SAVE [REPORT.json]
+//     node tools/bench/web-frames.mjs SITE LEVEL SAVE [RESULTS.json [RUN]]
 //
 // SITE is a packaged web player. SAVE comes from
 // `tests/guide_test.sh --fixture LEVEL`. WEB_FRAMES_PROFILE=FILE also writes a
 // CPU profile; its overhead makes that run's times unusable as results.
+// RESULTS.json keeps every run by name, with each frame's gap. RUN is the current
+// commit unless you name it. Another level joins the same run.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { decodePng } from "../../tests/screen_picture.mjs";
 import { saveRecord, withGame } from "../../tests/web_love_harness.mjs";
 
-const [root, level, saveFile, output] = process.argv.slice(2);
-assert(root && level && saveFile, "Usage: web-frames.mjs SITE LEVEL SAVE [REPORT.json]");
+const [root, level, saveFile, output, runName] = process.argv.slice(2);
+assert(root && level && saveFile, "Usage: web-frames.mjs SITE LEVEL SAVE [RESULTS.json [RUN]]");
 const desktop = process.env.WEB_FRAMES_DESKTOP === "1";
 const profileFile = process.env.WEB_FRAMES_PROFILE;
 const moves = Number(process.env.WEB_FRAMES_MOVES || 40);
@@ -54,6 +57,29 @@ function summary({ at, work }, refresh) {
     interval: { p50: round(rank(sorted, 0.5)), p95: round(rank(sorted, 0.95)), p99: round(rank(sorted, 0.99)), worst: round(sorted.at(-1)) },
     work: { p50: round(rank(busy, 0.5)), p95: round(rank(busy, 0.95)), p99: round(rank(busy, 0.99)), worst: round(busy.at(-1)) }
   };
+}
+
+async function saveResults(report) {
+  const stored = await readFile(output, "utf8").catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+    return "{}";
+  });
+  const results = JSON.parse(stored);
+  const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+  const site = JSON.parse(await readFile(join(root, "build.json"), "utf8").catch(() => "{}"));
+  const run = (results[runName || commit] ||= {});
+  Object.assign(run, { commit, runtime: site.runtime_sha256, measured: new Date().toISOString(), refresh_ms: report.refresh });
+  const level = (run["level_" + report.level] = { load_ms: report.loaded });
+  for (const [name, { frames, missed, interval, raw }] of Object.entries(report.phases)) {
+    level[name] = {
+      frames, missed, p95_ms: interval.p95, p99_ms: interval.p99, worst_ms: interval.worst,
+      gaps_ms: raw.at.slice(1).map((time, index) => Math.round((time - raw.at[index]) * 10) / 10)
+    };
+  }
+  // One line for each list of gaps.
+  const text = JSON.stringify(results, null, 2).replace(/\[\s+([\d.,\s]+?)\s+\]/g, (_, gaps) => "[" + gaps.replace(/\s+/g, "") + "]");
+  assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(results)));
+  await writeFile(output, text + "\n");
 }
 
 const settings = {
@@ -130,7 +156,7 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     const frames = await evaluate("(__frames.on = false, { at: __frames.at, work: __frames.work })");
     if (profileFile) await writeFile(`${profileFile}-${name}.cpuprofile`, JSON.stringify((await command("Profiler.stop")).profile));
     report.phases[name] = summary(frames, refresh);
-    if (process.env.WEB_FRAMES_RAW) report.phases[name].raw = frames;
+    report.phases[name].raw = frames;
     console.log(name, JSON.stringify(report.phases[name], (k, v) => (k === "raw" ? undefined : v)));
   };
   report.loaded = Math.round(await evaluate("performance.now()"));
@@ -176,5 +202,5 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
   report.before = before;
   report.after = await state();
   console.log("state", JSON.stringify([before, report.after]), "sent", route.length);
-  if (output) await writeFile(output, JSON.stringify(report, null, 1) + "\n");
+  if (output) await saveResults(report);
 }, settings);
