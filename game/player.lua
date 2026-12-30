@@ -175,18 +175,37 @@ function view:back(leaveGuest)
   end
 end
 
+local LEAVE_SECONDS = 0.15
+local tidied = 0
+
+-- Free memory while nothing moves. A phone's browser needs several frames for it,
+-- which would otherwise fall into a move.
+local function tidy()
+  if not view.web or collectgarbage("count") < tidied * 1.25 then return end
+  collectgarbage()
+  tidied = collectgarbage("count")
+end
+
 function view:play(number, fromLevels)
   if not progress.ShoveyLevelUnlocked(self.campaign, self.progress, number) then
     return
   end
-  -- Free memory while the board opens. A phone's browser needs several frames for it,
-  -- which would otherwise fall into a move.
-  if self.web then collectgarbage() end
+  -- A browser covers the old page first. Opening a board fills several frames
+  -- there, which nobody sees behind the full cover.
+  local cover = self.leaving
+  if self.web and not self.mini and not cover then
+    if number ~= self.game.level or self.game.won or self.page == "title" or self.page == "levels" then
+      self.leaving = { at = self.now, color = self.page == "title" and 0x18112b or theme.background,
+        page = self.page, number = number, fromLevels = fromLevels }
+      return
+    end
+  end
+  self.leaving = nil
+  tidy()
   local firstCheckpoint = not self.playedLevel
   self.playedLevel = number
   if number ~= self.game.level or self.game.won then
     self:invalidateControls()
-    self.enteredFromResult = self.page == "play" and play.resultVisible(self)
     self.game = assert(play.nextGame(self, number))
     self.gameAhead = nil
     self:startCompletionPath(true)
@@ -197,6 +216,8 @@ function view:play(number, fromLevels)
     self.tickAt = self.now + 1
     firstCheckpoint = true
   end
+  self.cover = cover and cover.color
+  if cover then self.enteredAt, self.enterStarts = self.now, 2 end
   if firstCheckpoint then
     -- A browser shows the board first and saves it as it does after a step.
     if self.web and not self.mini then self.stepRest, self.saveDue, self.proofDue, self.checkpointPending = {}, true, nil, true
@@ -391,7 +412,7 @@ end
 
 local function finishLoading()
   view.loaded = true
-  if view.web then collectgarbage() end
+  tidy()
   if view.mini then
     view:play(view:latestLevel())
   elseif browser then
@@ -638,6 +659,13 @@ function love.update(dt)
     end
   end
   view.now = view.now + dt
+  local leaving = view.leaving
+  if leaving and leaving.page ~= view.page then leaving, view.leaving = nil, nil end
+  if leaving then
+    -- Open the board once a picture of the full cover is on the screen.
+    if leaving.covered then view:play(leaving.number, leaving.fromLevels) end
+    return
+  end
   -- One part per frame: the picture of a step, then what follows it, then its save.
   local rest = view.stepRest
   if rest and not rest.shown then rest.shown = true
@@ -655,7 +683,11 @@ function love.update(dt)
   local playing = playingBoard()
   local result = not playing and view.page == "play" and view.game.won and view.game.level < view.campaign.count
     and not view.checkpointPending and not view.saveFailed and not rewardCard.active(view)
-  if (playing or (result and view.resultGame ~= view.game)) and not rewardCard.active(view) then
+  local opening = result and view.resultGame ~= view.game
+  if opening then tidy() end
+  -- In a browser the account and its records wait until the stars have landed.
+  local landing = result and view.web and not opening and view.now - view.resultAt < 0.5
+  if (playing or opening or landing) and not rewardCard.active(view) then
     view.nextService = nil
     if view.pendingHints or view.pendingCompletionCoin or view.pendingCollectible then play.retryRewards(view, view.now) end
     play.update(view)
@@ -739,6 +771,14 @@ function love.draw()
   view.landscape = orientation.BoardLandscape(view.width, view.height)
   view.targets, view.scrollArea, view.padHover = {}, nil, false
   pages[view.page].draw(view)
+  local leaving = view.leaving
+  if leaving then
+    local shade = math.min(1, (view.now - leaving.at) / LEAVE_SECONDS)
+    theme.box(0, 0, view.width, view.height, leaving.color, nil, nil, shade)
+    view.targets, view.scrollArea, view.padHover = {}, nil, false
+    leaving.covered = shade == 1
+    return
+  end
   if levelUpdatesQuestion.active(view) then
     levelUpdatesQuestion.draw(view)
   elseif view.page == "play" and view.offerControls and not view.controlsChosen then
@@ -756,7 +796,7 @@ function love.urlopened(url)
 end
 
 function love.keypressed(key)
-  if not view.loaded then return end
+  if not view.loaded or view.leaving then return end
   if levelUpdatesQuestion.active(view) then return end
   if view.page == "play" and view.offerControls and not view.controlsChosen then return end
   if rewardCard.active(view) then

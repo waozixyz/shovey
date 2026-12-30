@@ -88,6 +88,11 @@ await withGame(
     await command("Network.setBlockedURLs", { urls: ["https://*"] });
     await command("Page.navigate", { url: origin + "/" });
     const title = await page("title");
+    // Android browsers otherwise tint the whole game on each tap.
+    assert.equal(
+      await evaluate("getComputedStyle(document.getElementById('ziran-love-canvas')).webkitTapHighlightColor"),
+      "rgba(0, 0, 0, 0)"
+    );
     for (const forbidden of [
       "Profile",
       "Dew",

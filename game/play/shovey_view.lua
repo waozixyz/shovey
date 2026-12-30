@@ -405,8 +405,13 @@ end
 
 function play.updateLevelChange(view)
   play.updateSecretWin(view)
+  if view.enterStarts then
+    -- The first pictures are a full cover and take a browser longer. Count from their end.
+    view.enteredAt = view.now
+    if view.enterStarts <= 0 then view.enterStarts = nil end
+  end
   if view.enteredAt and levelChange.elapsed(view.now, view.enteredAt) >= levelChange.FADE_IN then
-    view.enteredAt, view.enteredFromResult = nil, nil
+    view.enteredAt, view.cover = nil, nil
   end
   if view.secretParent or not view.game.won or view.game.level >= view.campaign.count or view.slide then return end
   view.wonAt = view.wonAt or view.now
@@ -781,7 +786,10 @@ function play.prepareNext(view)
   if not following then return end
   local ahead = view.gameAhead
   if not ahead.marked then ahead.marked = progress.ShoveyMarkPart(view.campaign, level, ahead.part)
-  else prepareBoard(view, following, 0.003, play.resultVisible(view)) end
+  -- Its walls take several frames of a phone at once: wait until the stars have landed.
+  elseif play.resultVisible(view) and view.resultGame == game and view.now - view.resultAt >= 0.5 then
+    prepareBoard(view, following, 0.003, true)
+  end
 end
 
 function play.draw(view)
@@ -911,9 +919,9 @@ function play.draw(view)
     levelChange.elapsed(view.now, view.enteredAt))
   -- The result has a bright page. Its board fades into that page and the next
   -- board out of it, without a dark picture in between.
-  local bright = shade > 0 and not view.secretWonAt and (view.wonAt and game.level < view.campaign.count or
-    not view.wonAt and view.enteredFromResult)
-  if shade > 0 and not bright then
+  local cover = shade > 0 and not view.secretWonAt and
+    (view.wonAt and game.level < view.campaign.count and theme.background or not view.wonAt and view.cover) or nil
+  if shade > 0 and not cover then
     theme.box(8, 52, width - 16, height - 60, 0x18112b, nil, nil, shade / levelChange.FULL)
   end
   if game.lost and not animating then
@@ -938,8 +946,9 @@ function play.draw(view)
     atlas.draw(view.sheet, "projectile", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
     theme.hit(view, x, y, size, size, function() play.act(view, -1) end, size / 2, "fire")
   end
-  if bright then theme.box(0, 0, width, height, theme.background, nil, nil, shade / levelChange.FULL) end
   if not view.offerControls or view.controlsChosen then pip.draw(view, ready) end
+  if cover then theme.box(0, 0, width, height, cover, nil, nil, shade / levelChange.FULL) end
+  if view.enterStarts then view.enterStarts = view.enterStarts - 1 end
   if view.saveFailed or view.checkpointFlushFailed then
     theme.text(text("shovey_save_failed"), 16, height - 28, width - 32, 24, 14)
   end

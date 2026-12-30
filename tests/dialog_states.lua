@@ -10,7 +10,11 @@ local text = require("../game/i18n/locales").text
 local function board()
   player.controlsChosen, player.campaignUpdates.choice = true, "off"
   player.rewards.modal, player.history = nil, {}
-  if player.page ~= "play" then player:play(1) end
+  if player.page ~= "play" then
+    -- As if the old page had already faded out.
+    player.leaving = { page = player.page }
+    player:play(1)
+  end
   player.page, player.game.won, player.game.lost = "play", false, false
   player.reward = nil
 end

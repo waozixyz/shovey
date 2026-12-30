@@ -825,8 +825,10 @@ end
 
 local function drawLava(kept, sheet, grid, layers)
   local phase = layers.lavaPhase
+  -- A new board's next lava picture can be due at once. Later ones have time.
+  local ahead = kept.lavaNext[phase] and 8 or rules.SHOVEY_CELLS
   collectLava(kept, sheet, grid, layers, phase, rules.SHOVEY_CELLS)
-  collectLava(kept, sheet, grid, layers, (phase + 1) % 4, 8)
+  collectLava(kept, sheet, grid, layers, (phase + 1) % 4, ahead)
   for _, batch in pairs(kept.batches[lavaBatch[phase]]) do
     if batch:getCount() > 0 then love.graphics.draw(batch) end
   end

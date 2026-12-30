@@ -89,7 +89,10 @@ end
 -- Add each star to the same canvas as soon as it reaches its final size.
 local function drawResult(view)
   if view.resultGame ~= view.game then
-    view.resultGame, view.resultAt = view.game, view.now
+    view.resultGame, view.resultAt, view.resultStarts = view.game, view.now, view.web
+  elseif view.resultStarts then
+    -- The first picture is a full cover and takes a browser longer. Count from its end.
+    view.resultAt, view.resultStarts = view.now, nil
   end
   local elapsed = math.max(0, view.now - view.resultAt)
 

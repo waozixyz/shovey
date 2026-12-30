@@ -649,3 +649,5 @@ GPU time at the median. The pinned `ziran/love` cannot open a window with
 NVIDIA's driver, so those runs preloaded a stand-in for the fix in love 989b351.
 
 The results are in `frames-20261229.json`.
+
+`moto-web-20261229.json` holds the frame gaps of the web build on the Moto, measured with `web-frames.mjs`.

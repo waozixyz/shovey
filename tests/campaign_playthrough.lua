@@ -27,13 +27,16 @@ local level, step, waits = 1, 1, 0
 function love.update(dt)
   if not player.loaded then update(dt); return end
   -- Supply the route's explicit waits, independent of the renderer's frame rate.
-  update(player.slide and 0.08 or (player.edge or player.game.won) and 0.25 or 0.001)
+  -- Once it is over, the last records sync in real time.
+  if finished then update(dt); return end
+  update(player.slide and 0.08 or (player.edge or player.leaving or player.game.won) and 0.25 or 0.001)
 end
 local function move(direction)
   love.keypressed(arrows[(direction + (player.grid.landscape and 3 or 0)) % 4 + 1])
 end
 local function play()
-  if finished or not player.loaded then return end
+  -- A browser fades the old page out before it opens the next board.
+  if finished or not player.loaded or player.leaving then return end
   waits = waits + 1
   assert(waits < 100, "stalled at " .. level .. "/" .. step .. " on " .. player.page)
   if reward.active(player) then love.keypressed("escape"); return end

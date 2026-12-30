@@ -1,0 +1,111 @@
+{
+  "device": "moto e6 play, Chrome 101.0.4951.61, armeabi-v7a, 17.32 ms refresh",
+  "method": "tools/bench/web-frames.mjs, WEB_FRAMES_MOVES=999, fresh offline profile, second run after installing the build, uncontrolled phone and PC load",
+  "before": {
+    "build": "before the browser work of 2026-12-29",
+    "level_1": {
+      "opening_ms": 1437,
+      "idle_missed": 38,
+      "moves_missed": 188
+    },
+    "level_107": {
+      "opening_ms": 4718,
+      "idle_missed": 119,
+      "moves_missed": 506
+    }
+  },
+  "after": {
+    "build": "2026-12-29 22:50, linked Ziran modules",
+    "level_1": {
+      "load_ms": 15949,
+      "title": {
+        "frames": 229,
+        "missed": 4,
+        "p95_ms": 17.32,
+        "p99_ms": 34.64,
+        "worst_ms": 34.64
+      },
+      "opening": {
+        "frames": 78,
+        "missed": 17,
+        "p95_ms": 34.64,
+        "p99_ms": 86.6,
+        "worst_ms": 86.6
+      },
+      "idle": {
+        "frames": 232,
+        "missed": 0,
+        "p95_ms": 17.32,
+        "p99_ms": 17.32,
+        "worst_ms": 17.32
+      },
+      "moves": {
+        "frames": 738,
+        "missed": 2,
+        "p95_ms": 17.32,
+        "p99_ms": 17.32,
+        "worst_ms": 51.95
+      },
+      "win": {
+        "frames": 281,
+        "missed": 13,
+        "p95_ms": 17.32,
+        "p99_ms": 34.64,
+        "worst_ms": 103.92
+      },
+      "next": {
+        "frames": 147,
+        "missed": 7,
+        "p95_ms": 17.32,
+        "p99_ms": 17.32,
+        "worst_ms": 138.56
+      }
+    },
+    "level_107": {
+      "load_ms": 15719,
+      "title": {
+        "frames": 228,
+        "missed": 3,
+        "p95_ms": 17.32,
+        "p99_ms": 34.64,
+        "worst_ms": 34.64
+      },
+      "opening": {
+        "frames": 77,
+        "missed": 20,
+        "p95_ms": 17.32,
+        "p99_ms": 225.14,
+        "worst_ms": 225.14
+      },
+      "idle": {
+        "frames": 231,
+        "missed": 0,
+        "p95_ms": 17.32,
+        "p99_ms": 17.32,
+        "worst_ms": 17.32
+      },
+      "moves": {
+        "frames": 1945,
+        "missed": 9,
+        "p95_ms": 17.32,
+        "p99_ms": 17.32,
+        "worst_ms": 51.96
+      },
+      "win": {
+        "frames": 275,
+        "missed": 21,
+        "p95_ms": 34.64,
+        "p99_ms": 51.96,
+        "worst_ms": 86.6
+      },
+      "next": {
+        "frames": 144,
+        "missed": 8,
+        "p95_ms": 17.32,
+        "p99_ms": 17.32,
+        "worst_ms": 155.88
+      }
+    }
+  },
+  "note": "The longest gaps of opening, win and next fall behind a single-color cover between two pages."
+}

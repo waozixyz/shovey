@@ -220,6 +220,7 @@ game/player.lua	syncRecords
 game/player.lua	syncScores
 game/player.lua	syncWallet
 game/player.lua	syncWins
+game/player.lua	tidy
 game/player.lua	view.load
 game/player.lua	view:acknowledgeLevel
 game/player.lua	view:back
