@@ -689,18 +689,27 @@ function rules.ShoveyGateOpen(game, position)
   return starts_open
 end
 
-local function unfinished(game, at, ground, object, ball)
-  return ball or object == 19 or object == 28 or object == 40 or ground == 21 or ground == 56 or
-    (ground == 18 and not rules.ShoveyCrate(object)) or (rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object)) or ground == 29 or ground == 30 or
-    (ground == rules.SHOVEY_LASER_RECEIVER and not rules.ShoveyLaserLit(game, at))
+-- Classify kinds once. Occupancy and laser paths still depend on the live board.
+local objectiveObject = { [19] = true, [28] = true, [40] = true }
+local objectiveGround = { [18] = true, [21] = true, [29] = true, [30] = true, [56] = true,
+  [rules.SHOVEY_LASER_RECEIVER] = true }
+for kind = 1, rules.SHOVEY_LAST_KIND do
+  if rules.ShoveyBallColor(kind) > 0 then objectiveObject[kind] = true end
+  if rules.ShoveyColorGoal(kind) then objectiveGround[kind] = true end
+end
+
+local function unfinishedGround(game, at, ground, object)
+  if ground == 18 then return not rules.ShoveyCrate(object) end
+  if ground == rules.SHOVEY_LASER_RECEIVER then return not rules.ShoveyLaserLit(game, at) end
+  return not rules.ShoveyColorGoal(ground) or not rules.ShoveyGoalDone(ground, object)
 end
 
 function rules.ShoveyRemaining(game)
   local remaining = 0
   local objects, ground = game.objects, game.ground
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    local object = objects[at]
-    if unfinished(game, at, ground[at], object, object ~= 0 and rules.ShoveyBallColor(object) > 0) then
+    local object, kind = objects[at], ground[at]
+    if objectiveObject[object] or (objectiveGround[kind] and unfinishedGround(game, at, kind, object)) then
       remaining = remaining + 1
     end
   end
@@ -1347,7 +1356,9 @@ local function countEventCell(tally, game, at, ground, object)
   local ball = rules.ShoveyBallColor(object) > 0
   if ball then tally.balls = tally.balls + 1 end
   if ground == 21 or ground == 56 then tally.apples = tally.apples + 1 end
-  if unfinished(game, at, ground, object, ball) then tally.remaining = tally.remaining + 1 end
+  if objectiveObject[object] or (objectiveGround[ground] and unfinishedGround(game, at, ground, object)) then
+    tally.remaining = tally.remaining + 1
+  end
   if rules.ShoveyMossColor(ground) >= 0 then
     tally.pressed = tally.pressed or rules.ShoveyPressedButtons(game)
     if not rules.ShoveyDoorOpen(game, at, tally.pressed) then tally.closed = tally.closed + 1 end

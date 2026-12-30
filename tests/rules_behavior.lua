@@ -167,3 +167,31 @@ end
 for _, data in ipairs({ "", "0", "zz" .. string.sub(board, 3), string.rep("0", #board) }) do
   assert(not rules.ShoveyLoadData({}, 1, data) and loadParts(1, data) == false)
 end
+
+-- Sweep all object kinds over every ground kind. A cell with two unfinished
+-- objectives still counts once, and moving a piece can light a distant receiver.
+local goals = fixture.board(0)
+for at = 0, rules.SHOVEY_LAST_KIND do goals.ground[at] = at end
+for shift = 0, rules.SHOVEY_LAST_KIND do
+  for at = 0, rules.SHOVEY_LAST_KIND do
+    goals.objects[at] = (at + shift) % (rules.SHOVEY_LAST_KIND + 1)
+  end
+  local expected = 0
+  for at = 0, rules.SHOVEY_LAST_KIND do
+    local ground, object = goals.ground[at], goals.objects[at]
+    if rules.ShoveyBallColor(object) > 0 or object == 19 or object == 28 or object == 40 or
+        ground == 21 or ground == 56 or ground == 29 or ground == 30 or
+        (ground == 18 and not rules.ShoveyCrate(object)) or
+        (rules.ShoveyColorGoal(ground) and not rules.ShoveyGoalDone(ground, object)) or
+        (ground == rules.SHOVEY_LASER_RECEIVER and not rules.ShoveyLaserLit(goals, at)) then
+      expected = expected + 1
+    end
+  end
+  assert(rules.ShoveyRemaining(goals) == expected, "objective count at shift " .. shift)
+end
+local beam = fixture.board(0)
+beam.ground[13], beam.ground[15] = rules.SHOVEY_LASER_RIGHT, rules.SHOVEY_LASER_RECEIVER
+assert(rules.ShoveyRemaining(beam) == 0)
+beam.objects[14] = 9
+assert(rules.ShoveyRemaining(beam) == 1)
+print("Rules: objective counts agree across all ground and object kinds")

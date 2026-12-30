@@ -527,7 +527,7 @@ game/puzzle/rules.lua	rules.ShoveyWallFloor
 game/puzzle/rules.lua	slideStep
 game/puzzle/rules.lua	startCell
 game/puzzle/rules.lua	step
-game/puzzle/rules.lua	unfinished
+game/puzzle/rules.lua	unfinishedGround
 game/shop/coin_records.lua	blankShop
 game/shop/coin_records.lua	claims
 game/shop/coin_records.lua	hintCounts
