@@ -536,7 +536,13 @@ function play.move(view, x, y)
   local gesture = view.gesture
   if not gesture then return end
   if view.pad then
-    gesture.outside = padDirection(view, x, y) ~= gesture.direction
+    local direction = padDirection(view, x, y)
+    if direction >= 0 and gesture.direction and direction ~= gesture.direction then
+      gesture.direction = direction
+      gesture.nextStep = view.now + controls.REPEAT_SECONDS
+      play.act(view, direction)
+    end
+    gesture.outside = direction ~= gesture.direction
   else
     local direction = controls.drag(gesture, view.grid, x, y)
     if direction >= 0 then

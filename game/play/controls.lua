@@ -35,8 +35,19 @@ function controls.tap(grid, player, x, y)
 end
 
 function controls.drag(gesture, grid, x, y)
-  if gesture.held then return -1 end
   local dx, dy = x - gesture.x, y - gesture.y
+  if gesture.held then
+    -- Movement along the held direction keeps the finger's latest position,
+    -- so a swipe another way turns after the same distance as a first swipe.
+    local direction = orientation.BoardEngineDirection(controls.TouchDirection(dx, dy, 0), grid.landscape)
+    if direction == gesture.direction then
+      gesture.x, gesture.y = x, y
+      return -1
+    end
+    if controls.TouchDirection(dx, dy, grid.cell * 0.6) < 0 then return -1 end
+    gesture.x, gesture.y, gesture.nextStep, gesture.direction = x, y, nil, direction
+    return direction
+  end
   if gesture.direction then
     -- A continuing swipe is still one move. Start timing the hold once it
     -- settles, tolerating small movements from a resting finger.
@@ -55,7 +66,9 @@ end
 function controls.hold(gesture, grid, player, now)
   -- Arm on the first update so a slow frame before the press cannot count
   -- as time held. Schedule from now to avoid replaying missed steps.
-  if not gesture.nextStep then gesture.nextStep = now + HOLD_SECONDS end
+  if not gesture.nextStep then
+    gesture.nextStep = now + (gesture.held and controls.REPEAT_SECONDS or HOLD_SECONDS)
+  end
   if now < gesture.nextStep then return -1 end
   gesture.nextStep = now + controls.REPEAT_SECONDS
   if not gesture.direction then
