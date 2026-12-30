@@ -7,9 +7,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import tomllib
 
@@ -20,17 +20,18 @@ MANIFEST = ROOT / "packaging/toolchain.json"
 def source(directory, package, revision):
     if not re.fullmatch(r"(?:ziran|waozi)/[a-z0-9-]+", package) or not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError(f"Invalid source pin for {package}")
-    url = f"https://git.waozi.xyz/{package}/archive/{revision}.tar.gz"
-    directory.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=directory.parent) as temporary:
-        archive = Path(temporary) / "source.tar.gz"
-        subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location", "--retry", "3",
-                        url, "-o", archive], check=True)
-        with tarfile.open(archive, "r:gz") as tar:
-            if tar.pax_headers.get("comment") != revision:
-                raise ValueError(f"Unexpected source revision for {package}")
-            tar.extractall(temporary, filter="data")
-        (Path(temporary) / package.split("/")[1]).replace(directory)
+    # The SDK's own checkout leaves an empty folder for each part it links.
+    if directory.is_dir():
+        directory.rmdir()
+    checkout(directory, package, revision)
+    if subprocess.check_output(["git", "-C", directory, "rev-parse", "HEAD"], text=True).strip() != revision:
+        raise ValueError(f"Unexpected source revision for {package}")
+    # Only the files belong to the build, not a repository around them.
+    shutil.rmtree(directory / ".git")
+
+
+# The website and the tests are most of the SDK and take no part in a build.
+UNUSED = ["/site/", "/site-kryon/", "/tests/"]
 
 
 def checkout(directory, package, revision):
@@ -42,13 +43,18 @@ def checkout(directory, package, revision):
     if new:
         directory.mkdir(parents=True)
         git("init", "--quiet")
+        git("remote", "add", "origin", f"https://git.waozi.xyz/{package}.git")
+        if package == "ziran/ziran":
+            git("sparse-checkout", "set", "--no-cone", "/*", *("!" + path for path in UNUSED))
     elif not subprocess.run(["git", "-C", directory, "cat-file", "-e", revision + "^{commit}"],
                             stderr=subprocess.DEVNULL).returncode:
         return
     depth = ["--depth", "1"] if new else []
+    if new and package == "ziran/ziran":
+        depth.append("--filter=blob:none")
     for attempt in range(3):
         try:
-            git("fetch", "--quiet", *depth, f"https://git.waozi.xyz/{package}.git", revision)
+            git("fetch", "--quiet", *depth, "origin" if new else f"https://git.waozi.xyz/{package}.git", revision)
             break
         except subprocess.CalledProcessError:
             if attempt == 2:
@@ -60,12 +66,17 @@ def checkout(directory, package, revision):
 # The SDK repositories that are not modules, and where the SDK keeps them.
 PARTS = {"ziran/ziran-compiler": "src/compiler", "ziran/zx-runtime": "zx-runtime",
          "ziran/zx-runner": "zx-runner", "ziran/zx-spec": "spec/zx-spec"}
+# The compiler links the reader of each language as a repository of its own.
+FRONTENDS = "src/compiler/frontends/"
+FRONTEND = "ziran/ziran-compiler-"
 
 
 def provider_path(root, name):
     owner, slug = name.split("/")
     if name in PARTS:
         return root / PARTS[name]
+    if name.startswith(FRONTEND):
+        return root / FRONTENDS / name.removeprefix(FRONTEND)
     return root / "modules" / slug if owner == "ziran" else root / "apps" / name
 
 
@@ -79,6 +90,10 @@ def pin(sdk):
     support = {name: links.pop(path) for name, path in PARTS.items()}
     support |= {"ziran/" + path.removeprefix("modules/"): revision for path, revision in links.items()
                 if path.startswith("modules/")}
+    parts = subprocess.check_output(["git", "-C", Path(sdk) / PARTS["ziran/ziran-compiler"], "ls-tree", "-r",
+                                     support["ziran/ziran-compiler"]], text=True)
+    support |= {FRONTEND + path.removeprefix("frontends/"): revision
+                for _, kind, revision, path in map(str.split, parts.splitlines()) if kind == "commit"}
     locked = json.loads((ROOT / "ziran.lock").read_text())["packages"]
     providers = {name: package["commit"] for name, package in sorted(locked.items())}
     for name in providers.keys() & support.keys():
@@ -113,7 +128,10 @@ def prepare(cache):
             source(root, "ziran/ziran", pins["compiler"])
             with ThreadPoolExecutor(8) as downloads:
                 sources = {**pins["support"], **pins["providers"]}
-                list(downloads.map(lambda item: source(provider_path(root, item[0]), *item), sources.items()))
+                # The compiler comes before the frontends inside it.
+                for inside in (False, True):
+                    list(downloads.map(lambda item: source(provider_path(root, item[0]), *item),
+                                       [item for item in sources.items() if item[0].startswith(FRONTEND) == inside]))
             subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=root, check=True, stdout=sys.stderr)
             subprocess.run(["make", "-j2", "build/ziran-compile"], cwd=root, check=True, stdout=sys.stderr)
             root.rename(target)

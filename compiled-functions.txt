@@ -677,5 +677,4 @@ game/ui/title.lua	title.activate
 game/ui/title.lua	title.background
 game/ui/title.lua	title.draw
 game/ui/title.lua	title.loading
-game/ui/title.lua	title.miniLoading
 game/ui/title.lua	title.readDew

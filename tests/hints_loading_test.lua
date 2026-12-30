@@ -90,9 +90,8 @@ for _ = 1, 30 do
   love.keypressed("return")
   assert(not player.loaded and player.page == "title" and not player.game and images == 0 and reads == 0)
 end
--- The embedded game draws one small portrait. Elsewhere it is the title's picture and logo.
-local each = mini and 1 or 2
-assert(drawings == 30 * each)
+-- Every edition loads with the title's picture and logo.
+assert(drawings == 60)
 
 ready = true
 love.update(0)
@@ -103,7 +102,7 @@ while not player.loaded and frames < 12 do
   love.update(0)
   frames = frames + 1
 end
-assert(frames >= 4 and drawings == (30 + frames) * each, "slow startup steps must yield for drawing")
+assert(frames >= 4 and drawings == (30 + frames) * 2, "slow startup steps must yield for drawing")
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
 print("Startup sound sources", sources)
 if mini then
@@ -125,7 +124,7 @@ end
 print("Startup atlas pages and title images", images, titleImages)
 assert(player.sheet and images == 1 and not player.saveFailed)
 if mini then
-  assert(player.mini and player.page == "play" and not player.pad and titleImages == 1)
+  assert(player.mini and player.page == "play" and not player.pad and titleImages == 2)
   os.exit(0)
 end
 assert(player.pad and titleImages == 2)

@@ -1,5 +1,4 @@
 -- Decoder for campaign files, atlas metadata, and editor documents.
-local reader = require("ziran/lua/json")
 local json = { null = {} }
 
 local function escaped(code)
@@ -282,7 +281,10 @@ local function parse(text, arrayField, rawField)
   return value, raw
 end
 
-function json.decode(text) return reader.decode(text, json.null) end
+function json.decode(text)
+  local value = parse(text)
+  return value
+end
 
 function json.arrayItems(text, field)
   return parse(text, field)

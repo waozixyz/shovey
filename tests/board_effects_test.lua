@@ -167,19 +167,20 @@ local function wallPictures()
   before.objects = copy(game).objects
   game.objects[150] = 9
   layers.changes, layers.steps = 0, 0
-  layers.moss[center] = "stale"
+  layers.moss[center] = "kept"
   layers = assert(board.afterMove(layers, before, game, 0, false, walls), "a push keeps the layers")
-  assert(board.mossEdge(layers, game, center, false) == "moss-edge-0", "a push renews the moss edges")
+  assert(board.mossEdge(layers, game, center, false) == "kept", "a push that moves no wall keeps the moss edges")
   assert(layers.changes == 0 and layers.steps == 1, "object-only changes reuse terrain")
   game.objects[150] = 0
   game.ground[center], game.tiles[center], game.ground[right], game.tiles[right] = 12, 12, 14, 14
   assert(board.KindSprite(game, 12, center, 0, false) == "wall-12-4", "closed button wall joins")
   game.ground[150] = 13
   layers = board.layers(game, 0, false, walls)
-  layers.changes = 0
+  layers.changes, layers.moss = 0, { [center] = "stale" }
   before = copy(game)
   game.objects[150] = 9
   assert(board.afterMove(layers, before, game, 0, false, walls))
+  assert(board.mossEdge(layers, game, center, false) ~= "stale", "a push that opens a wall renews the moss edges")
   assert(layers.changes == 1 and layers[1][center] == "wall-12-0", "opening a wall renews terrain")
   assert(board.KindSprite(game, 12, center, 0, false) == "wall-12-0", "lowered button wall leaves an exposed edge")
   game.ground[right] = 105
