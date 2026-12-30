@@ -120,7 +120,8 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     const board = value.slice(1006);
     return { level: parseInt(board.slice(2, 4), 16), cell: parseInt(board.slice(4, 6), 16), moves: parseInt(board.slice(12, 20), 16) };
   };
-  const refresh = desktop ? 1000 / 60 : 1000 / 58.38;
+  // The Moto's display shows a picture every 17.32 ms, measured while idle.
+  const refresh = desktop ? 1000 / 60 : 17.32;
   const report = { level: Number(level), refresh, canvas: await evaluate("[document.getElementById('ziran-love-canvas').width, document.getElementById('ziran-love-canvas').height, devicePixelRatio]"), phases: {} };
   const phase = async (name, run) => {
     if (profileFile) { await command("Profiler.enable"); await command("Profiler.setSamplingInterval", { interval: 500 }); await command("Profiler.start"); }
