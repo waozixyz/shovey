@@ -5,11 +5,12 @@ on:
   workflow_dispatch:
   push:
     branches: [master]
-    # A release commit changes only these two files, and its Downloads run needs the
+    # A release commit changes only these files, and its Downloads run needs the
     # lane. The push before it checked the same source; GitHub builds the F-Droid
     # edition of the release itself.
     paths-ignore:
       - version.json
+      - CHANGELOG.md
       - src/CHANGELOG.md
 
 concurrency:
