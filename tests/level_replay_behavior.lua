@@ -33,7 +33,17 @@ local ice = fixture.map({ { 1, 14, 70 } })
 fixture.win(host, 5, ice, "2")
 assert(not notice(5, fixture.map({ { 1, 14, 70 }, { 2, 20, 135 } })))
 local portal = fixture.map({ { 0, 14, 73 }, { 0, 50, 73 }, { 0, 15, 0 }, { 0, 51, 7 } })
-fixture.win(host, 6, portal, "22")
+local path, game = fixture.win(host, 6, portal, "22")
+local verify = require("../game/puzzle/level_replay").ShoveyRulesVerify
+local rules = require("../game/puzzle/rules")
+local copy = rules.ShoveyCopy
+rules.ShoveyCopy = function() error("non-sliding replay copied the board") end
+assert(verify(6, portal, "22", path.trace, game.moves))
+assert(not verify(6, portal, "22", "0d3233", game.moves), "missing portal entrance")
+assert(not verify(6, portal, "22", "0d0e3133", game.moves), "wrong portal exit")
+assert(not verify(6, portal, "2x2", path.trace, game.moves))
+assert(not notice(6, fixture.map({ { 0, 14, 73 }, { 0, 50, 73 }, { 0, 15, 0 }, { 0, 51, 7 }, { 0, 80, 12 } })))
+rules.ShoveyCopy = copy
 local movedPortal = fixture.map({ { 0, 14, 73 }, { 0, 62, 73 }, { 0, 15, 0 }, { 0, 63, 7 } })
 assert(notice(6, movedPortal))
 fixture.win(host, 7, original, "313131313122")

@@ -423,6 +423,7 @@ game/puzzle/json.lua	skipSpace
 game/puzzle/level_replay.lua	replay.ShoveyRulesVerify
 game/puzzle/level_replay.lua	replay.action
 game/puzzle/level_replay.lua	replay.frames
+game/puzzle/level_replay.lua	replay.traceAction
 game/puzzle/level_replay.lua	replay.verifyCampaign
 game/puzzle/level_replay.lua	traceCell
 game/puzzle/levels.lua	levels.ShoveyLevelData

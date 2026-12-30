@@ -38,6 +38,33 @@ function replay.frames(game, direction, own, slide)
   return frames, changed
 end
 
+-- A replay owns its board. Keep the two counters needed across in-place
+-- moves instead of copying all five cell layers before every action.
+function replay.traceAction(game, action, visit)
+  local player, teleports = game.player, game.teleports
+  local frames
+  if action >= "0" and action <= "3" then
+    frames = replay.frames(game, tonumber(action))
+  elseif action == "f" or action == "t" then
+    replay.action(game, action)
+    frames = { game }
+  else
+    return nil
+  end
+  for _, frame in ipairs(frames) do
+    -- Only a successful portal crossing increments teleports. Its entrance
+    -- is one step along the actual heading, including reversed movement.
+    if frame.teleports > teleports then
+      visit(rules.ShoveyNeighbor(player, frame.direction))
+      visit(frame.player)
+    elseif frame.player ~= player then
+      visit(frame.player)
+    end
+    player, teleports = frame.player, frame.teleports
+  end
+  return frames[#frames]
+end
+
 local function traceCell(trace, offset, cell)
   return cell >= 0 and cell < rules.SHOVEY_CELLS and rules.ShoveyByte(trace, offset) == cell
 end
@@ -51,36 +78,14 @@ function replay.ShoveyRulesVerify(level, map, actions, trace, moves)
   if not rules.ShoveyLoadData(game, level, map) or not traceCell(trace, 0, game.player) then
     return false
   end
-  local offset = 2
+  local offset, valid = 2, true
+  local function visit(cell)
+    if not traceCell(trace, offset, cell) then valid = false end
+    offset = offset + 2
+  end
   for index = 1, #actions do
-    local action = string.sub(actions, index, index)
-    local previous = rules.ShoveyCopy(game)
-    local frames
-    if action >= "0" and action <= "3" then
-      frames = replay.frames(game, tonumber(action))
-    elseif action == "f" or action == "t" then
-      replay.action(game, action)
-      frames = { game }
-    else
-      return false
-    end
-    for _, nextFrame in ipairs(frames) do
-      local entrance = rules.ShoveyNeighbor(previous.player, nextFrame.direction)
-      if nextFrame.teleports > previous.teleports and entrance >= 0 and
-        (previous.ground[entrance] == 8 or rules.ShoveyColorPortal(previous.ground[entrance])) then
-        if not traceCell(trace, offset, entrance) or not traceCell(trace, offset + 2, nextFrame.player) then
-          return false
-        end
-        offset = offset + 4
-      elseif previous.player ~= nextFrame.player then
-        if not traceCell(trace, offset, nextFrame.player) then
-          return false
-        end
-        offset = offset + 2
-      end
-      previous = nextFrame
-    end
-    game = frames[#frames]
+    game = replay.traceAction(game, string.sub(actions, index, index), visit)
+    if not game or not valid then return false end
   end
   return offset == #trace and game.moves == moves and game.won and not game.lost
 end

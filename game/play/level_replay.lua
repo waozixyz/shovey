@@ -97,24 +97,14 @@ function replay:pump(budget)
     self:cell(check.game.player)
     check.replaying = true
   end
+  local function visit(cell) self:cell(cell) end
   for _ = 1, budget do
     if check.action_at >= #check.actions or not check.same_trace or check.game.lost then break end
     check.action_at = check.action_at + 1
     local action = string.sub(check.actions, check.action_at, check.action_at)
-    local before = rules.ShoveyCopy(check.game)
-    local frames
-    if action >= "0" and action <= "3" then
-      frames = actions.frames(check.game, tonumber(action))
-      check.game = frames[#frames]
-    elseif action == "f" or action == "t" then
-      actions.action(check.game, action)
-      frames = { check.game }
-    else check.same_trace = false; break end
-    local previous = before
-    for _, next in ipairs(frames) do
-      paths.frame(previous, next, function(cell) self:cell(cell) end)
-      previous = next
-    end
+    local game = actions.traceAction(check.game, action, visit)
+    if not game then check.same_trace = false; break end
+    check.game = game
   end
   if check.action_at >= #check.actions or not check.same_trace or check.game.lost then
     if check.same_trace and check.game.won and check.trace_at == #check.trace then self:finish(false)
