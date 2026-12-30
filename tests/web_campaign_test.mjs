@@ -43,13 +43,16 @@ await withGame(root, async ({ origin, command, evaluate, until, onEvent, missing
   assert.deepEqual(wins, expected);
   const owner = await until(() => evaluate(temporaryAccount), "Missing offline profile");
   const progress = saveRecord(`earned.shovey.classic.account.${owner}.v1`);
+  let saved, scoped;
   const complete = async () => {
-    const saved = await evaluate(saveRecord("local.campaign"));
-    const scoped = await evaluate(progress);
+    saved = await evaluate(saveRecord("local.campaign"));
+    scoped = await evaluate(progress);
     return saved?.slice(6, 181) === "1".repeat(175) && scoped &&
       JSON.parse(scoped).earned.completed.slice(0, 175) === "1".repeat(175);
   };
-  await until(complete, "Missing Classic wins in browser storage");
+  await until(complete, "Missing Classic wins in browser storage").catch(error => {
+    throw Error(`${error.message}; campaign ${saved?.slice(0, 181)}; profile ${scoped}`);
+  });
   await command("Page.navigate", { url: origin + "/?verify=1" });
   await waitFor(() => restored, "Campaign did not restore");
   assert.equal(await evaluate(temporaryAccount), owner);

@@ -180,10 +180,17 @@ local tidied = 0
 
 -- Free memory while nothing moves. A phone's browser needs several frames for it,
 -- which would otherwise fall into a move.
-local function tidy()
-  if not view.web or collectgarbage("count") < tidied * 1.25 then return end
+local function tidy(growth)
+  if not view.web or collectgarbage("count") < tidied * 1.25 + (growth or 0) then return end
+  -- From here on this function alone frees memory.
+  collectgarbage("stop")
   collectgarbage()
   tidied = collectgarbage("count")
+end
+
+-- A win is stored over several frames. Another board must not take its place before.
+local function finishSaving()
+  if (view.saveDue or view.proofDue) and not view.secretParent then play.save(view) end
 end
 
 function view:play(number, fromLevels)
@@ -206,6 +213,7 @@ function view:play(number, fromLevels)
   self.playedLevel = number
   if number ~= self.game.level or self.game.won then
     self:invalidateControls()
+    finishSaving()
     self.game = assert(play.nextGame(self, number))
     self.gameAhead = nil
     self:startCompletionPath(true)
@@ -311,6 +319,7 @@ end
 function view:restart()
   self:invalidateControls()
   if self.guide then pip.complete(self, { [27] = true }) end
+  finishSaving()
   local nextGame = {}
   assert(engine.ShoveyLoad(self.campaign, nextGame, self.game.level))
   self.game = nextGame
@@ -339,7 +348,6 @@ local loadingTime, splashShown, completed = 0, false, 0
 
 local function loadCampaign()
   local browser = love.system.getOS() == "Web"
-  view.mini = browser and love.system.getURLParameter("mini") ~= nil
   view.flushCheckpoint = browser and love.filesystem.flush or nil
   if love.mouse.isCursorSupported() then
     view.handCursor, view.handActive = love.mouse.getSystemCursor("hand"), false
@@ -448,6 +456,7 @@ function view.load()
   -- Entity keeps the same key on signup and queues a join on sign-in.
   local platform = love.system.getOS()
   view.web = platform == "Web"
+  view.mini = view.web and love.system.getURLParameter("mini") ~= nil
   -- On mobile browsers the first canvas tap otherwise opens the soft keyboard.
   if view.web then love.keyboard.setTextInput(false) end
   view.allowTemporary = view.web or (platform == "Android" and view.edition ~= "fdroid")
@@ -659,6 +668,8 @@ function love.update(dt)
     end
   end
   view.now = view.now + dt
+  -- A level played for minutes, or a page left open, cannot wait for the next one.
+  tidy(64 * 1024)
   local leaving = view.leaving
   if leaving and leaving.page ~= view.page then leaving, view.leaving = nil, nil end
   if leaving then

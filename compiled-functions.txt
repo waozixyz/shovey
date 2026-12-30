@@ -192,6 +192,7 @@ game/play/shovey_view.lua	tool
 game/player.lua	anonymous
 game/player.lua	earnedProgress
 game/player.lua	finishLoading
+game/player.lua	finishSaving
 game/player.lua	loadCampaign
 game/player.lua	loadPlayer
 game/player.lua	loadProgress

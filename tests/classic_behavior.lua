@@ -570,6 +570,25 @@ assert(view.game.level == 2, "selecting a locked puzzle preserves the board")
 assert(records["local.campaign"], "the selected board is recorded")
 print("Classic title opening, unfinished replay, restart and locked selection passed")
 
+-- A browser stores a win over several frames. A quick Next must not drop it.
+do
+  local play, stored = require("../game/play/shovey_view"), 0
+  view.earnedWin = function(self) stored = stored + 1; assert(self.game.level == 1 and self.game.won); return true end
+  for stage = 1, 3 do
+    view:play(1, true)
+    local before = stored
+    view.game.won = true
+    view.completionPath = { level = 1, submitted = true, host = {}, start = function(self, game) self.level = game.level end,
+      save = function() return true end, keepBest = function() return true end }
+    view.saveDue, view.checkpointPending = true, true
+    for _ = 2, stage do play.saveStep(view, true) end
+    assert(stored == before and view.checkpointPending, "the win is stored in its last part")
+    view:play(2)
+    assert(view.game.level == 2 and stored == before + 1, "Next dropped a win after part " .. stage)
+  end
+  print("Next stores a win that is still being saved")
+end
+
 -- The UI module registers a LÖVE loop. These assertions use the player
 -- callbacks directly and do not start a second, interactive game afterward.
 os.exit(0)
