@@ -391,12 +391,17 @@ local function repaintCells(layers, cells)
   list.to = layers.changes
 end
 
--- An edge or corner shows what lies in the cells around it.
-local function addAround(cells, at)
+-- The edge of a pit or of lava and the floor under an arrow or a colored hole show
+-- what lies in the cells around them. No other cell looks at its neighbors.
+local function addAround(cells, game, at)
   local column = at % rules.SHOVEY_WIDTH
   for row = at - rules.SHOVEY_WIDTH, at + rules.SHOVEY_WIDTH, rules.SHOVEY_WIDTH do
     if row >= 0 and row < rules.SHOVEY_CELLS then
-      for cell = column > 0 and row - 1 or row, column < rules.SHOVEY_WIDTH - 1 and row + 1 or row do cells[cell] = true end
+      for cell = column > 0 and row - 1 or row, column < rules.SHOVEY_WIDTH - 1 and row + 1 or row do
+        local base = game.tiles[cell]
+        if base == rules.SHOVEY_PIT or base == rules.SHOVEY_LAVA or game.ground[cell] == rules.SHOVEY_PIT or
+          (base ~= 0 and (rules.ShoveyArrow(base) >= 0 or rules.ShoveyPitColor(base) > 0)) then cells[cell] = true end
+      end
     end
   end
 end
@@ -428,7 +433,7 @@ function board.afterMove(layers, before, game, now, landscape, walls, changes)
         -- Boats and lava keep lists of their own.
         if before.ground[at] == rules.SHOVEY_BOAT or game.ground[at] == rules.SHOVEY_BOAT or
           (layers.lava ~= nil and layers.lava[at] ~= nil) ~= (game.tiles[at] == rules.SHOVEY_LAVA) then return nil end
-        addAround(dirty, at)
+        addAround(dirty, game, at)
       end
     end
     layers.ready, layers.crossing = nil, nil
@@ -459,6 +464,13 @@ function board.afterMove(layers, before, game, now, landscape, walls, changes)
     layers.steps = (layers.steps or 0) + 1
   end
   return layers
+end
+
+-- A tick of the moving blocks changes only their CELLS in place. Answers nil when
+-- the layers have to be made anew.
+function board.afterBlocks(layers, cells, game, now, landscape, walls, reacting)
+  cells.terrain, cells.remote = true, reacting or rules.ShoveyReacting(game)
+  return board.afterMove(layers, game, game, now, landscape, walls, cells)
 end
 
 -- An animal that swims or walks on changes the cell it leaves and the one it

@@ -155,6 +155,7 @@ game/play/shovey_board.lua	board.KindSprite
 game/play/shovey_board.lua	board.PlayerSprite
 game/play/shovey_board.lua	board.WallOverlay
 game/play/shovey_board.lua	board.afterAnimals
+game/play/shovey_board.lua	board.afterBlocks
 game/play/shovey_board.lua	board.afterMove
 game/play/shovey_board.lua	board.animate
 game/play/shovey_board.lua	board.boatBounds
@@ -224,6 +225,7 @@ game/play/shovey_view.lua	aheadHintFloor
 game/play/shovey_view.lua	anonymous
 game/play/shovey_view.lua	attemptOwner
 game/play/shovey_view.lua	boardMoved
+game/play/shovey_view.lua	drawAim
 game/play/shovey_view.lua	drawPad
 game/play/shovey_view.lua	findHintFloor
 game/play/shovey_view.lua	levelTitle

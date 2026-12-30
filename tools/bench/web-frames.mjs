@@ -21,6 +21,8 @@ assert(root && level && saveFile, "Usage: web-frames.mjs SITE LEVEL SAVE [RESULT
 const desktop = process.env.WEB_FRAMES_DESKTOP === "1";
 const profileFile = process.env.WEB_FRAMES_PROFILE;
 const moves = Number(process.env.WEB_FRAMES_MOVES || 40);
+// The time from one step to the next, like a person who plays.
+const pace = Number(process.env.WEB_FRAMES_PACE || 450);
 const save = (await readFile(saveFile, "utf8")).trim();
 assert.match(save, /^C6/);
 const levels = JSON.parse(await readFile(new URL("../../levels/approved.json", import.meta.url))).levels;
@@ -85,7 +87,7 @@ async function saveResults(report) {
 const settings = {
   width: 480, height: 820, moto: !desktop,
   asset: async (path, response) => {
-    if (path === "/seed") { response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html>"); return true; }
+    if (path === "/seed") { response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><body style='background:#10192f'>"); return true; }
     if (path !== "/" && path !== "/index.html") return false;
     if (!(await readFile(join(root, "build.json")).catch(() => null))) return false;
     const page = (await readFile(join(root, "index.html"), "utf8"))
@@ -130,16 +132,17 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
   const play = [canvas.left + canvas.width / 2 + 36, canvas.top + canvas.height - bottom - 32];
   // Only the title has the yellow Play button in this place.
   const onTitle = async () => {
-    const { data } = await command("Page.captureScreenshot", {
-      format: "png", clip: { x: play[0], y: play[1] - 21, width: 4, height: 4, scale: 1 }
-    });
-    const rgb = decodePng(Buffer.from(data, "base64")).at(1, 1);
+    // The whole page: a cropped screenshot shows its crop on the phone's screen.
+    const { data } = await command("Page.captureScreenshot", { format: "png" });
+    const shot = decodePng(Buffer.from(data, "base64")), scale = shot.width / (await evaluate("innerWidth"));
+    const rgb = shot.at(Math.round((play[0] + 1) * scale), Math.round((play[1] - 20) * scale));
     return rgb >> 16 > 235 && ((rgb >> 8) & 255) > 175 && (rgb & 255) < 120;
   };
   const picture = async () => {
     if (process.env.WEB_FRAMES_PICTURE)
       await writeFile(process.env.WEB_FRAMES_PICTURE, Buffer.from((await command("Page.captureScreenshot", { format: "png" })).data, "base64"));
   };
+  await delay(3000);
   await until(onTitle, "The title did not open").catch(async (error) => { await picture(); throw error; });
   const state = async () => {
     const value = await evaluate(saveRecord("local.campaign"));
@@ -189,7 +192,7 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     else await swipe(...middle, dx * distance, dy * distance);
   };
   await phase("moves", async () => {
-    for (const direction of wins ? route.slice(0, -1) : route) { await step(direction); await delay(200); }
+    for (const direction of wins ? route.slice(0, -1) : route) { await step(direction); await delay(pace); }
     await delay(500);
   });
   // Next, in the middle of the button row of the result card.
@@ -207,7 +210,7 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     await phase("next", async () => { await click(...nextButton); await delay(2500); });
   }
   else await phase("repeat", async () => {
-    for (let i = 0; i < 40; i++) await step("0213"[i % 4]);
+    for (let i = 0; i < 12; i++) { await step("0213"[i % 4]); await delay(pace); }
     await delay(300);
   });
   await delay(1500);

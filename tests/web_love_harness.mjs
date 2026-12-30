@@ -180,7 +180,7 @@ export async function withGame(
     const path = new URL(request.url, "http://localhost").pathname;
     if (moto) {
       response.setHeader("Content-Security-Policy", "connect-src 'self' blob: data:");
-      if (path === marker) return response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>Shovey test</title>");
+      if (path === marker) return response.writeHead(200, { "Content-Type": "text/html" }).end("<!doctype html><title>Shovey test</title><body style='background:#10192f'>");
     }
     if (path === "/favicon.ico") {
       return response.writeHead(204).end();

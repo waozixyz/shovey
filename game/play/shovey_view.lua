@@ -531,8 +531,14 @@ function play.update(view)
   end
   if not view.slide and not view.edge then
     if view.now >= view.tickAt then
-      if rules.ShoveyBlocksTick(view.game) then
-        view.layers = nil
+      local moved, changed = rules.ShoveyBlocksTick(view.game)
+      if moved then
+        if view.layers then
+          local cache = view.checkpointCache
+          view.layers.hintTarget = nil
+          view.layers = board.afterBlocks(view.layers, changed, view.game, view.now, view.boardLandscape, view.walls,
+            cache and cache.ground == view.game.ground and cache.reacting)
+        end
         boardMoved(view)
       end
       view.tickAt = view.now + 1
@@ -956,6 +962,22 @@ function play.prepareNext(view)
   end
 end
 
+-- The shot button shows a target: a ring with four marks and a red centre.
+local function drawAim(x, y, size)
+  local ring, inner, outer = size * 0.25, size * 0.15, size * 0.35
+  love.graphics.push("all")
+  theme.color(0xfff2d0)
+  love.graphics.setLineWidth(size * 0.055)
+  love.graphics.circle("line", x, y, ring)
+  for side = -1, 1, 2 do
+    love.graphics.line(x + side * inner, y, x + side * outer, y)
+    love.graphics.line(x, y + side * inner, x, y + side * outer)
+  end
+  theme.color(0xff5a4d)
+  love.graphics.circle("fill", x, y, size * 0.07)
+  love.graphics.pop()
+end
+
 function play.draw(view)
   local width, height = view.width, view.height
   local game = view.game
@@ -1097,8 +1119,7 @@ function play.draw(view)
     theme.color(0xffe296, (40 + 50 * pulse) / 255)
     love.graphics.circle("fill", x + size / 2, y + size / 2, size * (0.58 + 0.06 * pulse))
     theme.box(x, y, size, size, 0x372750, 0xffe296, size / 2, 0.78)
-    love.graphics.setColor(1, 1, 1, 1)
-    atlas.draw(view.sheet, "projectile", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
+    drawAim(x + size / 2, y + size / 2, size)
     theme.hit(view, x, y, size, size, function() play.act(view, -1) end, size / 2, "fire")
   end
   if not view.offerControls or view.controlsChosen then pip.draw(view, ready) end

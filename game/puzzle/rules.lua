@@ -1570,6 +1570,7 @@ function rules.ShoveyTick(game)
 end
 
 -- Moving blocks advance one cell along their paths.
+-- Answers whether a block moved or turned, and the cells that this changed.
 function rules.ShoveyBlocksTick(game)
   if game.noBlocks or game.won or game.lost or game.level == game.finale_level then
     return false
@@ -1582,10 +1583,11 @@ function rules.ShoveyBlocksTick(game)
       occupied[at] = true
     end
   end
-  local moved = false
+  local moved, changed = false, {}
   for index = 1, #blocks do
     do
       local block = blocks[index]
+      changed[#changed + 1] = block
       local direction = game.light_from[block]
       if direction == 4 then
         direction = 2
@@ -1624,11 +1626,12 @@ function rules.ShoveyBlocksTick(game)
       game.light_from[block] = 4
       game.light_from[to] = direction
       reserved[to] = true
+      changed[#changed + 1] = to
       moved = true
     end
     ::next_block::
   end
-  return moved
+  return moved, changed
 end
 
 -- One animal takes its own step, by the rules of ShoveyAnimalsTick: it turns

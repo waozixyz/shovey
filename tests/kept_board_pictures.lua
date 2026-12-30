@@ -29,7 +29,7 @@ function love.load()
   assert(love.filesystem.setSource("."))
   local reused = 0
   local campaign = fixture.campaign()
-  local sheet, compared, moved, wandered = atlas.load(), 0, 0, 0
+  local sheet, compared, moved, wandered, blocks = atlas.load(), 0, 0, 0, 0
   for number = 1, campaign.count do
     if number % parts == part then
       for turn = 0, 1 do
@@ -58,6 +58,13 @@ function love.load()
             if stepped then
               wandered = wandered + 1
               board.afterAnimals(layers, steps, game, now, landscape, walls)
+            end
+            local ticked, cells = rules.ShoveyBlocksTick(game)
+            if ticked then
+              local after = board.afterBlocks(layers, cells, game, now, landscape, walls)
+              if after then blocks = blocks + 1 end
+              layers = after or board.layers(game, now, landscape, walls)
+              layers.changes = layers.changes or 0
             end
             board.animate(layers, game, now, landscape)
           end
@@ -91,6 +98,7 @@ function love.load()
   end
   assert(compared > 0 and moved > 0 and wandered > 0)
   print(string.format("Kept boards match in %d pictures of part %d; %d followed a move, %d an animal", compared, part, moved, wandered))
+  print("Block ticks that kept the board: " .. blocks)
   print("Object updates retaining terrain: " .. reused)
   love.event.quit()
 end
