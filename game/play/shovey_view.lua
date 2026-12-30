@@ -144,7 +144,7 @@ function play.finishStep(view)
   view.stepRest = nil
   local before, game, changes, cache = rest.before, rest.game, rest.changes, rest.cache
   if rest.route and view.completionPath then view.completionPath:action(before, rest.route, rest.direction) end
-  if rest.changed then pip.observe(view, before, game, changes) end
+  if rest.changed and not rest.observed then pip.observe(view, before, game, changes) end
   if view.game == game and cache and engine.ShoveySaveChanges(cache, game, changes) then
     rules.ShoveyCatchUp(before, game, changes)
     cache.previous, cache.reacting = before, changes.reacting
@@ -533,7 +533,12 @@ function play.update(view)
   end
   local slide = view.slide
   if slide and view.now >= slide.at then
-    play.finishStep(view)
+    -- A long slide still works out its last boards while the first ones show.
+    local rest = view.stepRest
+    if rest and rest.slide and not rest.slide.done and slide.frames[slide.index + 1] then
+      if rest.changed and not rest.observed then pip.observe(view, rest.before, rest.game, rest.changes) end
+      rest.observed = true
+    else play.finishStep(view) end
     local nextFrame = slide.frames[slide.index]
     view.effects = effects.record(view.effects, view.game, nextFrame, view.now)
     local before = view.game

@@ -694,7 +694,7 @@ function love.update(dt)
   elseif rest and not rest.heard then play.soundStep(view, 0.004)
   elseif rest then play.finishStep(view)
   elseif view.saveDue or view.proofDue or view.stepRetryAt then play.saveStep(view, view.web)
-  elseif view.page == "play" and not view.staging then play.prepareStep(view) end
+  elseif view.page == "play" and not view.staging and not (view.layers and view.layers.blocks) then play.prepareStep(view) end
   if view.page == "levels" and view.levelVelocity then selector.coast(view, dt) end
   if view.checkpointFlushAt and view.now >= view.checkpointFlushAt then
     view.checkpointFlushFailed = not view.flushCheckpoint()
