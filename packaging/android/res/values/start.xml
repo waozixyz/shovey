@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="start">#8ecdf5</color>
+    <color name="start">#10192f</color>
     <!-- Android shows this window until the game has drawn its first picture. -->
     <style name="Start" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@drawable/start</item>

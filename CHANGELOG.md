@@ -4,6 +4,7 @@
 
 - The browser game draws far more smoothly on slow phones: the board waits for nothing inside a frame, a move checks only the cells it can change, and its sound and save follow in the next frames. Slides, doors, keys and gates redraw only the cells around them. The title keeps its buttons as one picture, and records sync in small parts between frames. The board that Play or Next opens gets ready ahead, and a win saves over several frames.
 - Starting the browser game shows one steady picture until the title is ready. A finished board fades into its result and the next board fades out of it, without dark or bright flashes in between. Taps no longer tint the screen blue on Android. A tapped page fades out at once and the board opens behind the full cover. Records sync after the stars have landed.
+- Starting the game no longer flickers. The title picture and logo fade in together and stay in place until the buttons fade in, in the browser and in the app. The Android start screen matches the night sky.
 - While you hold to keep moving, swiping another way or sliding to another arm of the pad turns and keeps moving that way.
 - Levels redraws only what changed on Linux displays without a graphics card, so the open page runs smoothly there.
 - Shop and Missions read the chest once per frame and retry offline skin sync during wallet refreshes.

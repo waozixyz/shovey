@@ -4,6 +4,7 @@ local chest = require("../shop/daily_chest")
 local wallet = require("../shop/shop_state")
 local profile = require("../profile/entity_profile")
 local title = {}
+local FADE_SECONDS = 0.25
 local shopArt = "assets/shovey/shop/"
 
 function title.activate(view)
@@ -71,20 +72,26 @@ local function scene(width, height, now)
   return height - 64 - math.min(68, height * (portrait and 0.085 or 0.045))
 end
 
--- The web page shows this same picture while the game downloads, which fills the
--- first 70 % of the bar. Keep it the same as #loading in site/index.html, so that
--- nothing changes on the screen until the title adds its buttons.
-function title.webLoading(width, height, progress)
-  theme.art(title.background(width, height), 0, 0, width, height, true)
-  drawLogo(width, height)
+local function loadingBar(width, height, progress, shade)
   local span = math.min(280, width * 0.7)
   local x, y = (width - span) / 2, height * 0.88 - 6
-  theme.box(x, y, span, 6, 0xffffff, nil, 3, 0.25)
-  theme.box(x, y, span * (0.7 + 0.3 * progress), 6, 0x58c467, nil, 3)
+  theme.box(x, y, span, 6, 0xffffff, nil, 3, 0.25 * shade)
+  if progress > 0 then theme.box(x, y, span * progress, 6, 0x58c467, nil, 3, shade) end
   theme.color(0xffffff)
 end
 
-function title.loading(width, height, elapsed, progress)
+-- The title's own picture with a bar, so that starting only adds the buttons.
+-- The web page shows it too while the game downloads, for the first 70 % of the
+-- bar. Keep it the same as #loading in site/index.html. SHADE fades it in from
+-- the night color of the page and of Android's start window.
+function title.loading(width, height, progress, shade)
+  theme.art(title.background(width, height), 0, 0, width, height, true)
+  drawLogo(width, height)
+  loadingBar(width, height, progress, 1)
+  if shade < 1 then theme.box(0, 0, width, height, 0x10192f, nil, nil, 1 - shade) end
+end
+
+function title.miniLoading(width, height, elapsed, progress)
   -- Use only the small player portrait on first paint, before decoding the garden.
   local cx, cy = width / 2, height / 2 - 34
   theme.box(0, 0, width, height, 0x10192f)
@@ -114,7 +121,7 @@ local function shortcut(view, x, y, icon, page)
 end
 
 -- Everything that only changes with the player's progress and wallet.
-local function buttons(view, width, y, action, ready)
+local function buttons(view, width, y, action)
   local rowWidth = math.min(width - 40, 348)
   local x = (width - rowWidth) / 2 + 72
   local w = rowWidth - 72
@@ -129,7 +136,7 @@ local function buttons(view, width, y, action, ready)
   shortcut(view, 12, 72, "book", "collectibles")
   local shopX = width - 56
   shortcut(view, shopX, 12, "stall", "shop")
-  if not ready then missionsIcon(view, shopX, 72) end
+  missionsIcon(view, shopX, 72)
   theme.hit(view, shopX, 72, 44, 44, function() view:open("rewards") end, 8, "missions")
   local narrow = width < 390
   local span = narrow and 104 or 100
@@ -154,7 +161,7 @@ end
 
 -- One picture the size of the window keeps every edge and letter on the same
 -- pixels as before. Only its two used parts are drawn.
-local function paintButtons(view, width, height, y, action, ready)
+local function paintButtons(view, width, height, y, action)
   local kept = view.titleButtons
   if kept and (kept.width ~= width or kept.height ~= height or kept.dpi ~= love.graphics.getDPIScale()) then
     kept.image:release()
@@ -172,7 +179,7 @@ local function paintButtons(view, width, height, y, action, ready)
   view.targets = {}
   kept.image:renderTo(function()
     love.graphics.clear(0, 0, 0, 0)
-    buttons(view, width, y, action, ready)
+    buttons(view, width, y, action)
   end)
   kept.targets, view.targets = view.targets, targets
   return kept
@@ -194,25 +201,33 @@ function title.draw(view)
   end
   if not view.dew or (not view.web and view.now >= view.dewAt) then title.readDew(view) end
   local ready = chest.ready(view.chest, chest.today())
+  -- After starting, the buttons fade in where the bar was. The first picture
+  -- paints them all, so its long frame counts as a short one.
+  local shade = view.titleShade
+  if shade then
+    shade = math.min(1, shade + math.min(view.now - view.titleAt, 1 / 30) / FADE_SECONDS)
+    view.titleShade, view.titleAt = shade < 1 and shade or nil, view.now
+    if shade < 1 then loadingBar(width, height, 1, 1 - shade) end
+  else shade = 1 end
   if not love.graphics.newCanvas then
-    buttons(view, width, y, level and label .. " " .. level or label, ready)
+    buttons(view, width, y, level and label .. " " .. level or label)
   else
     local kept = view.titleButtons
     if not kept or kept.level ~= level or kept.label ~= label or kept.coins ~= view.coins or kept.dew ~= view.dew or
-        kept.skin ~= view.skin or kept.ready ~= ready or kept.width ~= width or kept.height ~= height or
+        kept.skin ~= view.skin or kept.width ~= width or kept.height ~= height or
         kept.dpi ~= love.graphics.getDPIScale() then
-      kept = paintButtons(view, width, height, y, level and label .. " " .. level or label, ready)
+      kept = paintButtons(view, width, height, y, level and label .. " " .. level or label)
       kept.level, kept.label, kept.coins = level, label, view.coins
-      kept.dew, kept.skin, kept.ready = view.dew, view.skin, ready
+      kept.dew, kept.skin = view.dew, view.skin
     end
-    love.graphics.setColor(1, 1, 1, 1)
+    love.graphics.setColor(shade, shade, shade, shade)
     love.graphics.setBlendMode("alpha", "premultiplied")
     love.graphics.draw(kept.image, kept.top, 0, 0)
     love.graphics.draw(kept.image, kept.row, 0, kept.bottom)
     love.graphics.setBlendMode("alpha")
     for index, target in ipairs(kept.targets) do view.targets[index] = target end
   end
-  if ready then
+  if ready and shade == 1 then
     local x = width - 56
     theme.rewardGlow(x, 72, 44, 44, view.now)
     missionsIcon(view, x, 72)

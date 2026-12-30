@@ -344,6 +344,7 @@ function view:score()
   return result.score, result.stars
 end
 
+local LOADING_FADE = 0.2
 local loadingTime, splashShown, completed = 0, false, 0
 
 local function loadCampaign()
@@ -429,6 +430,7 @@ local function finishLoading()
       view:open("profile", "referrals", invitation)
     end
   end
+  if view.page == "title" then view.titleShade, view.titleAt = 0, view.now end
 end
 
 -- Yield to the host between expensive steps so it can paint and handle events.
@@ -635,8 +637,10 @@ end
 function love.update(dt)
   if not view.loaded then
     -- The host calls update before draw, even with local storage ready.
-    loadingTime = loadingTime + dt
-    if not splashShown then return end
+    loadingTime = loadingTime + math.min(dt, 1 / 30)
+    -- The page has shown the picture already. Elsewhere it fades in first,
+    -- because the steps below would stop the fade.
+    if not splashShown or (not view.web and loadingTime < LOADING_FADE) then return end
     if completed == 0 then
       local ready = love.filesystem.isReady()
       if not ready then
@@ -773,8 +777,10 @@ end
 function love.draw()
   if not view.loaded then
     local width, height = love.graphics.getDimensions()
-    if view.web and not view.mini then title.webLoading(width, height, completed / #startup)
-    else title.loading(width, height, loadingTime, completed / #startup) end
+    local progress = completed / #startup
+    if view.mini then title.miniLoading(width, height, loadingTime, progress)
+    elseif view.web then title.loading(width, height, 0.7 + 0.3 * progress, 1)
+    else title.loading(width, height, progress, math.min(1, loadingTime / LOADING_FADE)) end
     splashShown = true
     return
   end

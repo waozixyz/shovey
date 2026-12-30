@@ -90,7 +90,9 @@ for _ = 1, 30 do
   love.keypressed("return")
   assert(not player.loaded and player.page == "title" and not player.game and images == 0 and reads == 0)
 end
-assert(drawings == 30)
+-- The embedded game draws one small portrait. Elsewhere it is the title's picture and logo.
+local each = mini and 1 or 2
+assert(drawings == 30 * each)
 
 ready = true
 love.update(0)
@@ -101,7 +103,7 @@ while not player.loaded and frames < 12 do
   love.update(0)
   frames = frames + 1
 end
-assert(frames >= 4 and drawings == 30 + frames, "slow startup steps must yield for drawing")
+assert(frames >= 4 and drawings == (30 + frames) * each, "slow startup steps must yield for drawing")
 assert(player.loaded and player.campaign.count == 175 and player.game.level == 1)
 print("Startup sound sources", sources)
 if mini then

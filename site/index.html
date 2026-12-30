@@ -266,15 +266,22 @@
     html, body { margin: 0; background: #10231d; color: #edf7f0; }
     /* Android browsers tint what a finger taps, which here is the whole game. */
     html.game-mode, #ziran-love-canvas { -webkit-tap-highlight-color: transparent; }
+    html.game-mode, .game-mode body { background: #10192f; }
     html.game-mode, .game-mode body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
     .game-mode #landing, html:not(.game-mode) :is(#ziran-love-canvas, #loading) { display: none; }
     #ziran-love-canvas { display: block; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
     #ziran-love-canvas:focus-visible { outline: 3px solid #f9ce75; outline-offset: -3px; }
-    /* The game draws this same picture while it starts (title.webLoading in game/ui/title.lua). */
-    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: 12vh; background: #173226 center / cover no-repeat url(title-landscape.jpg); font: 600 16px/1.4 system-ui, sans-serif; transition: opacity .3s ease, visibility .3s; }
-    @media (max-aspect-ratio: 1/1) { .game-mode #loading { background-image: url(title-portrait.jpg); } }
+    /* The game draws this same picture while it starts (title.loading in game/ui/title.lua). --vh is
+       a hundredth of the visible height; a phone's own vh ignores its address bar. */
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: calc(12 * var(--vh, 1vh)); background: #10192f; font: 600 16px/1.4 system-ui, sans-serif; transition: opacity .3s ease, visibility .3s; }
+    #loading::before { content: ""; position: absolute; inset: 0; background: center / cover no-repeat url(title-landscape.jpg); }
+    @media (max-aspect-ratio: 1/1) { .game-mode #loading::before { background-image: url(title-portrait.jpg); } }
+    /* The picture and the logo appear together, once both can be drawn whole. */
+    #loading::before, #loading img { opacity: 0; transition: opacity .25s ease; }
+    #loading.shown::before, #loading.shown img { opacity: 1; }
+    #loading .track, #loading .failed { position: relative; }
     #loading.done { opacity: 0; visibility: hidden; pointer-events: none; }
-    #loading img { --logo: min(75vw, 65vh, 460px); --clear: 8px; position: absolute; top: max(var(--clear), 21vh - var(--logo) * .18); left: calc(50% - var(--logo) / 2); width: var(--logo); height: calc(var(--logo) * .35); object-fit: contain; }
+    #loading img { --logo: min(75vw, 65 * var(--vh, 1vh), 460px); --clear: 8px; position: absolute; top: max(var(--clear), 21 * var(--vh, 1vh) - var(--logo) * .18); left: calc(50% - var(--logo) / 2); width: var(--logo); height: calc(var(--logo) * .35); object-fit: contain; }
     @media (max-width: 789px) and (max-aspect-ratio: 1/1) { #loading img { --clear: 72px; } }
     @media (max-width: 479px) and (max-aspect-ratio: 1/1) { #loading img { --clear: 120px; } }
     #loading .track { width: min(280px, 70vw); height: 6px; border-radius: 3px; background: #ffffff40; overflow: hidden; }
@@ -283,7 +290,7 @@
     #loading.error .failed { display: block; }
     #loading.error .track { display: none; }
     @media (prefers-reduced-motion: reduce) {
-      #loading, #loading .bar { transition: none; }
+      #loading, #loading::before, #loading img, #loading .bar { transition: none; }
     }
   </style>
 </head>
@@ -348,6 +355,12 @@
     // A window can change size while a game tab is suspended. Keep the last
     // frame proportional and ask the player to reflow when the tab returns.
     if (document.documentElement.classList.contains('game-mode')) {
+      const measure = () => document.documentElement.style.setProperty('--vh', innerHeight / 100 + 'px');
+      measure();
+      window.addEventListener('resize', measure);
+      const loading = document.getElementById('loading'), scene = new Image();
+      scene.src = getComputedStyle(loading, '::before').backgroundImage.slice(5, -2);
+      Promise.allSettled([scene.decode(), loading.querySelector('img').decode()]).then(() => loading.classList.add('shown'));
       const syncViewport = () => {
         const canvas = document.querySelector('body > canvas');
         if (document.hidden || !canvas) return;

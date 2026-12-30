@@ -588,6 +588,7 @@ game/ui/title.lua	balance
 game/ui/title.lua	buttons
 game/ui/title.lua	drawActions
 game/ui/title.lua	drawLogo
+game/ui/title.lua	loadingBar
 game/ui/title.lua	missionsIcon
 game/ui/title.lua	paintButtons
 game/ui/title.lua	scene
@@ -596,5 +597,5 @@ game/ui/title.lua	title.activate
 game/ui/title.lua	title.background
 game/ui/title.lua	title.draw
 game/ui/title.lua	title.loading
+game/ui/title.lua	title.miniLoading
 game/ui/title.lua	title.readDew
-game/ui/title.lua	title.webLoading

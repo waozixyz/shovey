@@ -218,7 +218,7 @@ try {
   assert(
     (
       await evaluate(
-        `getComputedStyle(document.getElementById('loading')).backgroundImage`
+        `getComputedStyle(document.getElementById('loading'), '::before').backgroundImage`
       )
     ).includes(homeUrl)
   );
