@@ -12,7 +12,8 @@ function love.conf(settings)
 end
 
 local campaign = require("./test_support").campaign()
-local sheet = require("../game/ui/sprite_atlas").load()
+local atlas = require("../game/ui/sprite_atlas")
+local sheet
 local directory = os.getenv("SHOVEY_FINALE_OUTPUT")
 
 local function voyage(width, height)
@@ -69,6 +70,8 @@ local function voyage(width, height)
 end
 
 function love.load()
+  assert(love.filesystem.setSource("."))
+  sheet = atlas.load()
   assert(require("../game/i18n/locales").select("en"))
   voyage(390, 844)
   voyage(820, 480)
