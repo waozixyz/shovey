@@ -34,6 +34,7 @@ game/guide/guide_view.lua	pip.draw
 game/guide/guide_view.lua	pip.lookAhead
 game/guide/guide_view.lua	pip.observe
 game/guide/guide_view.lua	pip.prepare
+game/guide/guide_view.lua	pip.prepareCard
 game/guide/guide_view.lua	pip.replay
 game/guide/guide_view.lua	save
 game/guide/guide_view.lua	see
@@ -109,8 +110,13 @@ game/play/finale.lua	seaSprite
 game/play/finale.lua	water
 game/play/level_change.lua	change.elapsed
 game/play/level_change.lua	change.shade
+game/play/level_replay.lua	replay.seenKey
 game/play/level_replay.lua	replay:dot
+game/play/level_replay.lua	replay:opened
 game/play/level_replay.lua	replay:pump
+game/play/level_replay.lua	replay:reset
+game/play/level_replay.lua	replay:seen
+game/play/level_replay.lua	replay:setOwner
 game/play/result_view.lua	anonymous
 game/play/result_view.lua	clearPage
 game/play/result_view.lua	coinsAt
@@ -151,6 +157,7 @@ game/play/shovey_board.lua	board.WallOverlay
 game/play/shovey_board.lua	board.afterAnimals
 game/play/shovey_board.lua	board.afterMove
 game/play/shovey_board.lua	board.animate
+game/play/shovey_board.lua	board.boatBounds
 game/play/shovey_board.lua	board.boatPosition
 game/play/shovey_board.lua	board.canvasRegion
 game/play/shovey_board.lua	board.cellAt
@@ -161,8 +168,10 @@ game/play/shovey_board.lua	board.drawSailing
 game/play/shovey_board.lua	board.layers
 game/play/shovey_board.lua	board.layout
 game/play/shovey_board.lua	board.mossEdge
+game/play/shovey_board.lua	board.paintGround
 game/play/shovey_board.lua	board.prepare
 game/play/shovey_board.lua	board.still
+game/play/shovey_board.lua	boatView
 game/play/shovey_board.lua	cellCorner
 game/play/shovey_board.lua	cellLayers
 game/play/shovey_board.lua	checkWall
@@ -180,6 +189,7 @@ game/play/shovey_board.lua	drawActors
 game/play/shovey_board.lua	drawBatches
 game/play/shovey_board.lua	drawBoats
 game/play/shovey_board.lua	drawCell
+game/play/shovey_board.lua	drawFoam
 game/play/shovey_board.lua	drawHome
 game/play/shovey_board.lua	drawKept
 game/play/shovey_board.lua	drawLava
@@ -209,6 +219,8 @@ game/play/shovey_board.lua	wallAt
 game/play/shovey_board.lua	wallMask
 game/play/shovey_board.lua	wallMasks
 game/play/shovey_view.lua	actionsOf
+game/play/shovey_view.lua	adoptBoard
+game/play/shovey_view.lua	aheadHintFloor
 game/play/shovey_view.lua	anonymous
 game/play/shovey_view.lua	attemptOwner
 game/play/shovey_view.lua	boardMoved
@@ -243,6 +255,7 @@ game/play/shovey_view.lua	play.updateLevelChange
 game/play/shovey_view.lua	play.updateSecretWin
 game/play/shovey_view.lua	playGrid
 game/play/shovey_view.lua	prepareBoard
+game/play/shovey_view.lua	prepareGround
 game/play/shovey_view.lua	prepareSurround
 game/play/shovey_view.lua	saveCollectible
 game/play/shovey_view.lua	saveProof

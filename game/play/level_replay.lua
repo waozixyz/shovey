@@ -14,11 +14,15 @@ end
 function replay:reset(owner) self.owner, self.notices, self.check = owner, {}, nil end
 function replay:setOwner(owner) if owner ~= self.owner then self:reset(owner) end end
 
+local marked, mark
 function replay.seenKey(level, owner)
-  local mark = 2166136261
-  for at = 1, #owner do
-    local word = bit.bxor(mark, string.byte(owner, at)) % 4294967296
-    mark = ((word % 65536) * 16777619 + math.floor(word / 65536) * 403 * 65536) % 4294967296
+  -- One owner opens many levels.
+  if owner ~= marked then
+    marked, mark = owner, 2166136261
+    for at = 1, #owner do
+      local word = bit.bxor(mark, string.byte(owner, at)) % 4294967296
+      mark = ((word % 65536) * 16777619 + math.floor(word / 65536) * 403 * 65536) % 4294967296
+    end
   end
   return "local.level.seen." .. string.format("%.0f", mark) .. "." .. level
 end

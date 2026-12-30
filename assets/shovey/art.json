@@ -6296,6 +6296,26 @@
       "path": "sprites/terrain-edges.png",
       "depicts": "AI-generated thin moss overlay with connected edges and concave corners",
       "sha256": "f4ce2b7d89e7bf90ee3b20123d536b53c612b14af79ddf0ad01aaa684e7b4dec"
+    },
+    {
+      "path": "boat/front.png",
+      "depicts": "the sailing boat of the last level from the front, sailing down: a wooden hull with a golden rail, a red-striped sail and a green pennant",
+      "sha256": "4ea50ebb88bed455baea88ab7f9ad6ca0de7788278bb8935471f50f194d6ba52"
+    },
+    {
+      "path": "boat/front-rail.png",
+      "depicts": "the near side of that hull, drawn over Shovey when he rides in it",
+      "sha256": "e6001b2a06d81665e4c3307fbef32f6b05c9f7302c804388431277086fdcee05"
+    },
+    {
+      "path": "boat/side.png",
+      "depicts": "the same sailing boat from the side, sailing to the right",
+      "sha256": "d8149c42399f51da1260906c28303e2a15af19c0dc1382a2ec6aa1c962ddf915"
+    },
+    {
+      "path": "boat/side-rail.png",
+      "depicts": "the near side of that hull, drawn over Shovey when he rides in it",
+      "sha256": "53caeea8d48a6fc40bb2e5c3fcb5488b40781c0455ee2bba2363480ab28b3471"
     }
   ]
 }

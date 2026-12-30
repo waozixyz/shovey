@@ -147,15 +147,16 @@ end
 
 -- While the board waits for a move, get ready for it in parts that each fit
 -- into one frame: the copy to compare with, the save and the cells that react.
+-- Answers whether nothing is left to do.
 local copied = { "ground", "objects", "light_from", "tiles", "decorations" }
 
 function play.prepareStep(view)
   local game, cache = view.game, view.checkpointCache
-  if view.slide or view.edge or game.won or game.lost then return end
+  if view.slide or view.edge or game.won or game.lost then return true end
   local before = view.previousBoard
   if before and cache and cache.previous == before and cache.ground == game.ground then
     if not cache.reacting then cache.reacting = rules.ShoveyReacting(game) end
-    return
+    return true
   end
   local preparing = view.preparing
   if not preparing or preparing.ground ~= game.ground then
@@ -461,9 +462,21 @@ function play.resultVisible(view, animating)
 end
 
 local function findHintFloor(view)
-  if view.hintFloorLevel == view.game.level then return end
-  view.hintFloorLevel = view.game.level
-  view.hintFloor = hints.floor(view.campaign, view.game.level)
+  local level = view.game.level
+  if view.hintFloorLevel == level then return end
+  local ahead = view.hintFloorAhead
+  if not ahead or ahead.level ~= level or ahead.campaign ~= view.campaign then
+    ahead = { floor = hints.floor(view.campaign, level) }
+  end
+  view.hintFloorLevel, view.hintFloor, view.hintFloorAhead = level, ahead.floor, nil
+end
+
+-- Finds the hint of a level that opens next. Answers whether it was known.
+local function aheadHintFloor(view, level)
+  local ahead = view.hintFloorAhead
+  if ahead and ahead.level == level and ahead.campaign == view.campaign then return true end
+  view.hintFloorAhead = { level = level, campaign = view.campaign, floor = hints.floor(view.campaign, level) }
+  return false
 end
 
 function play.update(view)
@@ -526,11 +539,13 @@ function play.update(view)
     end
     if not view.game.noAnimals then
       local moved, steps
+      local cache = view.checkpointCache
+      local reacting = cache and cache.ground == view.game.ground and cache.reacting or nil
       view.effects, moved, steps = effects.wander(view.effects, view.game, view.now)
       if moved then boardMoved(view) end
       if moved and view.layers then
         view.layers.hintTarget = nil
-        board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls)
+        board.afterAnimals(view.layers, steps, view.game, view.now, view.boardLandscape, view.walls, reacting)
       end
     end
   end
@@ -819,6 +834,25 @@ local function prepareSurround(view, game)
   view.game, view.targets, view.grid = shown, targets, grid
 end
 
+local function prepareGround(view, game)
+  local prepared = view.preparedBoard
+  if prepared and prepared.game == game and prepared.ready and view.boardFrame then
+    board.paintGround(view.sheet, game, playGrid(view), prepared.layers, view.boardFrame)
+  end
+end
+
+-- The prepared board becomes the board on show.
+local function adoptBoard(view, game, landscape)
+  local prepared = view.preparedBoard
+  if prepared and not view.layers then
+    if prepared.game == game and prepared.ground == game.ground and prepared.moves == game.moves and prepared.grid == playGrid(view) then
+      prepareBoard(view, game, nil, true)
+      view.layers, view.walls, view.boardLandscape = prepared.layers, prepared.walls, landscape
+    end
+    view.preparedBoard = nil
+  end
+end
+
 -- A browser gets the board that Play opens ready behind the loading picture.
 -- Answers whether nothing is left to do.
 function play.prepareOpening(view)
@@ -832,9 +866,16 @@ function play.prepareOpening(view)
   local game = view.game
   if level ~= game.level or game.won then game = play.nextGame(view, level) end
   if not game or game.lost then return true end
+  if not aheadHintFloor(view, level) then return false end
   if not (prepareBoard(view, game, 0.01, true) and pip.lookAhead(view, game, 0.01)) then return false end
   if not result.prepareShared(view) then return false end
-  prepareSurround(view, game)
+  local prepared = view.preparedBoard
+  if not prepared.surround then
+    prepareSurround(view, game)
+    prepared.surround = true
+    return false
+  end
+  prepareGround(view, game)
   return true
 end
 
@@ -850,9 +891,29 @@ local function stage(view)
     view.staging = "board"
   elseif view.staging == "board" then
     if prepareBoard(view, game, 0.008, true) and pip.lookAhead(view, game, 0.008) then view.staging = "toolbar" end
-  else
-    view.staging = nil
+  elseif view.staging == "toolbar" then
     prepareSurround(view, game)
+    view.staging = "ground"
+  elseif view.staging == "ground" then
+    prepareGround(view, game)
+    adoptBoard(view, game, view.playGrid.landscape)
+    view.staging = "pieces"
+  elseif view.staging == "pieces" then
+    -- The cover hides these pictures. Drawing them once loads their sprites.
+    local layers = view.layers
+    if layers then
+      board.drawSailing(view.sheet, game, view.playGrid, layers, view.skin or 0, view.now)
+      if layers.ready == nil then layers.ready = rules.ShoveyRemaining(game) == 0 end
+    end
+    pip.prepare(view)
+    view.staging = "card"
+  elseif view.staging == "card" then
+    if not pip.active(view) or pip.prepareCard(view) then view.staging = "step" end
+  else
+    local start = love.timer.getTime()
+    repeat
+      if play.prepareStep(view) then view.staging = nil end
+    until not view.staging or love.timer.getTime() - start >= 0.004
   end
 end
 
@@ -884,11 +945,14 @@ function play.prepareNext(view)
   if not following then return end
   local ahead = view.gameAhead
   if not ahead.marked then ahead.marked = progress.ShoveyMarkPart(view.campaign, level, ahead.part)
+  elseif not aheadHintFloor(view, level) then return
   -- Its walls take several frames of a phone at once: wait until the stars have landed.
   elseif play.resultVisible(view) and view.resultGame == game and view.now - view.resultAt >= result.DONE and
-    prepareBoard(view, following, 0.003, true) and pip.lookAhead(view, following, 0.003) and not ahead.surround then
-    ahead.surround = true
-    prepareSurround(view, following)
+    prepareBoard(view, following, 0.003, true) and pip.lookAhead(view, following, 0.003) then
+    if not ahead.surround then
+      ahead.surround = true
+      prepareSurround(view, following)
+    else prepareGround(view, following) end
   end
 end
 
@@ -919,14 +983,7 @@ function play.draw(view)
   else
     backdrop = play.surround(view, actions, not not showingHint, shop.hintCount(game.level, view.chest), true)
   end
-  local prepared = view.preparedBoard
-  if prepared and not view.layers then
-    if prepared.game == game and prepared.ground == game.ground and prepared.moves == game.moves and prepared.grid == grid then
-      prepareBoard(view, game, nil, true)
-      view.layers, view.walls, view.boardLandscape = prepared.layers, prepared.walls, landscape
-    end
-    view.preparedBoard = nil
-  end
+  adoptBoard(view, game, landscape)
   if not view.layers or landscape ~= view.boardLandscape then
     view.walls = view.walls or {}
     view.layers = board.layers(game, view.now, landscape, view.walls)

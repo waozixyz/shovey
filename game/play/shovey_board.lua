@@ -462,14 +462,18 @@ function board.afterMove(layers, before, game, now, landscape, walls, changes)
 end
 
 -- An animal that swims or walks on changes the cell it leaves and the one it
--- enters, and the receivers of a beam it may have blocked.
-function board.afterAnimals(layers, steps, game, now, landscape, walls)
+-- enters, and the receivers of a beam it may have blocked. REACTING lists the
+-- cells that react to others, if known.
+function board.afterAnimals(layers, steps, game, now, landscape, walls, reacting)
   layers.crossing = nil
-  local dirty = {}
-  for to, from in pairs(steps) do dirty[to], dirty[from] = true, true end
+  local dirty, changes = {}, reacting and { remote = reacting }
+  for to, from in pairs(steps) do
+    dirty[to], dirty[from] = true, true
+    if changes then changes[#changes + 1], changes[#changes + 2] = to, from end
+  end
   local cells = {}
   for at in pairs(dirty) do cells[at] = true end
-  wallMasks(game, landscape, walls, dirty)
+  wallMasks(game, landscape, walls, dirty, changes)
   local more = false
   for at in pairs(dirty) do
     more = more or not cells[at]
@@ -533,14 +537,73 @@ end
 
 local BOAT_HOP = 0.08
 
--- The middle of the boat, which lies beside the pier with its bow to the open sea.
+-- The boat has a front view for sailing down the screen and a side view for
+-- sailing to the right. SEAT is where Shovey sits, in pixels of the picture.
+local BOAT_SCALE = 0.01
+local boatViews = {
+  [false] = { name = "front", x = 112.5, y = 297.5 },
+  [true] = { name = "side", x = 277.5, y = 296 },
+}
+
+local function boatView(landscape)
+  local boat = boatViews[landscape and true or false]
+  if not boat.image then
+    local function picture(name)
+      local image = love.graphics.newImage("assets/shovey/boat/" .. name .. ".png", { mipmaps = true })
+      image:setFilter("linear", "linear")
+      image:setMipmapFilter("linear")
+      return image
+    end
+    boat.image, boat.rail = picture(boat.name), picture(boat.name .. "-rail")
+  end
+  return boat
+end
+
+-- Where Shovey sits in the boat, which lies beside the pier with its bow to the open sea.
 -- It sails on along the pier: down the screen in portrait, to the right in landscape.
 function board.boatPosition(grid, at, sail)
   local x, y = board.cellPosition(grid, at)
   local way = math.max(0, ((sail or 0) - BOAT_HOP) / (1 - BOAT_HOP))
   local travel = 14 * way * way * grid.cell
-  if grid.landscape then return x + 0.5 * grid.cell + travel, y - 0.1 * grid.cell end
-  return x + 1.1 * grid.cell, y + 0.5 * grid.cell + travel
+  if grid.landscape then return x + 0.5 * grid.cell + travel, y - 0.25 * grid.cell end
+  return x + 1.02 * grid.cell, y + 0.5 * grid.cell + travel
+end
+
+-- The place on the screen that the whole boat takes: left, top, width, height.
+function board.boatBounds(grid, at)
+  local boat, x, y = boatView(grid.landscape), board.boatPosition(grid, at)
+  local scale = grid.cell * BOAT_SCALE
+  return x - boat.x * scale, y - boat.y * scale, boat.image:getWidth() * scale, boat.image:getHeight() * scale
+end
+
+-- Foam that leaves the bow and widens on both sides. POINTS go from the bow to
+-- the stern for a wave that has just begun and for one that fades, in cells.
+local waves = {
+  [false] = { { { 0.12, 1.42, 0.55, 1.05, 0.95, 0.35, 1.1, -0.5 }, { 0.4, 1.35, 1.2, 0.75, 1.9, -0.35, 2.3, -1.9 } } },
+  [true] = { { { 1.6, 0.55, 0.6, 1.02, -1, 1.08, -2.6, 0.95 }, { 1.5, 0.95, 0.1, 1.5, -2.2, 1.65, -4.6, 1.5 } },
+    { { -2.5, 0.35, -2.9, 0.3, -3.2, 0.25, -3.5, 0.2 }, { -2.9, 0.1, -3.6, -0.05, -4.3, -0.15, -5, -0.2 } } },
+}
+
+local function drawFoam(landscape, x, y, cell, time, sailing)
+  local graphics = love.graphics
+  for _, wave in ipairs(waves[landscape and true or false]) do
+    local young, old = wave[1], wave[2]
+    for index = 0, 2 do
+      local t = (time * 0.45 + index / 3) % 1
+      -- It swells quickly and fades slowly, and only while the boat moves.
+      graphics.setColor(0.9, 1, 1, sailing * 0.75 * math.min(1, t * 6) * (1 - t))
+      graphics.setLineWidth(cell * (0.05 + 0.05 * t))
+      for side = landscape and 1 or -1, 1, 2 do
+        local points = {}
+        for at = 1, #young, 2 do
+          points[at] = x + side * (young[at] + (old[at] - young[at]) * t) * cell
+          points[at + 1] = y + (young[at + 1] + (old[at + 1] - young[at + 1]) * t) * cell
+        end
+        graphics.line(points)
+      end
+    end
+  end
+  graphics.setLineWidth(1)
 end
 
 local function playerSprite(layers, game, landscape, skin)
@@ -557,38 +620,39 @@ end
 
 local function drawBoats(sheet, game, grid, layers, player, skin, time, sail)
   local cell, landscape = grid.cell, grid.landscape
-  local size = cell * 3
+  local boat = boatView(landscape)
+  local scale = cell * BOAT_SCALE
   for _, at in ipairs(layers.boats) do
     local aboard = sail and player and at == game.player
     local x, y = board.boatPosition(grid, at, aboard and sail)
     local sailing = aboard and math.max(0, math.min(1, (sail - BOAT_HOP) / 0.2)) or 0
-    local wake = math.floor(time / (sailing > 0 and 0.18 or 0.28)) % 4
-    love.graphics.push()
-    love.graphics.translate(x, y)
-    love.graphics.rotate((landscape and math.pi / 2 or math.pi) + math.sin(time * 1.7) * 0.025 * sailing)
-    -- The wake spreads and fades behind the stern.
-    for index = 0, sailing > 0 and 3 or 0 do
-      local wide = size * (1 + index * 0.16)
-      love.graphics.setColor(1, 1, 1, index == 0 and 1 or sailing * (0.6 - index * 0.15))
-      atlas.draw(sheet, "boat-wake-" .. (wake + index) % 4, landscape, -wide / 2, index * cell * 0.55 - size / 2, wide, size)
-    end
+    -- A shadow on the water, foam under way, and the sea lifts the boat a little.
+    love.graphics.setColor(0, 0.17, 0.25, 0.3)
+    if landscape then love.graphics.ellipse("fill", x - 0.6 * cell, y + 0.86 * cell, 2.2 * cell, 0.26 * cell)
+    else love.graphics.ellipse("fill", x, y + 0.55 * cell, 0.98 * cell, 0.82 * cell) end
+    -- The foam is full once the boat has left the pier.
+    local speed = aboard and math.max(0, math.min(1, (sail - 0.25) / 0.25)) or 0
+    if speed > 0 then drawFoam(landscape, x, y, cell, time, speed) end
+    local lift = math.sin(time * 1.3) * (0.02 + 0.03 * sailing) * cell
+    local roll = math.sin(time * 1.7) * (0.008 + 0.02 * sailing)
     love.graphics.setColor(1, 1, 1, 1)
-    atlas.draw(sheet, "boat-big", landscape, -size / 2, -size / 2, size, size)
-    love.graphics.pop()
+    love.graphics.draw(boat.image, x, y + lift, roll, scale, scale, boat.x, boat.y)
     if aboard then
-      -- Shovey hops onto the middle bench and looks ahead.
+      -- Shovey hops into the boat, sits behind its rail and looks ahead.
       local hop, rider = math.min(1, sail / BOAT_HOP), cell * 1.1
       local sprite = hop < 1 and playerSprite(layers, game, landscape, skin) or
         board.PlayerSprite({ direction = 3, moves = 1, powers = game.powers }, landscape, skin)
       local from = neighbor(at, (game.direction + 2) % 4)
+      local riderX, riderY = x, y + lift
       if hop < 1 and from >= 0 then
         local startX, startY = board.cellPosition(grid, from)
         local eased = hop * (2 - hop)
-        x = startX + cell / 2 + (x - startX - cell / 2) * eased
-        y = startY + cell / 2 + (y - startY - cell / 2) * eased - math.sin(math.pi * hop) * cell * 1.1
+        riderX = startX + cell / 2 + (x - startX - cell / 2) * eased
+        riderY = startY + cell / 2 + (riderY - startY - cell / 2) * eased - math.sin(math.pi * hop) * cell * 1.1
         rider = cell + (rider - cell) * eased
       end
-      atlas.draw(sheet, sprite, landscape, x - rider / 2, y - rider / 2, rider, rider)
+      atlas.draw(sheet, sprite, landscape, riderX - rider / 2, riderY - rider / 2, rider, rider)
+      if hop > 0.85 then love.graphics.draw(boat.rail, x, y + lift, roll, scale, scale, boat.x, boat.y) end
     end
   end
 end
@@ -1067,6 +1131,16 @@ function board.prepare(sheet, state, game, grid, walls, now, hidden, screen)
     kept.prepared = layers
     return layers
   end
+end
+
+-- Paints the ground of a prepared board into BACKDROP, so that its first picture
+-- only adds the pieces.
+function board.paintGround(sheet, game, grid, layers, backdrop)
+  local kept = keptOf(sheet)
+  if kept.prepared ~= layers and backdrop.terrainOwner == kept.id or not current(kept, sheet, game, grid, layers) then return end
+  kept.prepared = nil
+  paintTerrain(kept, sheet, game, grid, backdrop.dpi, nil, kept.movingLayer, backdrop)
+  backdrop.terrainOwner = kept.id
 end
 
 local function drawObjects(kept, sheet, game, grid, layers, time, glides, ready)

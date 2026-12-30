@@ -188,6 +188,8 @@ end
 local function focusBounds(game, grid, topic, focus)
   local left, top = board.cellPosition(grid, focus)
   local size = grid.cell
+  -- The boat is larger than its place on the board.
+  if game.ground[focus] == rules.SHOVEY_BOAT then return board.boatBounds(grid, focus) end
   if topic ~= 29 or not guide.abyss(game, focus) then return left, top, size, size end
 
   -- Follow only shared sides, keeping neighbors in display order.
@@ -234,9 +236,10 @@ local function highlight(left, top, width, height, cells, size, pulse)
   else
     theme.box(left, top, width, height, 0xcff28b, nil, 6, alpha)
   end
+  local strength, setColor, rectangle = 0.55 + 0.45 * pulse, love.graphics.setColor, love.graphics.rectangle
   for ring = 0, 4 do
     local grow = ring * (1.5 + 1.5 * pulse)
-    theme.color(0xcff28b, (1 - ring * 50 / 255) * (0.55 + 0.45 * pulse))
+    setColor(207 / 255, 242 / 255, 139 / 255, (1 - ring * 50 / 255) * strength)
     if cells then
       grow = math.min(grow, size * 0.45)
       for _, cell in ipairs(cells) do
@@ -248,7 +251,7 @@ local function highlight(left, top, width, height, cells, size, pulse)
         if not cell[3] then love.graphics.line(x - sw, b + grow, r + se, b + grow) end
       end
     else
-      love.graphics.rectangle("line", left - grow, top - grow, width + grow * 2, height + grow * 2, 6 + grow, 6 + grow)
+      rectangle("line", left - grow, top - grow, width + grow * 2, height + grow * 2, 6 + grow, 6 + grow)
     end
   end
 end
@@ -275,6 +278,28 @@ local function drawPart(picture, x, y)
   love.graphics.setBlendMode("alpha")
 end
 
+-- Paints the still parts of the card, one per call in a browser. Answers whether
+-- all are painted.
+function pip.prepareCard(view)
+  local label = text(guide.keys[view.guide.next])
+  local width = view.width > 504 and 480 or view.width - 24
+  local font, layout, dpi = theme.font(15), view.guide.layout, love.graphics.getDPIScale()
+  if not layout or layout.label ~= label or layout.width ~= width or layout.font ~= font or layout.dpi ~= dpi then
+    local _, lines = font:getWrap(label, width - 122)
+    local height = math.max(124, #lines * font:getHeight() + 78)
+    local action = text("shovey_friend_continue")
+    layout = { label = label, width = width, font = font, dpi = dpi, height = height, action = action }
+    view.guide.layout = layout
+  end
+  if layout.button then return layout end
+  if not layout.bubble then
+    layout.bubble = theme.picture(math.ceil(width), math.ceil(layout.height) + 5, function() paintBubble(width, layout.height, label) end)
+    if view.web then return end
+  end
+  layout.button = theme.picture(96, 38, function() paintButton(layout.action) end)
+  if not view.web then return layout end
+end
+
 function pip.draw(view, hasStatus)
   if not pip.active(view) or view.page ~= "play" then return end
   -- A board that just opened has enough to paint in its first picture. The card
@@ -285,31 +310,12 @@ function pip.draw(view, hasStatus)
     return
   end
   local topic = view.guide.next
-  local label = text(guide.keys[topic])
-  local width = view.width > 504 and 480 or view.width - 24
-  local font, layout, dpi = theme.font(15), view.guide.layout, love.graphics.getDPIScale()
-  if not layout or layout.label ~= label or layout.width ~= width or layout.font ~= font or layout.dpi ~= dpi then
-    local _, lines = font:getWrap(label, width - 122)
-    local height = math.max(124, #lines * font:getHeight() + 78)
-    local action = text("shovey_friend_continue")
-    layout = { label = label, width = width, font = font, dpi = dpi, height = height, action = action }
-    view.guide.layout = layout
+  local layout = pip.prepareCard(view)
+  if not layout then
+    theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
+    return
   end
-  if not layout.button then
-    -- A browser paints the bubble and the button in frames of their own.
-    if not layout.bubble then
-      layout.bubble = theme.picture(math.ceil(width), math.ceil(layout.height) + 5, function() paintBubble(width, layout.height, label) end)
-      if view.web then
-        theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
-        return
-      end
-    end
-    layout.button = theme.picture(96, 38, function() paintButton(layout.action) end)
-    if view.web then
-      theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
-      return
-    end
-  end
+  local width = layout.width
   local x, height = view.width - width - 12, layout.height
   local clear = hasStatus and 92 or 56
   local y = math.max(clear, view.height - height - 12)
@@ -333,13 +339,26 @@ function pip.draw(view, hasStatus)
     if overlaps(x, y, width, height, left, top, w, h) and not overlaps(x, clear, width, height, left, top, w, h) then y = clear end
     highlight(left, top, w, h, cells, view.grid.cell, pulse)
   end
-  theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
+  local targets, first = view.targets, #view.targets
+  local areas = layout.areas
+  if areas and areas.y == y and areas.height == view.height and areas.view == view.width and areas.clip == view.clip then
+    targets[first + 1] = areas[1]
+  else
+    areas = { y = y, height = view.height, view = view.width, clip = view.clip }
+    layout.areas = areas
+    theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
+    areas[1] = targets[first + 1]
+  end
   drawPart(layout.bubble, x, y)
   theme.art("assets/shovey/pip.png", x - 4, y + height - 112 + math.sin(view.now * 2) * 2.5, 110, 116)
   local glow, buttonX, buttonY = 3 + 4 * pulse, x + width - 112, y + height - 48
   theme.box(buttonX - glow, buttonY - glow, 96 + glow * 2, 38 + glow * 2, 0xd28a32, nil, 12 + glow, (50 + 70 * pulse) / 255)
   drawPart(layout.button, buttonX, buttonY)
-  theme.hit(view, buttonX, buttonY, 96, 38, function() pip.acknowledge(view) end, 12, "guide-continue")
+  if areas[2] then targets[first + 2] = areas[2]
+  else
+    theme.hit(view, buttonX, buttonY, 96, 38, function() pip.acknowledge(view) end, 12, "guide-continue")
+    areas[2] = targets[first + 2]
+  end
 end
 
 return pip

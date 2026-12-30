@@ -790,6 +790,12 @@ function love.draw()
     return
   end
   view.width, view.height = love.graphics.getDimensions()
+  -- Behind the full cover only memory is freed, which needs the whole frame.
+  local leaving = view.leaving
+  if leaving and leaving.covered then
+    theme.box(0, 0, view.width, view.height, leaving.color)
+    return
+  end
   view.landscape = orientation.BoardLandscape(view.width, view.height)
   view.targets, view.scrollArea, view.padHover = {}, nil, false
   pages[view.page].draw(view)
@@ -806,7 +812,6 @@ function love.draw()
     if appearing < 1 then title.reveal(view, appearing) else view.loadingPicture:release() view.loadingPicture = nil end
     view.boardShade = appearing < 1 and math.min(1, appearing + math.min(love.timer.getDelta(), 1 / 30) / 0.25) or nil
   end
-  local leaving = view.leaving
   if leaving then
     local shade = math.min(1, (view.now - leaving.at) / LEAVE_SECONDS)
     theme.box(0, 0, view.width, view.height, leaving.color, nil, nil, shade)

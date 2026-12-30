@@ -44,7 +44,7 @@ def public_assets():
         yield sprites / f"skin-{skin}-player-down.png"
     for suffix in ("-portrait.jpg", "-landscape.jpg", "-logo.png"):
         yield Path("assets/player") / ("shovey" + suffix)
-    for directory, extension in (("controls", "png"), ("shop", "png"), ("collectibles", "png"), ("sounds", "wav")):
+    for directory, extension in (("boat", "png"), ("controls", "png"), ("shop", "png"), ("collectibles", "png"), ("sounds", "wav")):
         yield from (APP / art / directory).glob(f"*.{extension}")
 
 

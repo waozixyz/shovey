@@ -7,9 +7,17 @@ local grid = board.layout(0, 0, 192, 320, false, true)
 local sheet, pictures = {}, {}
 local function skip() end
 local paints, canvases = 0, 0
-local places, turns = {}, {}
+local boats, foam = {}, 0
 love = { graphics = { setColor = skip, push = skip, pop = skip,
-  translate = function(x, y) places[#places + 1] = { x, y } end, rotate = function(angle) turns[#turns + 1] = angle end, rectangle = skip, draw = skip,
+  translate = skip, rotate = skip, rectangle = skip, ellipse = skip, setLineWidth = skip,
+  line = function() foam = foam + 1 end,
+  draw = function(image, x, y)
+    if type(image) == "table" and image.path then boats[#boats + 1] = { image = image, x = x, y = y, after = #pictures } end
+  end,
+  newImage = function(path)
+    return { path = path, setFilter = skip, setMipmapFilter = skip,
+      getWidth = function() return path:find("side") and 436 or 228 end, getHeight = function() return path:find("side") and 398 or 437 end }
+  end,
   clear = skip,
   getCanvas = skip, getDimensions = function() return 320, 320 end,
   newQuad = function(x, y, w, h)
@@ -82,28 +90,27 @@ for _, sideways in ipairs({ false, true }) do
   grid = board.layout(0, 0, 320, 320, sideways, true)
   layers = board.layers(game, 0, sideways)
   layers.changes = 0
-  pictures, places, turns = {}, {}, {}
+  pictures, boats, foam = {}, {}, 0
   draw()
-  assert(#pictures == 16)
+  assert(#boats == 8 and #pictures == 0 and foam == 0)
+  local name = sideways and "side" or "front"
   for i = 1, 8 do
-    local wake, boat = pictures[i * 2 - 1], pictures[i * 2]
     local x, y = board.boatPosition(grid, 13 + i)
-    assert(places[i][1] == x and places[i][2] == y)
-    -- The bow, which is at the top of the picture, points to the open sea.
-    assert(turns[i] == (sideways and math.pi / 2 or math.pi))
-    assert(boat[1] == "boat-big" and boat[2] == -1.5 * grid.cell and boat[3] == boat[2])
-    assert(wake[1] == "boat-wake-0" and wake[2] == boat[2] and wake[3] == boat[3])
+    local left, top, width, height = board.boatBounds(grid, 13 + i)
+    assert(boats[i].image.path == "assets/shovey/boat/" .. name .. ".png" and boats[i].x == x and math.abs(boats[i].y - y) < grid.cell * 0.05)
+    -- The guide lights up the whole boat with its seat inside.
+    assert(left < x and top < y and left + width > x and top + height > y and width > 2 * grid.cell and height > 3 * grid.cell)
   end
-  -- Under way, a longer wake follows and Shovey sits in the middle of the boat.
-  pictures, places = {}, {}
+  -- Under way, foam leaves the bow and Shovey sits in the boat behind its rail.
+  pictures, boats = {}, {}
   board.draw(sheet, game, grid, layers, 0, true, 0.3, 1)
-  assert(#pictures == 20 and pictures[4][1]:find("boat-wake-", 1, true) and pictures[5][1] == "boat-big")
-  local rider, half = pictures[6], 0.55 * grid.cell
-  assert(rider[1] == "player-down")
-  assert(math.abs(rider[2] + half - places[1][1]) < 1e-6 and math.abs(rider[3] + half - places[1][2]) < 1e-6)
+  assert(#boats == 9 and foam == 6 and boats[2].image.path == "assets/shovey/boat/" .. name .. "-rail.png")
+  local rider, half = pictures[1], 0.55 * grid.cell
+  assert(#pictures == 1 and rider[1] == "player-down" and boats[2].after == 1)
+  assert(math.abs(rider[2] + half - boats[1].x) < 1e-6 and math.abs(rider[3] + half - boats[1].y) < 1e-6)
   local x, y = board.boatPosition(grid, 14)
   if sideways then x = x + 14 * grid.cell else y = y + 14 * grid.cell end
-  assert(math.abs(places[1][1] - x) < 1e-6 and math.abs(places[1][2] - y) < 1e-6, "the boat does not sail ahead")
+  assert(math.abs(boats[1].x - x) < 1e-6 and math.abs(boats[1].y - y) < grid.cell * 0.06, "the boat does not sail ahead")
 end
 assert(paints == 6 and canvases == 1)
 print("Boat layers passed stationary, sailing, terrain change and eight-boat limit checks")
