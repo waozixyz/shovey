@@ -82,7 +82,7 @@ end
 
 -- The title's own picture with a bar, so that starting only adds the buttons.
 -- The web page shows it too while the game downloads, for the first 70 % of the
--- bar. Keep it the same as #loading in site/index.html. SHADE fades it in from
+-- bar. Keep it the same as paint in site/index.html. SHADE fades it in from
 -- the night color of the page and of Android's start window.
 function title.loading(width, height, progress, shade)
   theme.art(title.background(width, height), 0, 0, width, height, true)
@@ -91,25 +91,18 @@ function title.loading(width, height, progress, shade)
   if shade < 1 then theme.box(0, 0, width, height, 0x10192f, nil, nil, 1 - shade) end
 end
 
-function title.miniLoading(width, height, elapsed, progress)
-  -- Use only the small player portrait on first paint, before decoding the garden.
-  local cx, cy = width / 2, height / 2 - 34
-  theme.box(0, 0, width, height, 0x10192f)
-  for i = 1, 5 do
-    theme.color(0x4288ae, 0.045)
-    love.graphics.circle("fill", cx, cy, 110 - 11 * i + 3 * math.sin(elapsed * 3))
+-- The first board of an embedded player appears out of the loading picture.
+-- SHADE is how much of the board shows.
+function title.reveal(view, shade)
+  local width, height = view.width, view.height
+  local kept = view.loadingPicture
+  if not kept or kept:getWidth() ~= width or kept:getHeight() ~= height then
+    kept = love.graphics.newCanvas(width, height)
+    kept:renderTo(function() title.loading(width, height, 1, 1) end)
+    view.loadingPicture = kept
   end
-  theme.art(shopArt .. "profile-96.png", cx - 48, cy - 48, 96, 96)
-  theme.text("Shovey", 0, cy + 58, width, 36, 26, "center", 0xfff6d9)
-  local span = math.min(196, width * 0.6)
-  local x, y = cx - span / 2, cy + 112
-  theme.box(x, y, span, 7, 0x324766, nil, 4)
-  if progress == 0 then
-    -- Waiting for local storage has no measurable completion fraction.
-    theme.box(x + (span - 40) * (1 - math.cos(elapsed * 5)) / 2, y, 40, 7, 0x75e4cb, nil, 4)
-  else
-    theme.box(x, y, span * progress, 7, 0x75e4cb, nil, 4)
-  end
+  love.graphics.setColor(1, 1, 1, 1 - shade)
+  love.graphics.draw(kept, 0, 0)
   theme.color(0xffffff)
 end
 

@@ -273,24 +273,26 @@
     #ziran-love-canvas:focus-visible { outline: 3px solid #f9ce75; outline-offset: -3px; }
     /* The game draws this same picture while it starts (title.loading in game/ui/title.lua). --vh is
        a hundredth of the visible height; a phone's own vh ignores its address bar. */
-    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: calc(12 * var(--vh, 1vh)); background: #10192f; font: 600 16px/1.4 system-ui, sans-serif; transition: opacity .3s ease, visibility .3s; }
-    #loading::before { content: ""; position: absolute; inset: 0; background: center / cover no-repeat url(title-landscape.jpg); }
-    @media (max-aspect-ratio: 1/1) { .game-mode #loading::before { background-image: url(title-portrait.jpg); } }
-    /* The picture and the logo appear together, once both can be drawn whole. */
-    #loading::before, #loading img { opacity: 0; transition: opacity .25s ease; }
-    #loading.shown::before, #loading.shown img { opacity: 1; }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: calc(12 * var(--vh, 1vh)); background: #4c496c center / cover no-repeat url(data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAASACADASIAAhEBAxEB/8QAGQAAAwADAAAAAAAAAAAAAAAAAAQFAQIG/8QAJxAAAgEEAAUDBQAAAAAAAAAAAQIDAAQREhMhQVGBBTGRFSIyUnH/xAAYAQADAQEAAAAAAAAAAAAAAAAAAQMCBP/EAB0RAAIDAAIDAAAAAAAAAAAAAAABAgMRBBMiMYH/2gAMAwEAAhEDEQA/AOZsbW2lIWWVo2AyH0BHimPooI2FxCQf2fGfmtLKWMIvE01I5DFVUntlINu8AypVuMp69sA10x5UqIvI6LrUlpLb0hFGXuIf4rbE+BWLq2ihiVOFKxAwHb7T4HPlVJ5rXRuNKm4AVDGvQfFTrudZCzAqc+5wedD5VlyXjnw1OqNbePSNC7FVyx/LHv0pjJ7miiqEkBJ7mlZWbOuxwc8s0UUP0KR//9k=); font: 600 16px/1.4 system-ui, sans-serif; transition: opacity .3s ease, visibility .3s; }
+    /* A tiny copy shows at once. #scene then holds the picture and the logo in the size of the game's
+       own canvas, so that nothing gets softer or moves when the game appears. */
+    #loading::before { content: none; background-image: url(title-landscape.jpg); }
+    @media (max-aspect-ratio: 1/1) {
+      .game-mode #loading { background-color: #645562; background-image: url(data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAgABIDASIAAhEBAxEB/8QAGQAAAgMBAAAAAAAAAAAAAAAAAAUCAwYE/8QALRAAAQQBAgMECwAAAAAAAAAAAQIDBBEAEiEFEzEUIkFRJDJCYXGBkaKx0dL/xAAXAQEBAQEAAAAAAAAAAAAAAAAEAwAC/8QAIhEAAQMDAwUAAAAAAAAAAAAAAQACAxESUQQUMRNhsdHh/9oADAMBAAIRAxEAPwDNL4a83HSUpHKX7QN6v1kGYDxX3BW25PQDHMJubGb5bLRWKsDwo/HCSsPNKVIPMLZpIaTSAb62Op+uNbqmNZbaCe332sYhzVcZ4fwmz6T9x/nDJmE4ST2dO/mrfDDbhdWHHlM23HoT60xosiU0UAXpPUe8ZQZbqmeRpaSCdVBuiDfUDz3xXC4s6y00lL6vVulEGj45bJ426bUp0kkUVE7/ACwR0Di+6qrFNGyppym5gpBIEsEDpem/xhmQXKClqOp3c3u5hi9ucqXXbhf/2Q==); }
+      .game-mode #loading::before { background-image: url(title-portrait.jpg); }
+    }
+    #loading img { display: none; }
+    #scene { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .25s ease; }
+    #loading.shown #scene { opacity: 1; }
     #loading .track, #loading .failed { position: relative; }
     #loading.done { opacity: 0; visibility: hidden; pointer-events: none; }
-    #loading img { --logo: min(75vw, 65 * var(--vh, 1vh), 460px); --clear: 8px; position: absolute; top: max(var(--clear), 21 * var(--vh, 1vh) - var(--logo) * .18); left: calc(50% - var(--logo) / 2); width: var(--logo); height: calc(var(--logo) * .35); object-fit: contain; }
-    @media (max-width: 789px) and (max-aspect-ratio: 1/1) { #loading img { --clear: 72px; } }
-    @media (max-width: 479px) and (max-aspect-ratio: 1/1) { #loading img { --clear: 120px; } }
     #loading .track { width: min(280px, 70vw); height: 6px; border-radius: 3px; background: #ffffff40; overflow: hidden; }
     #loading .bar { width: 0; height: 100%; background: #58c467; transition: width .2s ease; }
     #loading .failed { display: none; max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; text-align: center; padding: 8px 24px; border-radius: 12px; background: #10231d; color: #ffb4a8; }
     #loading.error .failed { display: block; }
     #loading.error .track { display: none; }
     @media (prefers-reduced-motion: reduce) {
-      #loading, #loading::before, #loading img, #loading .bar { transition: none; }
+      #loading, #scene, #loading .bar { transition: none; }
     }
   </style>
 </head>
@@ -347,7 +349,8 @@
     </div></footer>
   </div>
   <div id="loading" role="status" aria-live="polite" aria-label="Loading Shovey">
-    <img src="logo.png" alt="Shovey" width="720" height="246">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <img src="logo.png" alt="" width="1200" height="410">
     <div class="track"><div class="bar"></div></div>
     <p class="failed">Shovey could not start. Reload the page to try again.</p>
   </div>
@@ -356,11 +359,35 @@
     // frame proportional and ask the player to reflow when the tab returns.
     if (document.documentElement.classList.contains('game-mode')) {
       const measure = () => document.documentElement.style.setProperty('--vh', innerHeight / 100 + 'px');
-      measure();
-      window.addEventListener('resize', measure);
-      const loading = document.getElementById('loading'), scene = new Image();
-      scene.src = getComputedStyle(loading, '::before').backgroundImage.slice(5, -2);
-      Promise.allSettled([scene.decode(), loading.querySelector('img').decode()]).then(() => loading.classList.add('shown'));
+      const loading = document.getElementById('loading'), logo = loading.querySelector('img');
+      let picture;
+      // Sizes as in drawLogo and theme.art of the game.
+      const paint = async () => {
+        measure();
+        const source = getComputedStyle(loading, '::before').backgroundImage.slice(5, -2);
+        if (loading.classList.contains('done')) return;
+        if (picture?.src !== source) { picture = new Image(); picture.src = source; }
+        const wanted = picture;
+        await Promise.all([wanted.decode(), logo.decode()]);
+        if (wanted !== picture || loading.classList.contains('done')) return;
+        const scene = document.getElementById('scene'), width = scene.width = innerWidth, height = scene.height = innerHeight;
+        const context = scene.getContext('2d');
+        // The nearest to how the game scales its textures.
+        context.imageSmoothingQuality = 'low';
+        const cover = Math.max(width / picture.naturalWidth, height / picture.naturalHeight);
+        const w = picture.naturalWidth * cover, h = picture.naturalHeight * cover;
+        context.drawImage(picture, (width - w) / 2, (height - h) / 2, w, h);
+        const box = Math.min(width * .75, height * .65, 460);
+        const clear = width - box < 120 ? 120 : width - box < 330 ? 72 : 8;
+        const scale = Math.min(box / logo.naturalWidth, box * .35 / logo.naturalHeight);
+        const across = logo.naturalWidth * scale, tall = logo.naturalHeight * scale;
+        context.drawImage(logo, (width - across) / 2, Math.max(clear, height * .21 - box * .18) + (box * .35 - tall) / 2, across, tall);
+        loading.classList.add('shown');
+      };
+      // Without its picture the page still shows the tiny copy and the bar.
+      const show = () => paint().catch(error => console.warn('Shovey loading picture', error));
+      show();
+      window.addEventListener('resize', show);
       const syncViewport = () => {
         const canvas = document.querySelector('body > canvas');
         if (document.hidden || !canvas) return;

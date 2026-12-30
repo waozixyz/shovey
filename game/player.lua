@@ -431,6 +431,7 @@ local function finishLoading()
       view:open("profile", "referrals", invitation)
     end
   end
+  if view.mini then view.boardShade = 0 end
   if view.page == "title" then view.titleShade, view.titleAt = 0, view.now end
 end
 
@@ -440,7 +441,7 @@ local startup = {
   loadCampaign, loadSettings, loadProgress,
   function() view.sheet = atlas.load() end,
   function() if not view.muted then play.loadSounds(view) end end,
-  function() if not view.mini then theme.image("assets/player/shovey-logo.png") end end,
+  function() theme.image("assets/player/shovey-logo.png") end,
   function()
     local width, height = love.graphics.getDimensions()
     theme.image(title.background(width, height))
@@ -783,8 +784,7 @@ function love.draw()
   if not view.loaded then
     local width, height = love.graphics.getDimensions()
     local progress = completed / #startup
-    if view.mini then title.miniLoading(width, height, loadingTime, progress)
-    elseif view.web then title.loading(width, height, 0.7 + 0.3 * progress, 1)
+    if view.web then title.loading(width, height, 0.7 + 0.3 * progress, 1)
     else title.loading(width, height, progress, math.min(1, loadingTime / LOADING_FADE)) end
     splashShown = true
     return
@@ -799,6 +799,12 @@ function love.draw()
     if shade > 0 and view.page == "title" then
       theme.box(0, 0, view.width, view.height, theme.background, nil, nil, math.min(1, shade))
     else view.endedAt = nil end
+  end
+  -- The first picture of an embedded board takes longest, so it counts as a short one.
+  local appearing = view.boardShade
+  if appearing then
+    if appearing < 1 then title.reveal(view, appearing) else view.loadingPicture:release() view.loadingPicture = nil end
+    view.boardShade = appearing < 1 and math.min(1, appearing + math.min(love.timer.getDelta(), 1 / 30) / 0.25) or nil
   end
   local leaving = view.leaving
   if leaving then
