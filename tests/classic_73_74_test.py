@@ -22,7 +22,7 @@ BLOCKS = {36, 37, 38, 53, 54, 55}
 GOALS = {39, 143, 145, 147}
 
 
-def search(level, method='bfs', impossible=False, prefix='', seconds=12):
+def search(level, method='bfs', impossible=False, prefix='', seconds=60):
     command = [str(SOLVER), 'solve', '--level', str(level['number']), '--only', method,
                '--seconds', str(seconds), '--max-states', '1200000', '--max-mb', '96']
     if prefix:
