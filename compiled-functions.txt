@@ -228,6 +228,7 @@ game/play/shovey_view.lua	boardMoved
 game/play/shovey_view.lua	drawAim
 game/play/shovey_view.lua	drawPad
 game/play/shovey_view.lua	findHintFloor
+game/play/shovey_view.lua	finishSlide
 game/play/shovey_view.lua	levelTitle
 game/play/shovey_view.lua	margin
 game/play/shovey_view.lua	padDirection
@@ -262,6 +263,7 @@ game/play/shovey_view.lua	prepareSurround
 game/play/shovey_view.lua	saveCollectible
 game/play/shovey_view.lua	saveProof
 game/play/shovey_view.lua	saveWinPart
+game/play/shovey_view.lua	showBlocks
 game/play/shovey_view.lua	soundSource
 game/play/shovey_view.lua	stage
 game/play/shovey_view.lua	tool
@@ -513,6 +515,7 @@ game/puzzle/rules.lua	rules.ShoveyShooter
 game/puzzle/rules.lua	rules.ShoveyShooterPhase
 game/puzzle/rules.lua	rules.ShoveyShootersStep
 game/puzzle/rules.lua	rules.ShoveyShotStops
+game/puzzle/rules.lua	rules.ShoveySlideOn
 game/puzzle/rules.lua	rules.ShoveySolidDecor
 game/puzzle/rules.lua	rules.ShoveyStep
 game/puzzle/rules.lua	rules.ShoveyTerrain

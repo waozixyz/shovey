@@ -1236,11 +1236,31 @@ local function slideStep(game, direction)
   return shared
 end
 
+-- Adds the next board of a slide, or notes that the last one ends it.
+function rules.ShoveySlideOn(state)
+  local game, direction = state.last, state.direction
+  if state.done or game.won or game.lost or state.visited[game.player] or
+    (not state.always and game.ground[game.player] ~= rules.SHOVEY_ICE) then
+    state.done = true
+    return
+  end
+  state.visited[game.player] = true
+  local after = slideStep(game, direction)
+  local moved, stop = step(after, direction)
+  if not moved then
+    state.done = true
+    return
+  end
+  if state.count < state.capacity then state.count = state.count + 1 end
+  state.frames[state.count], state.last, state.done = after, after, stop
+end
+
 -- The boards a move passes through, for drawing a slide one cell at a time:
 -- the same rules as ShoveyMove, recording the game after every step. Returns
 -- how many boards were written; the last is the board ShoveyMove leaves. With
 -- OWN the first one is START itself, for a caller that no longer needs it.
-function rules.ShoveyMoveFrames(start, direction, frames, capacity, own)
+-- With SLIDE only the first two are written, and ShoveySlideOn adds the others.
+function rules.ShoveyMoveFrames(start, direction, frames, capacity, own, slide)
   capacity = capacity or rules.SHOVEY_CELLS + 1
   if capacity < 2 then
     return 0
@@ -1254,37 +1274,19 @@ function rules.ShoveyMoveFrames(start, direction, frames, capacity, own)
   end
   if not own then game = rules.ShoveyCopy(start) end
   game.direction = direction
-  local slide = game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
-  local count = 0
+  local state = slide or {}
+  state.always = game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
+  state.direction, state.count, state.visited = direction, 1, {}
+  state.capacity = capacity
   local changed, pushing = step(game, direction)
   if not changed then
     return 0
   end
-  frames[count + 1] = game
-  count = count + 1
-  if not pushing then
-    local visited = {}
-    while not game.won and not game.lost and not visited[game.player] do
-      if not slide and game.ground[game.player] ~= rules.SHOVEY_ICE then
-        break
-      end
-      visited[game.player] = true
-      local after = slideStep(game, direction)
-      local moved, stop = step(after, direction)
-      if not moved then
-        break
-      end
-      game = after
-      if count < capacity then
-        count = count + 1
-      end
-      frames[count] = game
-      if stop then
-        break
-      end
-    end
+  frames[1], state.frames, state.last, state.done = game, frames, game, pushing
+  if slide then rules.ShoveySlideOn(state) else
+    while not state.done do rules.ShoveySlideOn(state) end
   end
-  return count
+  return state.count
 end
 
 -- Whether a shot flying through this cell stops there. A shot pierces
@@ -1570,7 +1572,7 @@ function rules.ShoveyTick(game)
 end
 
 -- Moving blocks advance one cell along their paths.
--- Answers whether a block moved or turned, and the cells that this changed.
+-- Answers whether a block moved or turned, and the cells each of them changed.
 function rules.ShoveyBlocksTick(game)
   if game.noBlocks or game.won or game.lost or game.level == game.finale_level then
     return false
@@ -1587,7 +1589,8 @@ function rules.ShoveyBlocksTick(game)
   for index = 1, #blocks do
     do
       local block = blocks[index]
-      changed[#changed + 1] = block
+      local cells = { block }
+      changed[#changed + 1] = cells
       local direction = game.light_from[block]
       if direction == 4 then
         direction = 2
@@ -1626,7 +1629,7 @@ function rules.ShoveyBlocksTick(game)
       game.light_from[block] = 4
       game.light_from[to] = direction
       reserved[to] = true
-      changed[#changed + 1] = to
+      cells[2] = to
       moved = true
     end
     ::next_block::

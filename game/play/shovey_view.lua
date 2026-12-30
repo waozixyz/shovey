@@ -115,8 +115,21 @@ end
 
 -- What a step leaves for the frames after its picture: its sound, then its place in
 -- the route, its lesson and the copies that the next step and the next save start from.
-function play.soundStep(view)
+-- Works out the boards of a slide that are still missing, for up to SECONDS.
+-- Answers whether the slide is complete.
+local function finishSlide(rest, seconds)
+  local slide = rest.slide
+  if not slide or slide.done then return true end
+  local deadline = seconds and love.timer.getTime() + seconds
+  repeat rules.ShoveySlideOn(slide) until slide.done or (deadline and love.timer.getTime() >= deadline)
+  rest.final = slide.last
+  rest.route = rest.route or (slide.last.direction ~= rest.before.direction and slide.frames)
+  return slide.done
+end
+
+function play.soundStep(view, seconds)
   local rest = view.stepRest
+  if not finishSlide(rest, seconds) then return end
   if rest.changed and not rest.heard and not view.muted then
     -- A slide that changed no more cells ends on the same ones it started with.
     play.sound(view, rules.ShoveyEvent(rest.before, rest.final, rest.final.ground == rest.game.ground and rest.changes or nil))
@@ -143,6 +156,19 @@ end
 local function boardMoved(view)
   view.checkpointCache, view.preparing = nil, nil
   if view.stepRest then view.stepRest.cache = nil end
+end
+
+-- Blocks that moved on their own show their new place one after the other, each in
+-- a frame of its own, or all at once before the board changes again.
+local function showBlocks(view, count)
+  local blocks = view.layers and view.layers.blocks
+  if not blocks then return end
+  view.layers.hintTarget = nil
+  for _ = 1, math.min(count or #blocks, #blocks) do
+    view.layers = board.afterBlocks(view.layers, table.remove(blocks, 1), view.game, view.now, view.boardLandscape, view.walls)
+    if not view.layers then return end
+  end
+  if #blocks == 0 then view.layers.blocks = nil end
 end
 
 -- While the board waits for a move, get ready for it in parts that each fit
@@ -352,6 +378,7 @@ function play.act(view, direction)
     return
   end
   play.finishStep(view)
+  showBlocks(view)
   -- This action extends the route, so the position before it needs no proof.
   if view.proofDue then view.proofDue, view.saveDue = nil, true end
   if not view.mini then pip.prepare(view) end
@@ -379,7 +406,8 @@ function play.act(view, direction)
     rules.ShoveyCatchUp(before, game)
   else before = rules.ShoveyCopy(game) end
   local push = rules.ShoveyPushCells(game, direction, cache and cache.previous == before and cache.reacting)
-  local frames, changed = replay.frames(game, direction, true)
+  local sliding = {}
+  local frames, changed = replay.frames(game, direction, true, sliding)
   local changes = rules.ShoveyChanges(before, frames[1], push)
   view.game = frames[1]
   if view.layers then
@@ -390,7 +418,7 @@ function play.act(view, direction)
     view.slide = { frames = frames, index = 2, at = view.now + SLIDE_SECONDS }
   end
   view.stepRest = { before = before, game = view.game, final = frames[#frames], changes = changes,
-    cache = view.game == game and cache, changed = changed,
+    cache = view.game == game and cache, changed = changed, slide = sliding.frames and sliding,
     route = (changed or frames[#frames].direction ~= before.direction) and frames, direction = direction }
   if changed then
     view.effects = effects.record(view.effects, before, view.game, view.now)
@@ -513,10 +541,11 @@ function play.update(view)
     -- Unchanged cells need no search: only those that react to others can matter.
     local cache = view.checkpointCache
     local reacting = nextFrame.ground == before.ground and cache and cache.ground == before.ground and cache.reacting
-    pip.observe(view, before, nextFrame, reacting and { remote = reacting, reacting = reacting } or nil)
+    local changes = reacting and { remote = reacting, reacting = reacting } or rules.ShoveyChanges(before, nextFrame)
+    pip.observe(view, before, nextFrame, changes)
     if view.layers then
       view.layers.hintTarget = nil
-      view.layers = board.afterMove(view.layers, before, nextFrame, view.now, view.boardLandscape, view.walls)
+      view.layers = board.afterMove(view.layers, before, nextFrame, view.now, view.boardLandscape, view.walls, changes)
     end
     slide.index = slide.index + 1
     slide.at = view.now + SLIDE_SECONDS
@@ -530,15 +559,11 @@ function play.update(view)
     finale.update(view, play.act)
   end
   if not view.slide and not view.edge then
-    if view.now >= view.tickAt then
+    if view.now < view.tickAt then showBlocks(view, 1) else
       local moved, changed = rules.ShoveyBlocksTick(view.game)
       if moved then
-        if view.layers then
-          local cache = view.checkpointCache
-          view.layers.hintTarget = nil
-          view.layers = board.afterBlocks(view.layers, changed, view.game, view.now, view.boardLandscape, view.walls,
-            cache and cache.ground == view.game.ground and cache.reacting)
-        end
+        showBlocks(view)
+        if view.layers then view.layers.blocks = changed end
         boardMoved(view)
       end
       view.tickAt = view.now + 1

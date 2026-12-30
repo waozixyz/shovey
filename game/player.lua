@@ -691,7 +691,7 @@ function love.update(dt)
   -- One part per frame: the picture of a step, then what follows it, then its save.
   local rest = view.stepRest
   if rest and not rest.shown then rest.shown = true
-  elseif rest and not rest.heard then play.soundStep(view)
+  elseif rest and not rest.heard then play.soundStep(view, 0.004)
   elseif rest then play.finishStep(view)
   elseif view.saveDue or view.proofDue or view.stepRetryAt then play.saveStep(view, view.web)
   elseif view.page == "play" and not view.staging then play.prepareStep(view) end

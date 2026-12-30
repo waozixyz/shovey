@@ -125,7 +125,7 @@ end
 local function wallMasks(game, landscape, walls, dirty, changes)
   local reset = not walls.masks or walls.landscape ~= landscape
   if reset then walls.masks, walls.landscape = {}, landscape end
-  walls.pressed = rules.ShoveyPressedButtons(game)
+  if not (changes and changes.block and walls.pressed) then walls.pressed = rules.ShoveyPressedButtons(game) end
   if changes and not reset then
     for index = 1, #changes do checkWall(game, walls, changes[index], reset, dirty) end
     for _, at in ipairs(changes.remote) do checkWall(game, walls, at, reset, dirty) end
@@ -425,6 +425,7 @@ function board.afterMove(layers, before, game, now, landscape, walls, changes)
   if not gate and before ~= game and before.ground == game.ground and before.objects == game.objects then return layers end
   changes = changes or rules.ShoveyChanges(before, game)
   if #changes > 0 or gate then
+    if not changes.block then layers.reacting = nil end
     local dirty = {}
     for index = 1, #changes do
       local at = changes[index]
@@ -466,10 +467,11 @@ function board.afterMove(layers, before, game, now, landscape, walls, changes)
   return layers
 end
 
--- A tick of the moving blocks changes only their CELLS in place. Answers nil when
--- the layers have to be made anew.
-function board.afterBlocks(layers, cells, game, now, landscape, walls, reacting)
-  cells.terrain, cells.remote = true, reacting or rules.ShoveyReacting(game)
+-- A block that moved on its own changes only its CELLS in place. Answers nil when
+-- the layers have to be made anew. Blocks press no button and react to nothing.
+function board.afterBlocks(layers, cells, game, now, landscape, walls)
+  layers.reacting = layers.reacting or rules.ShoveyReacting(game)
+  cells.terrain, cells.remote, cells.block = true, layers.reacting, true
   return board.afterMove(layers, game, game, now, landscape, walls, cells)
 end
 
@@ -797,6 +799,8 @@ local function placeCell(kept, sheet, game, grid, layers, layer, at, name)
     place(2 * layer - 1, name, x, y, cell)
   end
   local surface = layer == 1 and game.tiles or layer == 2 and game.ground
+  placed.name = name
+  placed.special = (surface and surface[at] == 63) or (layer == 3 and lowDecor[game.decorations[at]])
   if surface and surface[at] == 63 then
     local overlay = board.mossEdge(layers, game, at, landscape)
     kept.moss[at] = overlay
@@ -852,11 +856,14 @@ end
 
 -- Give one cell its new sprites. Sprites drawn on their own need a new list.
 local function replaceCell(kept, sheet, game, grid, layers, at)
+  -- A name says what the cell shows, except for moss with its edges and low decorations.
+  local same = {}
   for layer = 1, 3 do
     local name, placed = layers[layer][at], kept.placed[layer][at]
     if (name and (cycles[name] or drawnAlone[name])) or (layer == 1 and layers.lava and layers.lava[at]) or
         kept.still[layer][at] == false then return false end
-    if placed then
+    same[layer] = placed and placed.name == name and not placed.special
+    if placed and not same[layer] then
       for index = 1, #placed, 2 do
         local batch, id = placed[index], placed[index + 1]
         batch:set(id, 0, 0, 0, 0, 0)
@@ -869,7 +876,7 @@ local function replaceCell(kept, sheet, game, grid, layers, at)
   kept.moss[at] = nil
   for layer = 1, 3 do
     local name = layers[layer][at]
-    if name then placeCell(kept, sheet, game, grid, layers, layer, at, name) end
+    if name and not same[layer] then placeCell(kept, sheet, game, grid, layers, layer, at, name) end
   end
   return true
 end

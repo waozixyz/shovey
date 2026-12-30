@@ -61,7 +61,8 @@ function love.load()
             end
             local ticked, cells = rules.ShoveyBlocksTick(game)
             if ticked then
-              local after = board.afterBlocks(layers, cells, game, now, landscape, walls)
+              local after = layers
+              for _, block in ipairs(cells) do after = after and board.afterBlocks(after, block, game, now, landscape, walls) end
               if after then blocks = blocks + 1 end
               layers = after or board.layers(game, now, landscape, walls)
               layers.changes = layers.changes or 0
