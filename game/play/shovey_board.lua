@@ -786,25 +786,24 @@ end
 local function placeCell(kept, sheet, game, grid, layers, layer, at, name)
   local cell, landscape = grid.cell, grid.landscape
   local x, y = cellCorner(grid, at)
-  local placed = {}
-  local function place(slot, sprite, left, top, size)
-    placed[#placed + 1], placed[#placed + 2] = addSprite(kept, slot, sheet, sprite, landscape, left, top, size)
-  end
+  local slot = 2 * layer - 1
+  local placed = { name = name }
   if layer == 3 and lowDecor[game.decorations[at]] then
+    placed.special = true
     for index = 0, 1 + at % 2 do
       local spot = lowSpots[1 + (at + index) % #lowSpots]
-      place(2 * layer - 1, name, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell)
+      placed[2 * index + 1], placed[2 * index + 2] = addSprite(kept, slot, sheet, name, landscape,
+        x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell)
     end
   else
-    place(2 * layer - 1, name, x, y, cell)
-  end
-  local surface = layer == 1 and game.tiles or layer == 2 and game.ground
-  placed.name = name
-  placed.special = (surface and surface[at] == 63) or (layer == 3 and lowDecor[game.decorations[at]])
-  if surface and surface[at] == 63 then
-    local overlay = board.mossEdge(layers, game, at, landscape)
-    kept.moss[at] = overlay
-    if overlay then place(2 * layer, overlay, x, y, cell) end
+    placed[1], placed[2] = addSprite(kept, slot, sheet, name, landscape, x, y, cell)
+    local surface = layer == 1 and game.tiles or layer == 2 and game.ground
+    if surface and surface[at] == 63 then
+      placed.special = true
+      local overlay = board.mossEdge(layers, game, at, landscape)
+      kept.moss[at] = overlay
+      if overlay then placed[3], placed[4] = addSprite(kept, slot + 1, sheet, overlay, landscape, x, y, cell) end
+    end
   end
   kept.placed[layer][at] = placed
 end
