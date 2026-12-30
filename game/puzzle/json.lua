@@ -216,7 +216,9 @@ local function parse(text, arrayField, rawField)
       token = string.sub(text, start, at - 1)
     end
     local value = tonumber(token)
-    if not value or string.match(token, "^-?0%d") or string.match(token, "%.%D") or string.sub(token, -1) == "." then
+    -- Lua also accepts a leading plus and fractions without an integer part.
+    if not value or not string.match(token, "^-?%d") or string.match(token, "^-?0%d") or
+        string.match(token, "%.%D") or string.sub(token, -1) == "." then
       fail("invalid number")
     end
     return value

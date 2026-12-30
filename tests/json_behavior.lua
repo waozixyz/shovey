@@ -9,7 +9,7 @@ local function same(left, right)
   return true
 end
 
-local good = { "0", "-0", "7", "-12.5", "1e3", "1.25E-2", "9007199254740991", "123456789012345678901", "0.1", "true", "false",
+local good = { "0", "-0", "7", "-12.5", "1e3", "-0.5e+2", "1.25E-2", "9007199254740991", "123456789012345678901", "0.1", "true", "false",
   "null", '""', '"plain"', '"a\\"b\\\\c\\/d\\b\\f\\n\\r\\t"', '"\\u0041\\u00e9\\u20ac\\ud83d\\ude00\\u0000"', '"\195\169 \226\130\172"',
   "[]", "{}", "[ ]", "{ }", "[1,2,3]", "[null,1,null]", '{"a":null,"b":[{}],"c":{"d":[1,[2,[3]]]}}', '{"a":1,"a":2}',
   ' \t\r\n{ "a" : [ 1 , "two" , false ] } \n', '{"":1}', '"' .. string.rep("long text ", 2000) .. '"',
@@ -29,7 +29,11 @@ for index, text in ipairs(bad) do
   local parts = pcall(json.fieldText, text, "a")
   assert(not parts and not pcall(json.decode, text), "broken document " .. index)
 end
--- The part reader is looser about these numbers. JSON has neither.
+for _, token in ipairs({ "+1", ".5", "-.5" }) do
+  assert(not pcall(json.decode, token))
+  assert(not pcall(json.fieldText, '{"a":' .. token .. '}', "a"))
+  assert(not pcall(json.arrayItems('{"items":[' .. token .. ']}', "items")))
+end
 assert(not pcall(json.decode, "+1") and not pcall(json.decode, ".5"))
 assert(not pcall(json.decode, nil) and not pcall(json.decode, {}))
 print("Both readers agree on " .. #good .. " good and " .. #bad .. " broken documents")
