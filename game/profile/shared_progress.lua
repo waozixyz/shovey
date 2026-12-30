@@ -180,6 +180,15 @@ local function retryStorage(session, now)
   return 0
 end
 
+-- Answers 1 when a poll brought news, 0 otherwise.
+function shared.changed(before, after)
+  if before == after then return 0 end
+  if not shared.same(before, after) or (before.updated_at or 0) ~= (after.updated_at or 0) then return 1 end
+  return 0
+end
+
+-- A host that draws in the same thread sets shared.outOfTime, which answers
+-- whether the current frame has no time left.
 function shared.pump(session, now, playing, retireLegacy, batch)
   session.now = now
   if playing or now < session.poll_at then return 0 end
@@ -242,6 +251,11 @@ function shared.pump(session, now, playing, retireLegacy, batch)
     if write and not persist(session, session.dirty) then return retryStorage(session, now) end
     if not needsPut then session.retiring = true end
     if session.settled_read and not syncing then session.settled_read = false end
+    -- Reading has filled this frame, so publish the record in a later one.
+    if session.dirty and shared.outOfTime and shared.outOfTime() then
+      session.poll_at = now
+      return shared.changed(before, session.record)
+    end
   end
 
   if session.dirty and session.hydrated then
@@ -258,10 +272,7 @@ function shared.pump(session, now, playing, retireLegacy, batch)
     remote.sync == "synced" and session.owner ~= "" and session.host.retire then
     session.retiring = not session.host.retire()
   end
-  local after = session.record
-  if before == after then return 0 end
-  if not shared.same(before, after) or (before.updated_at or 0) ~= (after.updated_at or 0) then return 1 end
-  return 0
+  return shared.changed(before, session.record)
 end
 
 function shared.shouldPublish(won, newlyEarned)

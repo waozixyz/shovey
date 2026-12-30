@@ -43,6 +43,13 @@ end
 local lights = {}
 for i = 1, 12 do lights[i] = { (i * 0.37) % 1, 0.35 + (i * 0.13) % 0.48, i * 2.4 } end
 
+local function drawLogo(width, height)
+  local logo = math.min(width * 0.75, height * 0.65, 460)
+  local clearance = width - logo < 120 and 120 or (width - logo < 330 and 72 or 8)
+  local top = math.max(clearance, height * 0.21 - logo * 0.18)
+  theme.art("assets/player/shovey-logo.png", (width - logo) / 2, top, logo, logo * 0.35)
+end
+
 local function scene(width, height, now)
   local portrait = height > width
   theme.art(title.background(width, height), 0, 0, width, height, true)
@@ -60,11 +67,21 @@ local function scene(width, height, now)
     setColor(1, 239 / 255, 150 / 255, glow)
     circle("fill", x, y, 1.8)
   end
-  local logo = math.min(width * 0.75, height * 0.65, 460)
-  local clearance = width - logo < 120 and 120 or (width - logo < 330 and 72 or 8)
-  local top = math.max(clearance, height * 0.21 - logo * 0.18)
-  theme.art("assets/player/shovey-logo.png", (width - logo) / 2, top, logo, logo * 0.35)
+  drawLogo(width, height)
   return height - 64 - math.min(68, height * (portrait and 0.085 or 0.045))
+end
+
+-- The web page shows this same picture while the game downloads, which fills the
+-- first 70 % of the bar. Keep it the same as #loading in site/index.html, so that
+-- nothing changes on the screen until the title adds its buttons.
+function title.webLoading(width, height, progress)
+  theme.art(title.background(width, height), 0, 0, width, height, true)
+  drawLogo(width, height)
+  local span = math.min(280, width * 0.7)
+  local x, y = (width - span) / 2, height * 0.88 - 6
+  theme.box(x, y, span, 6, 0xffffff, nil, 3, 0.25)
+  theme.box(x, y, span * (0.7 + 0.3 * progress), 6, 0x58c467, nil, 3)
+  theme.color(0xffffff)
 end
 
 function title.loading(width, height, elapsed, progress)

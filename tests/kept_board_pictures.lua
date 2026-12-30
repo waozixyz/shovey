@@ -77,6 +77,10 @@ function love.load()
           local fresh = board.layers(game, now, landscape)
           if step == 0 then
             assert(draw(layers, true) == draw(fresh, true), "crossing differs at level " .. number)
+            -- The title prepares the first picture bit by bit.
+            local state, outline, prepared = {}, {}, nil
+            repeat prepared = board.prepare(sheet, state, game, grid, outline, now, true) until prepared
+            assert(draw(prepared) == draw(board.layers(game, now, landscape)), "prepared level " .. number .. " differs")
           end
           local fast, plain = draw(layers), draw(fresh)
           assert(fast == plain, "level " .. number .. " step " .. step .. (landscape and " sideways" or "") .. " differs")

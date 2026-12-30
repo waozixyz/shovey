@@ -215,8 +215,9 @@ function play.save(view, parts)
   end
   local path = view.completionPath
   if path and path.level == game.level and not view.saveFailed then
-    if parts and not game.won then
+    if parts then
       view.proofDue, view.checkpointPending = { game = game, checkpoint = checkpoint }, true
+      if coinFailed then view.saveFailed = true end
       return
     end
     if not saveProof(view, game, checkpoint) then return end
@@ -335,7 +336,7 @@ function play.act(view, direction)
       -- On a win the guide reads only the unchanged board layers.
       pip.observe(view, game, game)
       if not view.muted then play.sound(view, rules.SHOVEY_EVENT_WON) end
-      play.save(view)
+      if not view.web then play.save(view) end
     elseif not view.mini and view.guide and view.guide.waiting then pip.prepare(view) end
     return
   end
@@ -367,7 +368,7 @@ function play.act(view, direction)
     if not view.slide then
       view.saveDue = true
       if not view.secretParent then view.checkpointPending = true end
-      if view.game.won then play.save(view) end
+      if view.game.won and not view.web then play.save(view) end
     end
   end
 end
@@ -379,7 +380,12 @@ function play.saveStep(view, parts)
   play.finishStep(view)
   local proof = view.proofDue
   if proof and not view.saveDue then
-    saveProof(view, proof.game, proof.checkpoint)
+    if proof.win then
+      view.proofDue = nil
+      saveWin(view, view.completionPath, proof.game, proof.checkpoint)
+    elseif saveProof(view, proof.game, proof.checkpoint) and proof.game.won then
+      proof.win, view.proofDue, view.checkpointPending = true, proof, true
+    end
     return
   end
   if view.saveDue or (view.stepRetryAt and view.checkpointPending and view.now >= view.stepRetryAt and
@@ -400,7 +406,7 @@ end
 function play.updateLevelChange(view)
   play.updateSecretWin(view)
   if view.enteredAt and levelChange.elapsed(view.now, view.enteredAt) >= levelChange.FADE_IN then
-    view.enteredAt = nil
+    view.enteredAt, view.enteredFromResult = nil, nil
   end
   if view.secretParent or not view.game.won or view.game.level >= view.campaign.count or view.slide then return end
   view.wonAt = view.wonAt or view.now
@@ -447,7 +453,8 @@ function play.update(view)
     slide.at = view.now + SLIDE_SECONDS
     if slide.index > #slide.frames then
       view.slide = nil
-      play.save(view)
+      if view.web and view.game.won and not view.secretParent then view.saveDue, view.checkpointPending = true, true
+      else play.save(view) end
     end
   end
   if view.game.level == view.campaign.count and (not view.game.won or view.finaleDismissed) and not pip.active(view) then
@@ -702,14 +709,85 @@ function play.surround(view, actions, showingHint, displayCount, combine)
   end
 end
 
-function play.draw(view)
-  local width, height = view.width, view.height
-  local game = view.game
-  local grid = view.playGrid
+local function playGrid(view)
+  local width, height, grid = view.width, view.height, view.playGrid
   if not grid or grid.width ~= width or grid.height ~= height then
     grid = board.layout(8, 52, width - 16, height - 60, orientation.BoardLandscape(width - 16, height - 60), true)
     grid.width, grid.height, view.playGrid = width, height, grid
   end
+  return grid
+end
+
+-- Works for up to SECONDS on the first picture of GAME, so that its board opens
+-- at once. Answers whether all of it is ready.
+local function prepareBoard(view, game, seconds, hidden)
+  local grid, state = playGrid(view), view.preparedBoard
+  if not state or state.game ~= game or state.ground ~= game.ground or state.moves ~= game.moves or state.grid ~= grid then
+    state = { game = game, ground = game.ground, moves = game.moves, grid = grid, walls = {} }
+    view.preparedBoard = state
+  end
+  local start = love.timer.getTime()
+  while not state.ready do
+    state.ready = board.prepare(view.sheet, state, game, grid, state.walls, view.now, hidden) ~= nil
+    if seconds and love.timer.getTime() - start >= seconds then break end
+  end
+  return state.ready
+end
+
+-- The pictures a board needs first, then its result.
+local firstArt = { art .. "back.png", "assets/shovey/shop/book.png", art .. "restart.png", art .. "hint.png",
+  "assets/shovey/shop/settings.png", "assets/shovey/pip.png", art .. "levels.png", "assets/shovey/shop/coins.png" }
+
+-- A browser gets the board that Play opens ready behind the loading picture.
+-- Answers whether nothing is left to do.
+function play.prepareOpening(view)
+  for _, path in ipairs(firstArt) do
+    if not theme.cached(path) then
+      theme.image(path)
+      return false
+    end
+  end
+  local level = view:latestLevel()
+  local game = view.game
+  if level ~= game.level or game.won then game = play.nextGame(view, level) end
+  return not game or game.lost or prepareBoard(view, game, 0.01, true)
+end
+
+-- The game of a level that opens next, loaded ahead. With PARTS this loads one
+-- part of it and answers nothing until it is ready.
+function play.nextGame(view, level, parts)
+  local ahead = view.gameAhead
+  if not ahead or ahead.level ~= level or ahead.campaign ~= view.campaign then
+    ahead = { level = level, campaign = view.campaign, game = {}, part = {} }
+    view.gameAhead = ahead
+  end
+  while not ahead.ready do
+    local loaded = engine.ShoveyLoadPart(view.campaign, ahead.part, ahead.game, level)
+    if loaded == false then view.gameAhead = nil; return end
+    ahead.ready = loaded
+    if parts then return end
+  end
+  return ahead.game
+end
+
+-- While a won board or its result is on show, the next level gets ready, a part
+-- in each frame that has nothing to save.
+function play.prepareNext(view)
+  local game = view.game
+  if not game.won or view.secretParent or secret.key(game.level) or game.level >= view.campaign.count or
+    view.saveDue or view.proofDue or view.stepRest or view.slide then return end
+  local level = game.level + 1
+  local following = play.nextGame(view, level, true)
+  if not following then return end
+  local ahead = view.gameAhead
+  if not ahead.marked then ahead.marked = progress.ShoveyMarkPart(view.campaign, level, ahead.part)
+  else prepareBoard(view, following, 0.003, play.resultVisible(view)) end
+end
+
+function play.draw(view)
+  local width, height = view.width, view.height
+  local game = view.game
+  local grid = playGrid(view)
   grid.crossing, view.grid = nil, grid
   local landscape = grid.landscape
   local state = view.effects
@@ -734,6 +812,14 @@ function play.draw(view)
     backdrop = play.surround(view, actions, false, view.campaign.count, true)
   else
     backdrop = play.surround(view, actions, not not showingHint, shop.hintCount(game.level, view.chest), true)
+  end
+  local prepared = view.preparedBoard
+  if prepared and not view.layers then
+    if prepared.game == game and prepared.ground == game.ground and prepared.moves == game.moves and prepared.grid == grid then
+      prepareBoard(view, game, nil, true)
+      view.layers, view.walls, view.boardLandscape = prepared.layers, prepared.walls, landscape
+    end
+    view.preparedBoard = nil
   end
   if not view.layers or landscape ~= view.boardLandscape then
     view.walls = view.walls or {}
@@ -823,7 +909,13 @@ function play.draw(view)
   end
   local shade = levelChange.shade(levelChange.elapsed(view.now, view.secretWonAt or view.wonAt),
     levelChange.elapsed(view.now, view.enteredAt))
-  if shade > 0 then theme.box(8, 52, width - 16, height - 60, 0x18112b, nil, nil, shade / levelChange.FULL) end
+  -- The result has a bright page. Its board fades into that page and the next
+  -- board out of it, without a dark picture in between.
+  local bright = shade > 0 and not view.secretWonAt and (view.wonAt and game.level < view.campaign.count or
+    not view.wonAt and view.enteredFromResult)
+  if shade > 0 and not bright then
+    theme.box(8, 52, width - 16, height - 60, 0x18112b, nil, nil, shade / levelChange.FULL)
+  end
   if game.lost and not animating then
     view.targets = {}
     theme.box(0, 0, width, height, 0x0c1819, nil, nil, 0.52)
@@ -846,6 +938,7 @@ function play.draw(view)
     atlas.draw(view.sheet, "projectile", landscape, x - size * 0.184, y - size * 0.222, size * 1.25, size * 1.25)
     theme.hit(view, x, y, size, size, function() play.act(view, -1) end, size / 2, "fire")
   end
+  if bright then theme.box(0, 0, width, height, theme.background, nil, nil, shade / levelChange.FULL) end
   if not view.offerControls or view.controlsChosen then pip.draw(view, ready) end
   if view.saveFailed or view.checkpointFlushFailed then
     theme.text(text("shovey_save_failed"), 16, height - 28, width - 32, 24, 14)

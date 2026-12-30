@@ -87,7 +87,7 @@ end
 
 -- Reuse the board margins for the static card. Only the stars move.
 -- Add each star to the same canvas as soon as it reaches its final size.
-function result.draw(view)
+local function drawResult(view)
   if view.resultGame ~= view.game then
     view.resultGame, view.resultAt = view.game, view.now
   end
@@ -133,6 +133,15 @@ function result.draw(view)
     love.graphics.draw(frame.image, card.levels, 12, 12)
   else love.graphics.draw(frame.image, 0, 0) end
   if settled < 3 then paintStars(view.width, view.height < 540, frame.result.starY, stars, elapsed, settled + 1, 3) end
+end
+
+function result.draw(view)
+  drawResult(view)
+  -- The board has faded into the page. The card comes out of it the same way.
+  local elapsed = view.now - view.resultAt
+  if elapsed < 0.2 then
+    theme.box(0, 0, view.width, view.height, theme.background, nil, nil, 1 - math.max(0, elapsed) / 0.2)
+  end
 end
 
 return result

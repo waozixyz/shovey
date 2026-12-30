@@ -46,7 +46,7 @@ function path:cell(cell)
   self.trace = self.trace .. string.format("%02x", cell)
 end
 
-function path:start(game, map, owner)
+function path:start(game, map, owner, fresh)
   local old = path.decode(self.host.read("local.path.meta"))
   self:clear()
   self.bank, self.level, self.owner = old.bank == 0 and 1 or 0, game.level, owner
@@ -54,8 +54,8 @@ function path:start(game, map, owner)
   if self.map_hash == "" then return end
   self.map = map
   local initial = {}
-  self.complete = rules.ShoveyLoadData(initial, game.level, map) and
-    self.host.checkpoint(game) == self.host.checkpoint(initial) and not game.won and not game.lost and owner ~= nil
+  self.complete = (fresh or rules.ShoveyLoadData(initial, game.level, map) and
+    self.host.checkpoint(game) == self.host.checkpoint(initial)) and not game.won and not game.lost and owner ~= nil
   self:cell(game.player)
 end
 

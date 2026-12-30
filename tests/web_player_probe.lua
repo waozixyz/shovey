@@ -78,29 +78,51 @@ function theme.star(x, y, radius, earned)
   return drawStar(x, y, radius, earned)
 end
 
--- The settled result is the first picture of the frame. Record its actual
--- contents before any dialogs draw, and report them when the same image
--- is drawn again without repainting its text, art or stars.
+-- The settled result and the title's buttons are painted once and drawn from a
+-- picture afterwards. Record what each contains when it is painted, before any
+-- dialogs draw, and report it whenever the same picture is drawn again.
 local drawImage = love.graphics.draw
-local reportedResult
+local reported
 local function append(dest, source)
   for _, value in ipairs(source) do dest[#dest + 1] = value end
   return dest
 end
+
+-- Pictures from theme.picture report what they contain in the same way.
+local paintPicture, pictures, frameNumber = theme.picture, setmetatable({}, { __mode = "k" }), 0
+function theme.picture(width, height, paint)
+  local seen = { labels = #labels, art = #art }
+  local image = paintPicture(width, height, paint)
+  if type(image) ~= "function" then
+    pictures[image] = { frame = frameNumber, labels = { unpack(labels, seen.labels + 1) }, art = { unpack(art, seen.art + 1) } }
+  end
+  return image
+end
 function love.graphics.draw(image, ...)
+  local picture = pictures[image]
+  if picture and picture.frame ~= frameNumber then
+    append(labels, picture.labels)
+    append(art, picture.art)
+  end
   local frame = player.boardFrame
+  local kept = frame and frame.result
+  if not kept or image ~= frame.image then
+    kept = player.titleButtons
+    if kept and image ~= kept.image then kept = nil end
+  end
   -- The card and Levels button can use separate regions of the same image.
-  if frame and frame.result and image == frame.image and not reportedResult then
-    reportedResult = true
-    local saved = frame.result.probe
-    if saved then
+  if kept and reported ~= kept then
+    reported = kept
+    local saved = kept.probe
+    -- The title paints new targets together with new buttons.
+    if saved and saved.targets == kept.targets then
       append(labels, saved.labels)
       append(textBounds, saved.text)
       append(art, saved.art)
       append(artBounds, saved.bounds)
       append(stars, saved.stars)
     else
-      frame.result.probe = { labels = append({}, labels), text = append({}, textBounds),
+      kept.probe = { targets = kept.targets, labels = append({}, labels), text = append({}, textBounds),
         art = append({}, art), bounds = append({}, artBounds), stars = append({}, stars) }
     end
   end
@@ -108,7 +130,7 @@ function love.graphics.draw(image, ...)
 end
 
 function love.draw()
-  reportedResult = false
+  reported, frameNumber = nil, frameNumber + 1
   labels, textBounds, art, artBounds = {}, {}, {}, {}
   stars, covered, fields = {}, 0, {}
   atlasDraws, drewPlayer = 0, false

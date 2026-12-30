@@ -66,7 +66,8 @@ local function measure(view, owner)
   return counts
 end
 
-function achievements.pump(view, playing)
+-- With OUT_OF_TIME the recount can wait once for the next turn.
+function achievements.pump(view, playing, outOfTime)
   local state, progress = view.achievements, view.progressSession
   local session, owner = state.session, account.owner()
   shared.pump(session, view.now, playing, false)
@@ -79,6 +80,11 @@ function achievements.pump(view, playing)
       state.language == language and state.chest == view.rewards.chest and
       state.rewardOwner == view.rewards.owner and not state.dirty and
       (not state.retryAt or playing or view.now < state.retryAt) then return end
+  if outOfTime and state.owner and not state.waited and outOfTime() then
+    state.waited = true
+    return
+  end
+  state.waited = nil
   local counts = measure(view, owner)
   local rows, marks, changed = {}, {}, false
   for _, rule in ipairs(rules) do

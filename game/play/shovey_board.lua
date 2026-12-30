@@ -335,11 +335,13 @@ local function cellLayers(layers, game, at, now, landscape, walls)
   end
 end
 
-function board.layers(game, now, landscape, walls)
-  walls = walls or {}
+local function startLayers(game, landscape, walls)
   wallMasks(game, landscape, walls)
-  local layers = { {}, {}, {}, {}, animated = {}, boats = {}, objectCells = {} }
-  for at = 0, rules.SHOVEY_CELLS - 1 do
+  return { {}, {}, {}, {}, animated = {}, boats = {}, objectCells = {} }
+end
+
+local function fillLayers(layers, game, now, landscape, walls, first, last)
+  for at = first, last do
     -- Terrain changes rebuild the layers. Keep the first eight boats in draw order.
     if game.ground[at] == rules.SHOVEY_BOAT and #layers.boats < 8 then
       layers.boats[#layers.boats + 1] = at
@@ -349,6 +351,12 @@ function board.layers(game, now, landscape, walls)
     end
     if layers[4][at] then layers.objectCells[#layers.objectCells + 1] = at end
   end
+end
+
+function board.layers(game, now, landscape, walls)
+  walls = walls or {}
+  local layers = startLayers(game, landscape, walls)
+  fillLayers(layers, game, now, landscape, walls, 0, rules.SHOVEY_CELLS - 1)
   if layers.lava then layers.lavaPhase = math.floor(now * 1.5) % 4 end
   layers.tick = math.floor(now * 10)
   return layers
@@ -692,7 +700,7 @@ local function placeCell(kept, sheet, game, grid, layers, layer, at, name)
   kept.placed[layer][at] = placed
 end
 
-local function collect(kept, sheet, game, grid, layers)
+local function startCollect(kept, grid, layers)
   kept.layers, kept.changes = layers, layers.changes
   kept.x, kept.y, kept.cell, kept.landscape = grid.x, grid.y, grid.cell, grid.landscape
   kept.moss, kept.alone = {}, { {}, {}, {}, layers.objectCells }
@@ -705,25 +713,31 @@ local function collect(kept, sheet, game, grid, layers)
   kept.movingLayer, kept.homeLayer = 4, 4
   kept.batchLava, kept.lavaNext = layers.lava ~= nil, {}
   kept.upperMoves = false
-  for layer = 1, 3 do
-    local alone = kept.alone[layer]
-    for at = 0, rules.SHOVEY_CELLS - 1 do
-      local name = layers[layer][at]
-      local lava = layer == 1 and layers.lava and layers.lava[at]
-      local moving = cycles[name] or lava
-      if moving or drawnAlone[name] then
-        -- Keep cell order when a different animation shares the floor.
-        if layer == 1 and not lava then kept.batchLava = false end
-        if moving and layer > 1 then kept.upperMoves = true end
-        if moving and layer < kept.movingLayer then kept.movingLayer = layer end
-        if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
-        alone[#alone + 1] = at
-        kept.still[layer][at] = false
-      elseif name then
-        placeCell(kept, sheet, game, grid, layers, layer, at, name)
-      end
+end
+
+local function collectCells(kept, sheet, game, grid, layers, layer, first, last)
+  local alone = kept.alone[layer]
+  for at = first, last do
+    local name = layers[layer][at]
+    local lava = layer == 1 and layers.lava and layers.lava[at]
+    local moving = cycles[name] or lava
+    if moving or drawnAlone[name] then
+      -- Keep cell order when a different animation shares the floor.
+      if layer == 1 and not lava then kept.batchLava = false end
+      if moving and layer > 1 then kept.upperMoves = true end
+      if moving and layer < kept.movingLayer then kept.movingLayer = layer end
+      if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
+      alone[#alone + 1] = at
+      kept.still[layer][at] = false
+    elseif name then
+      placeCell(kept, sheet, game, grid, layers, layer, at, name)
     end
   end
+end
+
+local function collect(kept, sheet, game, grid, layers)
+  startCollect(kept, grid, layers)
+  for layer = 1, 3 do collectCells(kept, sheet, game, grid, layers, layer, 0, rules.SHOVEY_CELLS - 1) end
   kept.edges = layers.moss
 end
 
@@ -895,13 +909,50 @@ local function paintUpper(kept, sheet, game, grid, dpi)
   kept.upperRegion = board.canvasRegion(kept.upper, left, top, right - left + grid.cell, bottom - top + grid.cell)
 end
 
-local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
+local function keptOf(sheet)
   local kept = sheet.kept
   if not kept then
     kept = { id = {}, batches = { {}, {}, {}, {}, {}, {} }, lavaNext = {} }
     for phase = 0, 3 do kept.batches[lavaBatch[phase]] = {} end
     sheet.kept = kept
   end
+  return kept
+end
+
+-- Gets the first picture of a board ready before it is shown, two cells at a
+-- time. Answers its layers once drawing only needs to paint them. HIDDEN tells
+-- that no other board is on show, whose kept picture this one takes over.
+function board.prepare(sheet, state, game, grid, walls, now, hidden)
+  local layers = state.layers
+  if not layers then
+    state.layers, state.at = startLayers(game, grid.landscape, walls), 0
+  elseif state.at < rules.SHOVEY_CELLS then
+    fillLayers(layers, game, now, grid.landscape, walls, state.at, state.at + 1)
+    state.at = state.at + 2
+    if state.at == rules.SHOVEY_CELLS then
+      if layers.lava then layers.lavaPhase = math.floor(now * 1.5) % 4 end
+      layers.tick, layers.changes = math.floor(now * 10), 0
+    end
+  elseif hidden then
+    local kept = keptOf(sheet)
+    if kept.layers ~= layers then
+      startCollect(kept, grid, layers)
+      state.layer, state.cell = 1, 0
+    end
+    collectCells(kept, sheet, game, grid, layers, state.layer, state.cell, state.cell + 1)
+    state.cell = state.cell + 2
+    if state.cell == rules.SHOVEY_CELLS then
+      state.layer, state.cell = state.layer + 1, 0
+      if state.layer == 4 then
+        kept.edges, kept.prepared = layers.moss, layers
+        return layers
+      end
+    end
+  end
+end
+
+local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
+  local kept = keptOf(sheet)
   local target, dpi
   if backdrop then
     dpi = backdrop.dpi
@@ -910,9 +961,11 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop
     dpi = target and target:getDPIScale() or love.graphics.getDPIScale()
   end
   local fits, replaced
-  if kept.dpi == dpi then fits, replaced = current(kept, sheet, game, grid, layers) end
+  local prepared = kept.prepared == layers
+  kept.prepared = nil
+  if prepared or kept.dpi == dpi then fits, replaced = current(kept, sheet, game, grid, layers) end
   if not fits then collect(kept, sheet, game, grid, layers) end
-  local rebuild = not fits or replaced
+  local rebuild = not fits or replaced or prepared
   local dynamic = ready and math.min(kept.homeLayer, kept.movingLayer) or kept.movingLayer
   -- A toolbar repaint or result card can overwrite the shared pixels.
   local frame = kept.backdrop

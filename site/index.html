@@ -268,10 +268,13 @@
     .game-mode #landing, html:not(.game-mode) :is(#ziran-love-canvas, #loading) { display: none; }
     #ziran-love-canvas { display: block; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
     #ziran-love-canvas:focus-visible { outline: 3px solid #f9ce75; outline-offset: -3px; }
-    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: max(12vh, env(safe-area-inset-bottom)); background: #173226 center / cover no-repeat url(title-landscape.jpg); font: 600 16px/1.4 system-ui, sans-serif; transition: opacity .3s ease, visibility .3s; }
+    /* The game draws this same picture while it starts (title.webLoading in game/ui/title.lua). */
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 14px; padding-bottom: 12vh; background: #173226 center / cover no-repeat url(title-landscape.jpg); font: 600 16px/1.4 system-ui, sans-serif; transition: opacity .3s ease, visibility .3s; }
     @media (max-aspect-ratio: 1/1) { .game-mode #loading { background-image: url(title-portrait.jpg); } }
     #loading.done { opacity: 0; visibility: hidden; pointer-events: none; }
-    #loading img { width: min(70vw, 480px); height: auto; }
+    #loading img { --logo: min(75vw, 65vh, 460px); --clear: 8px; position: absolute; top: max(var(--clear), 21vh - var(--logo) * .18); left: calc(50% - var(--logo) / 2); width: var(--logo); height: calc(var(--logo) * .35); object-fit: contain; }
+    @media (max-width: 789px) and (max-aspect-ratio: 1/1) { #loading img { --clear: 72px; } }
+    @media (max-width: 479px) and (max-aspect-ratio: 1/1) { #loading img { --clear: 120px; } }
     #loading .track { width: min(280px, 70vw); height: 6px; border-radius: 3px; background: #ffffff40; overflow: hidden; }
     #loading .bar { width: 0; height: 100%; background: #58c467; transition: width .2s ease; }
     #loading .failed { display: none; max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; text-align: center; padding: 8px 24px; border-radius: 12px; background: #10231d; color: #ffb4a8; }
@@ -365,7 +368,7 @@
       addEventListener('error', failed);
       addEventListener('unhandledrejection', failed);
       addEventListener('shovey-load-progress', event => {
-        bar.style.width = Math.min(100, Math.max(0, event.detail * 100)) + '%';
+        bar.style.width = Math.min(70, Math.max(0, event.detail * 70)) + '%';
       });
       let initialized = false;
       const ready = () => {

@@ -22,11 +22,7 @@ end
 -- Keep the normalized scenery separate from mutable game layers. The first
 -- checkpoint can then compare them without decoding the level a second time.
 local originalData, originalLevel, original
-function engine.ShoveyLoad(campaign, game, level)
-  local data = levels.ShoveyLevelData(campaign, level)
-  if not rules.ShoveyLoadData(game, level, data) then
-    return false
-  end
+local function keepOriginal(campaign, game, level, data)
   if data ~= originalData or level ~= originalLevel then
     local tiles, decorations = {}, {}
     for at = 0, cells - 1 do
@@ -36,7 +32,23 @@ function engine.ShoveyLoad(campaign, game, level)
     originalData, originalLevel = data, level
   end
   game.finale_level = engine.ShoveyFinaleLevel(campaign)
+end
+
+function engine.ShoveyLoad(campaign, game, level)
+  local data = levels.ShoveyLevelData(campaign, level)
+  if not rules.ShoveyLoadData(game, level, data) then
+    return false
+  end
+  keepOriginal(campaign, game, level, data)
   return true
+end
+
+-- Loads a level a part at a time, as rules.ShoveyLoadPart does.
+function engine.ShoveyLoadPart(campaign, state, game, level)
+  local data = levels.ShoveyLevelData(campaign, level)
+  local loaded = rules.ShoveyLoadPart(state, game, level, data)
+  if loaded then keepOriginal(campaign, game, level, data) end
+  return loaded
 end
 
 -- A checkpoint writes three bytes for each of the 240 cells. Reuse their

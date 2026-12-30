@@ -495,54 +495,101 @@ function rules.ShoveyCheckActors(game)
   game.noBlocks, game.noAnimals = noBlocks, noAnimals
 end
 
-local function readLayers(game, level, data)
-  if #data ~= rules.SHOVEY_CELLS * 2 and #data ~= rules.SHOVEY_CELLS * 4 and #data ~= rules.SHOVEY_CELLS * 6 then
-    return false
+-- What a cell starts with, from the three kinds a level stores for it: its tile,
+-- ground, object and decoration, or false when no board can start so. Levels
+-- repeat few of them, so each one is worked out once.
+local startCells = {}
+local function startCell(kind, tile, decoration)
+  if not rules.ShoveyCellKind(kind) or not rules.ShoveyTile(tile) then return false end
+  if rules.ShoveyFish(kind) and tile ~= 64 then return false end
+  if decoration >= 79 and decoration <= 81 then decoration = 0 end
+  if not rules.ShoveyDecoration(decoration) then return false end
+  local terrain = rules.ShoveyCosmeticTile(tile) and 0 or tile
+  tile = (tile == 62 and 12) or (tile == 71 and 0) or tile
+  local object = 0
+  if kind ~= 10 and kind ~= 0 then
+    if rules.ShoveyMovable(kind) then
+      object = kind
+    elseif kind == rules.SHOVEY_CRACKED_FLOOR and (tile == 12 or rules.ShoveySolidDecor(tile)) then
+      terrain = rules.SHOVEY_CRACKED_WALL
+    else
+      terrain = kind
+    end
   end
-  ResetGame(game, level)
-  local cells = rules.SHOVEY_CELLS
-  local layered, decorated = #data >= cells * 4, #data == cells * 6
+  -- Legacy barrels move out of scenery so they draw only once.
+  if decoration == rules.SHOVEY_BARREL then
+    if kind ~= 0 then return false end
+    object, decoration = rules.SHOVEY_BARREL, 0
+  elseif decoration ~= 0 and rules.ShoveyBlockingDecoration(decoration) then
+    if kind ~= 0 then return false end
+    terrain = decoration
+  end
+  return { tile = tile, ground = terrain, object = object, decoration = decoration }
+end
+
+-- The key of the cell at POSITION, its kind and what it starts with. An unknown
+-- byte answers no kind.
+local function readCell(data, position, layered, decorated)
+  local offset, cells = position * 2, rules.SHOVEY_CELLS
+  local kind = hexBytes[string.sub(data, offset + 1, offset + 2)]
+  if not kind then return end
+  local tile = not layered and rules.ShoveyDefaultTile(kind) or
+    hexBytes[string.sub(data, cells * 2 + offset + 1, cells * 2 + offset + 2)]
+  local decoration = decorated and hexBytes[string.sub(data, cells * 4 + offset + 1, cells * 4 + offset + 2)] or
+    not decorated and 0
+  if not tile or not decoration then return end
+  local key = kind * 65536 + tile * 256 + decoration
+  local cell = startCells[key]
+  if cell == nil then
+    cell = startCell(kind, tile, decoration)
+    startCells[key] = cell
+  end
+  return key, kind, cell
+end
+
+local function layerCount(data)
+  local cells = rules.SHOVEY_CELLS * 2
+  return (#data == cells or #data == cells * 2 or #data == cells * 3) and #data / cells
+end
+
+-- Reads the cells FIRST to LAST of a level into a game that was reset.
+local function readCells(game, data, layers, first, last)
   local tiles, decorations = game.tiles, game.decorations
   local ground, objects, light = game.ground, game.objects, game.light_from
-  for position = 0, cells - 1 do
-    local offset = position * 2
-    local kind = rules.ShoveyByte(data, offset)
-    local tile = layered and rules.ShoveyByte(data, cells * 2 + offset) or rules.ShoveyDefaultTile(kind)
-    if not rules.ShoveyCellKind(kind) or not rules.ShoveyTile(tile) then return false end
-    if rules.ShoveyFish(kind) and tile ~= 64 then return false end
-    local decoration = decorated and rules.ShoveyByte(data, cells * 4 + offset) or 0
-    if decoration >= 79 and decoration <= 81 then decoration = 0 end
-    if not rules.ShoveyDecoration(decoration) then return false end
-
-    local terrain = rules.ShoveyCosmeticTile(tile) and 0 or tile
-    tile = (tile == 62 and 12) or (tile == 71 and 0) or tile
-    local object = 0
-    if kind == 10 then
-      game.player = position
-    elseif kind ~= 0 then
-      if rules.ShoveyMovable(kind) then
-        object = kind
-      elseif kind == rules.SHOVEY_CRACKED_FLOOR and (tile == 12 or rules.ShoveySolidDecor(tile)) then
-        terrain = rules.SHOVEY_CRACKED_WALL
-      else
-        terrain = kind
-      end
-    end
-    -- Legacy barrels move out of scenery so they draw only once.
-    if decoration == rules.SHOVEY_BARREL then
-      if kind ~= 0 then return false end
-      object, decoration = rules.SHOVEY_BARREL, 0
-    elseif decoration ~= 0 and rules.ShoveyBlockingDecoration(decoration) then
-      if kind ~= 0 then return false end
-      terrain = decoration
-    end
+  for position = first, last do
+    local _, kind, cell = readCell(data, position, layers > 1, layers == 3)
+    if not cell then return false end
+    if kind == 10 then game.player = position end
+    local object = cell.object
     -- Stars may touch only after a push. Left and up are already decoded.
     if object == 19 and (objects[rules.ShoveyNeighbor(position, 0)] == 19 or
         objects[rules.ShoveyNeighbor(position, 1)] == 19) then return false end
-    tiles[position], decorations[position] = tile, decoration
-    ground[position], objects[position], light[position] = terrain, object, 4
+    tiles[position], decorations[position] = cell.tile, cell.decoration
+    ground[position], objects[position], light[position] = cell.ground, object, 4
   end
-  return game.player >= 0
+  return true
+end
+
+local function readLayers(game, level, data)
+  local layers = layerCount(data)
+  if not layers then return false end
+  ResetGame(game, level)
+  return readCells(game, data, layers, 0, rules.SHOVEY_CELLS - 1) and game.player >= 0
+end
+
+-- The grounds and objects a level starts with and whether it has a pit, without
+-- laying out its board. DATA is a level of a loaded campaign.
+function rules.ShoveyLevelKinds(data)
+  local floors, objects, pit, known = {}, {}, false, {}
+  local layers = layerCount(data)
+  for position = 0, layers and rules.SHOVEY_CELLS - 1 or -1 do
+    local key, _, cell = readCell(data, position, layers > 1, layers == 3)
+    if cell and not known[key] then
+      known[key], floors[cell.ground], objects[cell.object] = true, true, true
+      pit = pit or cell.tile == rules.SHOVEY_PIT
+    end
+  end
+  return floors, objects, pit
 end
 
 -- Reading the scenery and pieces of an earlier board needs the same
@@ -556,6 +603,24 @@ function rules.ShoveyLoadData(game, level, data)
   if not readLayers(game, level, data) then return false end
   rules.ShoveyCheckActors(game)
   return true
+end
+
+-- Loads a level like ShoveyLoadData, sixteen cells per call. STATE keeps the
+-- place. Answers nothing until it is done.
+function rules.ShoveyLoadPart(state, game, level, data)
+  local at = state.at
+  if not at then
+    state.layers, state.at = layerCount(data), 0
+    if not state.layers then return false end
+    ResetGame(game, level)
+  elseif at < rules.SHOVEY_CELLS then
+    state.at = math.min(at + 16, rules.SHOVEY_CELLS)
+    if not readCells(game, data, state.layers, at, state.at - 1) then return false end
+  else
+    if game.player < 0 then return false end
+    rules.ShoveyCheckActors(game)
+    return true
+  end
 end
 
 -- A plate can control several walls. Share its state within one read of the

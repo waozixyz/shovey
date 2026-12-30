@@ -103,15 +103,10 @@ function guide.focus(game, topic)
   return nearest
 end
 
-function guide.topics(game)
-  -- Lessons depend on which pieces are present, not their positions. Keep
-  -- floors and objects separate for goals, bridges and ball colors.
-  local topics, floors, objects = { [0] = true }, {}, {}
-  local ground, pieces, tiles = game.ground, game.objects, game.tiles
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    floors[ground[at]], objects[pieces[at]] = true, true
-    if tiles[at] == rules.SHOVEY_PIT then topics[29] = true end
-  end
+-- Lessons depend on which pieces are present, not their positions. Keep
+-- floors and objects separate for goals, bridges and ball colors.
+local function lessons(floors, objects, pit)
+  local topics = { [0] = true, [29] = pit or nil }
   for floor in pairs(floors) do
     local topic = guide.kind(floor)
     if topic then topics[topic] = true end
@@ -129,6 +124,75 @@ function guide.topics(game)
   topics[19] = objects[9] == true and floors[64] == true
   topics[26] = colorCount > 1
   return topics
+end
+
+function guide.topics(game)
+  local floors, objects, pit = {}, {}, false
+  local ground, pieces, tiles = game.ground, game.objects, game.tiles
+  for at = 0, rules.SHOVEY_CELLS - 1 do
+    floors[ground[at]], objects[pieces[at]] = true, true
+    pit = pit or tiles[at] == rules.SHOVEY_PIT
+  end
+  return lessons(floors, objects, pit)
+end
+
+-- The lessons of a level that is not open.
+function guide.levelTopics(data) return lessons(rules.ShoveyLevelKinds(data)) end
+
+-- Whether a level stores the piece KIND, as two of its hex digits.
+local function stores(data, kind)
+  local digits, at = string.format("%02x", kind), 0
+  repeat at = string.find(data, digits, at + 1, true) until not at or at % 2 == 1
+  return at ~= nil
+end
+
+local function storesAny(data, pieces)
+  for _, kind in ipairs(pieces) do
+    if stores(data, kind) then return true end
+  end
+  return false
+end
+
+-- The pieces that can bring each lesson.
+local pieces = {}
+local function piecesOf(topic)
+  if not pieces[topic] then
+    local list = {}
+    for kind = 1, 255 do
+      if guide.kind(kind) == topic then list[#list + 1] = kind end
+    end
+    if topic == 29 then list[#list + 1] = rules.SHOVEY_PIT end
+    -- A cracked floor on a wall is a cracked wall.
+    if guide.kind(rules.SHOVEY_CRACKED_WALL) == topic then list[#list + 1] = rules.SHOVEY_CRACKED_FLOOR end
+    pieces[topic] = list
+  end
+  return pieces[topic]
+end
+
+local function storesColors(data)
+  local first
+  for kind = 1, 255 do
+    local color = rules.ShoveyBallColor(kind)
+    if color > 0 and color ~= first and stores(data, kind) then
+      if first then return true end
+      first = color
+    end
+  end
+  return false
+end
+
+-- Whether a level has the lesson TOPIC. Few levels need their cells read, as
+-- most of them do not store its pieces.
+function guide.teaches(data, topic)
+  if topic == 0 then return true end
+  if #data > rules.SHOVEY_CELLS * 2 then
+    local possible
+    if topic == 26 then possible = storesColors(data)
+    elseif topic == 19 then possible = stores(data, 9) and stores(data, 64)
+    else possible = storesAny(data, piecesOf(topic)) and (topic ~= 2 or stores(data, 18)) end
+    if not possible then return false end
+  end
+  return guide.levelTopics(data)[topic] == true
 end
 
 -- Only a demonstrated mechanic completes its lesson. Walking elsewhere or

@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- The browser game draws far more smoothly on slow phones: the board waits for nothing inside a frame, a move checks only the cells it can change, and its sound and save follow in the next frames. Slides, doors, keys and gates redraw only the cells around them. The title keeps its buttons as one picture, and records sync in small parts between frames.
+- The browser game draws far more smoothly on slow phones: the board waits for nothing inside a frame, a move checks only the cells it can change, and its sound and save follow in the next frames. Slides, doors, keys and gates redraw only the cells around them. The title keeps its buttons as one picture, and records sync in small parts between frames. The board that Play or Next opens gets ready ahead, and a win saves over several frames.
+- Starting the browser game shows one steady picture until the title is ready. A finished board fades into its result and the next board fades out of it, without dark or bright flashes in between.
 - Levels redraws only what changed on Linux displays without a graphics card, so the open page runs smoothly there.
 - Shop and Missions read the chest once per frame and retry offline skin sync during wallet refreshes.
 - Startup loads extra skins and moss artwork on first use. Muted games skip sound loading until you turn sound on. Embedded play skips the title logo.

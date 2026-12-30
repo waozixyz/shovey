@@ -145,3 +145,25 @@ assert(rules.ShoveyLoadData(reused, 1, push))
 local frames, pushed = replay.frames(reused, 2)
 assert(pushed and #frames == 1 and frames[1] == reused and reused.objects[15] == 9)
 assert(not rules.ShoveyMove(reused, 2) and reused.moves == 1 and reused.player == 14)
+
+-- A level loaded a part at a time equals one loaded at once, or fails alike.
+local function loadParts(level, data)
+  local state, loaded, done = {}, {}, nil
+  repeat done = rules.ShoveyLoadPart(state, loaded, level, data) until done ~= nil
+  return done, loaded
+end
+for level, data in ipairs(campaign.boards) do
+  local whole = {}
+  assert(rules.ShoveyLoadData(whole, level, data))
+  local done, loaded = loadParts(level, data)
+  assert(done)
+  for key, value in pairs(whole) do
+    if type(value) == "table" then
+      for at = 0, rules.SHOVEY_CELLS - 1 do assert(loaded[key][at] == value[at], level .. " " .. key) end
+    else assert(loaded[key] == value, level .. " " .. key) end
+  end
+  for key in pairs(loaded) do assert(whole[key] ~= nil, key) end
+end
+for _, data in ipairs({ "", "0", "zz" .. string.sub(board, 3), string.rep("0", #board) }) do
+  assert(not rules.ShoveyLoadData({}, 1, data) and loadParts(1, data) == false)
+end

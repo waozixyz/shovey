@@ -23,19 +23,33 @@ local function see(state, topics)
   end
 end
 
+-- Whether the player knows a lesson: from Pip, or from an earlier level. The
+-- nearest levels are the likeliest to have it.
+local function known(view, topic)
+  local state = view.guide
+  if state.seen[topic] or state.new[topic] then return state.seen[topic] == true end
+  for level = state.earlier, 1, -1 do
+    if guide.teaches(levels.ShoveyLevelData(view.campaign, level), topic) then
+      state.seen[topic], state.found = true, true
+      return true
+    end
+  end
+  state.new[topic] = true
+  return false
+end
+
 function pip.prepare(view)
   local game = view.game
   if game.level < 1 or game.level > view.campaign.count or game.won then return end
   if not view.guide then
-    local state = { seen = guide.decode(love.filesystem.read(record)) or {} }
-    local before = guide.encode(state.seen)
-    for level = 1, progress.ShoveyHighestUnlocked(view.campaign, view.progress) - 1 do
-      local earlier = rules.ShoveyReadLayers(levels.ShoveyLevelData(view.campaign, level))
-      if earlier then see(state, guide.topics(earlier)) end
+    local state = { seen = guide.decode(love.filesystem.read(record)) or {}, new = {},
+      earlier = progress.ShoveyHighestUnlocked(view.campaign, view.progress) - 1 }
+    if game.moves > 0 then
+      local before = guide.encode(state.seen)
+      see(state, guide.topics(game))
+      state.found = guide.encode(state.seen) ~= before
     end
-    if game.moves > 0 then see(state, guide.topics(game)) end
     view.guide = state
-    if guide.encode(state.seen) ~= before then save(view) end
   end
   local state = view.guide
   -- Idle frames have no new lesson. Recheck door proximity only after
@@ -53,7 +67,7 @@ function pip.prepare(view)
       -- A reload replaces ground, and moving blocks can change terrain on a tick.
       if game.noBlocks then state.opening, state.openingGround = topics, game.ground end
       for topic, present in pairs(topics) do
-        if present and not state.seen[topic] then
+        if present and not known(view, topic) then
           if topic == 28 then state.waiting = true else state.pending[topic] = true end
         end
       end
@@ -62,13 +76,17 @@ function pip.prepare(view)
   if state.waiting then
     local near = guide.focus(game, 28)
     if near >= 0 and guide.steps(game.player, near) <= 2 then
-      state.waiting, state.pending[28] = false, not state.seen[28]
+      state.waiting, state.pending[28] = false, not known(view, 28)
     end
   end
-  if game.lost then state.pending[27] = not state.seen[27] end
+  if game.lost then state.pending[27] = not known(view, 27) end
   state.next = nil
   for topic = 0, #guide.keys do
     if state.pending[topic] then state.next = topic; break end
+  end
+  if state.found then
+    state.found = nil
+    save(view)
   end
 end
 
@@ -204,15 +222,48 @@ local function highlight(left, top, width, height, cells, size, pulse)
   end
 end
 
+-- The still parts of the card at its top left corner: the bubble with its text,
+-- and the button.
+local function paintBubble(width, height, label)
+  theme.box(68, 4, width - 68, height, 0x28162f, nil, 18)
+  theme.box(68, 0, width - 68, height, 0xffedc6, 0xe79e4e, 18)
+  theme.text(label, 108, 16, width - 122, 20, 15, "left", 0x482840)
+end
+
+local function paintButton(label)
+  theme.box(0, 0, 96, 38, 0x693585, 0xffc46c, 16)
+  theme.text(label, 4, 0, 88, 38, 16, "center", theme.selectedText, true)
+end
+
+-- Paint them once and draw them as pictures while they stay the same.
+local function drawPart(picture, x, y)
+  if type(picture) == "function" then theme.drawPicture(picture, x, y); return end
+  love.graphics.setColor(1, 1, 1, 1)
+  love.graphics.setBlendMode("alpha", "premultiplied")
+  love.graphics.draw(picture, x, y)
+  love.graphics.setBlendMode("alpha")
+end
+
 function pip.draw(view, hasStatus)
   if not pip.active(view) or view.page ~= "play" then return end
+  -- A board that just opened has enough to paint in its first picture. The card
+  -- follows in the next one.
+  if view.enteredAt and view.guide.openedGame ~= view.game then
+    view.guide.openedGame = view.game
+    theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
+    return
+  end
   local topic = view.guide.next
   local label = text(guide.keys[topic])
   local width = view.width > 504 and 480 or view.width - 24
-  local font, layout = theme.font(15), view.guide.layout
-  if not layout or layout.label ~= label or layout.width ~= width or layout.font ~= font then
+  local font, layout, dpi = theme.font(15), view.guide.layout, love.graphics.getDPIScale()
+  if not layout or layout.label ~= label or layout.width ~= width or layout.font ~= font or layout.dpi ~= dpi then
     local _, lines = font:getWrap(label, width - 122)
-    layout = { label = label, width = width, font = font, height = math.max(124, #lines * font:getHeight() + 78) }
+    local height = math.max(124, #lines * font:getHeight() + 78)
+    local action = text("shovey_friend_continue")
+    layout = { label = label, width = width, font = font, dpi = dpi, height = height,
+      bubble = theme.picture(math.ceil(width), math.ceil(height) + 5, function() paintBubble(width, height, label) end),
+      button = theme.picture(96, 38, function() paintButton(action) end) }
     view.guide.layout = layout
   end
   local x, height = view.width - width - 12, layout.height
@@ -239,14 +290,11 @@ function pip.draw(view, hasStatus)
     highlight(left, top, w, h, cells, view.grid.cell, pulse)
   end
   theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
-  theme.box(x + 68, y + 4, width - 68, height, 0x28162f, nil, 18)
-  theme.box(x + 68, y, width - 68, height, 0xffedc6, 0xe79e4e, 18)
-  theme.text(label, x + 108, y + 16, width - 122, 20, 15, "left", 0x482840)
+  drawPart(layout.bubble, x, y)
   theme.art("assets/shovey/pip.png", x - 4, y + height - 112 + math.sin(view.now * 2) * 2.5, 110, 116)
   local glow, buttonX, buttonY = 3 + 4 * pulse, x + width - 112, y + height - 48
   theme.box(buttonX - glow, buttonY - glow, 96 + glow * 2, 38 + glow * 2, 0xd28a32, nil, 12 + glow, (50 + 70 * pulse) / 255)
-  theme.box(buttonX, buttonY, 96, 38, 0x693585, 0xffc46c, 16)
-  theme.text(text("shovey_friend_continue"), buttonX + 4, buttonY, 88, 38, 16, "center", theme.selectedText, true)
+  drawPart(layout.button, buttonX, buttonY)
   theme.hit(view, buttonX, buttonY, 96, 38, function() pip.acknowledge(view) end, 12, "guide-continue")
 end
 

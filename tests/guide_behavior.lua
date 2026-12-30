@@ -28,6 +28,7 @@ love = {
     end,
     newImage = function() return { getWidth = size, getHeight = size, setFilter = draw } end,
     draw = draw, rectangle = draw, setColor = draw, setFont = draw, printf = draw,
+    push = draw, pop = draw, translate = draw, getDPIScale = function() return 1 end,
   },
 }
 locales.load()
@@ -339,7 +340,11 @@ for level = 1, campaign.count do
   guide.kind = function(kind) lookups = lookups + 1; return classifyPiece(kind) end
   local actual = guide.topics(earlier)
   guide.kind = classifyPiece
-  for topic = 0, #guide.keys do assert(expected[topic] == actual[topic], level .. "/" .. topic) end
+  local stored = guide.levelTopics(campaign.boards[level])
+  for topic = 0, #guide.keys do
+    assert(expected[topic] == actual[topic] and actual[topic] == stored[topic], level .. "/" .. topic)
+    assert(guide.teaches(campaign.boards[level], topic) == (expected[topic] == true), level .. "/" .. topic)
+  end
 end
 print("Campaign guide lookups", lookups)
 assert(lookups < campaign.count * 40)

@@ -132,6 +132,8 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     if (process.env.WEB_FRAMES_RAW) report.phases[name].raw = frames;
     console.log(name, JSON.stringify(report.phases[name], (k, v) => (k === "raw" ? undefined : v)));
   };
+  report.loaded = Math.round(await evaluate("performance.now()"));
+  console.log("loaded after", report.loaded, "ms");
   await delay(3000);
   await phase("title", () => delay(4000));
   await phase("opening", async () => { await click(...play); await delay(1500); });
@@ -157,7 +159,14 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     for (const direction of wins ? route.slice(0, -1) : route) { await step(direction); await delay(200); }
     await delay(500);
   });
-  if (wins) await phase("win", async () => { await step(route.at(-1)); await delay(5000); });
+  if (wins) {
+    await phase("win", async () => { await step(route.at(-1)); await delay(5000); });
+    // Next, in the middle of the button row of the result card.
+    const compact = canvas.height < 540, coins = Number(level) % 3 === 0;
+    const panel = compact ? (coins ? 320 : 286) : (coins ? 410 : 374);
+    const next = [middle[0], canvas.top + Math.max(16, (canvas.height - panel) / 2) + panel - (compact ? 41 : 51)];
+    await phase("next", async () => { await click(...next); await delay(2500); });
+  }
   else await phase("repeat", async () => {
     for (let i = 0; i < 40; i++) await step("0213"[i % 4]);
     await delay(300);

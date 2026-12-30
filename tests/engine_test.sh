@@ -2,7 +2,7 @@
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
-sh tests/run_lua_test.sh classic_behavior checkpoint_cells fish_layers rules_behavior campaign_frames editor_behavior secret_behavior
+sh tests/run_lua_test.sh classic_behavior checkpoint_cells fish_layers rules_behavior json_behavior campaign_frames editor_behavior secret_behavior
 # Every move of every solution, with the levels shared by four runs.
 parts=
 for part in 0 1 2 3; do

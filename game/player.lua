@@ -186,18 +186,21 @@ function view:play(number, fromLevels)
   self.playedLevel = number
   if number ~= self.game.level or self.game.won then
     self:invalidateControls()
-    local nextGame = {}
-    assert(engine.ShoveyLoad(self.campaign, nextGame, number))
-    self.game = nextGame
-    self:startCompletionPath()
+    self.enteredFromResult = self.page == "play" and play.resultVisible(self)
+    self.game = assert(play.nextGame(self, number))
+    self.gameAhead = nil
+    self:startCompletionPath(true)
     self.finale, self.finaleDismissed = nil, nil
     self.secretParent, self.edge, self.secretWonAt = nil, nil, nil
     self.wonAt, self.enteredAt = nil, self.now
     self.slide, self.layers, self.reward, self.effects = nil, nil, nil, nil
     self.tickAt = self.now + 1
-    play.save(self)
-  elseif firstCheckpoint then
-    play.save(self)
+    firstCheckpoint = true
+  end
+  if firstCheckpoint then
+    -- A browser shows the board first and saves it as it does after a step.
+    if self.web and not self.mini then self.stepRest, self.saveDue, self.proofDue, self.checkpointPending = {}, true, nil, true
+    else play.save(self) end
   end
   if self.mini then
     self.page, self.history = "play", {}
@@ -219,11 +222,12 @@ function view:saveCheckpoint()
   return love.filesystem.flush() and not self.checkpointPending
 end
 
-function view:startCompletionPath()
+-- FRESH tells that the board was just loaded, so it needs no check.
+function view:startCompletionPath(fresh)
   -- The last step still belongs to the route before this one.
   play.finishStep(self)
   if self.completionPath and not engine.ShoveySecret(self.game.level) then
-    self.completionPath:start(self.game, levels.ShoveyLevelData(self.campaign, self.game.level), account.owner())
+    self.completionPath:start(self.game, levels.ShoveyLevelData(self.campaign, self.game.level), account.owner(), fresh)
   end
 end
 
@@ -383,6 +387,9 @@ local function loadPlayer()
   shop.refresh(view, true)
   local fill = theme.background
   love.graphics.setBackgroundColor(math.floor(fill / 65536) / 255, math.floor(fill / 256) % 256 / 255, fill % 256 / 255)
+end
+
+local function finishLoading()
   view.loaded = true
   if view.web then collectgarbage() end
   if view.mini then
@@ -407,6 +414,12 @@ local startup = {
     theme.image(title.background(width, height))
   end,
   loadPlayer,
+  function()
+    if not view.web or view.mini then return end
+    view.width, view.height = love.graphics.getDimensions()
+    return not play.prepareOpening(view) and "more"
+  end,
+  finishLoading,
 }
 
 function view.load()
@@ -488,9 +501,9 @@ local function syncScores(playing)
   bestMoves.pump(view, playing)
 end
 
-local function syncAwards(playing)
+local function syncAwards(playing, outOfTime)
   if not playing then collectibles.pump(view) end
-  achievements.pump(view, playing)
+  achievements.pump(view, playing, outOfTime)
 end
 
 local function syncCoins(playing, outOfTime)
@@ -509,7 +522,8 @@ local function syncWins(playing)
   if not playing and view.pendingWins then
     if path and view.game.won and not view.slide and not view.secretParent then
       if view.checkpointPending then
-        if path.owner == account.owner() and (not path.retryAt or view.now >= path.retryAt) then
+        local saving = view.saveDue or view.proofDue
+        if not saving and path.owner == account.owner() and (not path.retryAt or view.now >= path.retryAt) then
           path.retryAt = view.now + 1
           play.save(view)
         end
@@ -543,8 +557,33 @@ local services = { syncScores, syncAwards, syncCoins, syncJoins, syncWins, syncW
 local deadline
 local function outOfTime() return love.timer.getTime() >= deadline end
 
+-- A browser draws the menus and results in the same thread. There the services
+-- take turns: three in a frame, or fewer once its time is used up.
+local turns = { earnedProgress, function() rewards.pump(view.rewards, view.now) end }
+for _, service in ipairs(services) do turns[#turns + 1] = service end
+
+local function syncInTurn()
+  shared.outOfTime = outOfTime
+  -- The account can fill a frame by itself, but not every time: it can be
+  -- waiting for the services.
+  if outOfTime() and not view.servicesWaited then
+    view.servicesWaited = true
+    return
+  end
+  view.servicesWaited = nil
+  local first = view.nextTurn or 1
+  for i = first, #turns do
+    turns[i](false, outOfTime)
+    -- Most have nothing to do, but even asking them all takes a while.
+    if i == first + 2 or view.progressOwnerChanged or outOfTime() then
+      view.nextTurn = i % #turns + 1
+      return
+    end
+  end
+  view.nextTurn = nil
+end
+
 local function syncRecords(playing, result, changed)
-  -- A browser draws the menus in the same thread, so they share the time too.
   local share = result or (view.web and not playing)
   if not share or changed then view.nextService = nil end
   if result and changed then
@@ -553,13 +592,6 @@ local function syncRecords(playing, result, changed)
     syncCoins(false, outOfTime)
     return
   end
-  -- The account check can use up a frame's time. The records then get the next
-  -- frame, also when the account is checked again: it can be waiting for them.
-  if share and not result and outOfTime() and not view.servicesWaited then
-    view.servicesWaited = true
-    return
-  end
-  view.servicesWaited = nil
   for i = view.nextService or 1, #services do
     services[i](playing, share and outOfTime or nil)
     if share and outOfTime() and i < #services then
@@ -588,8 +620,7 @@ function love.update(dt)
     end
     local start = love.timer.getTime()
     repeat
-      startup[completed + 1]()
-      completed = completed + 1
+      if startup[completed + 1]() ~= "more" then completed = completed + 1 end
     until view.loaded or love.timer.getTime() - start >= 0.006
     return
   end
@@ -628,6 +659,7 @@ function love.update(dt)
     view.nextService = nil
     if view.pendingHints or view.pendingCompletionCoin or view.pendingCollectible then play.retryRewards(view, view.now) end
     play.update(view)
+    if view.web then play.prepareNext(view) end
     return
   end
   deadline = love.timer.getTime() + (result and 0.006 or 0.003)
@@ -644,7 +676,11 @@ function love.update(dt)
   end
   if island then island.pump(view) end
   if view.pendingHints or view.pendingCompletionCoin or view.pendingCollectible then play.retryRewards(view, view.now) end
-  earnedProgress(playing)
+  local shared = view.web and not playing and not changed
+  if not shared then
+    view.nextTurn = nil
+    earnedProgress(playing)
+  end
   local path = view.completionPath
   -- Bind an untouched board as soon as its owner is known. Progress can
   -- still be loading when the player starts moving after a browser reload.
@@ -655,8 +691,10 @@ function love.update(dt)
     view.progressOwnerChanged = nil
   end
   if view.levelReplay and view.page == "levels" and not selector.scrolling(view) then view.levelReplay:pump(12) end
-  rewards.pump(view.rewards, view.now)
-  syncRecords(playing, result, changed)
+  if shared then syncInTurn() else
+    rewards.pump(view.rewards, view.now)
+    syncRecords(playing, result, changed)
+  end
   if view.campaignUpdates and (view.page == "title" or view.page == "levels") then
     local updated = campaignUpdates.pump(view.campaignUpdates, view.now)
     if updated then
@@ -673,6 +711,7 @@ function love.update(dt)
   end
   if view.editor and (view.page ~= "play" or not playing) then editor.accountUpdate(view) end
   if rewardCard.active(view) then return end
+  if view.web and view.page == "play" and not outOfTime() then play.prepareNext(view) end
   if view.page == "play" then
     play.update(view)
   elseif view.page == "hints" then
@@ -691,7 +730,8 @@ end
 function love.draw()
   if not view.loaded then
     local width, height = love.graphics.getDimensions()
-    title.loading(width, height, loadingTime, completed / #startup)
+    if view.web and not view.mini then title.webLoading(width, height, completed / #startup)
+    else title.loading(width, height, loadingTime, completed / #startup) end
     splashShown = true
     return
   end

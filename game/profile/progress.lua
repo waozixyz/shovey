@@ -32,9 +32,10 @@ function progress.ShoveyRecordWin(campaign, state, game)
   end
 end
 
-function progress.checksum(data)
-  local mark = 2166136261
-  for index = 1, #data do
+-- The checksum of DATA, or of its bytes FIRST to LAST after those before gave MARK.
+function progress.checksum(data, mark, first, last)
+  mark = mark or 2166136261
+  for index = first or 1, last or #data do
     local word = bit.bxor(mark, string.byte(data, index)) % 4294967296
     local high = math.floor(word / 65536)
     local low = word % 65536
@@ -75,6 +76,21 @@ local function campaignHeader(state, cache)
     cache.header = header
   end
   return header
+end
+
+-- Works out the mark of a level's board 96 bytes at a time, before its first
+-- save needs it. STATE keeps the place. Answers whether it is known.
+function progress.ShoveyMarkPart(campaign, level, state)
+  local data = levels.ShoveyLevelData(campaign, level)
+  local cached = campaign.boardMarks and campaign.boardMarks[level]
+  if data == "" or (cached and cached.data == data) then return true end
+  local at = state.marked or 0
+  local last = math.min(at + 96, #data)
+  state.mark, state.marked = progress.checksum(data, state.mark, at + 1, last), last
+  if last < #data then return false end
+  campaign.boardMarks = campaign.boardMarks or {}
+  campaign.boardMarks[level] = { data = data, mark = state.mark }
+  return true
 end
 
 function progress.ShoveyCampaignSave(campaign, state, game, checkpoint, cache)

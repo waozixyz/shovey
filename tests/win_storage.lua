@@ -190,4 +190,36 @@ assert(blockedBest.checkpointPending and blockedBest.progressSession.durable and
 store:reload()
 assert(blockedBest.completionPath.decode(store.durable[shared.name(store.b, "shovey.classic")]).earned.completed == "1")
 print("One flush per win, immediate restart, duplicate queue, refused flush and blocked best preserved both profiles")
+
+-- A browser saves a win over three frames. It leaves the same records, and
+-- another result can be shown only when all of it is stored.
+local function savedWin(web)
+  local copy = fixture.new()
+  love.filesystem.write = copy.write
+  local localHost = { read = function(name) return copy.records[name], copy.records[name] == nil end,
+    write = function(name, text) copy.records[name] = text; return true end, ready = yes, flush = yes, missing = yes }
+  local path, game = fixture.start(copy, 1, map, "")
+  for _ = 1, 2 do game = fixture.act(path, game, "2") end
+  assert(game.won)
+  local wins = 0
+  local saved = { campaign = copy.campaign, page = "play", muted = true, progress = progress.ShoveyProgressNew(),
+    rewards = { campaign = 1 }, now = 1, web = web, levelResultsHost = localHost, game = game, completionPath = path,
+    earnedWin = function() wins = wins + 1; return true end }
+  local frames = 0
+  if web then
+    saved.saveDue, saved.checkpointPending = true, true
+    while saved.saveDue or saved.proofDue do
+      assert(saved.checkpointPending and wins == 0, "the win was announced before it was stored")
+      play.saveStep(saved, true)
+      frames = frames + 1
+    end
+  else play.save(saved) end
+  assert(wins == 1 and copy.calls == 1 and path.submitted and not saved.saveFailed and not saved.checkpointPending)
+  return copy.records, frames
+end
+local once, parted, frames = savedWin(false), savedWin(true)
+assert(frames == 3)
+for name, value in pairs(once) do assert(parted[name] == value, name) end
+for name in pairs(parted) do assert(once[name], name) end
+print("A win saved over three frames leaves the same records")
 os.exit(0)

@@ -187,4 +187,12 @@ exact()
 view.progress = progress.ShoveyProgressNew()
 play.save(view)
 exact()
+-- A board's mark worked out in parts is the one a save writes.
+do
+  local campaign, state, parts = require("./test_support").campaign(), {}, 0
+  while not progress.ShoveyMarkPart(campaign, 1, state) do parts = parts + 1 end
+  local known = campaign.boardMarks[1].mark
+  campaign.boardMarks = nil
+  assert(parts > 1 and known == progress.ShoveyBoardMark(campaign, 1))
+end
 os.exit(0)
