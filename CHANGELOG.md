@@ -4,7 +4,9 @@
 
 - The browser game draws far more smoothly on slow phones: the board waits for nothing inside a frame, a move checks only the cells it can change, and its sound and save follow in the next frames. Slides, doors, keys and gates redraw only the cells around them. The title keeps its buttons as one picture, and records sync in small parts between frames. The board that Play or Next opens gets ready ahead, and a win saves over several frames.
 - Starting the browser game shows one steady picture until the title is ready. A finished board fades into its result and the next board fades out of it, without dark or bright flashes in between. Taps no longer tint the screen blue on Android. A tapped page fades out at once and the board opens behind the full cover. Records sync after the stars have landed.
-- Starting the game no longer flickers. The title picture and logo fade in together and stay in place until the buttons fade in, in the browser and in the app. The Android start screen matches the night sky.
+- Starting the game no longer flickers. The title picture and logo fade in together and stay in place until the buttons fade in, in the browser and in the app. The Android start screen is plain night sky, without a small logo that jumped to the title's size.
+- The end of a level has a new animation: the card rises in, each star lands with a glint, the score counts up and the coins follow. The browser game no longer stutters there, when a level opens or on Next: the card and the next board get ready ahead, piece by piece.
+- The final voyage is new: Shovey sits in the middle of the boat, which sails bow first out to the open sea in portrait and landscape, and the sea moves and glitters without a seam. It runs smoothly on slow phones. The credits end by themselves and lead back to the title.
 - While you hold to keep moving, swiping another way or sliding to another arm of the pad turns and keeps moving that way.
 - Levels redraws only what changed on Linux displays without a graphics card, so the open page runs smoothly there.
 - Shop and Missions read the chest once per frame and retry offline skin sync during wallet refreshes.

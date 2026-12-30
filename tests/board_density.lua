@@ -176,8 +176,8 @@ function love.load()
       if queries ~= 1 then problems = problems + 1 end
       assert(draws == 1)
       -- Repainting the surround overwrites the terrain even with unchanged layers.
-      view.boardFrame.result = {}
-      assert(render(true, game, layers, nil, true) == actual, "result return lost the terrain")
+      view.boardFrame.terrainOwner = nil
+      assert(render(true, game, layers, nil, true) == actual, "a repainted surround lost the terrain")
       love.graphics.draw = draw
       local targets = board.layers(puzzle, 0, grid.landscape)
       for _, ready in ipairs({ false, true, false }) do

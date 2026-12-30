@@ -24,25 +24,26 @@ local function see(state, topics)
 end
 
 -- Whether the player knows a lesson: from Pip, or from an earlier level. The
--- nearest levels are the likeliest to have it.
-local function known(view, topic)
+-- nearest levels are the likeliest to have it. With a DEADLINE the search goes on
+-- where it stopped, and answers nothing until it is over.
+local function known(view, topic, deadline)
   local state = view.guide
   if state.seen[topic] or state.new[topic] then return state.seen[topic] == true end
-  for level = state.earlier, 1, -1 do
+  for level = state.search[topic] or state.earlier, 1, -1 do
     if guide.teaches(levels.ShoveyLevelData(view.campaign, level), topic) then
       state.seen[topic], state.found = true, true
       return true
     end
+    state.search[topic] = level - 1
+    if deadline and love.timer.getTime() >= deadline then return end
   end
   state.new[topic] = true
   return false
 end
 
-function pip.prepare(view)
-  local game = view.game
-  if game.level < 1 or game.level > view.campaign.count or game.won then return end
+local function openGuide(view, game)
   if not view.guide then
-    local state = { seen = guide.decode(love.filesystem.read(record)) or {}, new = {},
+    local state = { seen = guide.decode(love.filesystem.read(record)) or {}, new = {}, search = {},
       earlier = progress.ShoveyHighestUnlocked(view.campaign, view.progress) - 1 }
     if game.moves > 0 then
       local before = guide.encode(state.seen)
@@ -52,6 +53,35 @@ function pip.prepare(view)
     view.guide = state
   end
   local state = view.guide
+  if state.level == nil then
+    -- Progress from the account can arrive before the first board shows.
+    local earlier = progress.ShoveyHighestUnlocked(view.campaign, view.progress) - 1
+    if earlier > state.earlier then state.earlier, state.new, state.search = earlier, {}, {} end
+  end
+  return state
+end
+
+-- Looks up what the lessons of GAME need, for up to SECONDS, before its board
+-- shows. Answers whether all of them are answered.
+function pip.lookAhead(view, game, seconds)
+  local deadline = love.timer.getTime() + seconds
+  local state = openGuide(view, game)
+  if game.moves > 0 or game.lost then return true end
+  local ahead = state.ahead
+  if not ahead or ahead.game ~= game then
+    ahead = { game = game, topics = guide.topics(game) }
+    state.ahead = ahead
+  end
+  for topic, present in pairs(ahead.topics) do
+    if present and known(view, topic, deadline) == nil then return false end
+  end
+  return true
+end
+
+function pip.prepare(view)
+  local game = view.game
+  if game.level < 1 or game.level > view.campaign.count or game.won then return end
+  local state = openGuide(view, game)
   -- Idle frames have no new lesson. Recheck door proximity only after
   -- movement or an explicit change to the pending lessons.
   if state.prepared and state.level == game.level and state.lost == game.lost and
@@ -62,7 +92,8 @@ function pip.prepare(view)
     state.level, state.pending, state.waiting = game.level, {}, false
     state.opening, state.openingGround = nil, nil
     if game.moves == 0 and not game.lost then
-      local topics = guide.topics(game)
+      local topics = state.ahead and state.ahead.game == game and state.ahead.topics or guide.topics(game)
+      state.ahead = nil
       -- Walking and wandering animals preserve the kinds of pieces present.
       -- A reload replaces ground, and moving blocks can change terrain on a tick.
       if game.noBlocks then state.opening, state.openingGround = topics, game.ground end
@@ -261,10 +292,23 @@ function pip.draw(view, hasStatus)
     local _, lines = font:getWrap(label, width - 122)
     local height = math.max(124, #lines * font:getHeight() + 78)
     local action = text("shovey_friend_continue")
-    layout = { label = label, width = width, font = font, dpi = dpi, height = height,
-      bubble = theme.picture(math.ceil(width), math.ceil(height) + 5, function() paintBubble(width, height, label) end),
-      button = theme.picture(96, 38, function() paintButton(action) end) }
+    layout = { label = label, width = width, font = font, dpi = dpi, height = height, action = action }
     view.guide.layout = layout
+  end
+  if not layout.button then
+    -- A browser paints the bubble and the button in frames of their own.
+    if not layout.bubble then
+      layout.bubble = theme.picture(math.ceil(width), math.ceil(layout.height) + 5, function() paintBubble(width, layout.height, label) end)
+      if view.web then
+        theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
+        return
+      end
+    end
+    layout.button = theme.picture(96, 38, function() paintButton(layout.action) end)
+    if view.web then
+      theme.hit(view, 0, 52, view.width, view.height - 52, function() pip.acknowledge(view) end, false, "guide-backdrop")
+      return
+    end
   end
   local x, height = view.width - width - 12, layout.height
   local clear = hasStatus and 92 or 56

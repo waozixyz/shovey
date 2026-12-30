@@ -154,19 +154,23 @@ local function storesAny(data, pieces)
 end
 
 -- The pieces that can bring each lesson.
-local pieces = {}
+local pieces
 local function piecesOf(topic)
-  if not pieces[topic] then
-    local list = {}
+  if not pieces then
+    pieces = { [29] = {} }
     for kind = 1, 255 do
-      if guide.kind(kind) == topic then list[#list + 1] = kind end
+      local lesson = guide.kind(kind)
+      if lesson then
+        pieces[lesson] = pieces[lesson] or {}
+        table.insert(pieces[lesson], kind)
+      end
     end
-    if topic == 29 then list[#list + 1] = rules.SHOVEY_PIT end
+    table.insert(pieces[29], rules.SHOVEY_PIT)
     -- A cracked floor on a wall is a cracked wall.
-    if guide.kind(rules.SHOVEY_CRACKED_WALL) == topic then list[#list + 1] = rules.SHOVEY_CRACKED_FLOOR end
-    pieces[topic] = list
+    local wall = guide.kind(rules.SHOVEY_CRACKED_WALL)
+    if wall then table.insert(pieces[wall], rules.SHOVEY_CRACKED_FLOOR) end
   end
-  return pieces[topic]
+  return pieces[topic] or {}
 end
 
 local function storesColors(data)

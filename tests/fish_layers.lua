@@ -12,7 +12,7 @@ love = { graphics = { getCanvas = noop, setColor = noop, clear = noop, newQuad =
   getDimensions = function() return 480, 820 end,
   newCanvas = function() return { getDPIScale = love.graphics.getDPIScale, setFilter = noop,
     renderTo = function(_, paint) paints = paints + 1; paint() end } end,
-  newSpriteBatch = function() return { clear = noop, add = noop, getCount = function() return 1 end } end } }
+  newSpriteBatch = function() return { clear = noop, add = noop, set = noop, getCount = function() return 1 end } end } }
 atlas.sprite = function() return { image = 1, width = 16, height = 16 } end
 atlas.draw = function(_, name, _, x, y)
   draws = draws + 1
@@ -69,7 +69,8 @@ for step = 0, 4 do
   assert(sheet.kept.painted >= 2 and paints == 1)
 end
 print("Empty object cells read when drawing four fish steps", emptyReads)
-assert(emptyReads == 0)
+-- Only the cell that the fish left is looked at.
+assert(emptyReads == 4)
 -- Fixed targets and a closed home stay below moving boxes. Opening the
 -- home must bring back the animated glow, including after undo.
 local puzzle = require("./test_support").board(13)
@@ -95,7 +96,8 @@ frame(true, 2.1)
 assert(sparks == 8 and homes == 2)
 frame(false, 3)
 frame(false, 3.1)
-assert(sparks == 8 and homes == 3)
+-- The closed home below the glow needs no new paint.
+assert(sparks == 8 and homes == 2)
 -- Keep order across multiple edits before the next draw, including removals.
 for _, change in ipairs({ {26, 33}, {27, 19}, {33, 23}, {19, 0} }) do
   local before = rules.ShoveyCopy(puzzle)
@@ -103,6 +105,11 @@ for _, change in ipairs({ {26, 33}, {27, 19}, {33, 23}, {19, 0} }) do
   assert(board.afterMove(layers, before, puzzle, 4, false, walls))
 end
 frame(false, 4)
-local order = sheet.kept.alone[4]
+local order, placed = layers.objectCells, 0
 assert(#order == 2 and order[1] == 0 and order[2] == 23)
+for cell in pairs(sheet.kept.objects) do
+  assert(cell == 0 or cell == 23)
+  placed = placed + 1
+end
+assert(placed == 2)
 os.exit(0)

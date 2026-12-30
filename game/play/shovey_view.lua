@@ -61,30 +61,56 @@ end
 
 -- The player's progress, score and proof use the same filesystem. Only a
 -- completed flush covers all three, even when the route was already queued.
-local function saveWin(view, path, game, checkpoint)
-  local win = path.host.flush and {}
-  if view.earnedWin and not view:earnedWin(path.owner, win) then view.saveFailed = true end
-  if view.achievements then view.achievements.dirty = true end
-  local kept, best = path:keepBest(game)
-  local status, flushed
-  if kept then
-    if view.levelResultsHost and not levelResults.rememberClassic(view, best, win) then view.saveFailed = true end
-    if not path.submitted then
-      status, flushed = path:submit(game, true)
-      if status == 2 and view.progressSession then view.progressSession.poll_at = 0 end
-      if path.submitted and not path:save(game, checkpoint) then view.saveFailed = true end
-    end
-  else
+local winParts = {
+  function(view, work)
+    if view.earnedWin and not view:earnedWin(work.path.owner, work.win) then view.saveFailed = true end
+    if view.achievements then view.achievements.dirty = true end
+  end,
+  function(view, work)
+    work.kept, work.best = work.path:keepBest(work.game, work)
+    if work.route then return true end
     -- A busy proof file must not prevent the player earning the unlock.
-    view.saveFailed = true
-  end
-  if win then
-    if flushed == nil then flushed = path.host.flush() end
-    if win.progress then win.progress.durable = flushed end
-    if win.score then win.score(flushed) end
-    if not flushed then view.saveFailed = true end
-  end
-  view.checkpointPending = view.saveFailed
+    if not work.kept then view.saveFailed = true end
+  end,
+  function(view, work)
+    if work.kept and view.levelResultsHost and not levelResults.rememberClassic(view, work.best, work.win) then
+      view.saveFailed = true
+    end
+  end,
+  function(view, work)
+    local path = work.path
+    if not work.kept or path.submitted then return end
+    if not work.request then work.request = path:request(work.game); return true end
+    local status
+    status, work.flushed = path:submit(work.game, true, work.request)
+    if status == 2 and view.progressSession then view.progressSession.poll_at = 0 end
+    work.submitted = path.submitted
+  end,
+  function(view, work)
+    if work.submitted and not work.path:save(work.game, work.checkpoint) then view.saveFailed = true end
+  end,
+  function(view, work)
+    local win = work.win
+    if win then
+      local flushed = work.flushed
+      if flushed == nil then flushed = work.path.host.flush() end
+      if win.progress then win.progress.durable = flushed end
+      if win.score then win.score(flushed) end
+      if not flushed then view.saveFailed = true end
+    end
+    view.checkpointPending = view.saveFailed
+  end,
+}
+
+local function winWork(path, game, checkpoint)
+  return { path = path, game = game, checkpoint = checkpoint, win = path.host.flush and {}, part = 0 }
+end
+
+-- Does one part of WORK. Some take two frames. Answers whether that was the last one.
+local function saveWinPart(view, work)
+  if winParts[work.part + 1](view, work) then return false end
+  work.part = work.part + 1
+  return work.part == #winParts
 end
 
 -- What a step leaves for the frames after its picture: its sound, then its place in
@@ -221,7 +247,10 @@ function play.save(view, parts)
       return
     end
     if not saveProof(view, game, checkpoint) then return end
-    if game.won then saveWin(view, path, game, checkpoint) end
+    if game.won then
+      local work = winWork(path, game, checkpoint)
+      while not saveWinPart(view, work) do end
+    end
   end
   if coinFailed then view.saveFailed = true end
 end
@@ -378,15 +407,17 @@ function play.saveStep(view, parts)
   -- while idle, without entering the separate win or secret-room paths.
   if view.slide then return end
   play.finishStep(view)
-  local proof = view.proofDue
-  if proof and not view.saveDue then
+  local saving = view.proofDue and not view.saveDue
+  while saving do
+    local proof = view.proofDue
     if proof.win then
-      view.proofDue = nil
-      saveWin(view, view.completionPath, proof.game, proof.checkpoint)
+      proof.work = proof.work or winWork(view.completionPath, proof.game, proof.checkpoint)
+      if saveWinPart(view, proof.work) then view.proofDue = nil end
     elseif saveProof(view, proof.game, proof.checkpoint) and proof.game.won then
       proof.win, view.proofDue, view.checkpointPending = true, proof, true
     end
-    return
+    -- Leaving the app cannot wait for later frames.
+    if parts or not view.proofDue then return end
   end
   if view.saveDue or (view.stepRetryAt and view.checkpointPending and view.now >= view.stepRetryAt and
       not view.secretParent and not view.game.won) then play.save(view, parts) end
@@ -422,12 +453,31 @@ function play.resultVisible(view, animating)
     view.finaleDismissed = nil
     return false
   end
+  -- The last level has no celebration on the board that hides its save and the painting of its card.
+  if view.web and view.game.level == view.campaign.count and (view.saveDue or view.proofDue or view.painting) then return false end
   return not view.finaleDismissed and not view.slide and not view.secretParent and not secret.key(view.game.level) and
     not animating and (view.game.level == view.campaign.count or levelChange.continues(levelChange.elapsed(view.now, view.wonAt)))
 end
 
+local function findHintFloor(view)
+  if view.hintFloorLevel == view.game.level then return end
+  view.hintFloorLevel = view.game.level
+  view.hintFloor = hints.floor(view.campaign, view.game.level)
+end
+
 function play.update(view)
+  if view.staging then return end
   if not view.mini then pip.prepare(view) end
+  -- The card of a win is painted while the board still shows, after the win is saved.
+  view.painting = nil
+  local last = view.game.level == view.campaign.count and not view.finaleDismissed
+  if view.grid and view.game.won and (view.wonAt or last) and not (view.saveDue or view.proofDue or view.stepRest or view.slide) then
+    view.painting = not result.prepare(view)
+    -- The voyage home follows the result. Its pictures wait until the card is at rest.
+    if last and not view.painting and view.resultGame == view.game and view.now - view.resultAt >= result.DONE then
+      finale.prepare(view, 0.004)
+    end
+  end
   if view.edge and view.now - view.edge.crossedAt >= 0.55 then view.edge = nil end
   if view.game.level == levels.CHEST_LEVEL and view.game.player == secret.CHEST_CELL and
     view.game.tiles[secret.CHEST_CELL] == 78 and view.game.ground[secret.CHEST_CELL] == 0 and view.rewards.chest == 0 then
@@ -490,10 +540,7 @@ function play.update(view)
       local item = { index = index, owner = owner, next = view.pendingCollectible }
       if not saveCollectible(view, item) then view.pendingCollectible = item end
     end
-    if view.hintFloorLevel ~= view.game.level then
-      view.hintFloorLevel = view.game.level
-      view.hintFloor = hints.floor(view.campaign, view.game.level)
-    end
+    findHintFloor(view)
     if view.hintFloor == view.game.player then pickupHint(view, view.game.level)
     elseif view.hintPickupLevel then view.hintPickupLevel, view.hintPickupOwner = nil, nil end
   end
@@ -677,9 +724,9 @@ function play.surround(view, actions, showingHint, displayCount, combine)
     frame = { image = image, width = width, height = height, dpi = dpi }
     view.boardFrame = frame
   end
-  if resize or frame.result or (view.edge and frame.terrainOwner) or frame.mini ~= view.mini or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
+  if resize or (view.edge and frame.terrainOwner) or frame.mini ~= view.mini or frame.actions ~= actions or frame.level ~= level or frame.language ~= language or
     frame.showingHint ~= showingHint or frame.displayCount ~= displayCount then
-    frame.result, frame.terrainOwner, frame.mini = nil, nil, view.mini
+    frame.terrainOwner, frame.mini = nil, view.mini
     frame.actions, frame.level, frame.language = actions, level, language
     frame.showingHint, frame.displayCount, frame.buttons = showingHint, displayCount, nil
     frame.image:renderTo(function()
@@ -737,9 +784,10 @@ local function prepareBoard(view, game, seconds, hidden)
     state = { game = game, ground = game.ground, moves = game.moves, grid = grid, walls = {} }
     view.preparedBoard = state
   end
+  local screen = view.web and { width = view.width, height = view.height, dpi = love.graphics.getDPIScale() }
   local start = love.timer.getTime()
   while not state.ready do
-    state.ready = board.prepare(view.sheet, state, game, grid, state.walls, view.now, hidden) ~= nil
+    state.ready = board.prepare(view.sheet, state, game, grid, state.walls, view.now, hidden, screen) ~= nil
     if seconds and love.timer.getTime() - start >= seconds then break end
   end
   return state.ready
@@ -748,6 +796,27 @@ end
 -- The pictures a board needs first, then its result.
 local firstArt = { art .. "back.png", "assets/shovey/shop/book.png", art .. "restart.png", art .. "hint.png",
   "assets/shovey/shop/settings.png", "assets/shovey/pip.png", art .. "levels.png", "assets/shovey/shop/coins.png" }
+
+local function actionsOf(view)
+  view.playActions = view.playActions or {
+    back = function() view:back() end,
+    journal = function() view:open("collectibles") end,
+    restart = function() view:restart() end,
+    hint = function() view:open("hints") end,
+    settings = function() view:open("settings") end,
+    levels = function() view:open("levels") end,
+  }
+  return view.playActions
+end
+
+-- Paints the frame and the toolbar of a board that opens next. Until then
+-- nothing may draw the board on show.
+local function prepareSurround(view, game)
+  local shown, targets, grid = view.game, view.targets, view.grid
+  view.game, view.targets, view.grid = game, {}, playGrid(view)
+  play.surround(view, actionsOf(view), false, shop.hintCount(game.level, view.chest), true)
+  view.game, view.targets, view.grid = shown, targets, grid
+end
 
 -- A browser gets the board that Play opens ready behind the loading picture.
 -- Answers whether nothing is left to do.
@@ -761,7 +830,29 @@ function play.prepareOpening(view)
   local level = view:latestLevel()
   local game = view.game
   if level ~= game.level or game.won then game = play.nextGame(view, level) end
-  return not game or game.lost or prepareBoard(view, game, 0.01, true)
+  if not game or game.lost then return true end
+  if not (prepareBoard(view, game, 0.01, true) and pip.lookAhead(view, game, 0.01)) then return false end
+  if not result.prepareShared(view) then return false end
+  prepareSurround(view, game)
+  return true
+end
+
+-- Behind the full cover, a new board gets ready in parts that each fit into a
+-- frame.
+local function stage(view)
+  -- Loading the board and its first save have frames of their own.
+  if view.staging == "loaded" then view.staging = "hint"; return end
+  if view.stepRest or view.saveDue or view.proofDue then return end
+  local game = view.game
+  if view.staging == "hint" then
+    findHintFloor(view)
+    view.staging = "board"
+  elseif view.staging == "board" then
+    if prepareBoard(view, game, 0.008, true) and pip.lookAhead(view, game, 0.008) then view.staging = "toolbar" end
+  else
+    view.staging = nil
+    prepareSurround(view, game)
+  end
 end
 
 -- The game of a level that opens next, loaded ahead. With PARTS this loads one
@@ -786,15 +877,17 @@ end
 function play.prepareNext(view)
   local game = view.game
   if not game.won or view.secretParent or secret.key(game.level) or game.level >= view.campaign.count or
-    view.saveDue or view.proofDue or view.stepRest or view.slide then return end
+    view.saveDue or view.proofDue or view.stepRest or view.slide or view.painting then return end
   local level = game.level + 1
   local following = play.nextGame(view, level, true)
   if not following then return end
   local ahead = view.gameAhead
   if not ahead.marked then ahead.marked = progress.ShoveyMarkPart(view.campaign, level, ahead.part)
   -- Its walls take several frames of a phone at once: wait until the stars have landed.
-  elseif play.resultVisible(view) and view.resultGame == game and view.now - view.resultAt >= 0.5 then
-    prepareBoard(view, following, 0.003, true)
+  elseif play.resultVisible(view) and view.resultGame == game and view.now - view.resultAt >= result.DONE and
+    prepareBoard(view, following, 0.003, true) and pip.lookAhead(view, following, 0.003) and not ahead.surround then
+    ahead.surround = true
+    prepareSurround(view, following)
   end
 end
 
@@ -812,15 +905,13 @@ function play.draw(view)
     return
   end
   local showingHint = view.hintFoundAt and view.now - view.hintFoundAt < 2.6
-  view.playActions = view.playActions or {
-    back = function() view:back() end,
-    journal = function() view:open("collectibles") end,
-    restart = function() view:restart() end,
-    hint = function() view:open("hints") end,
-    settings = function() view:open("settings") end,
-    levels = function() view:open("levels") end,
-  }
-  local actions = view.playActions
+  local actions = actionsOf(view)
+  if view.staging then
+    stage(view)
+    view.targets = {}
+    theme.box(0, 0, width, height, view.cover)
+    return
+  end
   local backdrop
   if view.mini then
     backdrop = play.surround(view, actions, false, view.campaign.count, true)

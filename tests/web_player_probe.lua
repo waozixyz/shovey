@@ -78,9 +78,9 @@ function theme.star(x, y, radius, earned)
   return drawStar(x, y, radius, earned)
 end
 
--- The settled result and the title's buttons are painted once and drawn from a
--- picture afterwards. Record what each contains when it is painted, before any
--- dialogs draw, and report it whenever the same picture is drawn again.
+-- The title's buttons are painted once and drawn from a picture afterwards.
+-- Record what it contains when it is painted, before any dialogs draw, and
+-- report it whenever the same picture is drawn again.
 local drawImage = love.graphics.draw
 local reported
 local function append(dest, source)
@@ -104,13 +104,8 @@ function love.graphics.draw(image, ...)
     append(labels, picture.labels)
     append(art, picture.art)
   end
-  local frame = player.boardFrame
-  local kept = frame and frame.result
-  if not kept or image ~= frame.image then
-    kept = player.titleButtons
-    if kept and image ~= kept.image then kept = nil end
-  end
-  -- The card and Levels button can use separate regions of the same image.
+  local kept = player.titleButtons
+  if kept and image ~= kept.image then kept = nil end
   if kept and reported ~= kept then
     reported = kept
     local saved = kept.probe
@@ -127,6 +122,42 @@ function love.graphics.draw(image, ...)
     end
   end
   return drawImage(image, ...)
+end
+
+-- What all results share is painted ahead once, the card of each win before it
+-- shows, and its score when it has settled. Report those words with every picture.
+local result = require("../game/play/result_view")
+local prepareShared, prepareResult, drawResult = result.prepareShared, result.prepare, result.draw
+local function record(owner, words, bounds, pieces)
+  local probe = owner.probe or { labels = {}, text = {}, art = {} }
+  owner.probe = probe
+  append(probe.labels, { unpack(labels, words + 1) })
+  append(probe.text, { unpack(textBounds, bounds + 1) })
+  append(probe.art, { unpack(art, pieces + 1) })
+end
+function result.prepareShared(view)
+  local words, bounds, pieces = #labels, #textBounds, #art
+  local answer = prepareShared(view)
+  record(view.resultPieces, words, bounds, pieces)
+  return answer
+end
+function result.prepare(view)
+  local words, bounds, pieces, before = #labels, #textBounds, #art, view.resultCard
+  local answer = prepareResult(view)
+  if view.resultCard ~= before then record(view.resultCard, words, bounds, pieces) end
+  return answer
+end
+function result.draw(view)
+  while not result.prepare(view) do end
+  local card = view.resultCard
+  local words, bounds, pieces, settled = #labels, #textBounds, #art, card.settled
+  drawResult(view)
+  if card.settled ~= settled then record(card, words, bounds, pieces) end
+  for _, owner in ipairs({ view.resultPieces, card }) do
+    append(labels, owner.probe.labels)
+    append(textBounds, owner.probe.text)
+    append(art, owner.probe.art)
+  end
 end
 
 function love.draw()

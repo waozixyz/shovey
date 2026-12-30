@@ -13,6 +13,7 @@ local campaignUpdates = require("./profile/campaign_updates")
 local levelUpdatesQuestion = require("./ui/level_updates_question")
 local controls = require("./play/controls")
 local levelChange = require("./play/level_change")
+local resultView = require("./play/result_view")
 local completionPath = require("./play/completion_path")
 local pendingWins = require("./profile/pending_wins")
 local levelReplay = require("./play/level_replay")
@@ -208,7 +209,6 @@ function view:play(number, fromLevels)
     end
   end
   self.leaving = nil
-  tidy()
   local firstCheckpoint = not self.playedLevel
   self.playedLevel = number
   if number ~= self.game.level or self.game.won then
@@ -224,7 +224,7 @@ function view:play(number, fromLevels)
     self.tickAt = self.now + 1
     firstCheckpoint = true
   end
-  self.cover = cover and cover.color
+  self.cover, self.staging = cover and cover.color, cover and not self.layers and "loaded" or nil
   if cover then self.enteredAt, self.enterStarts = self.now, 2 end
   if firstCheckpoint then
     -- A browser shows the board first and saves it as it does after a step.
@@ -337,6 +337,7 @@ function view:leaveFinale()
   self.page, self.history = "title", {}
   self:invalidateControls()
   self.scroll, self.scrollMax = 0, 0
+  self.endedAt = self.now
 end
 
 function view:score()
@@ -524,7 +525,8 @@ local function playingBoard()
   if view.page ~= "play" then return false end
   local game = view.game
   if not game.won or view.slide or secret.key(game.level) then return true end
-  if game.level == view.campaign.count then return not (view.finale and view.finale.endAt) end
+  -- The result, the voyage home and the credits all move.
+  if game.level == view.campaign.count then return true end
   return not levelChange.continues(levelChange.elapsed(view.now, view.wonAt))
 end
 
@@ -678,7 +680,11 @@ function love.update(dt)
   if leaving and leaving.page ~= view.page then leaving, view.leaving = nil, nil end
   if leaving then
     -- Open the board once a picture of the full cover is on the screen.
-    if leaving.covered then view:play(leaving.number, leaving.fromLevels) end
+    if leaving.tidied then view:play(leaving.number, leaving.fromLevels)
+    elseif leaving.covered then
+      tidy()
+      leaving.tidied = true
+    end
     return
   end
   -- One part per frame: the picture of a step, then what follows it, then its save.
@@ -687,7 +693,7 @@ function love.update(dt)
   elseif rest and not rest.heard then play.soundStep(view)
   elseif rest then play.finishStep(view)
   elseif view.saveDue or view.proofDue or view.stepRetryAt then play.saveStep(view, view.web)
-  elseif view.page == "play" then play.prepareStep(view) end
+  elseif view.page == "play" and not view.staging then play.prepareStep(view) end
   if view.page == "levels" and view.levelVelocity then selector.coast(view, dt) end
   if view.checkpointFlushAt and view.now >= view.checkpointFlushAt then
     view.checkpointFlushFailed = not view.flushCheckpoint()
@@ -699,9 +705,8 @@ function love.update(dt)
   local result = not playing and view.page == "play" and view.game.won and view.game.level < view.campaign.count
     and not view.checkpointPending and not view.saveFailed and not rewardCard.active(view)
   local opening = result and view.resultGame ~= view.game
-  if opening then tidy() end
   -- In a browser the account and its records wait until the stars have landed.
-  local landing = result and view.web and not opening and view.now - view.resultAt < 0.5
+  local landing = result and view.web and not opening and view.now - view.resultAt < resultView.DONE
   if (playing or opening or landing) and not rewardCard.active(view) then
     view.nextService = nil
     if view.pendingHints or view.pendingCompletionCoin or view.pendingCollectible then play.retryRewards(view, view.now) end
@@ -788,6 +793,13 @@ function love.draw()
   view.landscape = orientation.BoardLandscape(view.width, view.height)
   view.targets, view.scrollArea, view.padHover = {}, nil, false
   pages[view.page].draw(view)
+  -- The title appears out of the page on which the credits ended.
+  if view.endedAt then
+    local shade = 1 - (view.now - view.endedAt) / 0.4
+    if shade > 0 and view.page == "title" then
+      theme.box(0, 0, view.width, view.height, theme.background, nil, nil, math.min(1, shade))
+    else view.endedAt = nil end
+  end
   local leaving = view.leaving
   if leaving then
     local shade = math.min(1, (view.now - leaving.at) / LEAVE_SECONDS)

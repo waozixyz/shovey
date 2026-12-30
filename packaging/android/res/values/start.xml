@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="start">#10192f</color>
-    <!-- Android shows this window until the game has drawn its first picture. -->
+    <!-- Android shows this window until the game has drawn its first picture, which
+         fades in from this color. A logo here would jump to the title's size. -->
     <style name="Start" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
-        <item name="android:windowBackground">@drawable/start</item>
+        <item name="android:windowBackground">@color/start</item>
     </style>
 </resources>

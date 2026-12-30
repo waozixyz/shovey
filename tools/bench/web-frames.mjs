@@ -173,8 +173,14 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
   await delay(2000);
   // Close opening advice first. A tap can also walk one step.
   for (let i = 0; i < 3; i++) { await click(...middle); await delay(700); }
+  if ((await state()).moves) {
+    // Restart, third from the right in the toolbar, so the route fits the board.
+    await click(canvas.left + canvas.width - 118, canvas.top + 22);
+    await delay(1500);
+  }
   const before = await state();
   await picture();
+  assert.equal(before.moves, 0, "The board did not start fresh");
   await phase("idle", () => delay(4000));
   const step = async (direction) => {
     const distance = canvas.width / 5;
@@ -186,13 +192,19 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     for (const direction of wins ? route.slice(0, -1) : route) { await step(direction); await delay(200); }
     await delay(500);
   });
-  if (wins) {
+  // Next, in the middle of the button row of the result card.
+  const compact = canvas.height < 540, coins = Number(level) % 3 === 0;
+  const panel = compact ? (coins ? 320 : 286) : (coins ? 410 : 374);
+  const nextButton = [middle[0], canvas.top + Math.max(16, (canvas.height - panel) / 2) + panel - (compact ? 41 : 51)];
+  if (Number(level) === 175) {
     await phase("win", async () => { await step(route.at(-1)); await delay(5000); });
-    // Next, in the middle of the button row of the result card.
-    const compact = canvas.height < 540, coins = Number(level) % 3 === 0;
-    const panel = compact ? (coins ? 320 : 286) : (coins ? 410 : 374);
-    const next = [middle[0], canvas.top + Math.max(16, (canvas.height - panel) / 2) + panel - (compact ? 41 : 51)];
-    await phase("next", async () => { await click(...next); await delay(2500); });
+    // The result leads to the voyage home and the credits.
+    await phase("finale", async () => { await click(...nextButton); await delay(26000); });
+    await picture();
+  }
+  else if (wins) {
+    await phase("win", async () => { await step(route.at(-1)); await delay(5000); });
+    await phase("next", async () => { await click(...nextButton); await delay(2500); });
   }
   else await phase("repeat", async () => {
     for (let i = 0; i < 40; i++) await step("0213"[i % 4]);

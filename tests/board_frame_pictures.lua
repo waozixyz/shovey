@@ -11,81 +11,68 @@ function love.conf(settings)
 end
 
 local function results(view, canvas)
-  local star, calls = theme.star, 0
-  theme.star = function(...) calls = calls + 1; star(...) end
+  local star, stars = theme.star, 0
+  theme.star = function(...) stars = stars + 1; star(...) end
   local label, labels = theme.text, 0
   theme.text = function(...) labels = labels + 1; label(...) end
-  local score, stars = 1000, 3
-  function view:score() return score, stars end
+  local score, earned = 1000, 3
+  function view:score() return score, earned end
   function view:open(page) self.opened = page end
   function view:resume() self.resumed = true end
-  local function picture(now, direct)
-    view.now, view.targets = now, {}
-    local frame = view.boardFrame
-    if direct then view.boardFrame = nil end
+  local directory = os.getenv("SHOVEY_RESULT_OUTPUT")
+  local function picture(now, name)
+    view.now, view.targets, stars, labels = now, {}, 0, 0
     canvas:renderTo(function()
       love.graphics.clear(245 / 255, 236 / 255, 217 / 255, 1)
       result.draw(view)
     end)
-    view.boardFrame = frame
+    -- Next works from the first picture on.
     assert(#view.targets == 2)
     view.targets[1].action()
     view.targets[2].action()
     assert(view.opened == "levels" and view.resumed)
     view.opened, view.resumed = nil, nil
-    return canvas:newImageData():getString()
-  end
-  view.resultGame, view.reward = nil, nil
-  local start = picture(0)
-  assert(start == picture(0, true), "first result differs")
-  local middle = picture(0.2, true)
-  labels = 0
-  assert(start ~= middle and middle == picture(0.2), "animated result differs")
-  print("Warm animated result text draws", labels)
-  assert(labels == 0)
-  theme.text = label
-  local function checkStars(now, expected)
-    local direct = picture(now, true)
-    calls = 0
-    assert(direct == picture(now), "star animation differs at " .. now)
-    print("Result stars drawn", now, calls)
-    assert(calls == expected)
-  end
-  checkStars(0.30, 3)
-  checkStars(0.35, 2)
-  checkStars(0.38, 2)
-  checkStars(0.44, 1)
-  checkStars(0.46, 1)
-  checkStars(0.50, 0)
-  -- Replay can return to an earlier phase with the same score and locale.
-  checkStars(0.15, 3)
-  local expected = picture(1, true)
-  assert(expected == picture(1), "settled result differs")
-  calls = 0
-  local draw, area = love.graphics.draw, 0
-  love.graphics.draw = function(image, quad, ...)
-    if image == view.boardFrame.image then
-      if type(quad) == "number" then area = area + view.width * view.height
-      else
-        local _, _, w, h = quad:getViewport()
-        area = area + w * h / view.boardFrame.dpi ^ 2
-      end
+    local data = canvas:newImageData()
+    if directory and name then
+      local out = assert(io.open(string.format("%s/%dx%d-%s.png", directory, view.width, view.height, name), "wb"))
+      out:write(data:encode("png"):getString())
+      out:close()
     end
-    draw(image, quad, ...)
+    return data:getString()
   end
-  assert(expected == picture(2), "reused result differs")
+  view.resultGame, view.resultCard, view.resultPieces, view.reward = nil, nil, nil, 5
+  -- The card is painted in parts while the board still shows.
+  view.targets = {}
+  local parts = 1
+  while not result.prepare(view) do parts = parts + 1 end
+  assert(parts > 4 and #view.targets == 0, "the card is not prepared in parts")
+  local start = picture(0, "000")
+  assert(labels == 0 and stars == 0, "a prepared card is painted again")
+  local seen, last = 1, start
+  for step = 1, 28 do
+    local now = step * 0.04
+    local shown = picture(now, string.format("%03d", now * 100))
+    if shown ~= last then seen, last = seen + 1, shown end
+    -- The score and coins join the card once, when all of it has come to rest.
+    assert(stars == 0 and labels <= (now < result.DONE and 0 or 2), "the card is painted while it moves")
+  end
+  print("Result pictures that differ", seen)
+  assert(seen >= 24, "the result does not move evenly")
+  local settled = picture(result.DONE + 0.1, "settled")
+  local draw, draws = love.graphics.draw, 0
+  love.graphics.draw = function(...) draws = draws + 1; draw(...) end
+  assert(settled == picture(5) and labels == 0 and stars == 0, "a settled result still changes")
   love.graphics.draw = draw
-  print("Settled result area, viewport and copied", view.width * view.height, area)
-  assert(area > 0 and area < view.width * view.height * 0.75, "copied blank result margins")
-  print("Warm result star draws", calls)
-  assert(calls == 0)
-  view.resultGame = nil
-  assert(picture(2) == start, "a replay retained settled stars")
-  score, stars, view.reward = 510, 1, 5
+  assert(draws == 2, "a settled result is more than its card and the Levels button")
+  -- A result that opens without preparation looks the same.
+  view.resultGame, view.resultCard, view.resultPieces = nil, nil, nil
+  assert(picture(6) == start, "a replay retained the settled card")
+  assert(picture(6 + result.DONE + 0.1) == settled, "an unprepared result differs")
+  score, earned, view.reward = 510, 1, nil
   assert(locales.select("en"))
-  local changed = picture(3, true)
-  assert(changed ~= expected and changed == picture(3), "result changed without repainting")
-  theme.star = star
+  local changed = picture(9, "changed")
+  assert(changed ~= settled and changed == picture(10), "a changed result is not painted at once")
+  theme.star, theme.text = star, label
 end
 
 -- Match the opening board against drawing every effect, including the

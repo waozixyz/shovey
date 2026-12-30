@@ -380,5 +380,24 @@ for _, reload in ipairs({ false, true }) do
   assert(state.guide.seen[5], "exit used stale lessons")
 end
 
+-- Lessons looked up ahead, one earlier level at a time, come out the same.
+love.timer = { getTime = os.clock }
+local lookups = 0
+for _, level in ipairs({ 1, 7, 29, 74, 107, 150, 175 }) do
+  local pictures = {}
+  for part, ahead in ipairs({ false, true }) do
+    records["local.guide.seen"] = nil
+    local opened = viewFor(load(level))
+    opened.progress.unlocked = level
+    while ahead and not pip.lookAhead(opened, opened.game, 0) do lookups = lookups + 1 end
+    pip.prepare(opened)
+    local pending = {}
+    for topic = 0, #guide.keys do pending[#pending + 1] = opened.guide.pending[topic] and topic or nil end
+    pictures[part] = table.concat(pending, " ") .. " " .. guide.encode(opened.guide.seen) .. " " .. tostring(opened.guide.next)
+  end
+  assert(pictures[1] == pictures[2], "looking ahead changes the lessons of level " .. level)
+end
+assert(lookups > 0, "all lessons were looked up at once")
+
 print("Pip: saved topics, replay, proximity, taps, task auto-completion and unrelated/blocked moves passed")
 os.exit(0)

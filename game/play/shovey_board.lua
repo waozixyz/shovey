@@ -368,6 +368,8 @@ local function refreshCell(layers, game, at, now, landscape, walls)
   local previous = layers[4][at]
   layers[2][at], layers[3][at], layers[4][at] = nil, nil, nil
   local moving = cellLayers(layers, game, at, now, landscape, walls)
+  layers.movedObjects = layers.movedObjects or {}
+  layers.movedObjects[at] = true
   if (previous == nil) ~= (layers[4][at] == nil) then
     local cells, index = layers.objectCells, 1
     while cells[index] and cells[index] < at do index = index + 1 end
@@ -429,8 +431,13 @@ function board.afterMove(layers, before, game, now, landscape, walls, changes)
         addAround(dirty, at)
       end
     end
-    layers.ready, layers.moss, layers.crossing = nil, nil, nil
+    layers.ready, layers.crossing = nil, nil
+    local own = 0
+    for _ in pairs(dirty) do own = own + 1 end
     wallMasks(game, landscape, walls, dirty, changes)
+    -- Moss keeps its edges unless the ground changed or a wall opened or closed.
+    for _ in pairs(dirty) do own = own - 1 end
+    if own ~= 0 or changes.terrain or gate then layers.moss = nil end
     if changes.terrain or gate then
       for _, at in ipairs(changes.remote) do dirty[at] = true end
       if before.player >= 0 then dirty[before.player] = true end
@@ -526,9 +533,14 @@ end
 
 local BOAT_HOP = 0.08
 
-function board.sailTravel(sail)
-  local way = math.max(0, (sail - BOAT_HOP) / (1 - BOAT_HOP))
-  return 14 * way * way
+-- The middle of the boat, which lies beside the pier with its bow to the open sea.
+-- It sails on along the pier: down the screen in portrait, to the right in landscape.
+function board.boatPosition(grid, at, sail)
+  local x, y = board.cellPosition(grid, at)
+  local way = math.max(0, ((sail or 0) - BOAT_HOP) / (1 - BOAT_HOP))
+  local travel = 14 * way * way * grid.cell
+  if grid.landscape then return x + 0.5 * grid.cell + travel, y - 0.1 * grid.cell end
+  return x + 1.1 * grid.cell, y + 0.5 * grid.cell + travel
 end
 
 local function playerSprite(layers, game, landscape, skin)
@@ -545,32 +557,39 @@ end
 
 local function drawBoats(sheet, game, grid, layers, player, skin, time, sail)
   local cell, landscape = grid.cell, grid.landscape
+  local size = cell * 3
   for _, at in ipairs(layers.boats) do
-    local x, y = board.cellPosition(grid, at)
-    local size, aboard = cell * 3, sail and player and at == game.player
-    y = y - cell * 2
-    if aboard then
-      x = x + board.sailTravel(sail) * cell
-      y = y + math.sin(time * 2.6) * cell * 0.06
+    local aboard = sail and player and at == game.player
+    local x, y = board.boatPosition(grid, at, aboard and sail)
+    local sailing = aboard and math.max(0, math.min(1, (sail - BOAT_HOP) / 0.2)) or 0
+    local wake = math.floor(time / (sailing > 0 and 0.18 or 0.28)) % 4
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.rotate((landscape and math.pi / 2 or math.pi) + math.sin(time * 1.7) * 0.025 * sailing)
+    -- The wake spreads and fades behind the stern.
+    for index = 0, sailing > 0 and 3 or 0 do
+      local wide = size * (1 + index * 0.16)
+      love.graphics.setColor(1, 1, 1, index == 0 and 1 or sailing * (0.6 - index * 0.15))
+      atlas.draw(sheet, "boat-wake-" .. (wake + index) % 4, landscape, -wide / 2, index * cell * 0.55 - size / 2, wide, size)
     end
-    atlas.draw(sheet, "boat-big", landscape, x, y, size, size)
+    love.graphics.setColor(1, 1, 1, 1)
+    atlas.draw(sheet, "boat-big", landscape, -size / 2, -size / 2, size, size)
+    love.graphics.pop()
     if aboard then
-      local rider = size * 0.28
-      local riderX, riderY = x + size * 0.2 - rider / 2, y + size * 0.9 - rider
-      local hop = sail / BOAT_HOP
+      -- Shovey hops onto the middle bench and looks ahead.
+      local hop, rider = math.min(1, sail / BOAT_HOP), cell * 1.1
+      local sprite = hop < 1 and playerSprite(layers, game, landscape, skin) or
+        board.PlayerSprite({ direction = 3, moves = 1, powers = game.powers }, landscape, skin)
       local from = neighbor(at, (game.direction + 2) % 4)
       if hop < 1 and from >= 0 then
         local startX, startY = board.cellPosition(grid, from)
         local eased = hop * (2 - hop)
-        riderX = startX + (riderX - startX) * eased
-        riderY = startY + (riderY - startY) * eased - math.sin(math.pi * hop) * cell * 1.1
+        x = startX + cell / 2 + (x - startX - cell / 2) * eased
+        y = startY + cell / 2 + (y - startY - cell / 2) * eased - math.sin(math.pi * hop) * cell * 1.1
         rider = cell + (rider - cell) * eased
       end
-      atlas.draw(sheet, playerSprite(layers, game, landscape, skin), landscape, riderX, riderY, rider, rider)
-      if hop >= 0.5 then atlas.draw(sheet, "boat-big-hull", landscape, x, y, size, size) end
+      atlas.draw(sheet, sprite, landscape, x - rider / 2, y - rider / 2, rider, rider)
     end
-    local wake = math.floor(time / (aboard and sail > BOAT_HOP and 0.09 or 0.28)) % 4
-    atlas.draw(sheet, "boat-wake-" .. wake, landscape, x, y, size * 4 / 3, size)
   end
 end
 
@@ -618,7 +637,13 @@ local function cellCorner(grid, at)
   return grid.x + column * grid.cell, grid.y + row * grid.cell
 end
 
-local function drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+-- A crate stands out from the planks below it.
+local function crateShade(x, y, cell)
+  theme.box(x + cell * 0.05, y + cell * 0.08, cell * 0.90, cell * 0.91, 0x281608, nil, cell * 0.12, 0.74)
+  love.graphics.setColor(1, 1, 1, 1)
+end
+
+local function drawCell(sheet, game, grid, layers, layer, at, time, glides)
   local name = layers[layer][at]
   if not name then return end
   local cell, landscape = grid.cell, grid.landscape
@@ -635,11 +660,8 @@ local function drawCell(sheet, game, grid, layers, layer, at, time, glides, read
   if name == "tile-18" and cell >= 12 then
     crateTarget(x, y, cell)
   elseif not low then
-    if ready and name == "tile-7" then
-      homeGlow(x, y, cell, time)
-    elseif name == "tile-9" and game.tiles[at] == 102 then
-      theme.box(x + cell * 0.05, y + cell * 0.08, cell * 0.90, cell * 0.91, 0x281608, nil, cell * 0.12, 0.74)
-      love.graphics.setColor(1, 1, 1, 1)
+    if name == "tile-9" and game.tiles[at] == 102 then
+      crateShade(x, y, cell)
     end
     atlas.draw(sheet, name, landscape, x, y, cell, cell)
   end
@@ -654,6 +676,13 @@ local function drawCell(sheet, game, grid, layers, layer, at, time, glides, read
       atlas.draw(sheet, name, landscape, x + spot[1] * cell, y + spot[2] * cell, spot[3] * cell, spot[3] * cell)
     end
   end
+end
+
+-- An open house glows above the floor, walls and plants and below the objects.
+local function drawHome(sheet, grid, at, time)
+  local x, y = cellCorner(grid, at)
+  homeGlow(x, y, grid.cell, time)
+  atlas.draw(sheet, "tile-7", grid.landscape, x, y, grid.cell, grid.cell)
 end
 
 -- Floors, walls and plants stay put between changes of the board. A kept board
@@ -703,22 +732,26 @@ end
 local function startCollect(kept, grid, layers)
   kept.layers, kept.changes = layers, layers.changes
   kept.x, kept.y, kept.cell, kept.landscape = grid.x, grid.y, grid.cell, grid.landscape
-  kept.moss, kept.alone = {}, { {}, {}, {}, layers.objectCells }
+  kept.moss, kept.alone = {}, { {}, {}, {} }
   kept.placed, kept.unused, kept.still = { {}, {}, {} }, {}, { {}, {}, {} }
-  for slot = 1, 6 do
+  for slot = 1, 7 do
     for _, batch in pairs(kept.batches[slot]) do batch:clear() end
   end
+  kept.objects, kept.objectNext, kept.gliding = {}, 1, nil
+  kept.moving, kept.shaded = {}, {}
   -- A sensor or fish can animate above a static floor. Keep each sprite
   -- in its own layer and start live drawing at the first changing one.
-  kept.movingLayer, kept.homeLayer = 4, 4
+  kept.movingLayer, kept.homes = 4, {}
   kept.batchLava, kept.lavaNext = layers.lava ~= nil, {}
-  kept.upperMoves = false
+  kept.upperMoves, kept.upperReady = false, false
 end
 
 local function collectCells(kept, sheet, game, grid, layers, layer, first, last)
   local alone = kept.alone[layer]
   for at = first, last do
     local name = layers[layer][at]
+    -- A still picture leaves the sea open.
+    if layer == 1 and kept.openSea and game.tiles[at] == 64 then name = nil end
     local lava = layer == 1 and layers.lava and layers.lava[at]
     local moving = cycles[name] or lava
     if moving or drawnAlone[name] then
@@ -726,7 +759,7 @@ local function collectCells(kept, sheet, game, grid, layers, layer, first, last)
       if layer == 1 and not lava then kept.batchLava = false end
       if moving and layer > 1 then kept.upperMoves = true end
       if moving and layer < kept.movingLayer then kept.movingLayer = layer end
-      if name == "tile-7" and layer < kept.homeLayer then kept.homeLayer = layer end
+      if name == "tile-7" then kept.homes[#kept.homes + 1] = at end
       alone[#alone + 1] = at
       kept.still[layer][at] = false
     elseif name then
@@ -791,6 +824,7 @@ local function current(kept, sheet, game, grid, layers)
   for at in pairs(cells) do
     if not replaceCell(kept, sheet, game, grid, layers, at) then return false end
   end
+  kept.upperReady = false
   return true, true
 end
 
@@ -845,6 +879,7 @@ end
 -- the first moving layer so a glow or animated floor keeps its draw order.
 local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backdrop)
   local width, height
+  local ahead = kept.upperReady == kept.layers
   if backdrop then
     -- The frame is already viewport-sized. Paint the opaque board in place
     -- instead of allocating another full canvas and copying the board back.
@@ -862,7 +897,7 @@ local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backd
     end
   end
   kept.width, kept.height, kept.dpi, kept.backdrop = width, height, dpi, backdrop
-  kept.upperReady = false
+  if not ahead or kept.upperWidth ~= width or kept.upperHeight ~= height or kept.upperDpi ~= dpi then kept.upperReady = false end
   local w, h = grid.columns * grid.cell, grid.rows * grid.cell
   kept.region = nil
   kept.terrain:renderTo(function()
@@ -883,7 +918,7 @@ local function paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backd
 end
 
 -- The terrain's own pixel grid keeps the edges of the markings where they were.
-local function paintUpper(kept, sheet, game, grid, dpi)
+local function paintUpper(kept, sheet, game, grid, width, height, dpi)
   kept.upperReady, kept.upperRegion = true, nil
   local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
   for layer = 2, 3 do
@@ -894,12 +929,12 @@ local function paintUpper(kept, sheet, game, grid, dpi)
       end
     end
   end
-  if right < left then return end
-  if not kept.upper or kept.upperWidth ~= kept.width or kept.upperHeight ~= kept.height or kept.upperDpi ~= dpi then
-    kept.upper = love.graphics.newCanvas(kept.width, kept.height, { dpiscale = dpi })
+  if not kept.upper or kept.upperWidth ~= width or kept.upperHeight ~= height or kept.upperDpi ~= dpi then
+    kept.upper = love.graphics.newCanvas(width, height, { dpiscale = dpi })
     kept.upper:setFilter("nearest", "nearest")
-    kept.upperWidth, kept.upperHeight, kept.upperDpi = kept.width, kept.height, dpi
+    kept.upperWidth, kept.upperHeight, kept.upperDpi = width, height, dpi
   end
+  if right < left then return end
   kept.upper:renderTo(function()
     love.graphics.clear(0, 0, 0, 0)
     for layer = 2, 3 do
@@ -911,20 +946,90 @@ local function paintUpper(kept, sheet, game, grid, dpi)
   kept.upperRegion = board.canvasRegion(kept.upper, left, top, right - left + grid.cell, bottom - top + grid.cell)
 end
 
-local function keptOf(sheet)
-  local kept = sheet.kept
-  if not kept then
-    kept = { id = {}, batches = { {}, {}, {}, {}, {}, {} }, lavaNext = {} }
-    for phase = 0, 3 do kept.batches[lavaBatch[phase]] = {} end
-    sheet.kept = kept
-  end
+local function newKept()
+  local kept = { id = {}, batches = { {}, {}, {}, {}, {}, {}, {} }, lavaNext = {} }
+  for phase = 0, 3 do kept.batches[lavaBatch[phase]] = {} end
   return kept
+end
+
+local function keptOf(sheet)
+  sheet.kept = sheet.kept or newKept()
+  return sheet.kept
+end
+
+-- Most objects stand still, so they share one batch as well. Only those that
+-- changed since the last picture move in it. Fish and gliding animals are drawn alone.
+local function placeObject(kept, sheet, game, grid, layers, at, glides)
+  local name, entry = layers[4][at], kept.objects[at]
+  local alone = name and (cycles[name] or (glides and glides[at])) and true or false
+  local shade = name == "tile-9" and not alone and game.tiles[at] == 102
+  if entry and entry.alone == alone and entry.shade == shade and (alone or entry.name == name) then return end
+  if entry then
+    if entry.alone then kept.moving.stale = true end
+    if entry.shade then kept.shaded.stale = true end
+    if entry.batch then
+      entry.batch:set(entry.id, 0, 0, 0, 0, 0)
+      kept.unused[entry.batch] = kept.unused[entry.batch] or {}
+      table.insert(kept.unused[entry.batch], entry.id)
+    end
+    kept.objects[at] = nil
+  end
+  if not name then return end
+  entry = { name = name, alone = alone, shade = shade }
+  kept.objects[at] = entry
+  if alone then kept.moving.stale = true else
+    if shade then kept.shaded.stale = true end
+    local x, y = cellCorner(grid, at)
+    entry.batch, entry.id = addSprite(kept, 7, sheet, name, grid.landscape, x, y, grid.cell)
+  end
+end
+
+local function listObjects(kept, field)
+  local list = {}
+  for at, entry in pairs(kept.objects) do if entry[field] then list[#list + 1] = at end end
+  table.sort(list)
+  return list
+end
+
+-- Places up to COUNT more objects of a new board. Answers whether all have a place.
+local function firstObjects(kept, sheet, game, grid, layers, count)
+  local cells, first = layers.objectCells, kept.objectNext
+  if not first then return true end
+  local last = math.min(#cells, first + count - 1)
+  for index = first, last do placeObject(kept, sheet, game, grid, layers, cells[index]) end
+  kept.objectNext = last + 1
+  if last < #cells then return false end
+  kept.objectNext, layers.movedObjects = nil, nil
+  return true
+end
+
+local function placeObjects(kept, sheet, game, grid, layers, glides)
+  if kept.objectNext then firstObjects(kept, sheet, game, grid, layers, rules.SHOVEY_CELLS) end
+  if layers.movedObjects then
+    for at in pairs(layers.movedObjects) do placeObject(kept, sheet, game, grid, layers, at, glides) end
+    layers.movedObjects = nil
+  end
+  if glides and next(glides) == nil then glides = nil end
+  if glides or kept.gliding then
+    for at in pairs(kept.gliding or {}) do
+      if not (glides and glides[at]) then placeObject(kept, sheet, game, grid, layers, at) end
+    end
+    kept.gliding = nil
+    for at in pairs(glides or {}) do
+      placeObject(kept, sheet, game, grid, layers, at, glides)
+      kept.gliding = kept.gliding or {}
+      kept.gliding[at] = true
+    end
+  end
+  if kept.moving.stale then kept.moving = listObjects(kept, "alone") end
+  if kept.shaded.stale then kept.shaded = listObjects(kept, "shade") end
 end
 
 -- Gets the first picture of a board ready before it is shown, two cells at a
 -- time. Answers its layers once drawing only needs to paint them. HIDDEN tells
--- that no other board is on show, whose kept picture this one takes over.
-function board.prepare(sheet, state, game, grid, walls, now, hidden)
+-- that no other board is on show, whose kept picture this one takes over. With
+-- the SCREEN's size it also paints what lies above lava and collects the lava.
+function board.prepare(sheet, state, game, grid, walls, now, hidden, screen)
   local layers = state.layers
   if not layers then
     state.layers, state.at = startLayers(game, grid.landscape, walls), 0
@@ -941,16 +1046,42 @@ function board.prepare(sheet, state, game, grid, walls, now, hidden)
       startCollect(kept, grid, layers)
       state.layer, state.cell = 1, 0
     end
-    collectCells(kept, sheet, game, grid, layers, state.layer, state.cell, state.cell + 1)
-    state.cell = state.cell + 2
-    if state.cell == rules.SHOVEY_CELLS then
-      state.layer, state.cell = state.layer + 1, 0
-      if state.layer == 4 then
-        kept.edges, kept.prepared = layers.moss, layers
-        return layers
-      end
+    if state.layer <= 3 then
+      collectCells(kept, sheet, game, grid, layers, state.layer, state.cell, state.cell + 1)
+      state.cell = state.cell + 2
+      if state.cell == rules.SHOVEY_CELLS then state.layer, state.cell = state.layer + 1, 0 end
+      return
     end
+    kept.edges = layers.moss
+    if not firstObjects(kept, sheet, game, grid, layers, 2) then return end
+    if screen and layers.lava and kept.batchLava and not kept.upperMoves then
+      for phase = 0, 3 do
+        if (kept.lavaNext[phase] or 1) <= #kept.alone[1] then
+          collectLava(kept, sheet, grid, layers, phase, 4)
+          return
+        end
+      end
+      paintUpper(kept, sheet, game, grid, screen.width, screen.height, screen.dpi)
+      kept.upperReady = layers
+    end
+    kept.prepared = layers
+    return layers
   end
+end
+
+local function drawObjects(kept, sheet, game, grid, layers, time, glides, ready)
+  if ready then
+    for _, at in ipairs(kept.homes) do drawHome(sheet, grid, at, time) end
+  end
+  placeObjects(kept, sheet, game, grid, layers, glides)
+  for _, at in ipairs(kept.shaded) do
+    local x, y = cellCorner(grid, at)
+    crateShade(x, y, grid.cell)
+  end
+  for _, batch in pairs(kept.batches[7]) do
+    if batch:getCount() > 0 then love.graphics.draw(batch) end
+  end
+  for _, at in ipairs(kept.moving) do drawCell(sheet, game, grid, layers, 4, at, time, glides) end
 end
 
 local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop)
@@ -968,11 +1099,11 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop
   if prepared or kept.dpi == dpi then fits, replaced = current(kept, sheet, game, grid, layers) end
   if not fits then collect(kept, sheet, game, grid, layers) end
   local rebuild = not fits or replaced or prepared
-  local dynamic = ready and math.min(kept.homeLayer, kept.movingLayer) or kept.movingLayer
-  -- A toolbar repaint or result card can overwrite the shared pixels.
+  local dynamic = kept.movingLayer
+  -- A toolbar repaint can overwrite the shared pixels.
   local frame = kept.backdrop
   if rebuild or kept.painted ~= dynamic or (backdrop and backdrop ~= frame) or
-      (frame and (frame.result or frame.terrainOwner ~= kept.id)) then
+      (frame and frame.terrainOwner ~= kept.id) then
     paintTerrain(kept, sheet, game, grid, dpi, target, dynamic, backdrop)
     if backdrop then backdrop.terrainOwner = kept.id end
   end
@@ -985,27 +1116,28 @@ local function drawKept(sheet, game, grid, layers, time, glides, ready, backdrop
     love.graphics.draw(kept.terrain, kept.region, grid.x, grid.y)
   end
   -- Only the lava moves here: everything above it up to the objects is one picture.
-  if kept.painted == 1 and kept.batchLava and not kept.upperMoves and not ready then
-    if not kept.upperReady then paintUpper(kept, sheet, game, grid, dpi) end
+  if kept.painted == 1 and kept.batchLava and not kept.upperMoves then
+    if not kept.upperReady then paintUpper(kept, sheet, game, grid, kept.width, kept.height, dpi) end
     drawLava(kept, sheet, grid, layers)
     if kept.upperRegion then
       love.graphics.setBlendMode("alpha", "premultiplied")
       love.graphics.draw(kept.upper, kept.upperRegion, kept.upperX, kept.upperY)
       love.graphics.setBlendMode("alpha")
     end
-    for _, at in ipairs(kept.alone[4]) do drawCell(sheet, game, grid, layers, 4, at, time, glides, ready) end
+    drawObjects(kept, sheet, game, grid, layers, time, glides, ready)
     return
   end
-  for layer = kept.painted, 4 do
-    if layer > kept.painted and layer < 4 then drawBatches(kept, layer) end
+  for layer = kept.painted, 3 do
+    if layer > kept.painted then drawBatches(kept, layer) end
     if layer == 1 and kept.batchLava then
       drawLava(kept, sheet, grid, layers)
     else
       for _, at in ipairs(kept.alone[layer]) do
-        drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+        drawCell(sheet, game, grid, layers, layer, at, time)
       end
     end
   end
+  drawObjects(kept, sheet, game, grid, layers, time, glides, ready)
 end
 
 -- Both boards are drawn directly during a slide. Keep the upper layers in
@@ -1059,6 +1191,79 @@ local function crossingFloor(sheet, game, grid, layers, first, last, time)
   end
 end
 
+local function drawActors(sheet, game, grid, layers, skin, player, time, sail, pose)
+  local cell = grid.cell
+  if #layers.boats > 0 then drawBoats(sheet, game, grid, layers, player, skin, time or 0, sail) end
+  if player and game.player >= 0 and not (sail and game.ground[game.player] == rules.SHOVEY_BOAT) then
+    local sprite = playerSprite(layers, game, grid.landscape, skin)
+    local x, y = cellCorner(grid, pose and pose.at or game.player)
+    if not pose then
+      atlas.draw(sheet, sprite, grid.landscape, x, y, cell, cell)
+    elseif pose.width >= 0.015 and pose.height >= 0.015 then
+      local w, h = cell * pose.width, cell * pose.height
+      love.graphics.push()
+      love.graphics.translate(x + cell * (0.5 + (pose.dx or 0)), y + cell * (0.5 + (pose.dy or 0)))
+      love.graphics.rotate(pose.angle or 0)
+      if pose.charred then love.graphics.setColor(58 / 255, 58 / 255, 64 / 255, 1) end
+      atlas.draw(sheet, sprite, grid.landscape, -w / 2, -h / 2, w, h)
+      love.graphics.pop()
+      love.graphics.setColor(1, 1, 1, 1)
+    end
+  end
+end
+
+-- Paints a board that stays still into a picture with an open sea, one part per
+-- call. Answers the picture once it is done. ACTORS adds its boats and Shovey.
+-- KEPT holds the sprites and can serve one picture after another.
+function board.still(sheet, state, game, grid, walls, kept, actors)
+  local layers = state.layers
+  if not layers or state.at < rules.SHOVEY_CELLS then
+    board.prepare(sheet, state, game, grid, walls, 0)
+    return
+  end
+  if not state.layer then
+    kept.openSea = true
+    startCollect(kept, grid, layers)
+    state.layer, state.cell = 1, 0
+  elseif state.layer <= 3 then
+    collectCells(kept, sheet, game, grid, layers, state.layer, state.cell, state.cell + 1)
+    state.cell = state.cell + 2
+    if state.cell == rules.SHOVEY_CELLS then state.layer, state.cell = state.layer + 1, 0 end
+  elseif state.layer == 4 then
+    if kept.batchLava and (kept.lavaNext[layers.lavaPhase] or 1) <= #kept.alone[1] then
+      collectLava(kept, sheet, grid, layers, layers.lavaPhase, 4)
+      return
+    end
+    if firstObjects(kept, sheet, game, grid, layers, 4) then state.layer = 5 end
+  else
+    local image = love.graphics.newCanvas(grid.columns * grid.cell, grid.rows * grid.cell)
+    image:setFilter("linear", "linear")
+    image:renderTo(function()
+      love.graphics.clear(0, 0, 0, 0)
+      love.graphics.setColor(1, 1, 1, 1)
+      for layer = 1, 3 do
+        drawBatches(kept, layer)
+        if layer == 1 and kept.batchLava then
+          for _, batch in pairs(kept.batches[lavaBatch[layers.lavaPhase]]) do love.graphics.draw(batch) end
+        else
+          for _, at in ipairs(kept.alone[layer]) do drawCell(sheet, game, grid, layers, layer, at, 0) end
+        end
+      end
+      drawObjects(kept, sheet, game, grid, layers, 0)
+      if actors then drawActors(sheet, game, grid, layers, 0, true) end
+    end)
+    return image
+  end
+end
+
+board.newKept = newKept
+
+-- Only what moves while the boat sails: the boat and Shovey.
+function board.drawSailing(sheet, game, grid, layers, skin, time, sail)
+  love.graphics.setColor(1, 1, 1, 1)
+  drawActors(sheet, game, grid, layers, skin, true, time, sail)
+end
+
 function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, glides, ready, backdrop)
   local cell = grid.cell
   if cell <= 0 then
@@ -1082,40 +1287,31 @@ function board.draw(sheet, game, grid, layers, skin, player, time, sail, pose, g
     local first, last
     if cells and grid.slideOffset and not glides and not ready then first, last = crossingColumns(grid) end
     for layer = 1, #layers do
+      if ready and layer == 4 then
+        for at = 0, rules.SHOVEY_CELLS - 1 do
+          for under = 1, 3 do
+            if layers[under][at] == "tile-7" then drawHome(sheet, grid, at, time) end
+          end
+        end
+      end
       local order = cells and cells[layer]
       if order then
         for _, at in ipairs(order) do
           local column = first and at % rules.SHOVEY_WIDTH
           if not first or (column >= first and column <= last) then
-            drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+            drawCell(sheet, game, grid, layers, layer, at, time, glides)
           end
         end
       elseif first and layer == 1 and grid.snap then
         crossingFloor(sheet, game, grid, layers, first, last, time)
       else
         for at = 0, rules.SHOVEY_CELLS - 1 do
-          drawCell(sheet, game, grid, layers, layer, at, time, glides, ready)
+          drawCell(sheet, game, grid, layers, layer, at, time, glides)
         end
       end
     end
   end
-  if #layers.boats > 0 then drawBoats(sheet, game, grid, layers, player, skin, time or 0, sail) end
-  if player and game.player >= 0 and not (sail and game.ground[game.player] == rules.SHOVEY_BOAT) then
-    local sprite = playerSprite(layers, game, grid.landscape, skin)
-    local x, y = cellCorner(grid, pose and pose.at or game.player)
-    if not pose then
-      atlas.draw(sheet, sprite, grid.landscape, x, y, cell, cell)
-    elseif pose.width >= 0.015 and pose.height >= 0.015 then
-      local w, h = cell * pose.width, cell * pose.height
-      love.graphics.push()
-      love.graphics.translate(x + cell * (0.5 + (pose.dx or 0)), y + cell * (0.5 + (pose.dy or 0)))
-      love.graphics.rotate(pose.angle or 0)
-      if pose.charred then love.graphics.setColor(58 / 255, 58 / 255, 64 / 255, 1) end
-      atlas.draw(sheet, sprite, grid.landscape, -w / 2, -h / 2, w, h)
-      love.graphics.pop()
-      love.graphics.setColor(1, 1, 1, 1)
-    end
-  end
+  drawActors(sheet, game, grid, layers, skin, player, time, sail, pose)
 end
 
 return board

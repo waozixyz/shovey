@@ -178,7 +178,14 @@ function path:restore(game)
 end
 
 -- A short minimum and a qualifying (ten move) minimum are retained separately.
-function path:keepBest(game)
+-- With WORK it answers nothing after writing the route itself, and the next call
+-- adds the rest.
+function path:keepBest(game, work)
+  if work and work.route then
+    local route = work.route
+    work.route = nil
+    return self:addBest(game, route)
+  end
   if not game.won or not self.complete or self.map_hash == "" or self.owner == nil then return true end
   local prefix = "local.path.best." .. game.level
   local indexKey = prefix .. ".index"
@@ -210,9 +217,17 @@ function path:keepBest(game)
     deviceOnly = not eligible
   end
   local slot = prefix .. "." .. count
-  if not path.chunksSave(self.host, slot, "a", self.actions) or not path.chunksSave(self.host, slot, "t", self.trace) or
-    not self.host.write(slot .. ".meta", self:metadata(game, false, deviceOnly)) then return false end
-  return self.host.write(indexKey, '{"count":' .. (count + 1) .. "}"), math.min(best, game.moves)
+  if not path.chunksSave(self.host, slot, "a", self.actions) or not path.chunksSave(self.host, slot, "t", self.trace) then
+    return false
+  end
+  local route = { slot = slot, index = indexKey, count = count, best = best, deviceOnly = deviceOnly }
+  if work then work.route = route; return nil end
+  return self:addBest(game, route)
+end
+
+function path:addBest(game, route)
+  if not self.host.write(route.slot .. ".meta", self:metadata(game, false, route.deviceOnly)) then return false end
+  return self.host.write(route.index, '{"count":' .. (route.count + 1) .. "}"), math.min(route.best, game.moves)
 end
 
 local function requestBody(self, game, owner)
@@ -222,11 +237,17 @@ local function requestBody(self, game, owner)
     ',"evidence_complete":' .. tostring(self.complete) .. "}"
 end
 
-function path:submit(game, localFirst)
-  if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
+-- What submit sends. A win that saves over several frames makes it ahead.
+function path:request(game)
   -- Temporary profiles have no signed queue of their own.
   local owner = self.host.evidenceOwner and self.host.evidenceOwner(self.owner) or self.owner
-  local request = requestBody(self, game, owner)
+  return { owner = owner, body = requestBody(self, game, owner) }
+end
+
+function path:submit(game, localFirst, ready)
+  if not game.won or self.submitted or self.level ~= game.level or self.map_hash == "" or self.owner == nil then return 0 end
+  ready = ready or self:request(game)
+  local owner, request = ready.owner, ready.body
   -- Keep provider work out of the winning input. The owner-scoped queue
   -- flushes the exact proof before Next can replace the active checkpoint.
   local flushed
