@@ -5,6 +5,9 @@ cd "$root"
 work=$(mktemp -d "${TMPDIR:-/tmp}/shovey-lua-test.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+# Bound compiler fan-out per test when multiple suites share the host.
+export ZIRAN_BUILD_JOBS=${ZIRAN_BUILD_JOBS-2}
+
 # LUA_TEST_FORMS picks what runs: the ZX image, the native program or both.
 forms=${LUA_TEST_FORMS:-zx native}
 [ "$forms" != both ] || forms="zx native"
