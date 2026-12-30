@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [0.7.4] - 2026-12-30
+
+- The Windows download is back, with everything new from 0.7.3.
+
 ## [0.7.3] - 2026-12-30
 
 - Starting the game shows one steady picture without flicker.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [0.7.4] - 2026-12-30
+
+- The Windows version builds again and is part of the release.
+
 ## [0.7.3] - 2026-12-30
 
 - Shovey sails home in a real sailing boat with a striped sail, a flag and foam in its wake. The tip about the boat lights up the whole boat.
