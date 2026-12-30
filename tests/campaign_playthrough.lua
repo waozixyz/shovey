@@ -24,6 +24,7 @@ local expected, chestWon, entering, sailing
 local draw, update = love.draw, love.update
 local arrows = { "left", "up", "right", "down" }
 local level, step, waits = 1, 1, 0
+local blocked
 function love.update(dt)
   if not player.loaded then update(dt); return end
   -- Supply the route's explicit waits, independent of the renderer's frame rate.
@@ -37,8 +38,20 @@ end
 local function play()
   -- A browser fades the old page out before it opens the next board.
   if finished or not player.loaded or player.leaving then return end
+  if player.staging then
+    -- Keys pressed before a board shows do nothing.
+    local game, moves = player.game, player.game.moves
+    for _, key in ipairs({ "left", "up", "right", "down", "space", "r" }) do love.keypressed(key) end
+    assert(player.game == game and game.moves == moves and not player.slide, "played " .. level .. " before it showed")
+    return
+  end
   waits = waits + 1
-  assert(waits < 100, "stalled at " .. level .. "/" .. step .. " on " .. player.page)
+  if waits >= 100 then
+    local tip = guide.active(player) and player.guide.next
+    error("stalled at " .. level .. "/" .. step .. " on " .. player.page .. (tip and ", tip " .. tip or "") ..
+      (player.slide and ", sliding " .. player.slide.index .. "/" .. #player.slide.frames .. " due in " .. player.slide.at - player.now or "") .. (player.edge and ", at the edge" or "") ..
+      (blocked and ", waiting for an obstacle: " .. blocked or ""))
+  end
   if reward.active(player) then love.keypressed("escape"); return end
   if player.page == "title" then
     assert(level == 1 and player.campaign.count == 175, "unexpected title or campaign length")
@@ -132,7 +145,8 @@ local function play()
   if not fixed and tonumber(action) then
     local trial = rules.ShoveyCopy(player.game)
     replay.action(trial, action)
-    if trial.player ~= nextState.player then update(0.25); return end
+    blocked = trial.player ~= nextState.player and trial.player .. " instead of " .. nextState.player
+    if blocked then update(0.25); return end
   end
   expected = nextState
   if action == "t" then update(1)

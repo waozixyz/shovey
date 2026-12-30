@@ -5,6 +5,7 @@ local player = require("../game/player")
 local editor = require("../game/editor/editor_view")
 local public = require("../game/editor/public_pages")
 local engine = require("../game/puzzle/engine")
+local theme = require("../game/ui/shovey_theme")
 local text = require("../game/i18n/locales").text
 
 local function board()
@@ -12,10 +13,11 @@ local function board()
   player.rewards.modal, player.history = nil, {}
   if player.page ~= "play" then
     -- As if the old page had already faded out.
-    player.leaving = { page = player.page }
+    player.leaving = { page = player.page, color = theme.background }
     player:play(1)
   end
   player.page, player.game.won, player.game.lost = "play", false, false
+  player.finaleDismissed = nil
   player.reward = nil
 end
 
@@ -50,6 +52,8 @@ local states = {
   ["result.draw"] = function()
     board()
     player.game.won, player.wonAt, player.reward = true, player.now - 60, 5
+    -- The card has come to rest.
+    player.resultGame, player.resultAt, player.resultStarts = player.game, player.now - 60, nil
   end,
   ["pip.draw"] = function() board(); player.guide.next = 0 end,
   lost = function() board(); player.game.lost = true end,
@@ -61,7 +65,7 @@ states["finale.draw"] = function()
   assert(engine.ShoveyLoad(player.campaign, last, player.campaign.count))
   player.game, player.layers = last, nil
   player.finale = { wonAt = player.now - 60, endAt = player.now - 30 }
-  player.game.won = true
+  player.game.won, player.finaleDismissed = true, true
 end
 
 local function shop(tab, confirm)

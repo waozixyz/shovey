@@ -173,22 +173,19 @@ await withGame(
     await gameButton("level-1");
     await page("play");
     await until(() => inspect()?.grid, "Classic did not show its first board");
-    for (const modal of ["Not now", "Swipe and tap", "guide-continue"]) {
-      const offered = () =>
-        inspect()?.targets.some(({ id, visible }) => id === modal && visible);
-      if (offered()) {
+    // The cards appear one after the other once the page has faded in.
+    await until(async () => {
+      const card = inspect()?.targets.find(
+        ({ id, visible }) => visible && ["Not now", "Swipe and tap", "guide-continue"].includes(id)
+      );
+      if (card) {
         const frame = inspect();
-        await gameButton(modal);
-        await until(
-          () => inspect() !== frame && !offered(),
-          `Classic did not dismiss ${modal}`
-        );
+        await gameButton(card.id);
+        await until(() => inspect() !== frame, `Classic did not dismiss ${card.id}`);
+        return false;
       }
-    }
-    await until(
-      () => inspect()?.grid && inspect().topic < 0,
-      "Classic setup still covers the board"
-    );
+      return inspect()?.grid && inspect().topic < 0 && inspect().targets.length > 1;
+    }, "Classic setup still covers the board");
     await evaluate("document.querySelector('#ziran-love-canvas').focus()");
     await key("ArrowLeft", 37);
     // The save follows the picture of the step.

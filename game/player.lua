@@ -825,7 +825,7 @@ function love.urlopened(url)
 end
 
 function love.keypressed(key)
-  if not view.loaded or view.leaving then return end
+  if not view.loaded or view.leaving or (view.page == "play" and view.staging) then return end
   if levelUpdatesQuestion.active(view) then return end
   if view.page == "play" and view.offerControls and not view.controlsChosen then return end
   if rewardCard.active(view) then

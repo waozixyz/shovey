@@ -329,7 +329,8 @@ end
 
 function play.act(view, direction)
   local game = view.game
-  if view.page ~= "play" or view.slide or view.edge or game.won or game.lost then
+  -- Nobody can see a board that still gets ready behind the cover.
+  if view.page ~= "play" or view.staging or view.slide or view.edge or game.won or game.lost then
     return
   end
   -- A plain step already proved the destination is on the board and
