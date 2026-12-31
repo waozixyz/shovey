@@ -484,11 +484,11 @@ end
 function rules.ShoveyCheckActors(game)
   local ground, objects = game.ground, game.objects
   -- Fixed shooters fit in one byte per cell index. Copies can share the string.
-  local noShadow, shooters = true, ""
+  local shadow, shooters = nil, ""
   local firstShooter, crackedWall = rules.SHOVEY_SHOOTER_LEFT, rules.SHOVEY_CRACKED_WALL
   local noBlocks, noAnimals, noCrackedWalls = true, true, true
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if objects[at] == 40 then noShadow = false end
+    if objects[at] == 40 then shadow = shadow == nil and at or false end
     local kind = ground[at]
     if kind >= firstShooter and rules.ShoveyShooter(kind) then shooters = shooters .. string.char(at) end
     if kind == 29 then noBlocks = false end
@@ -496,7 +496,8 @@ function rules.ShoveyCheckActors(game)
     if noAnimals and kind >= firstAnimal and kind <= lastFish and rules.ShoveyAnimal(kind) then noAnimals = false end
   end
   game.shooters, game.noCrackedWalls = shooters, noCrackedWalls
-  game.noShadow, game.noShooters = noShadow, #shooters == 0
+  game.shadow = shadow
+  game.noShadow, game.noShooters = shadow == nil, #shooters == 0
   game.noBlocks, game.noAnimals = noBlocks, noAnimals
 end
 
@@ -1054,41 +1055,47 @@ end
 -- does home: the shadow only crosses plain floor.
 function rules.ShoveyShadowAdvance(game, direction)
   if game.noShadow then return end
-  local shadow = -1
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    if game.objects[at] == 40 then
-      shadow = at
-      break
+  local objects, shadow = game.objects, game.shadow
+  -- Only a lone shadow keeps its position. With several, the first in
+  -- board order can change on each step. Unindexed boards also scan.
+  if not shadow then
+    for at = 0, rules.SHOVEY_CELLS - 1 do
+      if objects[at] == 40 then
+        shadow = at
+        break
+      end
     end
   end
-  if shadow < 0 then
-    return
-  end
+  if not shadow or shadow < 0 or objects[shadow] ~= 40 then return end
   local to = rules.ShoveyNeighbor(shadow, (direction + 2) % 4)
-  if to >= 0 and game.objects[to] == 0 and game.ground[to] == 0 then
-    game.objects[shadow] = 0
+  if to >= 0 and objects[to] == 0 and game.ground[to] == 0 then
+    objects[shadow] = 0
     shadow = to
-    game.objects[shadow] = 40
+    objects[shadow] = 40
   end
   if shadow == game.player then
-    game.objects[shadow] = 0
+    objects[shadow] = 0
+    shadow = -1
   end
+  if game.shadow then game.shadow = shadow end
 end
 
 function rules.ShoveySensor(game, position)
+  local ground = game.ground
   local another = false
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if at ~= position and game.ground[at] == 41 then
+    if at ~= position and ground[at] == 41 then
       another = true
+      break
     end
   end
   if not another then
-    game.ground[position] = 41
+    ground[position] = 41
     return
   end
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if at == position or game.ground[at] == 41 then
-      game.ground[at] = (game.objects[at] == 0) and 23 or 42
+    if at == position or ground[at] == 41 then
+      ground[at] = (game.objects[at] == 0) and 23 or 42
     end
   end
 end
@@ -1641,10 +1648,11 @@ function rules.ShoveyBlocksTick(game)
   if game.noBlocks or game.won or game.lost or game.level == game.finale_level then
     return false
   end
+  local ground = game.ground
   local blocks, occupied = {}, {}
   local reserved = {}
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if game.ground[at] == 29 then
+    if ground[at] == 29 then
       blocks[#blocks + 1] = at
       occupied[at] = true
     end
@@ -1661,7 +1669,7 @@ function rules.ShoveyBlocksTick(game)
       end
       local to = rules.ShoveyNeighbor(block, direction)
       if to < 0 or occupied[to] or reserved[to] or game.objects[to] ~= 0 or
-      (game.ground[to] ~= 30 and game.ground[to] ~= 31) then
+      (ground[to] ~= 30 and ground[to] ~= 31) then
         to = -1
       end
       if to < 0 then
@@ -1673,7 +1681,7 @@ function rules.ShoveyBlocksTick(game)
           for _, next in ipairs(order) do
             local neighbor = rules.ShoveyNeighbor(block, next)
             if neighbor >= 0 and not occupied[neighbor] and not reserved[neighbor] and
-            game.objects[neighbor] == 0 and game.ground[neighbor] == terrain then
+            game.objects[neighbor] == 0 and ground[neighbor] == terrain then
               game.light_from[block] = next
               break
             end
@@ -1683,13 +1691,13 @@ function rules.ShoveyBlocksTick(game)
           end
         end
         if game.light_from[block] == direction then
-          game.ground[block] = 31
+          ground[block] = 31
         end
         moved = true
         goto next_block
       end
-      game.ground[block] = 31
-      game.ground[to] = 29
+      ground[block] = 31
+      ground[to] = 29
       game.light_from[block] = 4
       game.light_from[to] = direction
       reserved[to] = true

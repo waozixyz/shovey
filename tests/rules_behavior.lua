@@ -106,6 +106,27 @@ assert(reused.light_from[100] == 2)
 assert(rules.ShoveyLoadData(copy, 1, empty))
 assert(engine.ShoveyRestore(campaign, reused, engine.ShoveySave(campaign, copy)))
 assert(reused.noShadow and reused.noShooters)
+-- Cell zero is a valid shadow position. A second shadow can become first
+-- in board order as soon as the leading one moves down a row.
+do
+  local board = fixture.board(100)
+  board.objects[0] = 40
+  rules.ShoveyCheckActors(board)
+  rules.ShoveyShadowAdvance(board, 2)
+  assert(board.objects[0] == 40)
+  rules.ShoveyShadowAdvance(board, 0)
+  assert(board.objects[0] == 0 and board.objects[1] == 40)
+  board.objects[2] = 40
+  rules.ShoveyCheckActors(board)
+  rules.ShoveyShadowAdvance(board, 1)
+  assert(board.objects[13] == 40 and board.objects[2] == 40)
+  rules.ShoveyShadowAdvance(board, 0)
+  assert(board.objects[2] == 0 and board.objects[3] == 40 and board.objects[13] == 40)
+  board.player = 4
+  rules.ShoveyShadowAdvance(board, 0)
+  rules.ShoveyShadowAdvance(board, 0)
+  assert(board.objects[4] == 0 and board.objects[14] == 40)
+end
 print("Rules: shadow and shooter behavior survives board reuse, copy and restore")
 
 -- A slide stops on the very step that pushes a crate or toggles a lever.
