@@ -211,6 +211,14 @@ for arrow = 0, 3 do
     local board = fixture.board(13)
     board.ground[rules.ShoveyNeighbor(13, direction)] = 66 + arrow
     assert(rules.ShoveyMove(board, direction) == (direction == arrow))
+    local push = fixture.board(65)
+    local from = rules.ShoveyNeighbor(65, direction)
+    local to = rules.ShoveyNeighbor(from, direction)
+    push.objects[from], push.ground[to] = 9, 66 + arrow
+    assert(rules.ShoveyCanEnter(push, to, 9))
+    assert(rules.ShoveyMove(push, direction) == (direction == arrow))
+    assert(push.objects[to] == (direction == arrow and 9 or 0))
+    assert(rules.ShoveyFloorAllows(push, to, 9))
   end
 end
 

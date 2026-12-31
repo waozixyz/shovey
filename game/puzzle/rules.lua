@@ -397,10 +397,6 @@ function rules.ShoveyColorPortal(kind)
   return (kind >= 73 and kind <= 75) or (kind >= 85 and kind <= 87)
 end
 
--- The way the mover now entering a cell is going, so a one-way arrow can
--- refuse the other three. -1 means any way: estimates that do not move.
-local shovey_enter = -1
-
 -- Barrels retain their picture and otherwise obey every wooden-crate rule.
 function rules.ShoveyCrate(kind)
   return kind == 9 or kind == rules.SHOVEY_BARREL
@@ -702,16 +698,18 @@ function rules.ShoveyPressedButtons(game)
 end
 
 function rules.ShoveyDoorOpen(game, position, pressed)
-  if game.objects[position] ~= 0 then
+  local objects = game.objects
+  if objects[position] ~= 0 then
     return true
   end
-  local color = rules.ShoveyMossColor(game.ground[position])
+  local ground = game.ground
+  local color = rules.ShoveyMossColor(ground[position])
   if color < 0 then
     return false
   end
   if pressed then return pressed[color] == true end
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    if game.objects[at] ~= 0 and rules.ShoveyButtonColor(game.ground[at]) == color then
+  for at = 0, boardCells - 1 do
+    if objects[at] ~= 0 and rules.ShoveyButtonColor(ground[at]) == color then
       return true
     end
   end
@@ -980,9 +978,9 @@ for kind = 1, rules.SHOVEY_LAST_KIND do
     rule == PIT or rule == PAINT or rule == GOAL
 end
 
-function rules.ShoveyFloorAllows(game, position, object)
-  if position < 0 or position >= rules.SHOVEY_CELLS then return false end
-  local kind = game.ground[position]
+-- Moves already know the destination and its ground. Estimates pass no
+-- direction, so arrows remain accessible when considering possible routes.
+local function floorAllows(game, position, object, kind, direction)
   if kind == 0 then return true end
   local rule = floorRule[kind]
   if rule == OPEN then return true end
@@ -990,7 +988,7 @@ function rules.ShoveyFloorAllows(game, position, object)
   if rule == PLAYER_ONLY then return player end
   if rule == MOSS then return rules.ShoveyDoorOpen(game, position) end
   if rule == GATE then return rules.ShoveyGateOpen(game, position) end
-  if rule == ARROW then return shovey_enter < 0 or shovey_enter == rules.ShoveyArrow(kind) end
+  if rule == ARROW then return direction == nil or direction == rules.ShoveyArrow(kind) end
   if rule == PIT then return player or rules.ShoveyBallColor(object) == rules.ShoveyPitColor(kind) end
   if rule == PAINT then return player or rules.ShoveyBallColor(object) > 0 end
   if rule == GOAL then return player or rules.ShoveyColorBlock(object) end
@@ -1001,9 +999,13 @@ function rules.ShoveyFloorAllows(game, position, object)
   return false
 end
 
+function rules.ShoveyFloorAllows(game, position, object)
+  return position >= 0 and position < boardCells and floorAllows(game, position, object, game.ground[position], nil)
+end
+
 function rules.ShoveyCanEnter(game, position, object)
-  return position >= 0 and position < rules.SHOVEY_CELLS and game.objects[position] == 0 and
-  rules.ShoveyFloorAllows(game, position, object)
+  return position >= 0 and position < boardCells and game.objects[position] == 0 and
+    floorAllows(game, position, object, game.ground[position], nil)
 end
 
 -- A push cycles a colour block, leaves other movable pieces unchanged and
@@ -1039,10 +1041,7 @@ local function push(game, from, direction, object)
       objects[from], game.ground[to] = 0, rules.SHOVEY_FLOATING_CRATE
       return true
     end
-    shovey_enter = direction
-    local allowed = rules.ShoveyFloorAllows(game, to, object)
-    shovey_enter = -1
-    if not allowed then return false end
+    if not floorAllows(game, to, object, ground, direction) then return false end
 
     -- FloorAllows admits only matching balls to pits and only balls to paint.
     local rule = floorRule[ground]
@@ -1193,10 +1192,7 @@ local function step(game, direction, powers)
   -- Decide floor entry before moving an object: pushing the crate off a
   -- door must allow Shovey to follow it through that previously open door.
   -- Conversely, a solid floor must never move an object as a side effect.
-  shovey_enter = direction
-  local entered = rules.ShoveyFloorAllows(game, to, 10)
-  shovey_enter = -1
-  if not entered then
+  if not floorAllows(game, to, 10, kind, direction) then
     return false
   end
   if pushing and not push(game, to, direction, object) then
