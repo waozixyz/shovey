@@ -808,21 +808,30 @@ function rules.ShoveyLaserReflect(mirror, direction)
   return (direction % 2 == 0) and direction + 1 or direction - 1
 end
 
--- A beam crosses floor, water, pits, ice and open gates or doors. Crates
--- and every other piece, walls, trees, closed gates and doors stop it.
+-- Beams and enemy shots share fixed obstacles. Doors and gates depend
+-- on the current objects, player and switches along each path.
+local rayBlock = {}
+local DOOR, LEVER_GATE = 1, 2
+for kind = 0, rules.SHOVEY_LAST_KIND do
+  if rules.ShoveyMossColor(kind) >= 0 then rayBlock[kind] = DOOR
+  elseif rules.ShoveyGateColor(kind) >= 0 then rayBlock[kind] = LEVER_GATE
+  else
+    rayBlock[kind] = kind == 12 or kind == 62 or kind == 63 or kind == 76 or (kind >= 95 and kind <= 98) or
+      kind == rules.SHOVEY_CAVE_WALL or rules.ShoveyBlockingDecoration(kind) or rules.ShoveyClosedDoor(kind) or
+      rules.ShoveyLever(kind) or rules.ShoveyLaserEmitter(kind) or rules.ShoveyShooter(kind) or kind == 34
+  end
+end
+
+local function rayStops(game, at, ground)
+  if game.objects[at] ~= 0 then return true end
+  local block = rayBlock[ground]
+  if block == DOOR then return not rules.ShoveyDoorOpen(game, at) end
+  if block == LEVER_GATE then return not rules.ShoveyGateOpen(game, at) end
+  return block == true
+end
+
 function rules.ShoveyBeamStops(game, at)
-  local ground = game.ground[at]
-  if game.objects[at] ~= 0 then
-    return true
-  end
-  if rules.ShoveyMossColor(ground) >= 0 then
-    return not rules.ShoveyDoorOpen(game, at)
-  end
-  if rules.ShoveyGateColor(ground) >= 0 then
-    return not rules.ShoveyGateOpen(game, at)
-  end
-  return ground == 12 or ground == 62 or ground == 63 or ground == 76 or (ground >= 95 and ground <= 98) or ground == rules.SHOVEY_CAVE_WALL or
-  rules.ShoveyBlockingDecoration(ground) or rules.ShoveyClosedDoor(ground) or rules.ShoveyLever(ground) or rules.ShoveyLaserEmitter(ground) or rules.ShoveyShooter(ground) or ground == 34
+  return rayStops(game, at, game.ground[at])
 end
 
 -- The next cell of a beam leaving `at`, and the way it then travels, or -1
@@ -894,23 +903,10 @@ function rules.ShoveyShooterPhase(game, at)
   return (phase >= 0 and phase < rules.SHOVEY_SHOOTER_INTERVAL) and phase or 0
 end
 
--- Enemy shots cross floor, water, pits, ice and open gates or doors, and stop
--- at pushed pieces, walls, blocking scenery, closed gates or doors, levers,
--- emitters, receivers and other shooters.
+-- A receiver accepts a beam but stops enemy fire.
 function rules.ShoveyEnemyShotStops(game, at)
   local ground = game.ground[at]
-  if game.objects[at] ~= 0 then
-    return true
-  end
-  if rules.ShoveyMossColor(ground) >= 0 then
-    return not rules.ShoveyDoorOpen(game, at)
-  end
-  if rules.ShoveyGateColor(ground) >= 0 then
-    return not rules.ShoveyGateOpen(game, at)
-  end
-  return ground == 12 or ground == 62 or ground == 63 or ground == 76 or (ground >= 95 and ground <= 98) or ground == rules.SHOVEY_CAVE_WALL or
-  rules.ShoveyBlockingDecoration(ground) or rules.ShoveyClosedDoor(ground) or rules.ShoveyLever(ground) or rules.ShoveyLaserEmitter(ground) or
-  ground == rules.SHOVEY_LASER_RECEIVER or rules.ShoveyShooter(ground) or ground == 34
+  return ground == rules.SHOVEY_LASER_RECEIVER or rayStops(game, at, ground)
 end
 
 function rules.ShoveyShootersStep(game)

@@ -520,6 +520,27 @@ for shift = 0, rules.SHOVEY_LAST_KIND do
   assert(rules.ShoveyReady(goals, shift) == (expected == 0))
   assert(rules.ShoveyRemaining(goals) == expected, "objective count at shift " .. shift)
 end
+-- Compare fixed obstacles, then change the controls without moving the ray.
+do
+  local game = fixture.board(0)
+  for kind = 0, rules.SHOVEY_LAST_KIND do
+    game.ground[13] = kind
+    local blocked = kind == 12 or kind == 62 or kind == 63 or kind == 76 or (kind >= 95 and kind <= 98) or
+      kind == rules.SHOVEY_CAVE_WALL or kind == 34 or rules.ShoveyBlockingDecoration(kind) or
+      rules.ShoveyClosedDoor(kind) or rules.ShoveyLever(kind) or rules.ShoveyLaserEmitter(kind) or rules.ShoveyShooter(kind)
+    if rules.ShoveyMossColor(kind) >= 0 then blocked = true end
+    if rules.ShoveyGateColor(kind) >= 0 then blocked = not rules.ShoveyGateStartsOpen(kind) end
+    assert(rules.ShoveyBeamStops(game, 13) == blocked)
+    assert(rules.ShoveyEnemyShotStops(game, 13) == (blocked or kind == rules.SHOVEY_LASER_RECEIVER))
+    game.objects[13] = 9
+    assert(rules.ShoveyBeamStops(game, 13) and rules.ShoveyEnemyShotStops(game, 13))
+    game.objects[13] = 0
+  end
+  game.ground[13], game.ground[14], game.objects[14] = 14, 13, 9
+  assert(not rules.ShoveyBeamStops(game, 13) and not rules.ShoveyEnemyShotStops(game, 13))
+  game.objects[14] = 0
+  assert(rules.ShoveyBeamStops(game, 13) and rules.ShoveyEnemyShotStops(game, 13))
+end
 local beam = fixture.board(0)
 beam.ground[13], beam.ground[15] = rules.SHOVEY_LASER_RIGHT, rules.SHOVEY_LASER_RECEIVER
 assert(rules.ShoveyRemaining(beam) == 0)
