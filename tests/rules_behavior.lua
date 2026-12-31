@@ -143,6 +143,17 @@ do
 end
 print("Rules: shadow and shooter behavior survives board reuse, copy and restore")
 
+-- The public step and move APIs always return booleans, including when a
+-- successful step can continue across ice or stops against a wall.
+for _, advance in ipairs({ rules.ShoveyStep, rules.ShoveyMove }) do
+  local board = {}
+  assert(rules.ShoveyLoadData(board, 1, empty))
+  board.ground[14], board.ground[15] = rules.SHOVEY_ICE, 12
+  assert(advance(board, 2) == true and board.player == 14)
+  assert(advance(board, 2) == false and board.player == 14)
+  assert(advance(board, 0) == true and board.player == 13)
+end
+
 -- Ice carries the player onto plain floor. Slide power carries the player
 -- across that floor too. The last frame must match direct play in both cases.
 for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do

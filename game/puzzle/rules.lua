@@ -1127,8 +1127,9 @@ function rules.ShoveyPlainWalk(game, direction)
   return clear, to
 end
 
--- The second result ends a slide after a push, a lever or a landing on
--- plain floor without slide power.
+-- A blocked step returns false. A successful step either permits another
+-- slide step or ends the slide after a push, lever or unpowered plain floor.
+local MOVED, STOPPED = 1, 2
 -- Inspect the destination once, before a push can change its contents.
 local function step(game, direction)
   local from = game.player
@@ -1145,21 +1146,21 @@ local function step(game, direction)
     local pushing = game.objects[to] ~= 0
     if pushing and not rules.ShoveyPush(game, to, direction) then return false end
     game.player, game.moves = to, game.moves + 1
-    return true, true
+    return STOPPED
   end
   local lever = rules.ShoveyLeverColor(kind)
   if lever >= 0 then
     rules.ShoveyToggleLevers(game, lever)
     game.moves = game.moves + 1
     rules.ShoveyShootersStep(game)
-    return true, true
+    return STOPPED
   end
   local object = game.objects[to]
   local pushing = object ~= 0 and object ~= 40
   if kind == 34 and game.keys > 0 then
     game.keys = game.keys - 1
     ground[to] = 0
-    return true, pushing
+    return pushing and STOPPED or MOVED
   end
 
   -- Decide floor entry before moving an object: pushing the crate off a
@@ -1253,12 +1254,11 @@ local function step(game, direction)
     game.won = true
   end
   rules.ShoveyShootersStep(game)
-  return true, pushing
+  return pushing and STOPPED or MOVED
 end
 
 function rules.ShoveyStep(game, direction)
-  local changed = step(game, direction)
-  return changed
+  return step(game, direction) ~= false
 end
 
 function rules.ShoveyMove(game, direction)
@@ -1273,20 +1273,19 @@ function rules.ShoveyMove(game, direction)
   local slide = powers ~= 0 and bit.band(powers, rules.SHOVEY_SLIDE) ~= 0
   -- Shovey stops sliding the moment he pushes something: a crate or ball
   -- pushed on the ice moves one cell, then Shovey stands still.
-  local changed, stop = step(game, direction)
-  if changed and not stop then
+  local changed = step(game, direction)
+  if changed == MOVED then
     local visited
     while slide or game.ground[game.player] == rules.SHOVEY_ICE do
       if game.won or game.lost or (visited and visited[game.player]) then break end
       visited = visited or {}
       visited[game.player] = true
-      local moved, stop = step(game, direction)
-      if not moved or stop then
+      if step(game, direction) ~= MOVED then
         break
       end
     end
   end
-  return changed
+  return changed ~= false
 end
 
 -- Ground that stays as it is when Shovey enters it or walks into it.
@@ -1322,13 +1321,13 @@ function rules.ShoveySlideOn(state)
   end
   state.visited[game.player] = true
   local after = slideStep(game, direction)
-  local moved, stop = step(after, direction)
+  local moved = step(after, direction)
   if not moved then
     state.done = true
     return
   end
   if state.count < state.capacity then state.count = state.count + 1 end
-  state.frames[state.count], state.last, state.done = after, after, stop
+  state.frames[state.count], state.last, state.done = after, after, moved == STOPPED
 end
 
 -- The boards a move passes through, for drawing a slide one cell at a time:
@@ -1354,11 +1353,11 @@ function rules.ShoveyMoveFrames(start, direction, frames, capacity, own, slide)
   state.always = game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
   state.direction, state.count, state.visited = direction, 1, {}
   state.capacity = capacity
-  local changed, stop = step(game, direction)
+  local changed = step(game, direction)
   if not changed then
     return 0
   end
-  frames[1], state.frames, state.last, state.done = game, frames, game, stop
+  frames[1], state.frames, state.last, state.done = game, frames, game, changed == STOPPED
   if slide then rules.ShoveySlideOn(state) else
     while not state.done do rules.ShoveySlideOn(state) end
   end
