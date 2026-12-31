@@ -474,9 +474,9 @@ do
     assert(fresh.objects[at] == 0 and fresh.decorations[at] == 0 and fresh.light_from[at] == 4)
     assert(first.objects[at] == 9 and first.decorations[at] == 58 and first.light_from[at] == 1)
   end
-  -- Warm the plain tile cache at both edges, then change each layer independently.
+  -- Exercise the edges of eight-cell groups and sixteen-cell load steps.
   local middle = "00" .. "0a" .. string.rep("00", 238)
-  for _, at in ipairs({0, 239}) do
+  for _, at in ipairs({0, 7, 8, 15, 16, 231, 232, 239}) do
     local function replace(layer, code)
       return layer:sub(1, at * 2) .. code .. layer:sub(at * 2 + 3)
     end
@@ -486,8 +486,10 @@ do
     assert(rules.ShoveyReadLayers(replace(middle, "09") .. tiles .. empty).objects[at] == 9)
     assert(rules.ShoveyReadLayers(middle .. tiles .. replace(empty, "3a")).decorations[at] == 58)
     for _, code in ipairs({"0C", "zz", "ff"}) do
-      local invalid = middle .. replace(empty, code) .. empty
-      assert(not rules.ShoveyReadLayers(invalid) and loadParts(1, invalid) == false)
+      for _, invalid in ipairs({ replace(middle, code) .. tiles .. empty,
+          middle .. replace(empty, code) .. empty, middle .. tiles .. replace(empty, code) }) do
+        assert(not rules.ShoveyReadLayers(invalid) and loadParts(1, invalid) == false)
+      end
     end
   end
   local bad = string.sub(empty, 1, -3) .. "zz"
