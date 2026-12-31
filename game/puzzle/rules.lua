@@ -60,13 +60,6 @@ function rules.ShoveySameCells(a, b)
   return true
 end
 
--- 16-bit limbs keep the full unsigned 32-bit product exact in Lua numbers.
-local function Multiply32(value, factor)
-  local low = value % 65536
-  local high = math.floor((value % 4294967296) / 65536)
-  return (low * factor + high * (factor % 65536) * 65536) % 4294967296
-end
-
 -- Pure Shovey Classic rules, independent of campaigns, graphics and storage.
 rules.SHOVEY_WIDTH = 12
 rules.SHOVEY_HEIGHT = 20
@@ -1612,11 +1605,17 @@ function rules.ShoveyEvent(before, after, changes)
   return rules.SHOVEY_EVENT_NONE
 end
 
+-- Split the multiplier so both products stay exact in a double. The high
+-- half times the high half is a multiple of 2^32 and drops out.
+local function Multiply32(value, high, low)
+  return (value * low + bit.band(value, 65535) * high * 65536) % 4294967296
+end
+
 -- Animals wander on clear floor and block both Shovey and pushed pieces.
 -- Trees, hazards, objects and the player are never valid destinations.
 function rules.ShoveyAnimalMix(value)
-  local mixed = Multiply32(bit.bxor(value, bit.rshift(value, 16)), 0x7feb352d)
-  mixed = Multiply32(bit.bxor(mixed, bit.rshift(mixed, 15)), 0x846ca68b)
+  local mixed = Multiply32(bit.bxor(value, bit.rshift(value, 16)), 0x7feb, 0x352d)
+  mixed = Multiply32(bit.bxor(mixed, bit.rshift(mixed, 15)), 0x846c, 0xa68b)
   return bit.bxor(mixed, bit.rshift(mixed, 16)) % 4294967296
 end
 
@@ -1729,29 +1728,31 @@ function rules.ShoveyAnimalStep(game, at, roll)
   if game.won or game.lost or at < 0 or at >= rules.SHOVEY_CELLS then
     return -1
   end
-  local kind = game.ground[at]
+  local ground, objects, player = game.ground, game.objects, game.player
+  local kind = ground[at]
   if not rules.ShoveyAnimal(kind) then
     return -1
   end
   local aquatic = rules.ShoveyFish(kind)
   local direction = game.light_from[at]
+  local backward = direction >= 0 and direction <= 3 and (direction + 2) % 4 or -1
   local choices = {}
   local count = 0
   local reverse = -1
   for facing = 0, 3 do
     do
       local to = rules.ShoveyNeighbor(at, facing)
-      if to < 0 or to == game.player or game.objects[to] ~= 0 then
+      if to < 0 or to == player or objects[to] ~= 0 then
         goto next_step_direction
       end
       if aquatic then
-        if game.ground[to] ~= 64 or game.tiles[to] ~= 64 then
+        if ground[to] ~= 64 or game.tiles[to] ~= 64 then
           goto next_step_direction
         end
-      elseif game.ground[to] ~= 0 then
+      elseif ground[to] ~= 0 then
         goto next_step_direction
       end
-      if direction >= 0 and direction <= 3 and facing == (direction + 2) % 4 then
+      if facing == backward then
         reverse = facing
         goto next_step_direction
       end
@@ -1760,18 +1761,13 @@ function rules.ShoveyAnimalStep(game, at, roll)
     end
     ::next_step_direction::
   end
-  if count == 0 and reverse >= 0 then
-    choices[0] = reverse
-    count = 1
-  end
-  if count == 0 then
-    return -1
-  end
-  local facing = choices[(roll % count)]
+  local facing = reverse
+  if count > 0 then facing = choices[roll % count] end
+  if facing < 0 then return -1 end
   local to = rules.ShoveyNeighbor(at, facing)
-  game.ground[at] = (aquatic) and 64 or 0
+  ground[at] = (aquatic) and 64 or 0
   game.light_from[at] = 4
-  game.ground[to] = kind
+  ground[to] = kind
   game.light_from[to] = facing
   return to
 end

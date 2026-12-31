@@ -239,6 +239,52 @@ for _, level in ipairs({ 14, 130 }) do
 end
 print("Rules: slide stopping points and restored actor ticks passed")
 
+-- Animal rolls must match unsigned 32-bit multiplication across limb and sign boundaries.
+for _, pair in ipairs({
+  { 0, 0 },
+  { 1, 1753845952 },
+  { 65535, 868931770 },
+  { 65536, 3702500880 },
+  { 2147483647, 2368339896 },
+  { 2147483648, 3427483940 },
+  { 4294967295, 1734902346 },
+  { -1, 1734902346 },
+  { -2147483648, 3427483940 },
+}) do
+  assert(rules.ShoveyAnimalMix(pair[1]) == pair[2])
+end
+
+-- Choose in direction order, reserving a turn back for a dead end.
+do
+  local animal = {}
+  assert(rules.ShoveyLoadData(animal, 1, "0a" .. string.rep("00", 239)))
+  local cells = { [0] = 12, 1, 14, 25 }
+  for heading = 0, 4 do
+    for mask = 0, 15 do
+      local choices, back = {}, -1
+      for side = 0, 3 do
+        local open = bit.band(mask, 2 ^ side) ~= 0
+        animal.objects[cells[side]] = open and 0 or 9
+        if open then
+          if heading < 4 and (side + 2) % 4 == heading then back = side
+          else choices[#choices + 1] = side end
+        end
+      end
+      if #choices == 0 and back >= 0 then choices[1] = back end
+      for roll = 0, 3 do
+        animal.ground[13], animal.light_from[13] = rules.SHOVEY_CHICKEN, heading
+        local side = #choices > 0 and choices[1 + roll % #choices] or -1
+        local to = rules.ShoveyAnimalStep(animal, 13, roll)
+        assert(to == (cells[side] or -1))
+        if to >= 0 then
+          assert(animal.ground[to] == rules.SHOVEY_CHICKEN and animal.light_from[to] == side)
+          animal.ground[to] = 0
+        end
+      end
+    end
+  end
+end
+
 -- Truncated bytes, uppercase and malformed pairs are not valid save data.
 for value = 0, 255 do
   assert(rules.ShoveyByte("x" .. string.format("%02x", value), 1) == value)
