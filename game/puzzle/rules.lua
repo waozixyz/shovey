@@ -505,6 +505,7 @@ end
 -- ground, object and decoration, or false when no board can start so. Levels
 -- repeat few of them, so each one is worked out once.
 local startCells = {}
+local TILE, GROUND, OBJECT, DECORATION, PLAYER = 1, 2, 3, 4, 5
 local function startCell(kind, tile, decoration)
   if not rules.ShoveyCellKind(kind) or not rules.ShoveyTile(tile) then return false end
   if rules.ShoveyFish(kind) and tile ~= 64 then return false end
@@ -530,7 +531,7 @@ local function startCell(kind, tile, decoration)
     if kind ~= 0 then return false end
     terrain = decoration
   end
-  return { tile = tile, ground = terrain, object = object, decoration = decoration, player = kind == 10 }
+  return { tile, terrain, object, decoration, kind == 10 }
 end
 
 -- Return the shared starting cell directly. Unknown bytes invalidate the cell
@@ -591,13 +592,13 @@ local function readCells(game, data, layers, first, last)
   for position = first, last do
     local cell = readCell(data, position, layers)
     if not cell then return false end
-    if cell.player then game.player = position end
-    local object = cell.object
+    if cell[PLAYER] then game.player = position end
+    local object = cell[OBJECT]
     -- Stars may touch only after a push. Left and up are already decoded.
     if object == 19 and (objects[rules.ShoveyNeighbor(position, 0)] == 19 or
         objects[rules.ShoveyNeighbor(position, 1)] == 19) then return false end
-    tiles[position], decorations[position] = cell.tile, cell.decoration
-    ground[position], objects[position], light[position] = cell.ground, object, 4
+    tiles[position], decorations[position] = cell[TILE], cell[DECORATION]
+    ground[position], objects[position], light[position] = cell[GROUND], object, 4
   end
   return true
 end
@@ -617,8 +618,8 @@ function rules.ShoveyLevelKinds(data)
   for position = 0, layers and rules.SHOVEY_CELLS - 1 or -1 do
     local cell = readCell(data, position, layers)
     if cell and not known[cell] then
-      known[cell], floors[cell.ground], objects[cell.object] = true, true, true
-      pit = pit or cell.tile == rules.SHOVEY_PIT
+      known[cell], floors[cell[GROUND]], objects[cell[OBJECT]] = true, true, true
+      pit = pit or cell[TILE] == rules.SHOVEY_PIT
     end
   end
   return floors, objects, pit
