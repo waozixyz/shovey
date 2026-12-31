@@ -903,6 +903,9 @@ function play.prepareOpening(view)
   if level ~= game.level or game.won then game = play.nextGame(view, level) end
   if not game or game.lost then return true end
   if not aheadHintFloor(view, level) then return false end
+  -- A fresh profile has no board mark from restore. Compute it in the
+  -- same small parts as Next, before Play needs its first checkpoint.
+  if not progress.ShoveyMarkPart(view.campaign, level, view.hintFloorAhead) then return false end
   if not (prepareBoard(view, game, 0.01, true) and pip.lookAhead(view, game, 0.01)) then return false end
   if not result.prepareShared(view) then return false end
   local prepared = view.preparedBoard

@@ -82,6 +82,20 @@ local function openingEffects()
   local engine = require("../game/puzzle/engine")
   local campaign = require("./test_support").campaign()
   local sheet = require("../game/ui/sprite_atlas").load()
+  -- With no saved campaign the first Play must not checksum the whole map.
+  local progress = require("../game/profile/progress")
+  local opening = { game = {}, campaign = campaign, sheet = sheet, web = true, now = 0,
+    width = 390, height = 844, progress = progress.ShoveyProgressNew(), rewards = { chest = 0 } }
+  function opening:latestLevel() return 1 end
+  assert(engine.ShoveyLoad(campaign, opening.game, 1))
+  for step = 1, 500 do
+    if play.prepareOpening(opening) then break end
+    assert(step < 500, "opening never finished")
+  end
+  assert(campaign.boardMarks and campaign.boardMarks[1], "first save still checksums the full map")
+  local saved = progress.ShoveyCampaignSave(campaign, opening.progress, opening.game)
+  campaign.boardMarks = nil
+  assert(saved == progress.ShoveyCampaignSave(campaign, opening.progress, opening.game))
   for _, size in ipairs({ {390, 844}, {820, 480} }) do
     local view = { game = {}, mini = true, offerControls = true, campaign = campaign, sheet = sheet,
       width = size[1], height = size[2], now = 0, tickAt = 1, rewards = { chest = 0 } }
