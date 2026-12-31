@@ -2,6 +2,20 @@ local fixture = require("./test_support")
 local rules = require("../game/puzzle/rules")
 local replay = require("../game/puzzle/level_replay")
 
+-- Check all four edges, including moves that land on cell zero.
+for at = 0, 239 do
+  local x, y = at % 12, math.floor(at / 12)
+  assert(rules.ShoveyNeighbor(at, 0) == (x == 0 and -1 or at - 1))
+  assert(rules.ShoveyNeighbor(at, 1) == (y == 0 and -1 or at - 12))
+  assert(rules.ShoveyNeighbor(at, 2) == (x == 11 and -1 or at + 1))
+  assert(rules.ShoveyNeighbor(at, 3) == (y == 19 and -1 or at + 12))
+end
+for direction = 0, 3 do
+  assert(rules.ShoveyNeighbor(-1, direction) == -1)
+  assert(rules.ShoveyNeighbor(240, direction) == -1)
+end
+assert(rules.ShoveyNeighbor(12, -1) == -1 and rules.ShoveyNeighbor(12, 4) == -1)
+
 -- A mixed group switches off together, leaving other colours alone.
 for color = 0, 3 do
   local board = fixture.board(12)

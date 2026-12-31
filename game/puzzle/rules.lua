@@ -69,23 +69,21 @@ rules.SHOVEY_SLIDE = 16
 
 local boardWidth, boardCells = rules.SHOVEY_WIDTH, rules.SHOVEY_CELLS
 
--- Directions are left, up, right, down. Never wrap an edge into another row.
+-- Every board shares the same edges. Compute each destination once.
+local left, up, right, down = {}, {}, {}, {}
+for at = 0, boardCells - 1 do
+  local column = at % boardWidth
+  left[at] = column > 0 and at - 1 or -1
+  up[at] = at >= boardWidth and at - boardWidth or -1
+  right[at] = column < boardWidth - 1 and at + 1 or -1
+  down[at] = at < boardCells - boardWidth and at + boardWidth or -1
+end
+
 function rules.ShoveyNeighbor(position, direction)
-  if position < 0 or position >= boardCells then
-    return -1
-  end
-  if direction == 0 and position % boardWidth > 0 then
-    return position - 1
-  end
-  if direction == 1 and position >= boardWidth then
-    return position - boardWidth
-  end
-  if direction == 2 and position % boardWidth < boardWidth - 1 then
-    return position + 1
-  end
-  if direction == 3 and position < boardCells - boardWidth then
-    return position + boardWidth
-  end
+  if direction == 0 then return left[position] or -1 end
+  if direction == 1 then return up[position] or -1 end
+  if direction == 2 then return right[position] or -1 end
+  if direction == 3 then return down[position] or -1 end
   return -1
 end
 
