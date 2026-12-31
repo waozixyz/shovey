@@ -24,12 +24,10 @@ end
 local originalData, originalLevel, original
 local function keepOriginal(campaign, game, level, data)
   if data ~= originalData or level ~= originalLevel then
-    local sourceTiles, sourceDecorations = game.tiles, game.decorations
-    local tiles, decorations = {}, {}
-    for at = 0, cells - 1 do
-      tiles[at], decorations[at] = sourceTiles[at], sourceDecorations[at]
-    end
-    original = { tiles = tiles, decorations = decorations }
+    original = {
+      tiles = rules.ShoveyCopyCells(game.tiles),
+      decorations = rules.ShoveyCopyCells(game.decorations),
+    }
     originalData, originalLevel = data, level
   end
   game.finale_level = engine.ShoveyFinaleLevel(campaign)
