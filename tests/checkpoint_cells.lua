@@ -97,6 +97,30 @@ for _, blocked in ipairs({ "local.campaign", "local.path.meta" }) do
   for i = 1, 120 do view.now = 2 + i / 60; play.saveStep(view) end
   assert(writes == disk.writes)
 end
+-- A changed floor or decoration adds scenery after the ordinary cell bytes.
+-- A later push can update just its cells without losing the scenery.
+for _, version in ipairs({ "P2", "P3" }) do
+  start({ { 0, 14, 9 }, { 0, 15, 0 }, { 0, 18, 7 } })
+  local game = view.game
+  game.tiles[101] = 57
+  if version == "P3" then game.decorations[111] = 58 end
+  view.checkpointCache = nil
+  play.save(view)
+  local cache = view.checkpointCache
+  assert(cache.version == version)
+  play.act(view, 2)
+  play.finishStep(view)
+  assert(view.game.objects[15] == 9 and view.checkpointCache == cache, version .. " rebuilt after push")
+  play.saveStep(view)
+  exact()
+  local saved = engine.ShoveySave(view.campaign, view.game, cache)
+  local restored = {}
+  assert(engine.ShoveyRestore(view.campaign, restored, saved), "failed restore " .. version .. " " .. #saved)
+  assert(rules.ShoveySameCells(restored, view.game))
+  local before = rules.ShoveyCopy(view.game)
+  view.game.tiles[101], view.game.decorations[111] = 0, 0
+  assert(not engine.ShoveySaveChanges(cache, view.game, rules.ShoveyChanges(before, view.game)))
+end
 -- Play the matched route through the winning checkpoint. Only the owner
 -- can need JSON escaping in metadata produced by the checkpoint writer.
 local paths = require("../game/play/completion_path")

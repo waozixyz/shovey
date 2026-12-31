@@ -88,17 +88,20 @@ local function cellData(source, game)
     decorated = decorated or decorations[at] ~= 0
   end
   if not same then
-    local nextField = cells + 1
+    -- Keep the scenery as one suffix. Ordinary pushes change only the first
+    -- 240 fields. A tile or decoration change invalidates the entire cache.
+    local scenery = {}
     for at = 0, cells - 1 do
-      fields[nextField + at] = bytes[tiles[at]]
+      scenery[at + 1] = bytes[tiles[at]]
     end
     if decorated then
       for at = 0, cells - 1 do
-        fields[nextField + cells + at] = bytes[decorations[at]]
+        scenery[cells + at + 1] = bytes[decorations[at]]
       end
     end
+    fields[cells + 1] = table.concat(scenery)
   end
-  return same and "P1" or decorated and "P3" or "P2", table.concat(fields), same and fields
+  return same and "P1" or decorated and "P3" or "P2", table.concat(fields), fields
 end
 
 -- A move writes only its own cells into the tracked cache. The next save joins
