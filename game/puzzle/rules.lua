@@ -979,63 +979,66 @@ function rules.ShoveyCanEnter(game, position, object)
   rules.ShoveyFloorAllows(game, position, object)
 end
 
+-- A push cycles a colour block, leaves other movable pieces unchanged and
+-- cannot move the shadow. Terrain effects still depend on the destination.
+local pushedObject = {}
+for kind = 1, rules.SHOVEY_LAST_KIND do
+  if kind ~= 40 and rules.ShoveyMovable(kind) then
+    if rules.ShoveyColorBlock(kind) then
+      local last = kind <= 38 and 38 or 55
+      pushedObject[kind] = kind == last and last - 2 or kind + 1
+    else
+      pushedObject[kind] = kind
+    end
+  end
+end
+
 function rules.ShoveyPush(game, from, direction)
-  local object = game.objects[from]
+  local objects = game.objects
+  local object = objects[from]
+  local pushed = pushedObject[object]
   local to = rules.ShoveyNeighbor(from, direction)
-  if not rules.ShoveyMovable(object) or object == 40 or to == game.player then
-    return false
-  end
+  if not pushed or to < 0 or to == game.player or objects[to] ~= 0 then return false end
 
-  -- A bomb crate pushed into a cracked wall breaks it and is used up.
-  if object == rules.SHOVEY_BOMB and to >= 0 and game.ground[to] == rules.SHOVEY_CRACKED_WALL and game.objects[to] == 0 then
-    game.objects[from] = 0
-    game.ground[to] = 0
-    game.tiles[to] = 0
-    return true
-  end
-
-  -- A crate pushed into water floats there, and Shovey can walk on it.
-  if rules.ShoveyCrate(object) and to >= 0 and game.ground[to] == 64 and game.objects[to] == 0 then
-    game.objects[from] = 0
-    game.ground[to] = rules.SHOVEY_FLOATING_CRATE
-    return true
-  end
-  shovey_enter = direction
-  local allowed = rules.ShoveyCanEnter(game, to, object)
-  shovey_enter = -1
-  if not allowed then
-    return false
-  end
   local ground = game.ground[to]
-  game.objects[from] = 0
-  if ground == 42 then
-    game.ground[to] = 23
+  if ground ~= 0 then
+    if ground == rules.SHOVEY_CRACKED_WALL and object == rules.SHOVEY_BOMB then
+      objects[from], game.ground[to], game.tiles[to] = 0, 0, 0
+      return true
+    end
+    if ground == 64 and rules.ShoveyCrate(object) then
+      objects[from], game.ground[to] = 0, rules.SHOVEY_FLOATING_CRATE
+      return true
+    end
+    shovey_enter = direction
+    local allowed = rules.ShoveyFloorAllows(game, to, object)
+    shovey_enter = -1
+    if not allowed then return false end
+
+    -- FloorAllows admits only matching balls to pits and only balls to paint.
+    local rule = floorRule[ground]
+    if rule == PIT then
+      objects[from] = 0
+      return true
+    elseif rule == PAINT then
+      pushed = rules.ShoveyBallForColor(rules.ShoveyPaintColor(ground))
+      game.ground[to] = 0
+    elseif ground == 42 then
+      game.ground[to] = 23
+    end
   end
-  if rules.ShoveyPitColor(ground) == rules.ShoveyBallColor(object) and rules.ShoveyBallColor(object) > 0 then
-    return true
-  end
-  local paint = rules.ShoveyPaintColor(ground)
-  if paint > 0 and rules.ShoveyBallColor(object) > 0 then
-    object = rules.ShoveyBallForColor(paint)
-    game.ground[to] = 0
-  end
-  if rules.ShoveyColorBlock(object) then
-    local last = (object <= 38) and 38 or 55
-    local first = last - 2
-    object = (object == last) and first or object + 1
-  end
-  game.objects[to] = object
+  objects[from], objects[to] = 0, pushed
   if object == 19 then
     local touching = false
     for side = 0, 3 do
       local neighbor = rules.ShoveyNeighbor(to, side)
-      if neighbor >= 0 and game.objects[neighbor] == 19 then
+      if neighbor >= 0 and objects[neighbor] == 19 then
         touching = true
-        game.objects[neighbor] = 0
+        objects[neighbor] = 0
       end
     end
     if touching then
-      game.objects[to] = 0
+      objects[to] = 0
     end
   end
   return true

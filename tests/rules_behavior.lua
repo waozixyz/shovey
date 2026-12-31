@@ -16,6 +16,25 @@ for direction = 0, 3 do
 end
 assert(rules.ShoveyNeighbor(12, -1) == -1 and rules.ShoveyNeighbor(12, 4) == -1)
 
+-- A push on plain floor changes only colour blocks. An occupied destination
+-- rejects even a bomb or a floating crate before it can change the terrain.
+do
+  local game = fixture.board(12)
+  local cycle = { [36] = 37, [37] = 38, [38] = 36, [53] = 54, [54] = 55, [55] = 53 }
+  for object = 0, rules.SHOVEY_LAST_KIND do
+    game.objects[13], game.objects[14] = object, 0
+    local moves = rules.ShoveyMovable(object) and object ~= 40
+    assert(rules.ShoveyPush(game, 13, 2) == moves)
+    assert(game.objects[13] == (moves and 0 or object))
+    assert(game.objects[14] == (moves and (cycle[object] or object) or 0))
+  end
+  for _, pair in ipairs({ {9, 64}, {rules.SHOVEY_BOMB, rules.SHOVEY_CRACKED_WALL} }) do
+    game.objects[13], game.objects[14], game.ground[14] = pair[1], 9, pair[2]
+    assert(not rules.ShoveyPush(game, 13, 2))
+    assert(game.objects[13] == pair[1] and game.objects[14] == 9 and game.ground[14] == pair[2])
+  end
+end
+
 -- A mixed group switches off together, leaving other colours alone.
 for color = 0, 3 do
   local board = fixture.board(12)
