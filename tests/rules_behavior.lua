@@ -233,6 +233,18 @@ for powers = 0, 31 do
   assert(engine.ShoveySave(campaign, board) == engine.ShoveySave(campaign, frames[count]))
 end
 
+-- Crossing a button, goal, paint or ball pit leaves it intact. Sliding
+-- through one still stops at a wall, and leaving a cracked tile breaks it.
+for _, kind in ipairs({ 13, 18, 15, 4, 39, 57, rules.SHOVEY_CRACKED_FLOOR }) do
+  for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do
+    local board = fixture.board(13)
+    board.ground[14], board.ground[16], board.powers = kind, 12, power
+    assert(rules.ShoveyMove(board, 2) and board.player == (power == 0 and 14 or 15))
+    local broken = power ~= 0 and kind == rules.SHOVEY_CRACKED_FLOOR
+    assert(board.ground[14] == (broken and rules.SHOVEY_PIT or kind))
+  end
+end
+
 -- Ice carries the player onto plain floor. Slide power carries the player
 -- across that floor too. The last frame must match direct play in both cases.
 for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do

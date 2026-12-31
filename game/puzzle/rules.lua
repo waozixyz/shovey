@@ -945,7 +945,7 @@ end
 -- Classify terrain once. Occupancy, powers, direction and the state of
 -- buttons, levers and hives are checked on the live board below.
 local OPEN, PLAYER_ONLY, MOSS, GATE, ARROW, PIT, PAINT, GOAL = 1, 2, 3, 4, 5, 6, 7, 8
-local floorRule = {}
+local floorRule, simpleEntry = {}, {}
 for kind = 1, rules.SHOVEY_LAST_KIND do
   if rules.ShoveyOpenDoor(kind) or rules.ShoveyButtonColor(kind) >= 0 or kind == 18 or kind == 20 or
       kind == 29 or kind == 30 or kind == 31 or kind == 41 or kind == 42 or kind == 43 or
@@ -969,6 +969,11 @@ for kind = 1, rules.SHOVEY_LAST_KIND do
   elseif rules.ShoveyColorGoal(kind) then
     floorRule[kind] = GOAL
   end
+  -- These allow the player unconditionally. Coloured pits, paint and
+  -- goals only react to pieces. Sensors and covered pits still need step effects.
+  local rule = floorRule[kind]
+  simpleEntry[kind] = (rule == OPEN and kind ~= 20 and kind ~= 41 and kind ~= 42) or
+    rule == PIT or rule == PAINT or rule == GOAL
 end
 
 function rules.ShoveyFloorAllows(game, position, object)
@@ -1147,9 +1152,8 @@ local function step(game, direction)
   end
   local ground = game.ground
   local kind = ground[to]
-  -- Plain floor and ice have no entry effects here. Ice keeps the slide
-  -- going without slide power, but a push always ends it.
-  if (kind == 0 or kind == rules.SHOVEY_ICE) and
+  -- Ice keeps the slide going without slide power, but a push always ends it.
+  if (kind == 0 or simpleEntry[kind]) and
       ground[from] ~= rules.SHOVEY_CRACKED_FLOOR and
       (game.powers == 0 or bit.band(game.powers, rules.SHOVEY_TRAIL) == 0) then
     local object = game.objects[to]
@@ -1161,7 +1165,7 @@ local function step(game, direction)
     if not game.noShadow then rules.ShoveyShadowAdvance(game, direction) end
     game.moves = game.moves + 1
     if not game.noShooters then rules.ShoveyShootersStep(game) end
-    if pushing or (kind == 0 and game.powers == 0) then return STOPPED end
+    if pushing or (kind ~= rules.SHOVEY_ICE and game.powers == 0) then return STOPPED end
     return MOVED
   end
   local lever = rules.ShoveyLeverColor(kind)
