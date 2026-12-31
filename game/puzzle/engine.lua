@@ -24,9 +24,10 @@ end
 local originalData, originalLevel, original
 local function keepOriginal(campaign, game, level, data)
   if data ~= originalData or level ~= originalLevel then
+    local sourceTiles, sourceDecorations = game.tiles, game.decorations
     local tiles, decorations = {}, {}
     for at = 0, cells - 1 do
-      tiles[at], decorations[at] = game.tiles[at], game.decorations[at]
+      tiles[at], decorations[at] = sourceTiles[at], sourceDecorations[at]
     end
     original = { tiles = tiles, decorations = decorations }
     originalData, originalLevel = data, level
@@ -74,6 +75,7 @@ end
 local function cellData(source, game)
   local fields = {}
   local same = source ~= nil
+  local originalTiles, originalDecorations = source and source.tiles, source and source.decorations
   local decorated = false
   local ground, objects, light = game.ground, game.objects, game.light_from
   local tiles, decorations = game.tiles, game.decorations
@@ -84,8 +86,7 @@ local function cellData(source, game)
     else
       fields[at + 1] = bytes[ground[at]] .. bytes[object] .. bytes[direction]
     end
-    same = same and tiles[at] == source.tiles[at] and decorations[at] == source.decorations[at]
-    decorated = decorated or decorations[at] ~= 0
+    same = same and tiles[at] == originalTiles[at] and decorations[at] == originalDecorations[at]
   end
   if not same then
     -- Keep the scenery as one suffix. Ordinary pushes change only the first
@@ -93,6 +94,7 @@ local function cellData(source, game)
     local scenery = {}
     for at = 0, cells - 1 do
       scenery[at + 1] = bytes[tiles[at]]
+      decorated = decorated or decorations[at] ~= 0
     end
     if decorated then
       for at = 0, cells - 1 do
