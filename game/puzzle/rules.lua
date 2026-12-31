@@ -590,16 +590,21 @@ local function readCells(game, data, layers, first, last)
   -- Full boards and incremental loads both contain whole eight-cell groups.
   -- A matching run validates every byte in that layer at once.
   for start = first, last, 8 do
-    local offset = start * 2
-    local noPieces = sub(data, offset + 1, offset + 16) == emptyGroup
-    local decor = offset + layerSize * 2
+    local base = start * 2
+    local noPieces = sub(data, base + 1, base + 16) == emptyGroup
+    local decor = base + layerSize * 2
     local noDecor = layers < 3 or sub(data, decor + 1, decor + 16) == emptyGroup
+    -- For a whole group of bare tiles only the tile code varies.
+    local bare = noPieces and noDecor and layers > 1
+    local piece, decorationCode, plain = emptyByte, emptyByte, bare
     for position = start, start + 7 do
-      local piece = noPieces and emptyByte or sub(data, offset + 1, offset + 2)
+      local offset = position * 2
       local tileCode = layers > 1 and sub(data, offset + layerSize + 1, offset + layerSize + 2)
-      local decorationCode = noDecor and emptyByte or sub(data, decor + 1, decor + 2)
-      offset, decor = offset + 2, decor + 2
-      local plain = tileCode and piece == emptyByte and decorationCode == emptyByte
+      if not bare then
+        if not noPieces then piece = sub(data, offset + 1, offset + 2) end
+        if not noDecor then decorationCode = sub(data, offset + layerSize * 2 + 1, offset + layerSize * 2 + 2) end
+        plain = tileCode and piece == emptyByte and decorationCode == emptyByte
+      end
       local cell = plain and plainCells[tileCode]
       if not cell then
         cell = readCell(piece, tileCode, decorationCode)
