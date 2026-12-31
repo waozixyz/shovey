@@ -129,6 +129,20 @@ do
 end
 print("Rules: shadow and shooter behavior survives board reuse, copy and restore")
 
+-- Ice carries the player onto plain floor. Slide power carries the player
+-- across that floor too. The last frame must match direct play in both cases.
+for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do
+  local board = {}
+  assert(rules.ShoveyLoadData(board, 1, empty))
+  board.ground[14], board.ground[17], board.powers = rules.SHOVEY_ICE, 12, power
+  local frames, slide = {}, {}
+  assert(rules.ShoveyMoveFrames(board, 2, frames, nil, false, slide) == 2)
+  assert(frames[2].player == 15 and slide.done == (power == 0))
+  while not slide.done do rules.ShoveySlideOn(slide) end
+  assert(rules.ShoveyMove(board, 2) and board.player == (power == 0 and 15 or 16))
+  assert(engine.ShoveySave(campaign, board) == engine.ShoveySave(campaign, slide.last))
+end
+
 -- A slide stops on the very step that pushes a crate or toggles a lever.
 -- Animated play must record the same stopping point as a direct move.
 for _, kind in ipairs({ 9, rules.SHOVEY_LEVER }) do
