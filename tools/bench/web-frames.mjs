@@ -3,6 +3,8 @@
 //   flock -w 600 ~/.cache/harmony/moto.lock \
 //     node tools/bench/web-frames.mjs SITE LEVEL SAVE [RESULTS.json [RUN]]
 //
+// WEB_FRAMES_DESKTOP=1 uses headless Chromium. Add WEB_FRAMES_TOUCH=1 to
+// exercise the swipe path in that browser instead of sending arrow keys.
 // SITE is a packaged web player. SAVE comes from
 // `tests/guide_test.sh --fixture LEVEL`. WEB_FRAMES_PROFILE=FILE also writes a
 // CPU profile; its overhead makes that run's times unusable as results.
@@ -19,6 +21,7 @@ import { saveRecord, withGame } from "../../tests/web_love_harness.mjs";
 const [root, level, saveFile, output, runName] = process.argv.slice(2);
 assert(root && level && saveFile, "Usage: web-frames.mjs SITE LEVEL SAVE [RESULTS.json [RUN]]");
 const desktop = process.env.WEB_FRAMES_DESKTOP === "1";
+const touch = !desktop || process.env.WEB_FRAMES_TOUCH === "1";
 const profileFile = process.env.WEB_FRAMES_PROFILE;
 const moves = Number(process.env.WEB_FRAMES_MOVES || 40);
 // The time from one step to the next, like a person who plays.
@@ -71,7 +74,10 @@ async function saveResults(report) {
   const site = JSON.parse(await readFile(join(root, "build.json"), "utf8").catch(() => "{}"));
   const run = (results[runName || commit] ||= {});
   Object.assign(run, { commit, runtime: site.runtime_sha256, measured: new Date().toISOString(), refresh_ms: report.refresh });
-  const level = (run["level_" + report.level] = { load_ms: report.loaded });
+  const level = (run["level_" + report.level] = {
+    load_ms: report.loaded, input: touch ? "swipe" : "keyboard", guide_after: report.guideAfter,
+    before: report.before, win_state: report.winState, after: report.after
+  });
   for (const [name, { frames, missed, interval, raw }] of Object.entries(report.phases)) {
     level[name] = {
       frames, missed, p95_ms: interval.p95, p99_ms: interval.p99, worst_ms: interval.worst,
@@ -103,6 +109,7 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
     const line = method === "Runtime.consoleAPICalled" ? params.args.map((argument) => argument.value).join(" ").trim() : "";
     if (line.startsWith("parts")) console.log(line);
   });
+  if (desktop && touch) await command("Emulation.setTouchEmulationEnabled", { enabled: true });
   if (desktop) await command("Page.navigate", { url: origin + "/seed" });
   // Emscripten's file store: a version 21 database with one file per record.
   await evaluate(`new Promise((done, fail) => {
@@ -147,7 +154,10 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
   const state = async () => {
     const value = await evaluate(saveRecord("local.campaign"));
     const board = value.slice(1006);
-    return { level: parseInt(board.slice(2, 4), 16), cell: parseInt(board.slice(4, 6), 16), moves: parseInt(board.slice(12, 20), 16) };
+    return {
+      level: parseInt(board.slice(2, 4), 16), cell: parseInt(board.slice(4, 6), 16),
+      moves: parseInt(board.slice(12, 20), 16), won: board.slice(28, 30) === "01"
+    };
   };
   // The Moto's display shows a picture every 17.32 ms, measured while idle.
   const refresh = desktop ? 1000 / 60 : 17.32;
@@ -183,30 +193,47 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
   }
   const before = await state();
   await picture();
+  assert.equal(before.level, Number(level), "The fixture opened the wrong level");
   assert.equal(before.moves, 0, "The board did not start fresh");
   await phase("idle", () => delay(4000));
   const step = async (direction) => {
     const distance = canvas.width / 5;
     const [dx, dy] = [[-1, 0], [0, -1], [1, 0], [0, 1]][Number(direction)];
-    if (desktop) await key(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"][direction], 37 + Number(direction));
+    if (!touch) await key(["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"][direction], 37 + Number(direction));
     else await swipe(...middle, dx * distance, dy * distance);
   };
   await phase("moves", async () => {
-    for (const direction of wins ? route.slice(0, -1) : route) { await step(direction); await delay(pace); }
+    const steps = wins ? route.slice(0, -1) : route;
+    for (let i = 0; i < steps.length; i++) {
+      await step(steps[i]);
+      await delay(pace);
+      // Level 3 first reaches the door lesson at cell 151, after move 51.
+      // Dismiss the card before it consumes the remaining swipes.
+      if (Number(level) === 3 && i + 1 === 51) {
+        await click(...middle);
+        report.guideAfter = i + 1;
+        await delay(pace);
+      }
+    }
     await delay(500);
   });
   // Next, in the middle of the button row of the result card.
   const compact = canvas.height < 540, coins = Number(level) % 3 === 0;
   const panel = compact ? (coins ? 320 : 286) : (coins ? 410 : 374);
   const nextButton = [middle[0], canvas.top + Math.max(16, (canvas.height - panel) / 2) + panel - (compact ? 41 : 51)];
-  if (Number(level) === 175) {
+  if (wins) {
     await phase("win", async () => { await step(route.at(-1)); await delay(5000); });
+    const saved = await state();
+    report.winState = saved;
+    assert(saved.won && saved.level === Number(level),
+      `Level ${level} did not finish after ${route.length} inputs, saved ${JSON.stringify(saved)}`);
+  }
+  if (wins && Number(level) === 175) {
     // The result leads to the voyage home and the credits.
     await phase("finale", async () => { await click(...nextButton); await delay(26000); });
     await picture();
   }
   else if (wins) {
-    await phase("win", async () => { await step(route.at(-1)); await delay(5000); });
     await phase("next", async () => { await click(...nextButton); await delay(2500); });
   }
   else await phase("repeat", async () => {
@@ -216,6 +243,7 @@ await withGame(root, async ({ origin, command, evaluate, until, click, swipe, ke
   await delay(1500);
   report.before = before;
   report.after = await state();
+  if (wins && Number(level) < 175) assert.equal(report.after.level, Number(level) + 1, "Next did not advance");
   console.log("state", JSON.stringify([before, report.after]), "sent", route.length);
   if (output) await saveResults(report);
 }, settings);

@@ -362,7 +362,6 @@ export async function withGame(
       type, touchPoints: point ? [{ x: point[0], y: point[1], id: 0 }] : []
     });
     const swipe = async (x, y, dx, dy) => {
-      assert(moto);
       const [start, end] = await screenPoints([[x, y], [x + dx, y + dy]]);
       // Send in order on one socket. Waiting for USB replies between events
       // can turn a short swipe into a 300 ms hold and repeat the move.
