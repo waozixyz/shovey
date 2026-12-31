@@ -122,10 +122,24 @@ local function checkWall(game, walls, at, reset, dirty)
   end
 end
 
+-- Only an object entering or leaving a button can change the pressed
+-- colours while the terrain stays fixed. Several buttons can share a colour.
+local function buttonsChanged(game, changes)
+  if not changes then return true end
+  if changes.block then return false end
+  if changes.terrain ~= false then return true end
+  for index = 1, #changes do
+    if rules.ShoveyButtonColor(game.ground[changes[index]]) >= 0 then return true end
+  end
+  return false
+end
+
 local function wallMasks(game, landscape, walls, dirty, changes)
   local reset = not walls.masks or walls.landscape ~= landscape
   if reset then walls.masks, walls.landscape = {}, landscape end
-  if not (changes and changes.block and walls.pressed) then walls.pressed = rules.ShoveyPressedButtons(game) end
+  if reset or not walls.pressed or buttonsChanged(game, changes) then
+    walls.pressed = rules.ShoveyPressedButtons(game)
+  end
   if changes and not reset then
     for index = 1, #changes do checkWall(game, walls, changes[index], reset, dirty) end
     for _, at in ipairs(changes.remote) do checkWall(game, walls, at, reset, dirty) end

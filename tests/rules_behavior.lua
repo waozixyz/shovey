@@ -20,9 +20,13 @@ assert(rules.ShoveyNeighbor(12, -1) == -1 and rules.ShoveyNeighbor(12, 4) == -1)
 -- rejects even a bomb or a floating crate before it can change the terrain.
 do
   local game = fixture.board(12)
+  rules.ShoveyCheckActors(game)
   local cycle = { [36] = 37, [37] = 38, [38] = 36, [53] = 54, [54] = 55, [55] = 53 }
   for object = 0, rules.SHOVEY_LAST_KIND do
     game.objects[13], game.objects[14] = object, 0
+    local cells = assert(rules.ShoveyPushCells(game, 2, {}))
+    assert(#cells == (object == 0 and 0 or object == 19 and 5 or 2))
+    if object ~= 0 then assert(cells[1] == 13 and cells[2] == 14) end
     local moves = rules.ShoveyMovable(object) and object ~= 40
     assert(rules.ShoveyPush(game, 13, 2) == moves)
     assert(game.objects[13] == (moves and 0 or object))

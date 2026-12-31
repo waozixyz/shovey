@@ -1461,11 +1461,14 @@ function rules.ShoveyPushCells(game, direction, reacting)
       not game.noShadow or not game.noShooters or game.ground[game.player] == rules.SHOVEY_CRACKED_FLOOR then return nil end
   local to = rules.ShoveyNeighbor(game.player, direction)
   if to < 0 or not steadyGround[game.ground[to]] then return nil end
-  if game.objects[to] == 0 then return { reacting = reacting } end
+  local object = game.objects[to]
+  if object == 0 then return { reacting = reacting } end
   local cells = { to, reacting = reacting }
   local behind = rules.ShoveyNeighbor(to, direction)
   if behind >= 0 then
     cells[2] = behind
+    -- Only a star can remove objects beside its destination.
+    if object ~= 19 then return cells end
     for side = 0, 3 do
       local at = rules.ShoveyNeighbor(behind, side)
       if at >= 0 and at ~= to then cells[#cells + 1] = at end

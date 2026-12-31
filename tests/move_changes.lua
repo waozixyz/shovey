@@ -9,7 +9,7 @@ local replay = require("../game/puzzle/level_replay")
 local rules = require("../game/puzzle/rules")
 local save = play.save
 play.save = function() end
-local kept, moves, layersKept = 0, 0, 0
+local kept, moves, layersKept, reusedButtons = 0, 0, 0, 0
 local function same(a, b, name)
   assert(rules.ShoveySameCells(a, b), name)
   for key, value in pairs(a) do assert(type(value) == "table" or b[key] == value, name .. " " .. key) end
@@ -37,7 +37,11 @@ for number = 1 + part, campaign.count, parts do
       rules.ShoveyTick(view.game)
       view.checkpointCache, view.layers, view.preparing = nil, nil, nil
     else
+      local pressed, steps = view.walls.pressed, view.layers.steps
       play.act(view, action == "f" and -1 or tonumber(action))
+      if view.layers and view.layers.steps ~= steps and view.walls.pressed == pressed then
+        reusedButtons = reusedButtons + 1
+      end
       play.finishStep(view)
       if view.slide then
         view.game, view.slide, view.layers = view.slide.frames[#view.slide.frames], nil, nil
@@ -53,6 +57,8 @@ for number = 1 + part, campaign.count, parts do
     if view.layers then
       local walls = {}
       local layers = board.layers(view.game, 1, false, walls)
+      for color in pairs(walls.pressed) do assert(view.walls.pressed[color], name .. " missing button") end
+      for color in pairs(view.walls.pressed) do assert(walls.pressed[color], name .. " stale button") end
       for layer = 1, 4 do
         for cell = 0, rules.SHOVEY_CELLS - 1 do
           assert(layers[layer][cell] == view.layers[layer][cell], name .. " layer " .. layer .. " cell " .. cell)
@@ -74,4 +80,5 @@ for number = 1 + part, campaign.count, parts do
 end
 play.save = save
 assert(kept > 0 and layersKept > 0)
-print("Moves matched new boards", moves, "copies kept", kept, "layers kept", layersKept)
+print("Moves matched new boards", moves, "copies kept", kept, "layers kept", layersKept,
+  "button scans spared", reusedButtons)
