@@ -529,27 +529,38 @@ local function startCell(kind, tile, decoration)
     if kind ~= 0 then return false end
     terrain = decoration
   end
-  return { tile = tile, ground = terrain, object = object, decoration = decoration }
+  return { tile = tile, ground = terrain, object = object, decoration = decoration, player = kind == 10 }
 end
 
--- The key of the cell at POSITION, its kind and what it starts with. An unknown
--- byte answers no kind.
-local function readCell(data, position, layered, decorated)
-  local offset, cells = position * 2, boardCells
-  local kind = hexBytes[string.sub(data, offset + 1, offset + 2)]
+-- Return the shared starting cell directly. Unknown bytes invalidate the cell
+-- even in the optional layers, where only an absent layer has a default.
+local sub = string.sub
+local function readCell(data, position, layers)
+  local offset = position * 2
+  local kind = hexBytes[sub(data, offset + 1, offset + 2)]
   if not kind then return end
-  local tile = not layered and rules.ShoveyDefaultTile(kind) or
-    hexBytes[string.sub(data, cells * 2 + offset + 1, cells * 2 + offset + 2)]
-  local decoration = decorated and hexBytes[string.sub(data, cells * 4 + offset + 1, cells * 4 + offset + 2)] or
-    not decorated and 0
-  if not tile or not decoration then return end
+  local tile, decoration
+  if layers > 1 then
+    offset = offset + boardCells * 2
+    tile = hexBytes[sub(data, offset + 1, offset + 2)]
+    if not tile then return end
+  else
+    tile = rules.ShoveyDefaultTile(kind)
+  end
+  if layers == 3 then
+    offset = offset + boardCells * 2
+    decoration = hexBytes[sub(data, offset + 1, offset + 2)]
+    if not decoration then return end
+  else
+    decoration = 0
+  end
   local key = kind * 65536 + tile * 256 + decoration
   local cell = startCells[key]
   if cell == nil then
     cell = startCell(kind, tile, decoration)
     startCells[key] = cell
   end
-  return key, kind, cell
+  return cell
 end
 
 local function layerCount(data)
@@ -562,9 +573,9 @@ local function readCells(game, data, layers, first, last)
   local tiles, decorations = game.tiles, game.decorations
   local ground, objects, light = game.ground, game.objects, game.light_from
   for position = first, last do
-    local _, kind, cell = readCell(data, position, layers > 1, layers == 3)
+    local cell = readCell(data, position, layers)
     if not cell then return false end
-    if kind == 10 then game.player = position end
+    if cell.player then game.player = position end
     local object = cell.object
     -- Stars may touch only after a push. Left and up are already decoded.
     if object == 19 and (objects[rules.ShoveyNeighbor(position, 0)] == 19 or
@@ -588,9 +599,9 @@ function rules.ShoveyLevelKinds(data)
   local floors, objects, pit, known = {}, {}, false, {}
   local layers = layerCount(data)
   for position = 0, layers and rules.SHOVEY_CELLS - 1 or -1 do
-    local key, _, cell = readCell(data, position, layers > 1, layers == 3)
-    if cell and not known[key] then
-      known[key], floors[cell.ground], objects[cell.object] = true, true, true
+    local cell = readCell(data, position, layers)
+    if cell and not known[cell] then
+      known[cell], floors[cell.ground], objects[cell.object] = true, true, true
       pit = pit or cell.tile == rules.SHOVEY_PIT
     end
   end

@@ -208,6 +208,23 @@ for _, data in ipairs({ "", "0", "zz" .. string.sub(board, 3), string.rep("0", #
   assert(not rules.ShoveyLoadData({}, 1, data) and loadParts(1, data) == false)
 end
 
+-- Cached empty cells and player starts can have identical visible layers.
+-- Only absent layers get defaults. A bad byte in a present layer must fail.
+do
+  local empty = string.rep("00", 240)
+  local pieces = "0a" .. string.rep("00", 238) .. "09"
+  for _, data in ipairs({ pieces, pieces .. empty, pieces .. empty .. empty }) do
+    local loaded = assert(rules.ShoveyReadLayers(data))
+    assert(loaded.player == 0 and loaded.objects[239] == 9)
+    local floors, objects = rules.ShoveyLevelKinds(data)
+    assert(floors[0] and objects[0] and objects[9])
+  end
+  local bad = string.sub(empty, 1, -3) .. "zz"
+  for _, data in ipairs({ pieces .. bad, pieces .. bad .. empty, pieces .. empty .. bad }) do
+    assert(not rules.ShoveyReadLayers(data) and loadParts(1, data) == false)
+  end
+end
+
 -- Sweep all object kinds over every ground kind. A cell with two unfinished
 -- objectives still counts once, and moving a piece can light a distant receiver.
 local goals = fixture.board(0)
