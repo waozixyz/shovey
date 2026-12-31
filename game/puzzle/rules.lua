@@ -1125,10 +1125,10 @@ function rules.ShoveyPlainWalk(game, direction)
   if to < 0 or game.ground[from] ~= 0 or game.objects[to] ~= 0 then return false end
   local kind = game.ground[to]
   if kind ~= 0 and not rules.ShoveyHome(kind) then return false end
-  local clear =
-    rules.ShoveyGateColor(game.tiles[from]) < 0 and rules.ShoveyGateColor(game.tiles[to]) < 0 and
-    rules.ShoveyGateColor(game.decorations[from]) < 0 and rules.ShoveyGateColor(game.decorations[to]) < 0 and
-    rules.ShoveyGateColor(game.objects[from]) < 0
+  local tiles, decorations = game.tiles, game.decorations
+  local clear = floorRule[tiles[from]] ~= GATE and floorRule[tiles[to]] ~= GATE and
+    floorRule[decorations[from]] ~= GATE and floorRule[decorations[to]] ~= GATE and
+    floorRule[game.objects[from]] ~= GATE
   -- An empty house or boat can also end a walk without changing a cell.
   -- Keep unfinished exits on the ordinary rules path.
   if clear and kind ~= 0 then return false, to, (rules.ShoveyReady(game)) end
@@ -1149,13 +1149,18 @@ local function step(game, direction)
   local kind = ground[to]
   -- Plain floor and ice have no entry effects here. Ice keeps the slide
   -- going without slide power, but a push always ends it.
-  if (kind == 0 or kind == rules.SHOVEY_ICE) and game.noShadow and game.noShooters and
+  if (kind == 0 or kind == rules.SHOVEY_ICE) and
       ground[from] ~= rules.SHOVEY_CRACKED_FLOOR and
       (game.powers == 0 or bit.band(game.powers, rules.SHOVEY_TRAIL) == 0) then
     local object = game.objects[to]
-    local pushing = object ~= 0
+    local pushing = object ~= 0 and object ~= 40
     if pushing and not push(game, to, direction, object) then return false end
-    game.player, game.moves = to, game.moves + 1
+    -- A shadow may occupy the landing cell. Resolve it before shooters
+    -- advance, just as on a step with terrain effects.
+    game.player = to
+    if not game.noShadow then rules.ShoveyShadowAdvance(game, direction) end
+    game.moves = game.moves + 1
+    if not game.noShooters then rules.ShoveyShootersStep(game) end
     if pushing or (kind == 0 and game.powers == 0) then return STOPPED end
     return MOVED
   end

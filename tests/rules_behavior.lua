@@ -39,6 +39,23 @@ do
   end
 end
 
+-- Gate sprites in any layer can change even on an otherwise plain walk.
+do
+  local game = fixture.board(12)
+  rules.ShoveyCheckActors(game)
+  for _, layer in ipairs({game.tiles, game.decorations, game.objects}) do
+    for at = 12, 13 do
+      if layer ~= game.objects or at == 12 then
+        for kind = 0, rules.SHOVEY_LAST_KIND do
+          layer[at] = kind
+          assert(rules.ShoveyPlainWalk(game, 2) == (rules.ShoveyGateColor(kind) < 0))
+        end
+        layer[at] = 0
+      end
+    end
+  end
+end
+
 -- A mixed group switches off together, leaving other colours alone.
 for color = 0, 3 do
   local board = fixture.board(12)
@@ -143,6 +160,17 @@ assert(reused.light_from[100] == 2)
 assert(rules.ShoveyLoadData(copy, 1, empty))
 assert(engine.ShoveyRestore(campaign, reused, engine.ShoveySave(campaign, copy)))
 assert(reused.noShadow and reused.noShooters)
+-- A shadow on the landing cell can move through the player. A blocked
+-- push must leave both actors and the shooter's clock alone.
+do
+  local game = fixture.board(12)
+  game.objects[13], game.ground[100] = 40, rules.SHOVEY_SHOOTER_RIGHT
+  rules.ShoveyCheckActors(game)
+  assert(rules.ShoveyMove(game, 2) and game.player == 13 and game.shadow == 12)
+  game.objects[14], game.objects[15] = 9, 9
+  local phase = game.light_from[100]
+  assert(not rules.ShoveyMove(game, 2) and game.shadow == 12 and game.light_from[100] == phase)
+end
 -- Cell zero is a valid shadow position. A second shadow can become first
 -- in board order as soon as the leading one moves down a row.
 do
