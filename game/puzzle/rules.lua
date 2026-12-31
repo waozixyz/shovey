@@ -1,6 +1,9 @@
 -- Pure Shovey Classic rules. Cell indices and piece IDs match the legacy boards.
 local rules = {}
 
+-- Each game gets its own copies. Only occupied cells need further writes.
+local emptyCells, unlitCells = {}, {}
+
 local function ResetGame(game, level)
   game.level = level
   game.player = -1
@@ -13,10 +16,10 @@ local function ResetGame(game, level)
   game.won = false
   game.lost = false
   game.tiles = {}
-  game.decorations = {}
+  game.decorations = rules.ShoveyCopyCells(emptyCells)
   game.ground = {}
-  game.objects = {}
-  game.light_from = {}
+  game.objects = rules.ShoveyCopyCells(emptyCells)
+  game.light_from = rules.ShoveyCopyCells(unlitCells)
 end
 
 function rules.ShoveyCopyCells(value)
@@ -69,9 +72,10 @@ rules.SHOVEY_SLIDE = 16
 
 local boardWidth, boardCells = rules.SHOVEY_WIDTH, rules.SHOVEY_CELLS
 
--- Every board shares the same edges. Compute each destination once.
+-- All boards share the initial layer values and the same edges.
 local left, up, right, down = {}, {}, {}, {}
 for at = 0, boardCells - 1 do
+  emptyCells[at], unlitCells[at] = 0, 4
   local column = at % boardWidth
   left[at] = column > 0 and at - 1 or -1
   up[at] = at >= boardWidth and at - boardWidth or -1
@@ -588,7 +592,7 @@ end
 -- Reads the cells FIRST to LAST of a level into a game that was reset.
 local function readCells(game, data, layers, first, last)
   local tiles, decorations = game.tiles, game.decorations
-  local ground, objects, light = game.ground, game.objects, game.light_from
+  local ground, objects = game.ground, game.objects
   for position = first, last do
     local cell = readCell(data, position, layers)
     if not cell then return false end
@@ -597,8 +601,10 @@ local function readCells(game, data, layers, first, last)
     -- Stars may touch only after a push. Left and up are already decoded.
     if object == 19 and (objects[rules.ShoveyNeighbor(position, 0)] == 19 or
         objects[rules.ShoveyNeighbor(position, 1)] == 19) then return false end
-    tiles[position], decorations[position] = cell[TILE], cell[DECORATION]
-    ground[position], objects[position], light[position] = cell[GROUND], object, 4
+    tiles[position], ground[position] = cell[TILE], cell[GROUND]
+    if object ~= 0 then objects[position] = object end
+    local decoration = cell[DECORATION]
+    if decoration ~= 0 then decorations[position] = decoration end
   end
   return true
 end

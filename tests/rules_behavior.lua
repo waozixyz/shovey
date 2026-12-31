@@ -268,6 +268,19 @@ do
     local floors, objects = rules.ShoveyLevelKinds(data)
     assert(floors[0] and objects[0] and objects[9])
   end
+  -- Each layer belongs to one board, even before the first move.
+  local first = assert(rules.ShoveyReadLayers(pieces))
+  for _, at in ipairs({0, 1, 238}) do
+    first.objects[at] = 9
+    assert(first.decorations[at] == 0)
+    first.decorations[at], first.light_from[at] = 58, 1
+  end
+  local ok, fresh = loadParts(1, pieces)
+  assert(ok)
+  for _, at in ipairs({0, 1, 238}) do
+    assert(fresh.objects[at] == 0 and fresh.decorations[at] == 0 and fresh.light_from[at] == 4)
+    assert(first.objects[at] == 9 and first.decorations[at] == 58 and first.light_from[at] == 1)
+  end
   -- Warm the plain tile cache at both edges, then change each layer independently.
   local middle = "00" .. "0a" .. string.rep("00", 238)
   for _, at in ipairs({0, 239}) do
