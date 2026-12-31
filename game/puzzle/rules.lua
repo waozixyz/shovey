@@ -704,16 +704,33 @@ local function unfinishedGround(game, at, ground, object)
   return not rules.ShoveyColorGoal(ground) or not rules.ShoveyGoalDone(ground, object)
 end
 
-function rules.ShoveyRemaining(game)
+local function countRemaining(game, firstOnly)
   local remaining = 0
   local objects, ground = game.objects, game.ground
   for at = 0, rules.SHOVEY_CELLS - 1 do
     local object, kind = objects[at], ground[at]
     if objectiveObject[object] or (objectiveGround[kind] and unfinishedGround(game, at, kind, object)) then
+      if firstOnly then return 1, at end
       remaining = remaining + 1
     end
   end
   return remaining
+end
+
+function rules.ShoveyRemaining(game)
+  return countRemaining(game, false)
+end
+
+function rules.ShoveyReady(game, previous)
+  -- Recheck the last unfinished cell on the live board, including distant beams.
+  if previous then
+    local object, kind = game.objects[previous], game.ground[previous]
+    if objectiveObject[object] or (objectiveGround[kind] and unfinishedGround(game, previous, kind, object)) then
+      return false, previous
+    end
+  end
+  local count, at = countRemaining(game, true)
+  return count == 0, at
 end
 
 -- A mirror turns a beam: / swaps left with down and up with right, \ swaps
@@ -1054,7 +1071,7 @@ function rules.ShoveyPlainWalk(game, direction)
     rules.ShoveyGateColor(game.objects[from]) < 0
   -- An empty house or boat can also end a walk without changing a cell.
   -- Keep unfinished exits on the ordinary rules path.
-  if clear and kind ~= 0 then return false, to, rules.ShoveyRemaining(game) == 0 end
+  if clear and kind ~= 0 then return false, to, (rules.ShoveyReady(game)) end
   return clear, to
 end
 
@@ -1179,7 +1196,7 @@ local function step(game, direction)
   if game.ground[to] == 0 and bit.band(game.powers, rules.SHOVEY_TRAIL) ~= 0 then
     game.ground[to] = 11
   end
-  if rules.ShoveyHome(kind) and rules.ShoveyRemaining(game) == 0 then
+  if rules.ShoveyHome(kind) and rules.ShoveyReady(game) then
     game.won = true
   end
   rules.ShoveyShootersStep(game)

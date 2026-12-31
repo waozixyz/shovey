@@ -942,7 +942,9 @@ local function stage(view)
     local layers = view.layers
     if layers then
       board.drawSailing(view.sheet, game, view.playGrid, layers, view.skin or 0, view.now)
-      if layers.ready == nil then layers.ready = rules.ShoveyRemaining(game) == 0 end
+      if layers.ready == nil then
+        layers.ready, layers.unfinished = rules.ShoveyReady(game, layers.unfinished)
+      end
     end
     pip.prepare(view)
     view.staging = "card"
@@ -1047,7 +1049,9 @@ function play.draw(view)
   elseif view.layers.lava or #view.layers.animated > 0 then
     board.animate(view.layers, game, view.now, landscape)
   end
-  if view.layers.ready == nil then view.layers.ready = rules.ShoveyRemaining(game) == 0 end
+  if view.layers.ready == nil then
+    view.layers.ready, view.layers.unfinished = rules.ShoveyReady(game, view.layers.unfinished)
+  end
   local ready = not game.lost and view.layers.ready
   local armed = not game.lost and bit.band(game.powers, rules.SHOVEY_AMMO) ~= 0
   if view.edge then

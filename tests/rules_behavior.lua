@@ -187,6 +187,7 @@ for shift = 0, rules.SHOVEY_LAST_KIND do
       expected = expected + 1
     end
   end
+  assert(rules.ShoveyReady(goals, shift) == (expected == 0))
   assert(rules.ShoveyRemaining(goals) == expected, "objective count at shift " .. shift)
 end
 local beam = fixture.board(0)
@@ -194,4 +195,25 @@ beam.ground[13], beam.ground[15] = rules.SHOVEY_LASER_RIGHT, rules.SHOVEY_LASER_
 assert(rules.ShoveyRemaining(beam) == 0)
 beam.objects[14] = 9
 assert(rules.ShoveyRemaining(beam) == 1)
+local ready, receiver = rules.ShoveyReady(beam)
+assert(not ready and receiver == 15)
+beam.objects[14] = 0
+assert(rules.ShoveyReady(beam, receiver), "moving a distant blocker clears the remembered receiver")
+beam.objects[0] = 19
+local stillReady, nextCell = rules.ShoveyReady(beam, receiver)
+assert(not stillReady and nextCell == 0, "a different objective still blocks the exit")
+local reads = 0
+local sample = {}
+assert(rules.ShoveyLoadData(sample, 107, campaign.boards[107]))
+local objects = sample.objects
+sample.objects = setmetatable({}, { __index = function(_, at)
+  reads = reads + 1
+  return objects[at]
+end })
+local complete, at = rules.ShoveyReady(sample)
+assert(not complete and reads == at + 1 and reads < rules.SHOVEY_CELLS)
+local first = reads
+reads = 0
+assert(not rules.ShoveyReady(sample, at) and reads == 1)
+print("Level 107 objective reads on opening and recheck", first, reads)
 print("Rules: objective counts agree across all ground and object kinds")

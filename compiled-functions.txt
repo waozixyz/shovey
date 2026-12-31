@@ -431,6 +431,7 @@ game/puzzle/levels.lua	levels.ShoveyLevelData
 game/puzzle/rules.lua	Multiply32
 game/puzzle/rules.lua	ResetGame
 game/puzzle/rules.lua	countEventCell
+game/puzzle/rules.lua	countRemaining
 game/puzzle/rules.lua	layerCount
 game/puzzle/rules.lua	pushChanges
 game/puzzle/rules.lua	readCell
@@ -509,6 +510,7 @@ game/puzzle/rules.lua	rules.ShoveyPush
 game/puzzle/rules.lua	rules.ShoveyPushCells
 game/puzzle/rules.lua	rules.ShoveyReacting
 game/puzzle/rules.lua	rules.ShoveyReadLayers
+game/puzzle/rules.lua	rules.ShoveyReady
 game/puzzle/rules.lua	rules.ShoveyRemaining
 game/puzzle/rules.lua	rules.ShoveySameCells
 game/puzzle/rules.lua	rules.ShoveySensor
