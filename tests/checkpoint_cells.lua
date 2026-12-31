@@ -121,16 +121,29 @@ for _, version in ipairs({ "P2", "P3" }) do
   view.game.tiles[101], view.game.decorations[111] = 0, 0
   assert(not engine.ShoveySaveChanges(cache, view.game, rules.ShoveyChanges(before, view.game)))
 end
--- P2 inherits the original decorations. Clearing the last one must survive reload.
-do
-  local campaign = { count = 1, boards = { fixture.map({ { 2, 239, 58 } }) } }
+-- P2 inherits the original decorations. Clearing either boundary must survive reload.
+for _, at in ipairs({ 0, 239 }) do
+  local campaign = { count = 1, boards = { fixture.map({ { 2, at, 58 } }) } }
   local game, restored = {}, {}
-  assert(engine.ShoveyLoad(campaign, game, 1) and game.decorations[239] == 58)
-  game.decorations[239] = 0
+  assert(engine.ShoveyLoad(campaign, game, 1) and game.decorations[at] == 58)
+  local initial = engine.ShoveySave(campaign, game)
+  assert(initial:sub(1, 2) == "P1")
+  local checkActors, scans = rules.ShoveyCheckActors, 0
+  rules.ShoveyCheckActors = function(board)
+    scans = scans + 1
+    checkActors(board)
+  end
+  assert(engine.ShoveyRestore(campaign, restored, initial))
+  rules.ShoveyCheckActors = checkActors
+  assert(scans == 1 and restored.decorations[at] == 58)
+  game.decorations[at] = 0
   local saved = engine.ShoveySave(campaign, game)
+  assert(saved:sub(1, 2) == "P3")
   assert(engine.ShoveyRestore(campaign, restored, saved))
   assert(rules.ShoveySameCells(game, restored), "cleared decoration returned on reload")
   assert(engine.ShoveySave(campaign, restored) == saved)
+  campaign.boards[1] = fixture.map()
+  assert(engine.ShoveyRestore(campaign, restored, initial) and restored.decorations[at] == 0)
 end
 -- Play the matched route through the winning checkpoint. Only the owner
 -- can need JSON escaping in metadata produced by the checkpoint writer.

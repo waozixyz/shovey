@@ -65,8 +65,7 @@ end
 local function originalBoard(campaign, level)
   local data = levels.ShoveyLevelData(campaign, level)
   if data ~= originalData or level ~= originalLevel then
-    local source = {}
-    original = rules.ShoveyLoadData(source, level, data) and source or nil
+    original = rules.ShoveyReadLayers(data)
     originalData, originalLevel = data, level
   end
   return original
@@ -163,11 +162,11 @@ function engine.ShoveyRestore(campaign, game, text)
     return false
   end
 
-  local source = {}
-  local known = engine.ShoveyLoad(campaign, source, restored.level)
+  -- P3 contains both layers. Earlier formats inherit the missing scenery.
+  local source = not decorated and originalBoard(campaign, restored.level)
   for at = 0, cells - 1 do
-    local tile = layered and byte(text, 1472 + at * 2) or (known and source.tiles[at] or 0)
-    local decoration = decorated and byte(text, 1952 + at * 2) or (known and source.decorations[at] or 0)
+    local tile = layered and byte(text, 1472 + at * 2) or (source and source.tiles[at] or 0)
+    local decoration = decorated and byte(text, 1952 + at * 2) or (source and source.decorations[at] or 0)
     if decoration >= 79 and decoration <= 81 then
       decoration = 0
     end
