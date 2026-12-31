@@ -145,6 +145,22 @@ for _, at in ipairs({ 0, 239 }) do
   campaign.boards[1] = fixture.map()
   assert(engine.ShoveyRestore(campaign, restored, initial) and restored.decorations[at] == 0)
 end
+-- A near match for a blank cell still has to pass all three byte checks.
+do
+  local campaign = { count = 1, boards = { fixture.map() } }
+  local game = {}
+  assert(engine.ShoveyLoad(campaign, game, 1))
+  local saved = engine.ShoveySave(campaign, game)
+  for _, at in ipairs({ 0, 239 }) do
+    local offset = 32 + at * 6
+    for _, field in ipairs({ "000004", "ff0004", "00ff04", "000005", "00000x" }) do
+      local text = saved:sub(1, offset) .. field .. saved:sub(offset + 7)
+      local restored = {}
+      assert(engine.ShoveyRestore(campaign, restored, text) == (field == "000004"), field)
+      if field == "000004" then assert(engine.ShoveySave(campaign, restored) == text) end
+    end
+  end
+end
 -- Play the matched route through the winning checkpoint. Only the owner
 -- can need JSON escaping in metadata produced by the checkpoint writer.
 local paths = require("../game/play/completion_path")

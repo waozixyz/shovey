@@ -143,6 +143,38 @@ function engine.ShoveySave(campaign, game, cache)
     game.won and "01" or "00", game.lost and "01" or "00", data })
 end
 
+local function restoreCells(restored, text)
+  local byte = rules.ShoveyByte
+  local grounds, objects, lights = restored.ground, restored.objects, restored.light_from
+  local sub, blank = string.sub, empty[0]
+  for at = 0, cells - 1 do
+    local offset = 32 + at * 6
+    -- Recognize the complete empty cell. All other spellings need validation.
+    if sub(text, offset + 1, offset + 6) == blank then
+      grounds[at], objects[at], lights[at] = 0, 0, 4
+    else
+      local ground = byte(text, offset)
+      local object = byte(text, offset + 2)
+      local light = byte(text, offset + 4)
+      if ground < 0 or (not rules.ShoveyCellKind(ground) and not rules.ShoveyBlockingDecoration(ground) and
+        ground ~= rules.SHOVEY_CAVE_WALL and ground ~= rules.SHOVEY_LAVA) or
+        object < 0 or (object ~= 0 and not rules.ShoveyMovable(object)) or light < 0 or light > 4 then
+        return false
+      end
+      if ground == rules.SHOVEY_BARREL and object == 0 then
+        ground = rules.ShoveyCosmeticTile(restored.tiles[at]) and 0 or restored.tiles[at]
+        object = rules.SHOVEY_BARREL
+        restored.decorations[at] = 0
+      end
+      if rules.ShoveyMovable(ground) or ground == 10 or ground == 22 or ground == 24 or ground == 32 then
+        return false
+      end
+      grounds[at], objects[at], lights[at] = ground, object, light
+    end
+  end
+  return true
+end
+
 function engine.ShoveyRestore(campaign, game, text)
   local header = string.sub(text, 1, 2)
   local decorated = #text == 2432 and header == "P3"
@@ -194,25 +226,7 @@ function engine.ShoveyRestore(campaign, game, text)
   restored.moves, restored.teleports = moves, teleports
   restored.won, restored.lost = won == 1, lost == 1
 
-  for at = 0, cells - 1 do
-    local ground = byte(text, 32 + at * 6)
-    local object = byte(text, 34 + at * 6)
-    local light = byte(text, 36 + at * 6)
-    if ground < 0 or (not rules.ShoveyCellKind(ground) and not rules.ShoveyBlockingDecoration(ground) and
-      ground ~= rules.SHOVEY_CAVE_WALL and ground ~= rules.SHOVEY_LAVA) or
-      object < 0 or (object ~= 0 and not rules.ShoveyMovable(object)) or light < 0 or light > 4 then
-      return false
-    end
-    if ground == rules.SHOVEY_BARREL and object == 0 then
-      ground = rules.ShoveyCosmeticTile(restored.tiles[at]) and 0 or restored.tiles[at]
-      object = rules.SHOVEY_BARREL
-      restored.decorations[at] = 0
-    end
-    if rules.ShoveyMovable(ground) or ground == 10 or ground == 22 or ground == 24 or ground == 32 then
-      return false
-    end
-    restored.ground[at], restored.objects[at], restored.light_from[at] = ground, object, light
-  end
+  if not restoreCells(restored, text) then return false end
   local player = restored.player
   if restored.objects[player] ~= 0 or restored.ground[player] == 12 or restored.ground[player] == 34 then
     return false
