@@ -1011,9 +1011,8 @@ for kind = 1, rules.SHOVEY_LAST_KIND do
   end
 end
 
-function rules.ShoveyPush(game, from, direction)
+local function push(game, from, direction, object)
   local objects = game.objects
-  local object = objects[from]
   local pushed = pushedObject[object]
   local to = rules.ShoveyNeighbor(from, direction)
   if not pushed or to < 0 or to == game.player or objects[to] ~= 0 then return false end
@@ -1060,6 +1059,10 @@ function rules.ShoveyPush(game, from, direction)
     end
   end
   return true
+end
+
+function rules.ShoveyPush(game, from, direction)
+  return push(game, from, direction, game.objects[from])
 end
 
 -- The shadow mirrors every accepted move, then the game tests whether both
@@ -1149,8 +1152,9 @@ local function step(game, direction)
   if (kind == 0 or kind == rules.SHOVEY_ICE) and game.noShadow and game.noShooters and
       ground[from] ~= rules.SHOVEY_CRACKED_FLOOR and
       (game.powers == 0 or bit.band(game.powers, rules.SHOVEY_TRAIL) == 0) then
-    local pushing = game.objects[to] ~= 0
-    if pushing and not rules.ShoveyPush(game, to, direction) then return false end
+    local object = game.objects[to]
+    local pushing = object ~= 0
+    if pushing and not push(game, to, direction, object) then return false end
     game.player, game.moves = to, game.moves + 1
     if pushing or (kind == 0 and game.powers == 0) then return STOPPED end
     return MOVED
@@ -1179,7 +1183,7 @@ local function step(game, direction)
   if not entered then
     return false
   end
-  if pushing and not rules.ShoveyPush(game, to, direction) then
+  if pushing and not push(game, to, direction, object) then
     return false
   end
   if rules.ShoveyClosedDoor(kind) then

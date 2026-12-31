@@ -433,6 +433,7 @@ game/puzzle/rules.lua	ResetGame
 game/puzzle/rules.lua	countEventCell
 game/puzzle/rules.lua	countRemaining
 game/puzzle/rules.lua	layerCount
+game/puzzle/rules.lua	push
 game/puzzle/rules.lua	pushChanges
 game/puzzle/rules.lua	readCell
 game/puzzle/rules.lua	readCells
