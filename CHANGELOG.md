@@ -1,6 +1,7 @@
 # Shovey
 
 ## Unreleased
+- Removed decorations stay gone when you reload a saved board.
 
 ## [0.7.4] - 2026-12-30
 
