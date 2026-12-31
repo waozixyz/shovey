@@ -2,6 +2,18 @@ local fixture = require("./test_support")
 local rules = require("../game/puzzle/rules")
 local replay = require("../game/puzzle/level_replay")
 
+-- Portals choose the first free exit in column order, including the last row.
+do
+  local board = fixture.board(12)
+  board.ground[13], board.ground[228], board.ground[1], board.ground[239] = 8, 8, 8, 8
+  for _, exit in ipairs({228, 1, 239, 13}) do
+    board.player = 12
+    assert(rules.ShoveyMove(board, 2) and board.player == exit)
+    board.objects[exit] = 19
+  end
+  assert(board.teleports == 3)
+end
+
 local campaign = fixture.campaign()
 local board, actions = campaign.boards[1], campaign.solutions[1]
 local game = {}

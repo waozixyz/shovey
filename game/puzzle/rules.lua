@@ -67,22 +67,24 @@ rules.SHOVEY_CHARGED = 4
 rules.SHOVEY_AMMO = 8
 rules.SHOVEY_SLIDE = 16
 
+local boardWidth, boardCells = rules.SHOVEY_WIDTH, rules.SHOVEY_CELLS
+
 -- Directions are left, up, right, down. Never wrap an edge into another row.
 function rules.ShoveyNeighbor(position, direction)
-  if position < 0 or position >= rules.SHOVEY_CELLS then
+  if position < 0 or position >= boardCells then
     return -1
   end
-  if direction == 0 and position % rules.SHOVEY_WIDTH > 0 then
+  if direction == 0 and position % boardWidth > 0 then
     return position - 1
   end
-  if direction == 1 and position >= rules.SHOVEY_WIDTH then
-    return position - rules.SHOVEY_WIDTH
+  if direction == 1 and position >= boardWidth then
+    return position - boardWidth
   end
-  if direction == 2 and position % rules.SHOVEY_WIDTH < rules.SHOVEY_WIDTH - 1 then
+  if direction == 2 and position % boardWidth < boardWidth - 1 then
     return position + 1
   end
-  if direction == 3 and position < rules.SHOVEY_CELLS - rules.SHOVEY_WIDTH then
-    return position + rules.SHOVEY_WIDTH
+  if direction == 3 and position < boardCells - boardWidth then
+    return position + boardWidth
   end
   return -1
 end
@@ -533,7 +535,7 @@ end
 -- The key of the cell at POSITION, its kind and what it starts with. An unknown
 -- byte answers no kind.
 local function readCell(data, position, layered, decorated)
-  local offset, cells = position * 2, rules.SHOVEY_CELLS
+  local offset, cells = position * 2, boardCells
   local kind = hexBytes[string.sub(data, offset + 1, offset + 2)]
   if not kind then return end
   local tile = not layered and rules.ShoveyDefaultTile(kind) or
@@ -1135,10 +1137,10 @@ local function step(game, direction)
     -- Teleporting scans columns first and takes the first other free portal
     -- of the same kind.
     local destination = -1
-    for x = 0, rules.SHOVEY_WIDTH - 1 do
-      for y = 0, rules.SHOVEY_HEIGHT - 1 do
-        local at = y * rules.SHOVEY_WIDTH + x
-        if at ~= to and game.ground[at] == kind and game.objects[at] == 0 then
+    local ground, objects = game.ground, game.objects
+    for x = 0, boardWidth - 1 do
+      for at = x, boardCells - 1, boardWidth do
+        if at ~= to and ground[at] == kind and objects[at] == 0 then
           destination = at
           break
         end
