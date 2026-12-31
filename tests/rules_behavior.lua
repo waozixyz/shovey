@@ -259,6 +259,17 @@ for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do
   assert(engine.ShoveySave(campaign, board) == engine.ShoveySave(campaign, slide.last))
 end
 
+-- A trail picked up during a slide applies on the next landing.
+do
+  local game, frames = fixture.board(13), {}
+  game.powers, game.ground[14], game.ground[16] = rules.SHOVEY_SLIDE, 11, 12
+  assert(rules.ShoveyMoveFrames(game, 2, frames) == 2)
+  assert(frames[1].ground[15] == 0 and frames[2].ground[15] == 11)
+  assert(rules.ShoveyMove(game, 2) and game.player == 15 and game.ground[15] == 11)
+  assert(game.powers == rules.SHOVEY_SLIDE + rules.SHOVEY_TRAIL)
+  assert(engine.ShoveySave(campaign, game) == engine.ShoveySave(campaign, frames[2]))
+end
+
 -- A crate on ice moves one cell or blocks the step entirely. Neither
 -- slide power nor the next ice tile may carry the player past the crate.
 for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do
