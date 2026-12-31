@@ -709,7 +709,9 @@ local function countRemaining(game, firstOnly)
   local objects, ground = game.objects, game.ground
   for at = 0, rules.SHOVEY_CELLS - 1 do
     local object, kind = objects[at], ground[at]
-    if objectiveObject[object] or (objectiveGround[kind] and unfinishedGround(game, at, kind, object)) then
+    -- Empty cells have no object objective. The first ground objective is the crate goal (18).
+    if (object ~= 0 and objectiveObject[object]) or
+        (kind >= 18 and objectiveGround[kind] and unfinishedGround(game, at, kind, object)) then
       if firstOnly then return 1, at end
       remaining = remaining + 1
     end
