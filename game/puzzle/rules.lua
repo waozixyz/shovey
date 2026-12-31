@@ -925,68 +925,53 @@ function rules.ShoveyShootersStep(game)
   end
 end
 
-function rules.ShoveyFloorAllows(game, position, object)
-  if position < 0 or position >= rules.SHOVEY_CELLS then
-    return false
+-- Classify terrain once. Occupancy, powers, direction and the state of
+-- buttons, levers and hives are checked on the live board below.
+local OPEN, PLAYER_ONLY, MOSS, GATE, ARROW, PIT, PAINT, GOAL = 1, 2, 3, 4, 5, 6, 7, 8
+local floorRule = {}
+for kind = 1, rules.SHOVEY_LAST_KIND do
+  if rules.ShoveyOpenDoor(kind) or rules.ShoveyButtonColor(kind) >= 0 or kind == 18 or kind == 20 or
+      kind == 29 or kind == 30 or kind == 31 or kind == 41 or kind == 42 or kind == 43 or
+      rules.ShoveyDecorFloor(kind) or kind == rules.SHOVEY_ICE or kind == rules.SHOVEY_CRACKED_FLOOR or
+      kind == rules.SHOVEY_FLOATING_CRATE then
+    floorRule[kind] = OPEN
+  elseif rules.ShoveyClosedDoor(kind) or rules.ShoveyDrop(kind) or rules.ShoveyColorPortal(kind) or
+      kind == 7 or kind == rules.SHOVEY_BOAT or kind == 8 or kind == 11 or kind == 21 or kind == 56 or
+      kind == 25 or kind == 27 or kind == 33 or kind == 35 then
+    floorRule[kind] = PLAYER_ONLY
+  elseif rules.ShoveyMossColor(kind) >= 0 then
+    floorRule[kind] = MOSS
+  elseif rules.ShoveyGateColor(kind) >= 0 then
+    floorRule[kind] = GATE
+  elseif rules.ShoveyArrow(kind) >= 0 then
+    floorRule[kind] = ARROW
+  elseif rules.ShoveyPitColor(kind) > 0 then
+    floorRule[kind] = PIT
+  elseif rules.ShoveyPaintColor(kind) > 0 then
+    floorRule[kind] = PAINT
+  elseif rules.ShoveyColorGoal(kind) then
+    floorRule[kind] = GOAL
   end
+end
+
+function rules.ShoveyFloorAllows(game, position, object)
+  if position < 0 or position >= rules.SHOVEY_CELLS then return false end
   local kind = game.ground[position]
   if kind == 0 then return true end
+  local rule = floorRule[kind]
+  if rule == OPEN then return true end
+  local player = object == 10
+  if rule == PLAYER_ONLY then return player end
+  if rule == MOSS then return rules.ShoveyDoorOpen(game, position) end
+  if rule == GATE then return rules.ShoveyGateOpen(game, position) end
+  if rule == ARROW then return shovey_enter < 0 or shovey_enter == rules.ShoveyArrow(kind) end
+  if rule == PIT then return player or rules.ShoveyBallColor(object) == rules.ShoveyPitColor(kind) end
+  if rule == PAINT then return player or rules.ShoveyBallColor(object) > 0 end
+  if rule == GOAL then return player or rules.ShoveyColorBlock(object) end
   if kind == rules.SHOVEY_BEES then
     return object ~= rules.SHOVEY_HIVE and rules.ShoveyBeesCalm(game, position)
   end
-  if rules.ShoveyAnimal(kind) then
-    return false
-  end
-  local player = object == 10
-  if rules.ShoveyClosedDoor(kind) then
-    return player
-  end
-  if rules.ShoveyOpenDoor(kind) then
-    return true
-  end
-  if rules.ShoveyButtonColor(kind) >= 0 or kind == 18 or kind == 20 or
-  kind == 29 or kind == 30 or kind == 31 or kind == 41 or kind == 42 or kind == 43 then
-    return true
-  end
-  if rules.ShoveyMossColor(kind) >= 0 then
-    return rules.ShoveyDoorOpen(game, position)
-  end
-  if rules.ShoveyGateColor(kind) >= 0 then
-    return rules.ShoveyGateOpen(game, position)
-  end
-  if rules.ShoveyDecorFloor(kind) or kind == rules.SHOVEY_ICE or kind == rules.SHOVEY_CRACKED_FLOOR then
-    return true
-  end
-  if rules.ShoveyDrop(kind) then
-    return player
-  end
-  local arrow = rules.ShoveyArrow(kind)
-  if arrow >= 0 then
-    return shovey_enter < 0 or shovey_enter == arrow
-  end
-  if rules.ShoveyColorPortal(kind) then
-    return player
-  end
-  local pit = rules.ShoveyPitColor(kind)
-  if pit > 0 then
-    return player or rules.ShoveyBallColor(object) == pit
-  end
-  if rules.ShoveyPaintColor(kind) > 0 then
-    return player or rules.ShoveyBallColor(object) > 0
-  end
-  if rules.ShoveyColorGoal(kind) then
-    return player or rules.ShoveyColorBlock(object)
-  end
-  if kind == 26 then
-    return player and bit.band(game.powers, rules.SHOVEY_AMMO) == 0
-  end
-  if kind == rules.SHOVEY_FLOATING_CRATE then
-    return true
-  end
-  if kind == 7 or kind == rules.SHOVEY_BOAT or kind == 8 or kind == 11 or kind == 21 or kind == 56 or kind == 25 or
-  kind == 27 or kind == 33 or kind == 35 then
-    return player
-  end
+  if kind == 26 then return player and bit.band(game.powers, rules.SHOVEY_AMMO) == 0 end
   return false
 end
 
@@ -1139,14 +1124,16 @@ local function step(game, direction)
   end
   local ground = game.ground
   local kind = ground[to]
-  -- A push handles its own destination. On plain floor without actors,
-  -- cracks or powers there are no further tile effects to process.
+  -- A push handles its own destination. Only trail power changes plain
+  -- floor on entry. Slide power can still carry the player past this cell.
   if kind == 0 and game.noShadow and game.noShooters and
-      ground[from] ~= rules.SHOVEY_CRACKED_FLOOR and game.powers == 0 then
+      ground[from] ~= rules.SHOVEY_CRACKED_FLOOR and
+      (game.powers == 0 or bit.band(game.powers, rules.SHOVEY_TRAIL) == 0) then
     local pushing = game.objects[to] ~= 0
     if pushing and not rules.ShoveyPush(game, to, direction) then return false end
     game.player, game.moves = to, game.moves + 1
-    return STOPPED
+    if pushing or game.powers == 0 then return STOPPED end
+    return MOVED
   end
   local lever = rules.ShoveyLeverColor(kind)
   if lever >= 0 then

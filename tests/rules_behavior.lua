@@ -154,6 +154,34 @@ for _, advance in ipairs({ rules.ShoveyStep, rules.ShoveyMove }) do
   assert(advance(board, 0) == true and board.player == 13)
 end
 
+-- Arrow entry depends on the current direction, even on repeated attempts.
+for arrow = 0, 3 do
+  for direction = 0, 3 do
+    local board = fixture.board(13)
+    board.ground[rules.ShoveyNeighbor(13, direction)] = 66 + arrow
+    assert(rules.ShoveyMove(board, direction) == (direction == arrow))
+  end
+end
+
+-- Crossing plain floor must preserve every combination of powers. The
+-- wall limits slides, and reverse changes the input needed to move right.
+for powers = 0, 31 do
+  local board = {}
+  assert(rules.ShoveyLoadData(board, 1, empty))
+  board.ground[16], board.powers = 12, powers
+  local direction = bit.band(powers, rules.SHOVEY_REVERSE) == 0 and 2 or 0
+  local sliding = bit.band(powers, rules.SHOVEY_SLIDE) ~= 0
+  local trail = bit.band(powers, rules.SHOVEY_TRAIL) ~= 0
+  local frames = {}
+  local count = rules.ShoveyMoveFrames(board, direction, frames)
+  assert(count == (sliding and 2 or 1))
+  assert(rules.ShoveyMove(board, direction) and board.player == 13 + count)
+  assert(board.powers == powers and board.moves == count)
+  assert(board.ground[14] == (trail and 11 or 0))
+  assert(board.ground[15] == (trail and sliding and 11 or 0))
+  assert(engine.ShoveySave(campaign, board) == engine.ShoveySave(campaign, frames[count]))
+end
+
 -- Ice carries the player onto plain floor. Slide power carries the player
 -- across that floor too. The last frame must match direct play in both cases.
 for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do
