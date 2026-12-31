@@ -4,7 +4,14 @@ local rules = {}
 -- Each game gets its own copies. Only occupied cells need further writes.
 local emptyCells, unlitCells = {}, {}
 
+local function resetActors(game)
+  game.shadow, game.shooters = nil, ""
+  game.noShadow, game.noShooters = true, true
+  game.noBlocks, game.noAnimals, game.noCrackedWalls = true, true, true
+end
+
 local function ResetGame(game, level)
+  resetActors(game)
   game.level = level
   game.player = -1
   game.direction = 1
@@ -485,24 +492,35 @@ end
 -- shooter. Only skip scans when the fully decoded board rules them out.
 -- Blocks and animals also only move or disappear. Copies retain these flags.
 -- Hand-built boards still scan live cells.
+local actorGround = {}
+for kind = 0, rules.SHOVEY_LAST_KIND do
+  actorGround[kind] = kind == 29 or kind == rules.SHOVEY_CRACKED_WALL or
+      rules.ShoveyAnimal(kind) or rules.ShoveyShooter(kind)
+end
+
+local function recordActors(game, at, kind, object)
+  if object == 40 then
+    game.shadow = game.shadow == nil and at or false
+    game.noShadow = false
+  end
+  if kind == 29 then game.noBlocks = false
+  elseif kind == rules.SHOVEY_CRACKED_WALL then game.noCrackedWalls = false
+  elseif rules.ShoveyShooter(kind) then
+    -- Fixed shooters fit in one byte per cell. Copies can share the string.
+    game.shooters = game.shooters .. string.char(at)
+    game.noShooters = false
+  elseif rules.ShoveyAnimal(kind) then game.noAnimals = false end
+end
+
+-- Restores need a fresh index after applying the saved layers. Initial loads
+-- can record the same actors while decoding cells in board order.
 function rules.ShoveyCheckActors(game)
   local ground, objects = game.ground, game.objects
-  -- Fixed shooters fit in one byte per cell index. Copies can share the string.
-  local shadow, shooters = nil, ""
-  local firstShooter, crackedWall = rules.SHOVEY_SHOOTER_LEFT, rules.SHOVEY_CRACKED_WALL
-  local noBlocks, noAnimals, noCrackedWalls = true, true, true
+  resetActors(game)
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    if objects[at] == 40 then shadow = shadow == nil and at or false end
-    local kind = ground[at]
-    if kind >= firstShooter and rules.ShoveyShooter(kind) then shooters = shooters .. string.char(at) end
-    if kind == 29 then noBlocks = false end
-    if kind == crackedWall then noCrackedWalls = false end
-    if noAnimals and kind >= firstAnimal and kind <= lastFish and rules.ShoveyAnimal(kind) then noAnimals = false end
+    local kind, object = ground[at], objects[at]
+    if object == 40 or actorGround[kind] then recordActors(game, at, kind, object) end
   end
-  game.shooters, game.noCrackedWalls = shooters, noCrackedWalls
-  game.shadow = shadow
-  game.noShadow, game.noShooters = shadow == nil, #shooters == 0
-  game.noBlocks, game.noAnimals = noBlocks, noAnimals
 end
 
 -- What a cell starts with, from the three kinds a level stores for it: its tile,
@@ -592,12 +610,16 @@ local function readCells(game, data, layers, first, last)
     if not cell then
       cell = readCell(data, offset, layers, piece)
       if not cell then return false end
-      if code then plainCells[code] = cell end
       if cell[PLAYER] then game.player = position end
       local object = cell[OBJECT]
       -- Stars may touch only after a push. Left and up are already decoded.
       if object == 19 and (objects[rules.ShoveyNeighbor(position, 0)] == 19 or
           objects[rules.ShoveyNeighbor(position, 1)] == 19) then return false end
+      if object == 40 or actorGround[cell[GROUND]] then
+        recordActors(game, position, cell[GROUND], object)
+      elseif code then
+        plainCells[code] = cell
+      end
       if object ~= 0 then objects[position] = object end
       local decoration = cell[DECORATION]
       if decoration ~= 0 then decorations[position] = decoration end
@@ -631,16 +653,14 @@ function rules.ShoveyLevelKinds(data)
 end
 
 -- Reading the scenery and pieces of an earlier board needs the same
--- validation as play, without building movement indexes for that board.
+-- validation as play, including the rules for overlapping objects.
 function rules.ShoveyReadLayers(data)
   local game = {}
   if readLayers(game, 0, data) then return game end
 end
 
 function rules.ShoveyLoadData(game, level, data)
-  if not readLayers(game, level, data) then return false end
-  rules.ShoveyCheckActors(game)
-  return true
+  return readLayers(game, level, data)
 end
 
 -- Loads a level like ShoveyLoadData, sixteen cells per call. STATE keeps the
@@ -655,9 +675,7 @@ function rules.ShoveyLoadPart(state, game, level, data)
     state.at = math.min(at + 16, rules.SHOVEY_CELLS)
     if not readCells(game, data, state.layers, at, state.at - 1) then return false end
   else
-    if game.player < 0 then return false end
-    rules.ShoveyCheckActors(game)
-    return true
+    return game.player >= 0
   end
 end
 
