@@ -61,7 +61,7 @@ local function add(state, kind, at, start, extra)
   list[#list + 1] = entry
 end
 
-function effects.record(state, before, game, now)
+function effects.record(state, before, game, now, changes)
   state = state or { list = {}, glides = {} }
   local player = game.player
   if before.player ~= player or game.teleports > before.teleports then state.portal = nil end
@@ -105,9 +105,10 @@ function effects.record(state, before, game, now)
     end
   end
 
-  -- Only animals can glide and only cracked walls can explode. Without
-  -- either, the fixed shooter cells are the only possible ground effects.
-  local shooters = before.noAnimals and before.noCrackedWalls and before.shooters
+  -- Glides and blasts require a ground change. Fixed shooters can fire
+  -- even on an otherwise unchanged board.
+  local steady = before.ground == game.ground or (changes and changes.terrain == false)
+  local shooters = (steady or (before.noAnimals and before.noCrackedWalls)) and before.shooters
   for index = 1, shooters and #shooters or rules.SHOVEY_CELLS do
     local at = shooters and string.byte(shooters, index) or index - 1
     local kind = game.ground[at]

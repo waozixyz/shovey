@@ -273,7 +273,7 @@ local function actorEffects()
   local campaign = fixture.campaign()
   local shooter, checks = rules.ShoveyShooter, 0
   local function counted(kind) checks = checks + 1; return shooter(kind) end
-  local full, indexed = 0, 0
+  local full, indexed, steady = 0, 0, 0
   for level = 1, campaign.count do
     local before = {}
     assert(rules.ShoveyLoadData(before, level, campaign.boards[level]))
@@ -281,11 +281,18 @@ local function actorEffects()
     after.moves = 1
     rules.ShoveyShooter = counted
     checks = 0
-    local actual = effects.record(nil, before, after, 1)
+    effects.record(nil, before, after, 1)
     indexed = indexed + checks
+    checks = 0
+    local actual = effects.record(nil, before, after, 1, rules.ShoveyChanges(before, after))
+    local skipped = rules.SHOVEY_CELLS - #before.shooters
+    local steadyChecks = checks
+    steady = steady + checks
     before.noAnimals, before.shooters = nil, nil
     checks = 0
     local expected = effects.record(nil, before, after, 1)
+    -- Both paths also check the same cells along firing lines.
+    assert(checks - steadyChecks == skipped)
     full = full + checks
     rules.ShoveyShooter = shooter
     assert(#actual.list == #expected.list)
@@ -294,14 +301,14 @@ local function actorEffects()
       assert(got.kind == entry.kind and got.at == entry.at and got.to == entry.to and got.cells == entry.cells)
     end
   end
-  print("Campaign effect shooter checks, full and indexed", full, indexed)
-  assert(indexed < full)
+  print("Campaign effect shooter checks, full, indexed and steady", full, indexed, steady)
+  assert(steady < indexed and indexed < full)
   local before = fixture.board(13)
   before.ground[15], before.ground[20] = rules.SHOVEY_CRACKED_WALL, rules.SHOVEY_SHOOTER_LEFT
   rules.ShoveyCheckActors(before)
   local after = copy(before)
   after.ground[15], after.moves = 0, 1
-  local state = effects.record(nil, before, after, 1)
+  local state = effects.record(nil, before, after, 1, rules.ShoveyChanges(before, after))
   assert(state.list[1].kind == "blast" and state.list[2].kind == "enemy")
 end
 

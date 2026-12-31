@@ -1514,8 +1514,9 @@ function rules.ShoveyChanges(before, after, push)
   local atiles, btiles, ad, bd = before.tiles, after.tiles, before.decorations, after.decorations
   local tiles, terrain = false, false
   for at = 0, rules.SHOVEY_CELLS - 1 do
-    local old = ag[at]
-    if old ~= bg[at] or al[at] ~= bl[at] then
+    local ground = bg[at]
+    local reacts = remoteEffect[ground]
+    if ag[at] ~= ground or al[at] ~= bl[at] then
       changes[#changes + 1] = at
       terrain = true
       if atiles[at] ~= btiles[at] or ad[at] ~= bd[at] then tiles = true end
@@ -1524,10 +1525,10 @@ function rules.ShoveyChanges(before, after, push)
       terrain, tiles = true, true
     elseif ao[at] ~= bo[at] then
       changes[#changes + 1] = at
-    elseif remoteEffect[old] then
+    elseif reacts then
       remote[#remote + 1] = at
     end
-    if remoteEffect[bg[at]] then reacting[#reacting + 1] = at end
+    if reacts then reacting[#reacting + 1] = at end
   end
   changes.remote, changes.reacting, changes.terrain, changes.tiles = remote, reacting, terrain, tiles
   return changes

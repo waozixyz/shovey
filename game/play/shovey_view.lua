@@ -421,7 +421,7 @@ function play.act(view, direction)
     cache = view.game == game and cache, changed = changed, slide = sliding.frames and sliding,
     route = (changed or frames[#frames].direction ~= before.direction) and frames, direction = direction }
   if changed then
-    view.effects = effects.record(view.effects, before, view.game, view.now)
+    view.effects = effects.record(view.effects, before, view.game, view.now, changes)
     if view.game.won or view.game.lost then play.finishStep(view) end
     -- The picture of a step has enough to do. Save it with the next one.
     if not view.slide then
@@ -540,13 +540,13 @@ function play.update(view)
       rest.observed = true
     else play.finishStep(view) end
     local nextFrame = slide.frames[slide.index]
-    view.effects = effects.record(view.effects, view.game, nextFrame, view.now)
     local before = view.game
     view.game = nextFrame
     -- Unchanged cells need no search: only those that react to others can matter.
     local cache = view.checkpointCache
     local reacting = nextFrame.ground == before.ground and cache and cache.ground == before.ground and cache.reacting
     local changes = reacting and { remote = reacting, reacting = reacting } or rules.ShoveyChanges(before, nextFrame)
+    view.effects = effects.record(view.effects, before, nextFrame, view.now, changes)
     pip.observe(view, before, nextFrame, changes)
     if view.layers then
       view.layers.hintTarget = nil
