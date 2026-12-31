@@ -1144,15 +1144,15 @@ local function step(game, direction)
   end
   local ground = game.ground
   local kind = ground[to]
-  -- A push handles its own destination. Only trail power changes plain
-  -- floor on entry. Slide power can still carry the player past this cell.
-  if kind == 0 and game.noShadow and game.noShooters and
+  -- Plain floor and ice have no entry effects here. Ice keeps the slide
+  -- going without slide power, but a push always ends it.
+  if (kind == 0 or kind == rules.SHOVEY_ICE) and game.noShadow and game.noShooters and
       ground[from] ~= rules.SHOVEY_CRACKED_FLOOR and
       (game.powers == 0 or bit.band(game.powers, rules.SHOVEY_TRAIL) == 0) then
     local pushing = game.objects[to] ~= 0
     if pushing and not rules.ShoveyPush(game, to, direction) then return false end
     game.player, game.moves = to, game.moves + 1
-    if pushing or game.powers == 0 then return STOPPED end
+    if pushing or (kind == 0 and game.powers == 0) then return STOPPED end
     return MOVED
   end
   local lever = rules.ShoveyLeverColor(kind)

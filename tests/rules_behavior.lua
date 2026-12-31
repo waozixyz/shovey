@@ -215,6 +215,24 @@ for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do
   assert(engine.ShoveySave(campaign, board) == engine.ShoveySave(campaign, slide.last))
 end
 
+-- A crate on ice moves one cell or blocks the step entirely. Neither
+-- slide power nor the next ice tile may carry the player past the crate.
+for _, power in ipairs({ 0, rules.SHOVEY_SLIDE }) do
+  for _, blocked in ipairs({ false, true }) do
+    local board, frames = {}, {}
+    assert(rules.ShoveyLoadData(board, 1, empty))
+    board.ground[14], board.ground[15] = rules.SHOVEY_ICE, rules.SHOVEY_ICE
+    board.objects[14], board.objects[15], board.powers = 9, blocked and 9 or 0, power
+    assert(rules.ShoveyMoveFrames(board, 2, frames) == (blocked and 0 or 1))
+    assert(rules.ShoveyMove(board, 2) == (not blocked))
+    assert(board.player == (blocked and 13 or 14) and board.moves == (blocked and 0 or 1))
+    assert(board.objects[14] == (blocked and 9 or 0) and board.objects[15] == 9)
+    if not blocked then
+      assert(engine.ShoveySave(campaign, board) == engine.ShoveySave(campaign, frames[1]))
+    end
+  end
+end
+
 -- A slide stops on the very step that pushes a crate or toggles a lever.
 -- Animated play must record the same stopping point as a direct move.
 for _, kind in ipairs({ 9, rules.SHOVEY_LEVER }) do
