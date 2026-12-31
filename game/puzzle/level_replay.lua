@@ -3,15 +3,21 @@ local engine = require("./engine")
 local levels = require("./levels")
 local replay = {}
 
+-- Stored routes and proofs use one character per direction.
+local directions = { ["0"] = 0, ["1"] = 1, ["2"] = 2, ["3"] = 3 }
+
 function replay.action(game, action)
-  local direction = tonumber(action)
-  if direction and direction >= 0 and direction <= 3 then
+  local direction = directions[action]
+  if direction then
     return rules.ShoveyMove(game, direction)
   elseif action == "f" then
     return rules.ShoveyFire(game)
   elseif action == "t" then
     return rules.ShoveyTick(game)
   end
+  -- Direct callers can also supply a numeric move.
+  direction = tonumber(action)
+  if direction and direction >= 0 and direction <= 3 then return rules.ShoveyMove(game, direction) end
   error("invalid Classic action " .. action)
 end
 
@@ -22,10 +28,10 @@ function replay.frames(game, direction, own, slide)
   -- Without slide power only the first landing can start a slide. A portal
   -- always exits on another portal, so distant ice cannot affect this move.
   if direction >= 0 then
-    local heading = direction
-    if bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then heading = (heading + 2) % 4 end
-    local to = rules.ShoveyNeighbor(game.player, heading)
-    if bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0 or game.ground[to] == rules.SHOVEY_ICE then
+    local heading, powers = direction, game.powers
+    if powers ~= 0 and bit.band(powers, rules.SHOVEY_REVERSE) ~= 0 then heading = (heading + 2) % 4 end
+    if (powers ~= 0 and bit.band(powers, rules.SHOVEY_SLIDE) ~= 0) or
+        game.ground[rules.ShoveyNeighbor(game.player, heading)] == rules.SHOVEY_ICE then
       if rules.ShoveyMoveFrames(game, direction, frames, nil, own, slide) > 0 then
         return frames, true
       end
@@ -42,8 +48,9 @@ end
 function replay.traceAction(game, action, visit)
   local player, teleports = game.player, game.teleports
   local frames
-  if action >= "0" and action <= "3" then
-    frames = replay.frames(game, tonumber(action))
+  local direction = directions[action]
+  if direction then
+    frames = replay.frames(game, direction)
   elseif action == "f" or action == "t" then
     replay.action(game, action)
     frames = { game }
