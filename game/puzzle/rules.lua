@@ -1116,15 +1116,17 @@ end
 -- The second result stops sliding when the player pushes or uses a lever.
 -- Inspect the destination once, before a push can change its contents.
 local function step(game, direction)
-  local to = rules.ShoveyNeighbor(game.player, direction)
+  local from = game.player
+  local to = rules.ShoveyNeighbor(from, direction)
   if to < 0 then
     return false
   end
-  local kind = game.ground[to]
+  local ground = game.ground
+  local kind = ground[to]
   -- A push handles its own destination. On plain floor without actors,
   -- cracks or powers there are no further tile effects to process.
   if kind == 0 and game.noShadow and game.noShooters and
-      game.ground[game.player] ~= rules.SHOVEY_CRACKED_FLOOR and game.powers == 0 then
+      ground[from] ~= rules.SHOVEY_CRACKED_FLOOR and game.powers == 0 then
     local pushing = game.objects[to] ~= 0
     if pushing and not rules.ShoveyPush(game, to, direction) then return false end
     game.player, game.moves = to, game.moves + 1
@@ -1154,7 +1156,6 @@ local function step(game, direction)
   if not entered then
     return false
   end
-  local from = game.player
   if pushing and not rules.ShoveyPush(game, to, direction) then
     return false
   end
@@ -1250,22 +1251,19 @@ function rules.ShoveyMove(game, direction)
   if direction < 0 or direction > 3 or game.won or game.lost or game.level == game.finale_level then
     return false
   end
-  if game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_REVERSE) ~= 0 then
+  local powers = game.powers
+  if powers ~= 0 and bit.band(powers, rules.SHOVEY_REVERSE) ~= 0 then
     direction = (direction + 2) % 4
   end
   game.direction = direction
-  local slide = game.powers ~= 0 and bit.band(game.powers, rules.SHOVEY_SLIDE) ~= 0
+  local slide = powers ~= 0 and bit.band(powers, rules.SHOVEY_SLIDE) ~= 0
   -- Shovey stops sliding the moment he pushes something: a crate or ball
   -- pushed on the ice moves one cell, then Shovey stands still.
   local changed, pushing = step(game, direction)
   if changed and not pushing then
     local visited
-    -- The slide power keeps him going
-    -- so does standing on ice.
-    while not game.won and not game.lost and not (visited and visited[game.player]) do
-      if not slide and game.ground[game.player] ~= rules.SHOVEY_ICE then
-        break
-      end
+    while slide or game.ground[game.player] == rules.SHOVEY_ICE do
+      if game.won or game.lost or (visited and visited[game.player]) then break end
       visited = visited or {}
       visited[game.player] = true
       local moved, stop = step(game, direction)
