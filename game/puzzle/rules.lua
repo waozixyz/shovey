@@ -535,20 +535,36 @@ end
 -- Return the shared starting cell directly. Unknown bytes invalidate the cell
 -- even in the optional layers, where only an absent layer has a default.
 local sub = string.sub
+local plainCells = {}
+local layerSize = boardCells * 2
 local function readCell(data, position, layers)
   local offset = position * 2
-  local kind = hexBytes[sub(data, offset + 1, offset + 2)]
+  local piece = sub(data, offset + 1, offset + 2)
+  -- With no piece or decoration, the tile alone determines the cell.
+  if layers == 3 and piece == "00" and
+      sub(data, offset + layerSize * 2 + 1, offset + layerSize * 2 + 2) == "00" then
+    local code = sub(data, offset + layerSize + 1, offset + layerSize + 2)
+    local cell = plainCells[code]
+    if cell == nil then
+      local tile = hexBytes[code]
+      if not tile then return end
+      cell = startCell(0, tile, 0)
+      plainCells[code] = cell
+    end
+    return cell
+  end
+  local kind = hexBytes[piece]
   if not kind then return end
   local tile, decoration
   if layers > 1 then
-    offset = offset + boardCells * 2
+    offset = offset + layerSize
     tile = hexBytes[sub(data, offset + 1, offset + 2)]
     if not tile then return end
   else
     tile = rules.ShoveyDefaultTile(kind)
   end
   if layers == 3 then
-    offset = offset + boardCells * 2
+    offset = offset + layerSize
     decoration = hexBytes[sub(data, offset + 1, offset + 2)]
     if not decoration then return end
   else
@@ -564,8 +580,7 @@ local function readCell(data, position, layers)
 end
 
 local function layerCount(data)
-  local cells = rules.SHOVEY_CELLS * 2
-  return (#data == cells or #data == cells * 2 or #data == cells * 3) and #data / cells
+  return (#data == layerSize or #data == layerSize * 2 or #data == layerSize * 3) and #data / layerSize
 end
 
 -- Reads the cells FIRST to LAST of a level into a game that was reset.
@@ -712,12 +727,11 @@ function rules.ShoveyGateOpen(game, position)
 end
 
 -- Classify kinds once. Occupancy and laser paths still depend on the live board.
-local objectiveObject = { [19] = true, [28] = true, [40] = true }
-local objectiveGround = { [18] = true, [21] = true, [29] = true, [30] = true, [56] = true,
-  [rules.SHOVEY_LASER_RECEIVER] = true }
+local objectiveObject, objectiveGround = {}, {}
 for kind = 1, rules.SHOVEY_LAST_KIND do
-  if rules.ShoveyBallColor(kind) > 0 then objectiveObject[kind] = true end
-  if rules.ShoveyColorGoal(kind) then objectiveGround[kind] = true end
+  objectiveObject[kind] = kind == 19 or kind == 28 or kind == 40 or rules.ShoveyBallColor(kind) > 0
+  objectiveGround[kind] = kind == 18 or kind == 21 or kind == 29 or kind == 30 or kind == 56 or
+    kind == rules.SHOVEY_LASER_RECEIVER or rules.ShoveyColorGoal(kind)
 end
 
 local function unfinishedGround(game, at, ground, object)

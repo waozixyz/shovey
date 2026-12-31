@@ -219,6 +219,22 @@ do
     local floors, objects = rules.ShoveyLevelKinds(data)
     assert(floors[0] and objects[0] and objects[9])
   end
+  -- Warm the plain tile cache at both edges, then change each layer independently.
+  local middle = "00" .. "0a" .. string.rep("00", 238)
+  for _, at in ipairs({0, 239}) do
+    local function replace(layer, code)
+      return layer:sub(1, at * 2) .. code .. layer:sub(at * 2 + 3)
+    end
+    local tiles = replace(empty, "0c")
+    local plain = assert(rules.ShoveyReadLayers(middle .. tiles .. empty))
+    assert(plain.tiles[at] == 12 and plain.ground[at] == 12)
+    assert(rules.ShoveyReadLayers(replace(middle, "09") .. tiles .. empty).objects[at] == 9)
+    assert(rules.ShoveyReadLayers(middle .. tiles .. replace(empty, "3a")).decorations[at] == 58)
+    for _, code in ipairs({"0C", "zz", "ff"}) do
+      local invalid = middle .. replace(empty, code) .. empty
+      assert(not rules.ShoveyReadLayers(invalid) and loadParts(1, invalid) == false)
+    end
+  end
   local bad = string.sub(empty, 1, -3) .. "zz"
   for _, data in ipairs({ pieces .. bad, pieces .. bad .. empty, pieces .. empty .. bad }) do
     assert(not rules.ShoveyReadLayers(data) and loadParts(1, data) == false)

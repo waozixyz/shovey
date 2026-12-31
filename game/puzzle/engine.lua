@@ -54,10 +54,11 @@ end
 
 -- A checkpoint writes three bytes for each of the 240 cells. Reuse their
 -- spellings instead of building a two-element table for every byte.
+-- Ground zero is common. Keep it in the first array slot of the empty-cell cache.
 local bytes, empty = {}, {}
 for value = 0, 255 do
   bytes[value] = string.format("%02x", value)
-  empty[value] = bytes[value] .. "0004" -- no object and no light direction
+  empty[value + 1] = bytes[value] .. "0004" -- no object and no light direction
 end
 
 -- The comparison board is read-only. Key it by the actual level string so a
@@ -81,7 +82,7 @@ local function cellData(source, game)
   for at = 0, cells - 1 do
     local object, direction = objects[at], light[at]
     if object == 0 and direction == 4 then
-      fields[at + 1] = empty[ground[at]]
+      fields[at + 1] = empty[ground[at] + 1]
     else
       fields[at + 1] = bytes[ground[at]] .. bytes[object] .. bytes[direction]
     end
@@ -146,7 +147,7 @@ end
 local function restoreCells(restored, text)
   local byte = rules.ShoveyByte
   local grounds, objects, lights = restored.ground, restored.objects, restored.light_from
-  local sub, blank = string.sub, empty[0]
+  local sub, blank = string.sub, empty[1]
   for at = 0, cells - 1 do
     local offset = 32 + at * 6
     -- Recognize the complete empty cell. All other spellings need validation.
