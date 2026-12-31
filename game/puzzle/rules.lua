@@ -659,23 +659,29 @@ function rules.ShoveyDoorOpen(game, position, pressed)
   return false
 end
 
+-- Each colour has one active kind, immediately after its inactive kind.
+-- Keep the mapping independent of the board so restored layers need no cache.
+local activeLever = {}
+for kind = 1, rules.SHOVEY_LAST_KIND do
+  if rules.ShoveyLeverActive(kind) then activeLever[rules.ShoveyLeverColor(kind)] = kind end
+end
+
 function rules.ShoveyLeversActive(game, color)
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    local kind = game.ground[at]
-    if rules.ShoveyLeverColor(kind) == color and rules.ShoveyLeverActive(kind) then
-      return true
-    end
+  local on, ground = activeLever[color], game.ground
+  if not on then return false end
+  for at = 0, boardCells - 1 do
+    if ground[at] == on then return true end
   end
   return false
 end
 
 function rules.ShoveyToggleLevers(game, color)
-  local active = not rules.ShoveyLeversActive(game, color)
-  for at = 0, rules.SHOVEY_CELLS - 1 do
-    local kind = game.ground[at]
-    if rules.ShoveyLeverColor(kind) == color and rules.ShoveyLeverActive(kind) ~= active then
-      game.ground[at] = (active) and kind + 1 or kind - 1
-    end
+  local on, ground = activeLever[color], game.ground
+  if not on then return end
+  local from, to = on - 1, on
+  if rules.ShoveyLeversActive(game, color) then from, to = on, on - 1 end
+  for at = 0, boardCells - 1 do
+    if ground[at] == from then ground[at] = to end
   end
 end
 

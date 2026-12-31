@@ -2,6 +2,20 @@ local fixture = require("./test_support")
 local rules = require("../game/puzzle/rules")
 local replay = require("../game/puzzle/level_replay")
 
+-- A mixed group switches off together, leaving other colours alone.
+for color = 0, 3 do
+  local board = fixture.board(12)
+  local off = ({ [0] = 93, 108, 111, 114 })[color]
+  local other = color == 0 and 109 or 94
+  board.ground[0], board.ground[1], board.ground[239] = off, other, off + 1
+  assert(rules.ShoveyLeversActive(board, color))
+  rules.ShoveyToggleLevers(board, color)
+  assert(not rules.ShoveyLeversActive(board, color))
+  assert(board.ground[0] == off and board.ground[239] == off and board.ground[1] == other)
+  rules.ShoveyToggleLevers(board, color)
+  assert(board.ground[0] == off + 1 and board.ground[239] == off + 1 and board.ground[1] == other)
+end
+
 -- Portals choose the first free exit in column order, including the last row.
 do
   local board = fixture.board(12)
