@@ -94,7 +94,8 @@ local function cellData(source, game)
     local scenery = {}
     for at = 0, cells - 1 do
       scenery[at + 1] = bytes[tiles[at]]
-      decorated = decorated or decorations[at] ~= 0
+      -- P2 inherits the level's decorations, even when the new layer is empty.
+      decorated = decorated or decorations[at] ~= 0 or (originalDecorations and originalDecorations[at] ~= 0)
     end
     if decorated then
       for at = 0, cells - 1 do

@@ -121,6 +121,17 @@ for _, version in ipairs({ "P2", "P3" }) do
   view.game.tiles[101], view.game.decorations[111] = 0, 0
   assert(not engine.ShoveySaveChanges(cache, view.game, rules.ShoveyChanges(before, view.game)))
 end
+-- P2 inherits the original decorations. Clearing the last one must survive reload.
+do
+  local campaign = { count = 1, boards = { fixture.map({ { 2, 239, 58 } }) } }
+  local game, restored = {}, {}
+  assert(engine.ShoveyLoad(campaign, game, 1) and game.decorations[239] == 58)
+  game.decorations[239] = 0
+  local saved = engine.ShoveySave(campaign, game)
+  assert(engine.ShoveyRestore(campaign, restored, saved))
+  assert(rules.ShoveySameCells(game, restored), "cleared decoration returned on reload")
+  assert(engine.ShoveySave(campaign, restored) == saved)
+end
 -- Play the matched route through the winning checkpoint. Only the owner
 -- can need JSON escaping in metadata produced by the checkpoint writer.
 local paths = require("../game/play/completion_path")
