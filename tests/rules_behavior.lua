@@ -345,6 +345,17 @@ local function loadParts(level, data)
   repeat done = rules.ShoveyLoadPart(state, loaded, level, data) until done ~= nil
   return done, loaded
 end
+-- The first chunk exposes cell zero before the next chunk starts.
+do
+  local state, loaded = {}, {}
+  local pieces = "000a" .. string.rep("00", 238)
+  local data = pieces .. "0c" .. string.rep("00", 239)
+  assert(rules.ShoveyLoadPart(state, loaded, 1, data) == nil and state.at == 0)
+  assert(rules.ShoveyLoadPart(state, loaded, 1, data) == nil and state.at == 16)
+  assert(loaded.tiles[0] == 12 and loaded.ground[0] == 12 and loaded.player == 1)
+  assert(loaded.tiles[15] == 0 and loaded.ground[15] == 0)
+  assert(loaded.tiles[16] == nil and loaded.ground[16] == nil)
+end
 -- Keep actor order across the 16-cell boundary and clear stale flags on reuse.
 do
   local pieces = "a90a" .. string.rep("00", 13) .. "28aa1d52" .. string.rep("00", 220) .. "ac"

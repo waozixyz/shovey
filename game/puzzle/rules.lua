@@ -590,6 +590,8 @@ local plainCells = {}
 local function readCells(game, data, layers, first, last)
   local tiles, decorations = game.tiles, game.decorations
   local ground, objects = game.ground, game.objects
+  -- Fill the one-based arrays before adding their separate cell zero.
+  local firstCell
   for position = first, last do
     local offset = position * 2
     local piece = sub(data, offset + 1, offset + 2)
@@ -617,8 +619,13 @@ local function readCells(game, data, layers, first, last)
       local decoration = cell[DECORATION]
       if decoration ~= 0 then decorations[position] = decoration end
     end
-    tiles[position], ground[position] = cell[TILE], cell[GROUND]
+    if position == 0 then
+      firstCell = cell
+    else
+      tiles[position], ground[position] = cell[TILE], cell[GROUND]
+    end
   end
+  if firstCell then tiles[0], ground[0] = firstCell[TILE], firstCell[GROUND] end
   return true
 end
 
