@@ -429,8 +429,10 @@ function rules.ShoveyDigit(byte)
 end
 
 -- Boards and checkpoints use exactly two lowercase hex digits per byte.
-local hexBytes = {}
-for value = 0, 255 do hexBytes[string.format("%02x", value)] = value end
+-- Keep the empty cell in the same byte representation as the board slices.
+local emptyByte = string.format("%02x", 0)
+local hexBytes = { [emptyByte] = 0 }
+for value = 1, 255 do hexBytes[string.format("%02x", value)] = value end
 
 function rules.ShoveyByte(text, at)
   if at < 0 then return -1 end
@@ -543,8 +545,8 @@ local function readCell(data, position, layers)
   local offset = position * 2
   local piece = sub(data, offset + 1, offset + 2)
   -- With no piece or decoration, the tile alone determines the cell.
-  if layers == 3 and piece == "00" and
-      sub(data, offset + layerSize * 2 + 1, offset + layerSize * 2 + 2) == "00" then
+  if layers == 3 and piece == emptyByte and
+      sub(data, offset + layerSize * 2 + 1, offset + layerSize * 2 + 2) == emptyByte then
     local code = sub(data, offset + layerSize + 1, offset + layerSize + 2)
     local cell = plainCells[code]
     if cell == nil then

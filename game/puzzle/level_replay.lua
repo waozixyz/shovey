@@ -4,16 +4,15 @@ local levels = require("./levels")
 local replay = {}
 
 function replay.action(game, action)
-  if action == "f" then
+  local direction = tonumber(action)
+  if direction and direction >= 0 and direction <= 3 then
+    return rules.ShoveyMove(game, direction)
+  elseif action == "f" then
     return rules.ShoveyFire(game)
   elseif action == "t" then
     return rules.ShoveyTick(game)
   end
-  local direction = tonumber(action)
-  if not direction or direction < 0 or direction > 3 then
-    error("invalid Classic action " .. action)
-  end
-  return rules.ShoveyMove(game, direction)
+  error("invalid Classic action " .. action)
 end
 
 -- With OWN a slide starts on GAME itself, as every other move does. SLIDE is for
