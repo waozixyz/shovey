@@ -46,6 +46,20 @@ altered = string.sub(board, 1, offset - 1) .. (string.sub(board, offset, offset)
 assert(not verify(1, altered, actions, proof, game.moves), "altered starting board is rejected")
 print("Rules: canonical route proof, move count, trace and start-board validation passed")
 
+-- Every ground kind must agree with the actor index, including gaps between animals.
+do
+  local sample = fixture.board(13)
+  local last = rules.SHOVEY_CELLS - 1
+  for kind = 0, rules.SHOVEY_LAST_KIND do
+    sample.ground[0], sample.ground[last] = kind, kind
+    rules.ShoveyCheckActors(sample)
+    assert(sample.noAnimals == not rules.ShoveyAnimal(kind))
+    assert(sample.noShooters == not rules.ShoveyShooter(kind))
+    assert(sample.shooters == (rules.ShoveyShooter(kind) and string.char(0, last) or ""))
+    assert(sample.noCrackedWalls == (kind ~= rules.SHOVEY_CRACKED_WALL))
+  end
+end
+
 -- Reusing a board or restoring a checkpoint must replace both absence flags.
 -- The shadow moves left on the first step and meets the player on the second.
 local engine = require("../game/puzzle/engine")

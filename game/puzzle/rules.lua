@@ -369,8 +369,10 @@ function rules.ShoveyOpenDoor(kind)
   return kind == rules.SHOVEY_DOOR_OPEN or (kind >= 117 and kind <= 121 and kind % 2 == 1)
 end
 
+-- Animals span the chicken through the last fish, with gaps for terrain.
+local firstAnimal, lastFish = rules.SHOVEY_CHICKEN, 91
 function rules.ShoveyFish(kind)
-  return kind >= rules.SHOVEY_FISH and kind <= 91
+  return kind >= rules.SHOVEY_FISH and kind <= lastFish
 end
 
 function rules.ShoveyAnimal(kind)
@@ -481,14 +483,15 @@ function rules.ShoveyCheckActors(game)
   local ground, objects = game.ground, game.objects
   -- Fixed shooters fit in one byte per cell index. Copies can share the string.
   local noShadow, shooters = true, ""
+  local firstShooter, crackedWall = rules.SHOVEY_SHOOTER_LEFT, rules.SHOVEY_CRACKED_WALL
   local noBlocks, noAnimals, noCrackedWalls = true, true, true
   for at = 0, rules.SHOVEY_CELLS - 1 do
     if objects[at] == 40 then noShadow = false end
     local kind = ground[at]
-    if rules.ShoveyShooter(kind) then shooters = shooters .. string.char(at) end
+    if kind >= firstShooter and rules.ShoveyShooter(kind) then shooters = shooters .. string.char(at) end
     if kind == 29 then noBlocks = false end
-    if kind == rules.SHOVEY_CRACKED_WALL then noCrackedWalls = false end
-    if rules.ShoveyAnimal(kind) then noAnimals = false end
+    if kind == crackedWall then noCrackedWalls = false end
+    if noAnimals and kind >= firstAnimal and kind <= lastFish and rules.ShoveyAnimal(kind) then noAnimals = false end
   end
   game.shooters, game.noCrackedWalls = shooters, noCrackedWalls
   game.noShadow, game.noShooters = noShadow, #shooters == 0
@@ -1579,7 +1582,7 @@ function rules.ShoveyAnimalsTick(game)
   local seed = 0x9e3779b9
   for at = 0, rules.SHOVEY_CELLS - 1 do
     local kind = ground[at]
-    if rules.ShoveyAnimal(kind) then
+    if kind >= firstAnimal and kind <= lastFish and rules.ShoveyAnimal(kind) then
       animals[#animals + 1] = at
       seed = rules.ShoveyAnimalMix(bit.bxor(seed, at * 137 + kind * 17 + game.light_from[at]))
     end
