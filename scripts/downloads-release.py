@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the downloads Gitea's native jobs built, signed and verified.
-
-Only Shovey's own edition is built here: the normal APK and the Linux
-download. The Windows download and the F-Droid and Google Play editions are
-produced by the GitHub workflows and attached to the mirrored GitHub release.
-"""
+"""Verify all five downloads and publish one GitHub release from the tested revision."""
 import hashlib
 import http.client
 import json
@@ -12,14 +7,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-GITEA = 'https://git.waozi.xyz'
-REPO = 'waozi/shovey'
+REPO = 'waozixyz/shovey'
 GITHUB = 'https://api.github.com/repos/waozixyz/shovey'
 SIGNER = '3f687dd9aa7edd8c81b9d3ade255f0b620be7b9fd62783e5f8d7e7f7df658820'
 
@@ -47,32 +40,19 @@ def digest(path):
 
 def names(version):
     return {f'shovey-v{version}.apk',
-            f'shovey-v{version}-linux-x86_64.tar.gz'}
-
-
-def download(url, destination, token=None):
-    class Redirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, req, fp, code, msg, headers, newurl):
-            redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-            # Signed object-storage redirects must never receive an API token.
-            redirected.remove_header('Authorization')
-            return redirected
-    headers = {'User-Agent': 'Shovey-Downloads/1.0'}
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
-    with urllib.request.build_opener(Redirect()).open(urllib.request.Request(url, headers=headers), timeout=120) as source, destination.open('wb') as output:
-        while block := source.read(1024 * 1024):
-            output.write(block)
+            f'shovey-v{version}-linux-x86_64.tar.gz',
+            f'shovey-v{version}-windows-x86_64.zip',
+            f'shovey-{version}-fdroid.apk', f'shovey-v{version}-gplay.apk'}
 
 
 def collect(build, revision, version):
-    """The downloads this run's native jobs built and signed from one commit."""
+    """The downloads this run's GitHub jobs built and signed from one commit."""
     if (build / 'revision').read_text().strip() != revision:
-        raise ValueError('Native build belongs to another source commit')
+        raise ValueError('Build belongs to another source commit')
     downloads = build / 'downloads'
     found = {p.name for p in downloads.iterdir()}
     if found != names(version) or any(p.is_symlink() or not p.is_file() for p in downloads.iterdir()):
-        raise ValueError('Release must contain exactly the two expected downloads')
+        raise ValueError('Release must contain exactly the five expected downloads')
     return downloads
 
 
@@ -86,35 +66,12 @@ def verify(downloads, output, version, code):
         raise ValueError('Wrong APK version: direct')
 
 
-def upload(release, path, token):
-    boundary = 'shovey-release-upload'
-    prefix = (f'--{boundary}\r\nContent-Disposition: form-data; name="attachment"; filename="{path.name}"\r\n'
-              'Content-Type: application/octet-stream\r\n\r\n').encode()
-    suffix = f'\r\n--{boundary}--\r\n'.encode()
-    connection = http.client.HTTPSConnection('git.waozi.xyz', timeout=180)
-    try:
-        connection.putrequest('POST', f'/api/v1/repos/{REPO}/releases/{release}/assets?name={path.name}')
-        connection.putheader('Authorization', 'Bearer ' + token)
-        connection.putheader('User-Agent', 'Shovey-Downloads/1.0')
-        connection.putheader('Content-Type', f'multipart/form-data; boundary={boundary}')
-        connection.putheader('Content-Length', str(len(prefix) + path.stat().st_size + len(suffix)))
-        connection.endheaders()
-        connection.send(prefix)
-        with path.open('rb') as stream:
-            while block := stream.read(1024 * 1024):
-                connection.send(block)
-        connection.send(suffix)
-        response = connection.getresponse()
-        if response.status != 201:
-            raise RuntimeError(f'Asset upload HTTP {response.status}; read release state before retrying')
-        return json.loads(response.read(1024 * 1024))
-    finally:
-        connection.close()
-
-
 def upload_github(upload_url, path, token):
     base = upload_url.split('{', 1)[0]
     parsed = urllib.parse.urlsplit(base)
+    if parsed.scheme != 'https' or parsed.netloc != 'uploads.github.com' or not re.fullmatch(
+            r'/repos/waozixyz/shovey/releases/\d+/assets', parsed.path):
+        raise ValueError('Unexpected GitHub asset endpoint')
     connection = http.client.HTTPSConnection(parsed.netloc, timeout=300)
     try:
         query = urllib.parse.urlencode({'name': path.name})
@@ -135,35 +92,10 @@ def upload_github(upload_url, path, token):
         connection.close()
 
 
-def mirror_github_release(version, revision, notes, downloads, token):
-    tag = 'v' + version
-    release = request(GITHUB, f'/releases/tags/{tag}', token, missing=True)
-    if release and not release.get('draft'):
-        print(f'GitHub release {tag} is already public', flush=True)
-        return
-    if not release:
-        releases = request(GITHUB, '/releases?per_page=30', token) or []
-        release = next((r for r in releases if r.get('draft') and r.get('tag_name') == tag), None)
-    if not release:
-        release = request(GITHUB, '/releases', token, 'POST', {
-            'tag_name': tag, 'target_commitish': revision,
-            'name': 'Shovey ' + version, 'body': notes, 'draft': True,
-        })
-    assets = {a['name']: a for a in release.get('assets', [])}
-    for path in sorted(downloads.iterdir()):
-        if path.name not in assets:
-            upload_github(release['upload_url'], path, token)
-    request(GITHUB, f'/releases/{release["id"]}', token, 'PATCH', {
-        'tag_name': tag, 'target_commitish': revision,
-        'name': 'Shovey ' + version, 'body': notes,
-        'draft': False, 'make_latest': 'true',
-    })
-    print(f'Mirrored https://github.com/waozixyz/shovey/releases/tag/{tag}', flush=True)
-
-
 def main():
-    if os.environ.get('GITEA_ACTIONS') != 'true' or os.environ.get('GITHUB_SERVER_URL') != GITEA:
-        raise SystemExit('Publication runs only in the canonical Gitea Downloads workflow')
+    if (os.getenv('GITHUB_ACTIONS'), os.getenv('GITHUB_SERVER_URL'), os.getenv('GITHUB_REPOSITORY'),
+            os.getenv('GITHUB_REF')) != ('true', 'https://github.com', REPO, 'refs/heads/master'):
+        raise SystemExit('Publication runs only in the canonical GitHub Downloads workflow')
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     if revision != os.environ['RELEASE_REVISION'] or not re.fullmatch('[0-9a-f]{40}', revision):
         raise SystemExit('Checkout does not match the requested source commit')
@@ -171,52 +103,40 @@ def main():
     version, code = version_data['version'], version_data['version_code']
     notes = re.search(r'^## \[' + re.escape(version) + r'\] - [^\n]+\n(.*?)(?=^## |\Z)',
                       (ROOT / 'src/CHANGELOG.md').read_text(), re.M | re.S)[1].strip()
-    build = Path(os.environ['SHOVEY_NATIVE_BUILD']).resolve(strict=True)
+    build = Path(os.environ['SHOVEY_BUILD']).resolve(strict=True)
     downloads = collect(build, revision, version)
     verify(downloads, build, version, code)
     if os.environ.get('SHOVEY_REHEARSE') == 'true':
         print(f'Shovey {version} downloads verified; a rehearsal publishes nothing', flush=True)
         return
-    gitea_token = os.environ['SHOVEY_RELEASE_TOKEN']
-    api = GITEA + '/api/v1/repos/' + REPO
-    release = request(api, f'/releases/tags/v{version}', gitea_token, missing=True)
-    if release and not release['draft']:
-        print(f'Shovey {version} is already public; its release stays unchanged', flush=True)
-        return
-    output = ROOT / 'build' / 'release'
-    output.mkdir(parents=True, exist_ok=True)
-    if not release:
-        release = request(api, '/releases', gitea_token, 'POST', {'tag_name': 'v' + version,
-                          'target_commitish': revision, 'name': 'Shovey ' + version, 'body': notes, 'draft': True})
-    tag = request(api, '/tags/v' + version, gitea_token, missing=True)
-    if ((tag and tag['commit']['sha'] != revision) or
-            (not tag and release['target_commitish'] != revision)):
-        raise SystemExit('Release tag points to another source commit')
-    assets = {a['name']: a for a in release['assets']}
-    if assets.keys() - names(version):
-        raise SystemExit('Unexpected assets in existing draft; preserve for review')
+    token = os.environ['GH_TOKEN']
+    tag = 'v' + version
+    if request(GITHUB, '/releases/tags/' + tag, token, missing=True):
+        raise SystemExit('Release already exists. Leave its assets unchanged.')
+    if request(GITHUB, '/git/ref/tags/' + tag, token, missing=True):
+        if request(GITHUB, '/commits/' + tag, token)['sha'] != revision:
+            raise SystemExit('Release tag points to another source commit')
+    release = request(GITHUB, '/releases', token, 'POST', {
+        'tag_name': tag, 'target_commitish': revision, 'name': 'Shovey ' + version,
+        'body': notes, 'draft': True,
+    })
+    if not release['draft'] or release['target_commitish'] != revision or release['assets']:
+        raise SystemExit('Unexpected release draft')
+    endpoint = '/releases/' + str(release['id'])
     for path in sorted(downloads.iterdir()):
-        asset = assets.get(path.name) or upload(release['id'], path, gitea_token)
-        readback = output / ('readback-' + path.name)
-        download(asset['browser_download_url'], readback, gitea_token)
-        if digest(readback) != digest(path):
-            raise SystemExit('Uploaded asset differs; release remains a draft')
-        readback.unlink()
-    request(api, f'/releases/{release["id"]}', gitea_token, 'PATCH', {'draft': False})
-    if request(api, '/tags/v' + version, gitea_token)['commit']['sha'] != revision:
+        upload_github(release['upload_url'], path, token)
+    draft = request(GITHUB, endpoint, token)
+    expected = {path.name: 'sha256:' + digest(path) for path in downloads.iterdir()}
+    if (not draft['draft'] or draft['target_commitish'] != revision or draft['tag_name'] != tag
+            or {asset['name']: asset.get('digest') for asset in draft['assets']} != expected):
+        raise SystemExit('Uploaded downloads differ. Leave the draft for review.')
+    if request(GITHUB, '/git/ref/tags/' + tag, token, missing=True):
+        if request(GITHUB, '/commits/' + tag, token)['sha'] != revision:
+            raise SystemExit('Tag changed during upload')
+    published = request(GITHUB, endpoint, token, 'PATCH', {'draft': False, 'make_latest': 'true'})
+    if published['draft'] or request(GITHUB, '/commits/' + tag, token)['sha'] != revision:
         raise SystemExit('Published tag verification failed')
-    print(f'Published {GITEA}/{REPO}/releases/tag/v{version}', flush=True)
-    github_token = os.environ.get('SHOVEY_BUILD_TOKEN')
-    if not github_token:
-        print('Build will reconcile the published tag and downloads to GitHub', flush=True)
-        return
-    # Older workflow revisions can still publish with their direct token.
-    deadline = time.monotonic() + 20 * 60
-    while request(GITHUB, '/commits/master', github_token)['sha'] != revision:
-        if time.monotonic() > deadline:
-            raise SystemExit('Published on Gitea; the GitHub mirror has not received this commit yet')
-        time.sleep(20)
-    mirror_github_release(version, revision, notes, downloads, github_token)
+    print(f'Published https://github.com/{REPO}/releases/tag/{tag}', flush=True)
 
 
 if __name__ == '__main__':

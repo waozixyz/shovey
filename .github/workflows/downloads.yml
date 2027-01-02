@@ -2,10 +2,8 @@ name: Downloads
 # web.yml reads the source from this title.
 run-name: Shovey build ${{ inputs.revision || github.sha }}${{ inputs.rehearse && ' (rehearsal)' || '' }}
 
-# Gitea publishes the direct download. F-Droid has its own signed entry
-# because only the direct and Google Play editions start temporary accounts.
-# play-bundle.yml sends the bundle to Google Play. A pushed version starts these
-# builds next to Gitea's own; only attaching them waits for the release.
+# GitHub builds every platform from one revision. Publish only after the
+# independent F-Droid rebuild and the Linux, Windows and Android checks pass.
 on:
   push:
     branches: [master]
@@ -35,10 +33,10 @@ concurrency:
 
 jobs:
   due:
+    if: github.repository == 'waozixyz/shovey' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      release_due: ${{ steps.due.outputs.release_due }}
       build_due: ${{ steps.due.outputs.build_due }}
       version: ${{ steps.due.outputs.version }}
       revision: ${{ steps.due.outputs.revision }}
@@ -51,7 +49,11 @@ jobs:
           sparse-checkout: |
             src/CHANGELOG.md
             version.json
+            scripts/android-release.py
+            scripts/downloads-release.py
+            tests/downloads_release_test.py
           sparse-checkout-cone-mode: false
+      - run: python3 -B tests/downloads_release_test.py
       - name: Release only a new version or a requested run
         id: due
         env:
@@ -59,6 +61,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           REQUESTED_REVISION: ${{ inputs.revision || github.sha }}
           REHEARSE: ${{ inputs.rehearse || false }}
+          EDITIONS: ${{ inputs.editions_only || false }}
         run: |
           [[ "$REQUESTED_REVISION" =~ ^[0-9a-f]{40}$ ]] || { echo 'A full source commit is required' >&2; exit 1; }
           test "$(git rev-parse HEAD)" = "$REQUESTED_REVISION"
@@ -66,11 +69,14 @@ jobs:
           echo "revision=$REQUESTED_REVISION" >> "$GITHUB_OUTPUT"
           version=$(python3 -c 'import re; print(re.search(r"^## \[([0-9.]+)\]", open("src/CHANGELOG.md").read(), re.M)[1])')
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          # Gitea's Downloads workflow publishes and mirrors our own edition.
-          # These jobs build the F-Droid and Google Play editions and attach
-          # them to the mirrored GitHub release.
-          echo "release_due=false" >> "$GITHUB_OUTPUT"
-          echo "build_due=true" >> "$GITHUB_OUTPUT"
+          test "$version" = "$(jq -r .version version.json)"
+          state=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+            "https://api.github.com/repos/$GH_REPO/releases/tags/v$version")
+          case "$state:$REHEARSE:$EDITIONS" in
+            200:false:false) echo 'build_due=false' >> "$GITHUB_OUTPUT" ;;
+            200:*|404:true:*|404:false:false) echo 'build_due=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unexpected release status $state for v$version" >&2; exit 1 ;;
+          esac
 
   android:
     needs: due
@@ -88,11 +94,11 @@ jobs:
         with:
           path: build/fdroid/cache/ziran
           key: shovey-android-ubuntu-24.04-${{ hashFiles('ziran.lock') }}
-      - name: Build the direct APK for a manual run
-        if: github.event_name == 'workflow_dispatch' && !inputs.editions_only
+      - name: Build the direct APK
+        if: ${{ !inputs.editions_only }}
         run: make -j1 android-direct
       - name: Keep Google libraries out of the direct APK
-        if: github.event_name == 'workflow_dispatch' && !inputs.editions_only
+        if: ${{ !inputs.editions_only }}
         uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
         with:
           packages: build/shovey-direct.apk
@@ -112,7 +118,7 @@ jobs:
           retention-days: 7
       - name: Sign and verify the newly built APKs
         env:
-          MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.editions_only }}
+          SIGN_DIRECT: ${{ !inputs.editions_only }}
           KEYSTORE: ${{ secrets.SHOVEY_ANDROID_KEYSTORE }}
           PASSWORD: ${{ secrets.SHOVEY_ANDROID_KEYSTORE_PASSWORD }}
           VERSION: ${{ needs.due.outputs.version }}
@@ -121,7 +127,8 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/shovey-release.p12" "$RUNNER_TEMP/password"' EXIT
           printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/shovey-release.p12"
           printf '%s\n' "$PASSWORD" > "$RUNNER_TEMP/password"
-          if [ "$MANUAL" = true ]; then
+          if [ "$SIGN_DIRECT" = true ]; then
+            git rev-parse HEAD > build/revision
             python3 scripts/android-release.py sign build/shovey-direct.apk --edition direct --version "$VERSION" \
               --keystore "$RUNNER_TEMP/shovey-release.p12" --password-file "$RUNNER_TEMP/password" \
               --output "build/downloads/shovey-v$VERSION.apk"
@@ -133,6 +140,13 @@ jobs:
         with:
           name: shovey-android
           path: build/downloads/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.editions_only }}
+        with:
+          name: shovey-revision
+          path: build/revision
           if-no-files-found: error
           retention-days: 7
 
@@ -228,47 +242,23 @@ jobs:
             "main-fdroid.lua=build/editions/shovey-$VERSION-fdroid.apk" \
             "main-gplay.lua=build/editions/shovey-v$VERSION-gplay.apk"
 
-  released:
-    name: Wait for the published release
-    needs: due
-    if: needs.due.outputs.build_due == 'true'
+  editions:
+    name: Attach the F-Droid and Google Play editions
+    needs: [due, android, android-gplay, editions-start, fdroid, linux, windows]
+    if: >-
+      ${{ !cancelled() && needs.due.result == 'success' && needs.due.outputs.build_due == 'true' &&
+      needs.android.result == 'success' && needs.android-gplay.result == 'success' &&
+      needs.editions-start.result == 'success' && needs.fdroid.result == 'success' &&
+      (inputs.editions_only || (needs.linux.result == 'success' && needs.windows.result == 'success')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 30
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.due.outputs.revision }}
-      - name: Wait until Gitea's release is copied here
-        if: ${{ !inputs.rehearse }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.due.outputs.version }}
-        run: |
-          until [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; do sleep 60; done
-      - name: Verify the direct APK from the exact release source
-        if: ${{ !inputs.rehearse }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.due.outputs.version }}
-          REVISION: ${{ needs.due.outputs.revision }}
-        run: python3 scripts/android-release.py reuse build/shovey-direct.apk --version "$VERSION" --revision "$REVISION"
-      - name: Keep Google libraries out of the direct APK
-        if: ${{ !inputs.rehearse }}
-        uses: kryonlabs/kryon/.github/actions/google-free@7217475dfa7f462939e47e3f0bc918aef248b179
-        with:
-          packages: build/shovey-direct.apk
-          source: ''
-
-  editions:
-    name: Attach the F-Droid and Google Play editions
-    needs: [due, android, android-gplay, editions-start, fdroid, released]
-    if: needs.due.outputs.build_due == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: shovey-android*
@@ -284,19 +274,51 @@ jobs:
           path: unsigned
       - name: Verify the independent F-Droid rebuild before attaching the signed edition
         run: cmp rebuilt/tmp/*.apk unsigned/shovey.apk
-      - name: Attach them to the mirrored release
-        if: ${{ !inputs.rehearse }}
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.editions_only }}
+        with:
+          name: shovey-linux
+          path: build/downloads
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.editions_only }}
+        with:
+          name: shovey-windows
+          path: build/downloads
+      - uses: actions/download-artifact@v4
+        if: ${{ !inputs.editions_only }}
+        with:
+          name: shovey-revision
+          path: build
+      - name: Verify all downloads and publish only a new release
+        if: ${{ !inputs.editions_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REVISION: ${{ needs.due.outputs.revision }}
+          SHOVEY_BUILD: ${{ github.workspace }}/build
+          SHOVEY_REHEARSE: ${{ inputs.rehearse || false }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          PATH="$tools:$PATH" python3 scripts/downloads-release.py
+      - name: Verify the published direct APK before adding editions
+        if: inputs.editions_only && !inputs.rehearse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.due.outputs.version }}
+          REVISION: ${{ needs.due.outputs.revision }}
+        run: python3 scripts/android-release.py reuse build/shovey-direct.apk --version "$VERSION" --revision "$REVISION"
+      - name: Attach missing editions to the verified release
+        if: inputs.editions_only && !inputs.rehearse
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.due.outputs.version }}
+          REVISION: ${{ needs.due.outputs.revision }}
         run: |
           set -euo pipefail
           tag="v$VERSION"
-          # Gitea publishes the release and mirrors it here with our own
-          # edition; only the two editions this workflow builds are added.
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$REVISION"
           state=$(gh release view "$tag" --json isDraft --jq .isDraft) || {
-            echo "::error::GitHub release $tag is not published yet; run this after Gitea publishes and mirrors it." >&2
+            echo "::error::GitHub release $tag is not published yet." >&2
             exit 1
           }
           test "$state" = false || { echo "::error::GitHub release $tag is still a draft." >&2; exit 1; }
@@ -321,7 +343,7 @@ jobs:
 
   linux:
     needs: due
-    if: github.event_name == 'workflow_dispatch' && !inputs.editions_only && needs.due.outputs.build_due == 'true'
+    if: needs.due.outputs.build_due == 'true' && !inputs.editions_only
     # The native modules need OpenSSL 3.5, as in web.yml.
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -460,37 +482,10 @@ jobs:
             python3 tests/shovey_windows_ui_test.py --program "$PWD/build/windows-check/Shovey/shovey.exe" \
             --probe "$RUNNER_TEMP/shovey-player-probe"
 
-  windows-attach:
-    name: Attach the Windows download
-    needs: [due, windows, released]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: shovey-windows
-          path: build/downloads
-      - name: Attach the played Windows download to the mirrored release
-        if: ${{ !inputs.rehearse }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.due.outputs.version }}
-        run: |
-          set -euo pipefail
-          tag="v$VERSION"
-          file="build/downloads/shovey-v$VERSION-windows-x86_64.zip"
-          test -f "$file"
-          state=$(gh release view "$tag" --json isDraft --jq .isDraft) || {
-            echo "::error::GitHub release $tag is not published yet; run this after Gitea publishes and mirrors it." >&2
-            exit 1
-          }
-          test "$state" = false || { echo "::error::GitHub release $tag is still a draft." >&2; exit 1; }
-          name=$(basename "$file")
-          if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qxF "$name"; then
-            echo "$name is already attached to $tag"
-          else
-            gh release upload "$tag" "$file"
-          fi
+  play:
+    needs: [due, editions]
+    if: ${{ !inputs.editions_only && !inputs.rehearse }}
+    uses: ./.github/workflows/play-bundle.yml
+    with:
+      revision: ${{ needs.due.outputs.revision }}
+    secrets: inherit

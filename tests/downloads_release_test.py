@@ -63,7 +63,7 @@ class ReuseTests(unittest.TestCase):
 
 class ReleaseTests(unittest.TestCase):
     def run_gate(self, other_commit=False, rehearse=False, wrong_tag=False, bad_readback=False):
-        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as scratch:
+        with tempfile.TemporaryDirectory() as scratch:
             folder = Path(scratch)
             revision = '1' * 40
             (folder / 'version.json').write_text(json.dumps({'version': '1.2.3', 'version_code': 9}))
@@ -78,48 +78,35 @@ class ReleaseTests(unittest.TestCase):
             def api(base, path, token, method='GET', data=None, missing=False):
                 if method != 'GET':
                     mutations.append((base, path, method, data))
+                self.assertEqual(base, release.GITHUB)
                 if path.startswith('/releases/tags/'):
                     return None
-                if path == '/releases?per_page=30':
-                    return []
-                if path == '/commits/master':
-                    return {'sha': revision}
+                if path.startswith('/git/ref/tags/'):
+                    return {'ref': 'refs/tags/v1.2.3'}
+                if path == '/commits/v1.2.3':
+                    return {'sha': '2' * 40 if wrong_tag else revision}
                 if path == '/releases':
-                    if base == release.GITHUB:
-                        return {'id': 9, 'assets': [], 'draft': True,
-                                'upload_url': 'https://uploads.github.com/repos/waozixyz/shovey/releases/9/assets{?name,label}'}
-                    return {'id': 3, 'assets': [], 'target_commitish': revision}
-                if path.startswith('/tags/'):
-                    return {'commit': {'sha': '2' * 40 if wrong_tag else revision}}
-                if path == '/releases/3':
-                    self.assertEqual(len(uploads), len(release.names('1.2.3')))
-                    self.assertEqual(len(readbacks), len(release.names('1.2.3')))
-                    return {}
+                    self.assertTrue(data['draft'])
+                    return dict(data, id=9, assets=[], upload_url='https://uploads.github.com/repos/waozixyz/shovey/releases/9/assets{?name,label}')
                 if path == '/releases/9':
-                    self.assertEqual(len(github_uploads), len(release.names('1.2.3')))
-                    return {}
+                    self.assertEqual(set(uploads), release.names('1.2.3'))
+                    assets = [{'name': name, 'digest': 'sha256:' + hashlib.sha256(name.encode()).hexdigest()} for name in uploads]
+                    if bad_readback:
+                        assets[0]['digest'] = 'corrupt'
+                    return dict(tag_name='v1.2.3', target_commitish=revision, assets=assets, draft=method=='GET')
                 self.fail('Unexpected API operation: ' + path)
-            uploads, github_uploads, readbacks = [], [], []
-            def upload(identifier, path, token):
-                uploads.append(path.name)
-                return {'browser_download_url': path.name}
+            uploads = []
             def upload_github(upload_url, path, token):
-                github_uploads.append(path.name)
-                return {'name': path.name}
-            def download(url, destination, token):
-                readbacks.append(url)
-                destination.write_bytes(b'corrupt' if bad_readback else url.encode())
-            env = {'GITEA_ACTIONS': 'true', 'GITHUB_SERVER_URL': release.GITEA,
-                   'RELEASE_REVISION': revision, 'SHOVEY_BUILD_TOKEN': 'build-test-token',
-                   'SHOVEY_RELEASE_TOKEN': 'release-test-token',
-                   'SHOVEY_NATIVE_BUILD': str(folder / 'native'), 'SHOVEY_REHEARSE': str(rehearse).lower()}
+                uploads.append(path.name)
+            env = {'GITHUB_ACTIONS': 'true', 'GITHUB_SERVER_URL': 'https://github.com',
+                   'GITHUB_REPOSITORY': release.REPO, 'GITHUB_REF': 'refs/heads/master',
+                   'RELEASE_REVISION': revision, 'GH_TOKEN': 'test-only',
+                   'SHOVEY_BUILD': str(folder / 'native'), 'SHOVEY_REHEARSE': str(rehearse).lower()}
             with patch.object(release, 'ROOT', folder), patch.dict(os.environ, env), \
                     patch.object(release.subprocess, 'check_output', return_value=revision), \
                     patch.object(release, 'request', side_effect=api), \
                     patch.object(release, 'verify') as verification, \
-                    patch.object(release, 'upload', side_effect=upload), \
-                    patch.object(release, 'upload_github', side_effect=upload_github), \
-                    patch.object(release, 'download', side_effect=download):
+                    patch.object(release, 'upload_github', side_effect=upload_github):
                 if other_commit or wrong_tag or bad_readback:
                     with self.assertRaises((SystemExit, ValueError)):
                         release.main()
@@ -131,11 +118,10 @@ class ReleaseTests(unittest.TestCase):
                     release.main()
                     verification.assert_called_once()
                     self.assertEqual(mutations, [])
-                    self.assertEqual(uploads + github_uploads, [])
+                    self.assertEqual(uploads, [])
                 else:
                     release.main()
                     verification.assert_called_once()
-                    self.assertIn((release.GITEA + '/api/v1/repos/' + release.REPO, '/releases/3', 'PATCH', {'draft': False}), mutations)
                     self.assertEqual(mutations[-1][0:3], (release.GITHUB, '/releases/9', 'PATCH'))
                     self.assertFalse(mutations[-1][3]['draft'])
 
@@ -146,7 +132,7 @@ class ReleaseTests(unittest.TestCase):
         self.run_gate(rehearse=True)
 
     def test_unexpected_download_never_publishes(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / 'build') as scratch:
+        with tempfile.TemporaryDirectory() as scratch:
             build = Path(scratch)
             (build / 'downloads').mkdir()
             (build / 'revision').write_text('1' * 40)
@@ -163,11 +149,11 @@ class ReleaseTests(unittest.TestCase):
     def test_bad_upload_never_publishes(self):
         self.run_gate(bad_readback=True)
 
-    def test_success_requires_three_verified_readbacks(self):
+    def test_success_requires_five_verified_digests(self):
         self.run_gate()
 
     def test_session_cannot_publish(self):
-        with patch.dict(os.environ, {'GITEA_ACTIONS': 'false'}), \
+        with patch.dict(os.environ, {'GITHUB_ACTIONS': 'false'}), \
                 patch.object(release, 'request') as api:
             with self.assertRaises(SystemExit):
                 release.main()

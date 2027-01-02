@@ -187,10 +187,12 @@ class PromotionTest(unittest.TestCase):
     def test_release_workflows_target_internal_then_closed_and_only_gplay(self):
         bundle = (ROOT / '.github/workflows/play-bundle.yml').read_text()
         release_script = (ROOT / 'scripts/downloads-release.py').read_text()
-        canonical = (ROOT / '.gitea/workflows/downloads.yml').read_text()
+        canonical = (ROOT / '.github/workflows/downloads.yml').read_text()
         self.assertIn('uses: ./.github/workflows/play-promote.yml', bundle)
-        # A published GitHub release starts the Play upload; Gitea's Downloads
-        # workflow builds and publishes only Shovey's own edition.
+        self.assertIn('uses: ./.github/workflows/play-bundle.yml', canonical)
+        self.assertIn('!inputs.editions_only && !inputs.rehearse', canonical)
+        self.assertNotIn('git.waozi.xyz', release_script)
+        self.assertNotIn('Gitea', canonical)
         self.assertIn('types: [published]', bundle)
         self.assertNotIn('play-bundle.yml', release_script)
         self.assertNotIn('play-release.py', canonical)
